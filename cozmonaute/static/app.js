@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-function cubeName(value) { return String(value || 'Cube').replace(/LightCube\s*(\d+)/i,'Cube $1'); }
+function cubeName(value) { return String(value || 'Cube').replace(/^Block_/i, '').replace(/LightCube\s*(\d+)/i,'Cube $1'); }
 let connected = false, camera = false, active = null, driveTimer = null, cameraTimer = null, imageUrl = null;
 let canStop = false;
 let vision = false, autonomy = false, searching = false;
