@@ -1,0 +1,113 @@
+"""Captures d'écran du README, avec un robot simulé (aucun robot ni caméra requis).
+
+    uv run --with playwright python scripts/screenshots.py [DOSSIER]
+
+Par défaut, les images vont dans assets/screenshots/. Le navigateur est celui de
+Playwright (`uv run --with playwright playwright install chromium`), ou celui
+désigné par la variable CHROME.
+"""
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from cozmonaute.__main__ import make_handler
+from cozmonaute.media import MediaLibrary
+
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'assets/screenshots'
+CHROME = os.environ.get('CHROME')
+NOW = time.time()
+
+
+def status():
+    return {
+        'phase': 'connected', 'error': None, 'lifecycle': 'awake', 'firmware': 2381,
+        'telemetry': {'battery_voltage': 3.98, 'battery_percent': 72, 'charging': False, 'status': 0,
+                      'head_deg': 12.0, 'lift_mm': 32.0, 'left_mmps': 0.0, 'right_mmps': 0.0,
+                      'x_mm': 182.0, 'y_mm': -36.0, 'heading_rad': 0.4, 'age_s': 0.0},
+        'companion': {'enabled': True, 'state': 'watching', 'reason': 'Je te regarde, tu veux jouer ?',
+                      'low_battery_voltage': 3.5, 'battery_low_voltage': 3.7, 'battery_critical_voltage': 3.6,
+                      'wheels': True, 'explore': True, 'orientation': 'upright', 'reacting': False,
+                      'charger_known': True},
+        'vision': {'enabled': True, 'faces': 1, 'name': None, 'autonomy': True, 'searching': False,
+                   'search_reason': None},
+        'camera': False, 'motion': False, 'volume_percent': 40, 'voice_variant': 'fr',
+        'game': {'state': 'idle', 'active': False, 'object_id': None, 'level': 1, 'automatic': True,
+                 'level_label': 'Tranquille', 'response_s': 2.4, 'round': 0, 'total_rounds': 6,
+                 'reason': None, 'score': 0, 'best_ms': None, 'results': []},
+        'progress': {'level': 1, 'played': 4, 'storage': 'saved', 'recovered': False,
+                     'levels': [{'played': 2, 'best_score': 6, 'best_ms': 298.0},
+                                {'played': 2, 'best_score': 5, 'best_ms': 341.0}, {}, {}],
+                     'recent': [{'level': 0, 'score': 5, 'automatic': True}, {'level': 0, 'score': 6, 'automatic': True},
+                                {'level': 1, 'score': 4, 'automatic': True}, {'level': 1, 'score': 5, 'automatic': True}],
+                     'level_options': [{'level': 0, 'label': 'Découverte', 'response_s': 3.2},
+                                       {'level': 1, 'label': 'Tranquille', 'response_s': 2.4},
+                                       {'level': 2, 'label': 'Vif', 'response_s': 1.7},
+                                       {'level': 3, 'label': 'Rapide', 'response_s': 1.2}]},
+        'program': {'state': 'idle', 'active': False, 'reason': 'Aucune séquence en cours.', 'results': [],
+                    'variables': {}, 'cleanup_errors': []},
+        'objects': [{'factory_id': 11, 'type': 'Block_LIGHTCUBE1', 'type_value': 1, 'rssi': 58, 'saved': True, 'connected': True},
+                    {'factory_id': 12, 'type': 'Block_LIGHTCUBE2', 'type_value': 2, 'rssi': 63, 'saved': True, 'connected': False},
+                    {'factory_id': 13, 'type': 'Block_LIGHTCUBE3', 'type_value': 3, 'rssi': 70, 'saved': True, 'connected': False}],
+        'cubes': [{'object_id': 1, 'factory_id': 11, 'type': 'Block_LIGHTCUBE1'}],
+        'docking': {'state': 'idle', 'active': False, 'home_known': True},
+        'charger_exit': {'state': 'idle', 'active': False},
+        'firmware_details': {'message': 'Firmware 2381 annoncé par le robot.', 'build': 'DEVELOPMENT',
+                             'expected_version': 2381, 'schema_relation': 'reference_match'},
+        'events': [{'message': m, 'at': NOW - i * 40} for i, m in enumerate(reversed([
+            'Mode compagnon activé', 'Descendu du chargeur', 'Petite promenade autour du chargeur',
+            'Un cube !', 'Un visage !', 'Tapoté : il rit']))],
+    }
+
+
+class DemoRobot:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.image = None
+        self._tmp = tempfile.TemporaryDirectory()
+        self.media = MediaLibrary(self._tmp.name)
+
+    def status(self):
+        return status()
+
+    def command(self, action, data):
+        pass
+
+    def diagnostics(self):
+        return {}
+
+
+server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(DemoRobot()))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f'http://127.0.0.1:{server.server_address[1]}/'
+
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+SHOTS = [
+    # name, viewport, colour scheme, view, full page
+    ('compagnon-clair', (1440, 900), 'light', 'companion'),
+    ('studio-sombre', (1440, 900), 'dark', 'studio'),
+    ('cubes-clair', (1440, 900), 'light', 'cubes'),
+    ('mobile-clair', (390, 844), 'light', 'companion'),
+    ('mobile-sombre', (390, 844), 'dark', 'explore'),
+]
+OUT.mkdir(parents=True, exist_ok=True)
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])  # CHROME=None : navigateur de Playwright
+    for name, (w, h), scheme, view in SHOTS:
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, color_scheme=scheme,
+                                  device_scale_factor=2 if w < 600 else 1)
+        page = ctx.new_page()
+        page.goto(url)
+        page.wait_for_timeout(1500)
+        page.click(f'.activity-nav [data-view="{view}"]')
+        page.wait_for_timeout(1200)
+        page.evaluate('window.scrollTo(0, 0)')
+        page.screenshot(path=str(OUT / f'{name}.png'))
+        ctx.close()
+    browser.close()
+server.shutdown()
+print('captures :', ', '.join(s[0] for s in SHOTS))
