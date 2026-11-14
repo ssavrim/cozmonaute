@@ -11,6 +11,18 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
 > « Cozmo » est une marque de son propriétaire. Aucun fichier de l'application
 > d'origine n'est inclus dans ce dépôt.
 
+![Cozmonaute : l'espace Compagnon, thème clair](assets/screenshots/compagnon-clair.png)
+
+<p align="center">
+  <img src="assets/screenshots/mobile-clair.png" width="260" alt="Accueil sur téléphone, thème clair">
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/mobile-sombre.png" width="260" alt="Pilotage sur téléphone, thème sombre">
+</p>
+
+| Studio, thème sombre | Cubes et jeu Feu vert |
+|---|---|
+| ![Studio : voix, expressions et sons](assets/screenshots/studio-sombre.png) | ![Cubes : connexion et jeu Feu vert](assets/screenshots/cubes-clair.png) |
+
 ## Ce que fait l'appli
 
 - **Accueil** : les yeux de Cozmo, son état en une phrase et l'action utile du
@@ -120,6 +132,9 @@ L'interface utilise Tailwind CSS et daisyUI, compilés dans
 npm ci --ignore-scripts
 npm run build:css
 ```
+
+Les captures du README se régénèrent avec un robot simulé, sans robot ni caméra :
+`uv run --with playwright python scripts/screenshots.py`.
 
 La charte graphique et les règles d'interface sont dans [DESIGN.md](DESIGN.md).
 Les licences des composants tiers sont dans [`third_party/`](third_party/).
