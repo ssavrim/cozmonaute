@@ -169,6 +169,12 @@ def orientation(accel, head_deg, pitch_rad, previous='upright'):
         return previous
     x, y, z = body_gravity(accel, head_deg)
     g = max((x * x + y * y + z * z) ** .5, 1.0)
+    # Held between two faces the reading wavered and the reaction flipped every second
+    # (nose/side, 2026-11-14): keep a lying orientation while its axis still dominates.
+    still = {'upside_down': -z / g, 'on_left': y / g, 'on_right': -y / g, 'on_face': x / g, 'on_back': -x / g}
+    if previous in still and still[previous] > .5 and (pitch_rad is None or abs(pitch_rad) <= 1.0
+                                                         or previous in ('on_face', 'on_back')):
+        return previous
     if pitch_rad is not None and pitch_rad > 1.0:
         return 'on_back'
     if pitch_rad is not None and pitch_rad < -1.0:

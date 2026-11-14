@@ -116,3 +116,13 @@ class BatteryPercentTests(unittest.TestCase):
         self.assertEqual(battery_percent(3.95), 80)
         self.assertIsNone(battery_percent(None))
         self.assertIsNone(battery_percent(0))
+
+
+class LyingHysteresisTests(unittest.TestCase):
+    def test_a_lying_orientation_holds_while_its_axis_dominates(self):
+        from cozmonaute.reactions import orientation
+        g = 10300
+        diagonal = (g * .6, g * .6, 0)        # between nose (x) and left side (y), head at 0
+        self.assertEqual(orientation(diagonal, 0, None, 'on_left'), 'on_left')
+        self.assertEqual(orientation(diagonal, 0, None, 'on_face'), 'on_face')
+        self.assertEqual(orientation((0, 0, g), 0, None, 'on_left'), 'upright')
