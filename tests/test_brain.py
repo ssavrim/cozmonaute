@@ -284,3 +284,15 @@ class CubeSearchDecisionTests(unittest.TestCase):
         docked.step(obs(0.5, on_charger=True, charging=True))
         self.assertEqual(docked.step(obs(1, cube_tapped=True, camera_ok=True, on_charger=True, charging=True)),
                          [('react', 'cube')])
+
+
+class LyingWaverTests(unittest.TestCase):
+    def test_wavering_between_lying_positions_does_not_spam_reactions(self):
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        reacts = []
+        for k in range(20):          # nose, side, nose, side… every half second
+            orientation = 'on_face' if k % 2 == 0 else 'on_left'
+            reacts += [a for a in brain.step(obs(1 + k * .5, orientation=orientation)) if a[0] == 'react']
+        self.assertLessEqual(len(reacts), 4)

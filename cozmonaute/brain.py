@@ -71,6 +71,7 @@ class CompanionBrain:
     MAX_SEARCH_ATTEMPTS = 3
     HELD_REPEAT = 10.0
     STUCK_REPEAT = 8.0
+    ORIENTATION_REPEAT = 5.0
     POKE_COOLDOWN = 6.0
     CUBE_COOLDOWN = 8.0
     MOTION_COOLDOWN = 30.0
@@ -234,6 +235,10 @@ class CompanionBrain:
         mem.falling = obs.falling
         if obs.orientation != 'upright':
             first = obs.orientation != mem.orientation
+            if first and mem.orientation != 'upright' and not self._ready('orientation', now, self.ORIENTATION_REPEAT):
+                first = False          # wavering between two lying positions: no new reaction yet
+            elif first:
+                self.memory.last['orientation'] = now
             mem.orientation, mem.disturbed = obs.orientation, True
             self._set('reacting', {'upside_down': 'À l’envers', 'on_back': 'Sur le dos', 'on_face': 'Sur le nez',
                                    'on_left': 'Sur le côté', 'on_right': 'Sur le côté'}[obs.orientation])
