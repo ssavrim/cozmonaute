@@ -1,0 +1,3 @@
+[submodule "third_party/pycozmo"]
+	path = third_party/pycozmo
+	url = https://github.com/ssavrim/pycozmo.git

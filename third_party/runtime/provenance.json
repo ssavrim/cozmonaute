@@ -1,0 +1,28 @@
+{
+  "format": "cozmo-rea.license-sources.v1",
+  "files": [
+    {
+      "file": "flatbuffers.LICENSE",
+      "repository": "https://github.com/google/flatbuffers",
+      "reference": "v25.12.19",
+      "commit": "7e163021e59cca4f8e1e35a7c828b5c6b7915953",
+      "source_url": "https://raw.githubusercontent.com/google/flatbuffers/7e163021e59cca4f8e1e35a7c828b5c6b7915953/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "retrieved_on": "2026-11-10",
+      "redistribution_approved": false
+    },
+    {
+      "file": "cozmo-sdk.LICENSE",
+      "repository": "https://github.com/anki/cozmo-python-sdk",
+      "reference": "master",
+      "commit": "dd29edef18748fcd816550469195323842a7872e",
+      "source_url": "https://raw.githubusercontent.com/anki/cozmo-python-sdk/dd29edef18748fcd816550469195323842a7872e/LICENSE.txt",
+      "sha256": "4c73ded768b0e3277c99bc239a1c2c1a20ac982d900e8a499c63526d287d8647",
+      "size": 10356,
+      "retrieved_on": "2026-11-10",
+      "redistribution_approved": false
+    }
+  ],
+  "limits": "Copies of upstream license texts, not a complete attribution or licensing conclusion."
+}

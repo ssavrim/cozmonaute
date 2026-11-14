@@ -1,0 +1,286 @@
+"""Companion decisions: reactions to handling, energy, interactions and idle life."""
+import random
+import unittest
+
+from cozmonaute.brain import CompanionBrain, Observation
+
+
+def obs(now, **kw):
+    return Observation(now=now, link_ok=kw.pop('link_ok', True), **kw)
+
+
+class BrainTests(unittest.TestCase):
+    def setUp(self):
+        self.brain = CompanionBrain(random.Random(1))
+        self.brain.start(0)
+        self.brain.next_idle_at = 1e9          # idle life tested separately
+
+    def test_link_loss_halts(self):
+        self.assertEqual(self.brain.step(obs(1, link_ok=False)), [('halt',)])
+        self.assertFalse(self.brain.enabled)
+
+    def test_pickup_is_a_reaction_not_a_stop(self):
+        self.assertEqual(self.brain.step(obs(1, picked_up=True, searching=True)),
+                         [('stop_search',), ('react', 'picked_up')])
+        self.assertTrue(self.brain.enabled)
+        self.assertEqual(self.brain.step(obs(2, picked_up=True)), [])
+        self.assertEqual(self.brain.step(obs(11, picked_up=True)), [('react', 'held')])
+        self.assertEqual(self.brain.step(obs(12, picked_up=True, busy=True)), [])
+        self.assertEqual(self.brain.step(obs(13)), [('react', 'put_down')])
+        self.assertEqual(self.brain.step(obs(14)), [])
+
+    def test_flipped_reacts_then_asks_for_help_then_thanks(self):
+        self.assertEqual(self.brain.step(obs(1, orientation='upside_down')), [('react', 'upside_down')])
+        self.assertEqual(self.brain.step(obs(5, orientation='upside_down')), [])
+        self.assertEqual(self.brain.step(obs(9.5, orientation='upside_down')), [('react', 'stuck_over')])
+        self.assertEqual(self.brain.step(obs(10, orientation='on_left')), [('react', 'on_left')])
+        self.assertEqual(self.brain.step(obs(19, orientation='on_left')), [('react', 'stuck_left')])
+        self.assertEqual(self.brain.step(obs(20)), [('react', 'put_down')])
+
+    def test_falling_has_top_priority(self):
+        self.assertEqual(self.brain.step(obs(1, falling=True, picked_up=True)), [('react', 'falling')])
+
+    def test_put_on_charger_after_being_carried(self):
+        self.brain.step(obs(1))                          # off the charger
+        self.brain.step(obs(2, picked_up=True))
+        self.assertEqual(self.brain.step(obs(4, on_charger=True)), [('react', 'placed_on_charger')])
+        self.assertEqual(self.brain.step(obs(5, on_charger=True)), [])
+
+    def test_critical_battery_goes_home_when_possible(self):
+        self.brain.step(obs(1))
+        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5, charger_known=True)),
+                         [('react', 'battery_critical'), ('recharge',)])
+        self.assertEqual(self.brain.step(obs(3, battery_voltage=3.5, charger_known=True, docking=True)), [])
+        self.assertEqual(self.brain.state, 'recharging')
+        # Failed return: retried only after the cooldown.
+        self.assertEqual(self.brain.step(obs(10, battery_voltage=3.5, charger_known=True)), [('react', 'battery_critical')])
+        self.assertEqual(self.brain.step(obs(93, battery_voltage=3.5, charger_known=True)),
+                         [('react', 'battery_critical'), ('recharge',)])
+
+    def test_critical_battery_without_known_charger_asks_for_help(self):
+        self.brain.step(obs(1))
+        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5)), [('react', 'battery_critical')])
+        self.assertIn('chargeur', self.brain.reason)
+        self.assertEqual(self.brain.step(obs(3, battery_voltage=3.5)), [])
+        # Tired, but still answers a touch.
+        self.assertEqual(self.brain.step(obs(4, battery_voltage=3.5, poked=True)), [('react', 'poked')])
+        self.assertEqual(self.brain.step(obs(63, battery_voltage=3.5)), [('react', 'battery_critical')])
+        self.assertEqual(self.brain.step(obs(64, battery_voltage=3.5, on_charger=True))[0], ('react', 'placed_on_charger'))
+
+    def test_low_battery_is_mentioned_now_and_then(self):
+        self.brain.step(obs(1))
+        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.65)), [('react', 'battery_low')])
+        self.assertEqual(self.brain.step(obs(30, battery_voltage=3.65)), [])
+
+    def test_interactions_are_debounced(self):
+        self.brain.step(obs(0.5))
+        self.assertEqual(self.brain.step(obs(1, poked=True)), [('react', 'poked')])
+        self.assertEqual(self.brain.step(obs(2, poked=True)), [])
+        self.assertEqual(self.brain.step(obs(3, cube_tapped=True)), [('react', 'cube')])
+        self.assertEqual(self.brain.step(obs(4, cube_tapped=True)), [])
+        first = self.brain.step(obs(5, face=True))
+        self.assertTrue(any(a[0] == 'react' and a[1].startswith('face_') for a in first), first)
+        self.assertEqual(self.brain.step(obs(6, face=True)), [])
+        second = self.brain.step(obs(51, face=True))
+        self.assertTrue(any(a[0] == 'react' and a[1].startswith('face_') for a in second), second)
+        self.assertNotEqual([a for a in first if a[0] == 'react'], [a for a in second if a[0] == 'react'])
+        self.assertEqual(self.brain.step(obs(52, motion=True)), [('react', 'motion')])
+        self.assertEqual(self.brain.step(obs(53, motion=True)), [])
+
+    def test_busy_reaction_is_not_interrupted_by_social_events(self):
+        self.brain.step(obs(0.5))
+        self.assertEqual(self.brain.step(obs(1, poked=True, busy=True)), [])
+        self.assertEqual(self.brain.step(obs(2, picked_up=True, busy=True)), [('react', 'picked_up')])
+
+    def test_search_needs_camera_wheels_and_being_off_the_charger(self):
+        self.assertEqual(self.brain.step(obs(13, camera_ok=True, on_charger=True)), [])
+        self.assertEqual(self.brain.step(obs(14, camera_ok=True, wheels_allowed=False)), [])
+        self.assertEqual(self.brain.step(obs(15)), [])
+        self.assertEqual(self.brain.step(obs(16, camera_ok=True)), [('search',)])
+        self.assertEqual(self.brain.step(obs(17, camera_ok=True, searching=True)), [])
+        self.assertEqual(self.brain.step(obs(18, camera_ok=True)), [])
+        self.assertEqual(self.brain.step(obs(40, camera_ok=True)), [('search',)])
+
+    def test_idle_life_between_20_and_40_seconds(self):
+        brain = CompanionBrain(random.Random(2))
+        brain.start(0)
+        times = []
+        for t in range(0, 200):
+            for action in brain.step(obs(t, on_charger=t >= 100)):
+                if action in (('react', 'bored'), ('react', 'idle_on_charger'), ('react', 'fun')):
+                    times.append((t, action))
+        gaps = [b[0] - a[0] for a, b in zip(times, times[1:])]
+        self.assertTrue(times and all(20 <= g <= 41 for g in gaps), times)
+        self.assertIn(times[0][1], (('react', 'bored'), ('react', 'fun')))
+        self.assertIn(times[-1][1], (('react', 'idle_on_charger'), ('react', 'fun')))
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+class ChargerDecisionTests(unittest.TestCase):
+    def setUp(self):
+        self.brain = CompanionBrain(random.Random(1))
+        self.brain.start(0)
+        self.brain.next_idle_at = 1e9
+
+    def test_leaves_the_charger_once_charging_stopped_for_a_while(self):
+        self.assertEqual(self.brain.step(obs(1, on_charger=True, charging=True)), [])
+        self.assertEqual(self.brain.step(obs(100, on_charger=True, charging=False)), [])
+        self.assertEqual(self.brain.step(obs(129, on_charger=True, charging=False)), [])
+        # Charging stopped 30 s ago, but not yet the minimum time on the charger.
+        self.assertEqual(self.brain.step(obs(131, on_charger=True, charging=False)), [])
+        self.assertEqual(self.brain.step(obs(902, on_charger=True, charging=False)), [('leave_charger',)])
+        self.assertEqual(self.brain.step(obs(903, on_charger=True, charging=False)), [])     # retry later only
+
+    def test_leaves_after_a_long_charge_but_never_without_wheels(self):
+        self.assertEqual(self.brain.step(obs(1, on_charger=True, charging=True, wheels_allowed=False)), [])
+        self.assertEqual(self.brain.step(obs(3700, on_charger=True, charging=True, wheels_allowed=False)), [])
+        self.assertEqual(self.brain.step(obs(3701, on_charger=True, charging=True)), [('leave_charger',)])
+
+    def test_failed_visual_searches_are_spaced_out(self):
+        self.brain.step(obs(1))
+        starts = [t for t in range(2, 1500) if ('find_charger',) in self.brain.step(
+            obs(t, battery_voltage=3.5, can_find_charger=True))]
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        self.assertEqual(gaps[:4], [90, 150, 240, 360])
+
+    def test_unknown_charger_position_triggers_a_visual_search(self):
+        self.brain.step(obs(1))
+        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5, can_find_charger=True)),
+                         [('react', 'battery_critical'), ('find_charger',)])
+        self.assertIn('cherche', self.brain.reason)
+
+
+class ExploreAndSleepTests(unittest.TestCase):
+    def setUp(self):
+        self.brain = CompanionBrain(random.Random(1))
+        self.brain.start(0)
+        self.brain.next_idle_at = 1e9
+
+    def test_explores_off_the_charger_when_allowed_and_waits_while_exploring(self):
+        self.assertEqual(self.brain.step(obs(20, can_explore=False)), [])
+        self.assertEqual(self.brain.step(obs(21, can_explore=True)), [('explore',)])
+        self.assertEqual(self.brain.step(obs(22, can_explore=True, exploring=True)), [])
+        # A face interrupts the wander.
+        actions = self.brain.step(obs(23, can_explore=True, exploring=True, face=True))
+        self.assertEqual(actions[0], ('stop_search',))
+        self.assertTrue(any(a[0] == 'react' and a[1].startswith('face_') for a in actions))
+        # It stays with the person a while before wandering again.
+        self.assertNotIn(('explore',), self.brain.step(obs(30, can_explore=True)))
+        self.assertIn(('explore',), self.brain.step(obs(200, can_explore=True)))
+        # Not on the charger, not without wheels.
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        self.assertNotIn(('explore',), brain.step(obs(30, can_explore=True, on_charger=True)))
+        self.assertNotIn(('explore',), brain.step(obs(31, can_explore=True, wheels_allowed=False)))
+
+    def test_sleeps_while_charging_after_a_quiet_while(self):
+        self.brain.step(obs(1, on_charger=True, charging=True))
+        self.assertNotIn(('sleep',), self.brain.step(obs(30, on_charger=True, charging=True)))
+        self.brain.step(obs(31, on_charger=True, charging=True, poked=True))      # touched: later
+        self.assertNotIn(('sleep',), self.brain.step(obs(60, on_charger=True, charging=True)))
+        self.assertEqual(self.brain.step(obs(80, on_charger=True, charging=True)), [('sleep',)])
+        self.brain.woke(100)
+        self.assertNotIn(('sleep',), self.brain.step(obs(120, on_charger=True, charging=True)))
+        self.assertEqual(self.brain.step(obs(150, on_charger=True, charging=True)), [('sleep',)])
+
+    def test_no_sleep_once_charged(self):
+        self.brain.step(obs(1, on_charger=True, charging=False))
+        for t in range(2, 100, 5):
+            self.assertNotIn(('sleep',), self.brain.step(obs(t, on_charger=True, charging=False,
+                                                             wheels_allowed=False)))
+
+
+class FaceVarietyTests(unittest.TestCase):
+    def setUp(self):
+        self.brain = CompanionBrain(random.Random(4))
+        self.brain.start(0)
+        self.brain.next_idle_at = 1e9
+
+    def test_face_reactions_vary_and_never_repeat_back_to_back(self):
+        modes, t = [], 1.0
+        for _ in range(12):
+            actions = self.brain.step(obs(t, face=True, camera_ok=True))
+            modes.append(next(a[1] for a in actions if a[0] == 'react'))
+            t += CompanionBrain.GREETING_COOLDOWN + 1
+        self.assertEqual(set(modes), {'face_greet', 'face_track', 'face_play'})
+        self.assertTrue(all(a != b for a, b in zip(modes, modes[1:])))
+        tracks = [a for a in self.brain.step(obs(t, face=True)) if a[0] == 'track_face']
+        for a in tracks:
+            self.assertTrue(CompanionBrain.TRACK_MIN <= a[1] <= CompanionBrain.TRACK_MAX)
+
+    def test_calls_back_someone_who_left_a_few_times_only(self):
+        self.brain.step(obs(1, face=True, camera_ok=True))
+        self.assertEqual(self.brain.step(obs(10, camera_ok=True)), [])           # too soon
+        calls = [t for t in range(21, 400, 5) if ('react', 'attention') in self.brain.step(obs(t, camera_ok=True))]
+        self.assertEqual(len(calls), CompanionBrain.MAX_ATTENTION)
+        self.assertTrue(all(t <= 1 + CompanionBrain.ATTENTION_WINDOW for t in calls))
+        self.assertTrue(all(b - a >= CompanionBrain.ATTENTION_COOLDOWN for a, b in zip(calls, calls[1:])))
+        # Without the camera nobody can be missed.
+        brain = CompanionBrain(random.Random(4))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        brain.step(obs(1, face=True))
+        self.assertNotIn(('react', 'attention'), brain.step(obs(30)))
+
+
+class TooCloseTests(unittest.TestCase):
+    def test_too_close_reactions_vary_and_only_back_away_when_free_to_move(self):
+        brain = CompanionBrain(random.Random(5))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        modes, backs, t = [], 0, 1.0
+        for _ in range(10):
+            actions = brain.step(obs(t, face=True, face_close=True, camera_ok=True))
+            react = next(a[1] for a in actions if a[0] == 'react')
+            self.assertTrue(react.startswith('too_close_'))
+            self.assertNotIn(('react', 'face_greet'), actions)
+            modes.append(react)
+            backs += ('back_away',) in actions
+            self.assertEqual(('back_away',) in actions, react == 'too_close_scared')
+            t += CompanionBrain.CLOSE_COOLDOWN + 1
+        self.assertEqual(len(set(modes)), 3)
+        self.assertTrue(all(a != b for a, b in zip(modes, modes[1:])))
+        self.assertGreater(backs, 0)
+        # On the charger or without wheels: no backing away.
+        for kw in ({'on_charger': True}, {'wheels_allowed': False}):
+            brain = CompanionBrain(random.Random(5))
+            brain.start(0)
+            brain.next_idle_at = 1e9
+            for k in range(6):
+                self.assertNotIn(('back_away',), brain.step(obs(1 + 13 * k, face=True, face_close=True, **kw)))
+
+
+class CubeDecisionTests(unittest.TestCase):
+    def test_cube_in_view_starts_a_game_off_the_charger_and_waits_for_it(self):
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        self.assertEqual(brain.step(obs(1, cube_seen=True)), [('react', 'cube_seen'), ('play_cube',)])
+        self.assertEqual(brain.step(obs(2, cube_seen=True, cube_playing=True, face=True)), [])
+        self.assertEqual(brain.step(obs(10, cube_seen=True)), [])                 # cooldown
+        self.assertEqual(brain.step(obs(95, cube_seen=True)), [('react', 'cube_seen'), ('play_cube',)])
+        on_charger = CompanionBrain(random.Random(1))
+        on_charger.start(0)
+        on_charger.next_idle_at = 1e9
+        self.assertEqual(on_charger.step(obs(1, cube_seen=True, on_charger=True)), [('react', 'cube_seen')])
+
+
+class CubeSearchDecisionTests(unittest.TestCase):
+    def test_cube_moved_out_of_view_is_looked_for(self):
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        self.assertEqual(brain.step(obs(1, cube_tapped=True, camera_ok=True)),
+                         [('react', 'cube'), ('look_for_cube',)])
+        self.assertEqual(brain.step(obs(10, cube_tapped=True, camera_ok=True, cube_recently_seen=True)),
+                         [('react', 'cube')])
+        docked = CompanionBrain(random.Random(1))
+        docked.start(0)
+        docked.next_idle_at = 1e9
+        docked.step(obs(0.5, on_charger=True, charging=True))
+        self.assertEqual(docked.step(obs(1, cube_tapped=True, camera_ok=True, on_charger=True, charging=True)),
+                         [('react', 'cube')])

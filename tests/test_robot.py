@@ -1,0 +1,456 @@
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from cozmonaute.robot import RobotSession, RobotError
+
+
+class Connection:
+    CONNECTED = 3
+    state = 3
+    def __init__(self): self.sent = []
+    def send(self, packet): self.sent.append(packet)
+
+
+class FakeRobot:
+    def __init__(self):
+        self.conn = Connection()
+        self.commands = []
+        self.robot_status = 0
+        self.battery_voltage = 4.0
+    def drive_wheels(self, left, right): self.commands.append(('drive', left, right))
+    def stop_all_motors(self): self.commands.append(('stop',))
+    def cancel_anim(self): self.commands.append(('cancel',))
+    def set_head_angle(self, angle): self.commands.append(('head', angle))
+    def set_volume(self, value): self.commands.append(('volume', value))
+    def disconnect(self): self.commands.append(('disconnect',))
+    def stop(self): self.commands.append(('close',))
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        self.session = RobotSession()
+        self.client = FakeRobot()
+        self.session.client = self.client
+        self.session.phase = 'connected'
+        self.session.state_at = time.monotonic()
+
+    def tearDown(self): self.session.close()
+
+    def test_wheels_stop_when_lease_expires(self):
+        self.session.command('drive', {'left': 30, 'right': 20})
+        time.sleep(.85)
+        self.assertEqual(self.client.commands[:2], [('drive', 30, 20), ('stop',)])
+
+    def test_builtin_animation_dispatches_preprocessed_clip_and_interrupts_companion(self):
+        from pycozmo.anim import PreprocessedClip
+        self.client.enable_animations = Mock()
+        self.client.play_anim_ppclip = Mock()
+        self.session.brain.start(time.monotonic())
+        self.session.command('animation', {'name': 'rea:bonjour'})
+        self.assertFalse(self.session.brain.enabled)
+        self.assertIn(('stop',), self.client.commands)
+        self.client.enable_animations.assert_called_once_with(True)
+        clip = self.client.play_anim_ppclip.call_args.args[0]
+        self.assertIsInstance(clip, PreprocessedClip)
+        self.assertTrue(clip.keyframes)
+
+    def test_values_rejected_before_sending(self):
+        for value in (81, float('nan'), True, '20'):
+            with self.assertRaises(ValueError):
+                self.session.command('drive', {'left': value, 'right': 0})
+        self.assertEqual(self.client.commands, [])
+
+    def test_volume_scales_percent_and_rejects_invalid_values(self):
+        for percent, expected in [(0, 0), (50, 32768), (100, 65535)]:
+            self.session.command('volume', {'percent': percent})
+            self.assertEqual(self.client.commands[-1], ('volume', expected))
+            self.assertEqual(self.session.volume_percent, percent)
+        count = len(self.client.commands)
+        for value in (-1, 101, True, '50', 12.5, None):
+            with self.assertRaises(ValueError):
+                self.session.command('volume', {'percent': value})
+        self.assertEqual(len(self.client.commands), count)
+
+    def test_camera_frame_in_flight_after_disable_is_dropped(self):
+        from PIL import Image
+        self.client.enable_camera = lambda enabled: None
+        self.session.command('camera', {'enabled': True})
+        self.session._on_image(self.client, Image.new('L', (8, 8)))
+        self.assertTrue(self.session.image)
+        self.session.command('camera', {'enabled': False})
+        self.session._on_image(self.client, Image.new('L', (8, 8)))
+        self.assertIsNone(self.session.image)
+
+    def test_stop_and_disconnect(self):
+        self.session.command('drive', {'left': 1, 'right': 1})
+        self.session.disconnect()
+        self.assertEqual(self.client.commands[-3:], [('stop',), ('disconnect',), ('close',)])
+        with self.assertRaises(RobotError): self.session.command('stop', {})
+
+    def test_reject_stale_connection(self):
+        self.client.conn.state = 1
+        with self.assertRaises(RobotError): self.session.command('drive', {'left': 1, 'right': 1})
+        self.assertEqual(self.client.commands, [])
+
+    def test_retry_after_connection_error(self):
+        self.session.client = None
+        self.session.phase = 'error'
+        self.session.error = 'Échec précédent'
+        with patch('cozmonaute.robot.threading.Thread') as thread:
+            self.session.connect()
+            self.assertEqual(self.session.phase, 'connecting')
+            self.assertIsNone(self.session.error)
+            thread.return_value.start.assert_called_once()
+
+    def test_retry_waits_for_previous_cleanup(self):
+        self.session.phase = 'error'
+        with self.assertRaisesRegex(RobotError, 'précédente'):
+            self.session.connect()
+
+    def test_stale_telemetry_disables_commands_and_reports_lost(self):
+        self.session.state_at = time.monotonic() - 10
+        self.assertEqual(self.session.status()['phase'], 'lost')
+        with self.assertRaises(RobotError):
+            self.session.command('drive', {'left': 1, 'right': 1})
+        self.session.command('stop', {})
+        self.assertEqual(self.client.commands, [('cancel',), ('stop',)])
+
+    def test_watchdog_stops_on_loss_of_telemetry(self):
+        self.session.state_at = time.monotonic() - 10
+        time.sleep(.3)
+        self.assertIn(('stop',), self.client.commands)
+        self.assertIn(('cancel',), self.client.commands)
+
+    def test_face_follow_moves_head_only_with_fresh_telemetry(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.autonomy = True
+        self.client.head_angle = SimpleNamespace(radians=0.0)
+        self.client.lift_position = SimpleNamespace(height=SimpleNamespace(mm=32.0))
+        self.session._on_detection([[20, 60, 30, 30]], 100, 100, time.monotonic())
+        self.assertEqual(self.client.commands[0][0], 'head')
+        self.assertEqual(len(self.client.commands), 1)
+        self.session.last_auto_move = 0
+        self.session.state_at = time.monotonic() - 10
+        self.session._on_detection([[20, 60, 30, 30]], 100, 100, time.monotonic())
+        self.assertEqual(len(self.client.commands), 1)
+
+    def test_search_stops_wheels_on_face_and_keeps_tracking(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = True
+        self.session.autonomy = True
+        self.client.head_angle = SimpleNamespace(radians=0.0)
+        self.client.lift_position = SimpleNamespace(height=SimpleNamespace(mm=32.0))
+        with self.session.lock:
+            self.session.face_time = time.monotonic()
+            self.session.command('search', {'enabled': True})
+            self.session._search_tick(time.monotonic())
+            self.assertTrue(self.session.search_wheels_active)
+            self.session._on_detection([[25, 25, 50, 50]], 100, 100, time.monotonic())
+            self.assertFalse(self.session.searching)
+            self.assertTrue(self.session.autonomy)
+            self.assertIn(('drive', 0, 0), self.client.commands)
+
+    def test_search_rejects_charger_and_stops_on_cliff(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        self.session.face_time = time.monotonic()
+        with self.session.lock:
+            self.client.robot_status = 0x1000
+            with self.assertRaises(RobotError): self.session.command('search', {'enabled': True})
+            self.client.robot_status = 0
+            self.session.command('search', {'enabled': True})
+            self.session._search_tick(time.monotonic())
+            self.client.robot_status = 0x4000
+            self.session._search_tick(time.monotonic())
+            self.assertFalse(self.session.searching)
+            self.assertEqual(self.client.commands[-1], ('drive', 0, 0))
+
+    def test_search_stops_when_camera_stale(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        with self.session.lock:
+            self.session.face_time = time.monotonic()
+            self.session.command('search', {'enabled': True})
+            self.session._search_tick(time.monotonic())
+            self.session.face_time -= 3
+            self.session._search_tick(time.monotonic())
+            self.assertFalse(self.session.searching)
+            self.assertEqual(self.client.commands[-1], ('drive', 0, 0))
+
+    def test_search_stops_at_time_limit(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        with self.session.lock:
+            self.session.face_time = time.monotonic()
+            self.session.command('search', {'enabled': True})
+            self.session._search_tick(time.monotonic())
+            self.session.search_started -= self.session.SEARCH_LIMIT
+            self.session._search_tick(time.monotonic())
+            self.assertFalse(self.session.searching)
+            self.assertEqual(self.client.commands[-1], ('drive', 0, 0))
+
+    def test_search_sweeps_both_directions_and_changes_position(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        with self.session.lock:
+            self.session.face_time = time.monotonic()
+            self.session.command('search', {'enabled': True})
+            for step in range(10):
+                now = time.monotonic() + step * 1.25
+                self.session.state_at = self.session.face_time = now
+                self.session.search_wheels_active = False
+                self.session._search_tick(now)
+            moves = [cmd[1:] for cmd in self.client.commands if cmd[0] == 'drive']
+            self.assertEqual(moves.count((-35, 35)), 4)
+            self.assertEqual(moves.count((35, -35)), 4)
+            self.assertIn((35, 35), moves)
+            self.assertIn((-35, -35), moves)
+
+    def test_companion_explores_then_manual_control_preempts(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        self.client.set_lift_height = lambda mm: None
+        self.client.set_head_angle = lambda rad: None
+        self.client.cancel_anim = lambda: None
+        self.client.enable_camera = lambda enabled: None
+        self.client.pose = SimpleNamespace(position=SimpleNamespace(x=0.0, y=0.0), origin_id=1,
+                                           rotation=SimpleNamespace(angle_z=SimpleNamespace(radians=0.0)))
+        self.client.pose_frame_id = 1
+        self.client.left_wheel_speed = self.client.right_wheel_speed = SimpleNamespace(mmps=0.0)
+        self.client.head_angle = SimpleNamespace(radians=0.0)
+        self.client.lift_position = SimpleNamespace(height=SimpleNamespace(mm=32.0))
+        with self.session.lock:
+            now = time.monotonic()
+            self.session.state_at = self.session.face_time = now
+            self.session.brain.start(now - 20)
+            self.session._brain_tick(now)
+            self.assertIsNotNone(self.session.explore)
+            self.assertTrue(self.session.status()['companion']['exploring'])
+            for k in range(30):
+                self.session.state_at = now + .1 * k
+                self.session._explore_tick(now + .1 * k)
+            self.assertTrue(any(cmd[0] == 'drive' for cmd in self.client.commands))
+            self.session.command('drive', {'left': 10, 'right': 10})
+            self.assertFalse(self.session.brain.enabled)
+            self.assertIsNone(self.session.explore)
+
+    def test_companion_sleeps_on_the_charger_and_wakes_when_touched_lifted_or_charged(self):
+        wakes = []
+        self.session._start_lifecycle = lambda kind, client, disconnect_after=False: wakes.append(kind)
+        with self.session.lock:
+            now = time.monotonic()
+            self.session.brain.start(now)
+            for flags, setup, expected in [
+                    (0x3000, lambda: setattr(self.session, 'poked_at', now), 'touché'),
+                    (0x3008, lambda: None, 'soulevé'),
+                    (0x0000, lambda: None, 'plus sur le chargeur')]:
+                self.session.lifecycle, self.session.poked_at = 'asleep', None
+                self.session.companion_sleep_full_since = None
+                self.session.companion_slept_at = now
+                self.client.robot_status = flags
+                self.session.state_at = now
+                setup()
+                self.session._companion_sleep_tick(now)
+                self.assertEqual(wakes[-1], 'wake')
+                self.assertIn(expected, self.session.event_journal.records()[-1]['message'])
+            # Charged: charging stopped for 30 s.
+            self.session.lifecycle, count = 'asleep', len(wakes)
+            self.client.robot_status = 0x1000
+            self.session.state_at = now
+            self.session._companion_sleep_tick(now)
+            self.session.state_at = now + 31
+            self.session._companion_sleep_tick(now + 20)
+            self.assertEqual(len(wakes), count)
+            self.session._companion_sleep_tick(now + 31)
+            self.assertEqual(len(wakes), count + 1)
+            self.assertIn('chargée', self.session.event_journal.records()[-1]['message'])
+
+    def test_face_follow_turns_the_body_toward_the_face_only_when_asked(self):
+        with self.session.lock:
+            now = time.monotonic()
+            self.session.brain.start(now)
+            self.client.robot_status = 0
+            self.session._follow_face_with_body(self.client, .3, now)          # not asked: nothing
+            self.assertFalse([c for c in self.client.commands if c[0] == 'drive'])
+            self.session.face_follow_until = now + 5
+            self.session._follow_face_with_body(self.client, .3, now)          # face on the right
+            self.assertEqual([c for c in self.client.commands if c[0] == 'drive'][-1][1:], (22.0, -22.0))
+            self.session._follow_face_with_body(self.client, -.3, now)         # on the left
+            self.assertEqual([c for c in self.client.commands if c[0] == 'drive'][-1][1:], (-22.0, 22.0))
+            count = len(self.client.commands)
+            self.session._follow_face_with_body(self.client, .05, now)         # centered
+            self.client.robot_status = 0x1000
+            self.session._follow_face_with_body(self.client, .3, now)          # on the charger: head only
+            self.assertEqual(len(self.client.commands), count)
+
+    def test_close_or_fast_approaching_face_is_noticed_and_backing_away_is_short(self):
+        s = self.session
+        s._note_face_size(.2, 0.0)
+        self.assertIsNone(s.face_close_at)
+        s._note_face_size(.3, 1.0)                     # +50 % within 1.5 s: leaning in
+        self.assertEqual(s.face_close_at, 1.0)
+        s.face_close_at = None
+        s._note_face_size(.31, 5.0)
+        s._note_face_size(.33, 5.5)                    # slow growth: fine
+        self.assertIsNone(s.face_close_at)
+        s._note_face_size(.5, 9.0)                     # very close
+        self.assertEqual(s.face_close_at, 9.0)
+        with s.lock:
+            s.brain.start(0)
+            self.client.robot_status = 0
+            now = time.monotonic()
+            s._back_away(self.client, now)
+            self.assertEqual([c for c in self.client.commands if c[0] == 'drive'][-1][1:], (-40.0, -40.0))
+            self.assertAlmostEqual(s.drive_deadline, now + 1.5)
+            count = len(self.client.commands)
+            self.client.robot_status = 0x1000
+            s._back_away(self.client, now)              # never off the charger backwards
+            self.assertEqual(len(self.client.commands), count)
+
+    def test_companion_search_is_rotation_only_and_manual_control_preempts(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        self.session.companion_explore = False
+        with self.session.lock:
+            now = time.monotonic()
+            self.session.state_at = self.session.face_time = now
+            self.session.brain.start(now - 13)
+            self.session._brain_tick(now)
+            self.assertTrue(self.session.searching)
+            self.session._search_tick(time.monotonic())
+            drive = [cmd for cmd in self.client.commands if cmd[0] == 'drive'][-1]
+            self.assertEqual(drive[1], -drive[2])
+            self.session.command('drive', {'left': 10, 'right': 10})
+            self.assertFalse(self.session.brain.enabled)
+            self.assertFalse(self.session.searching)
+
+    def test_companion_reacts_when_picked_up_and_stops_its_wheels(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        self.session.camera_enabled = self.session.autonomy = True
+        reactions = []
+        self.session._companion_react = lambda situation, client, now: reactions.append(situation)
+        with self.session.lock:
+            now = time.monotonic()
+            self.session.state_at = self.session.face_time = now
+            self.session.brain.start(now)
+            self.session.searching = self.session.search_wheels_active = True
+            self.client.robot_status = 0x8
+            self.session._brain_tick(now)
+            self.assertTrue(self.session.brain.enabled)
+            self.assertEqual(reactions, ['picked_up'])
+            self.assertFalse(self.session.searching)
+            self.assertIn(('drive', 0, 0), self.client.commands)
+
+    def test_companion_resumes_after_a_link_loss_but_not_after_a_user_stop(self):
+        self.client.enable_camera = lambda enabled: None
+        with patch('cozmonaute.vision.FaceVision', side_effect=RuntimeError('no camera')):
+            self.session.command('companion', {'enabled': True})
+            self.assertTrue(self.session.brain.enabled)
+            with self.session.lock:
+                self.session._stop_companion('Télémétrie perdue', keep_wanted=True)
+                self.assertFalse(self.session.brain.enabled)
+                self.session.state_at = time.monotonic()
+                self.session._companion_resume_tick(time.monotonic())
+            self.assertTrue(self.session.brain.enabled)
+            self.session.command('companion', {'enabled': False})
+            with self.session.lock:
+                self.session._companion_resume_tick(time.monotonic())
+            self.assertFalse(self.session.brain.enabled)
+
+    def test_object_events_are_only_recorded_for_current_robot(self):
+        packet = SimpleNamespace(factory_id=123, object_type=SimpleNamespace(name='Cube'), rssi=-50)
+        self.session._on_object_available(FakeRobot(), packet)
+        self.assertEqual(self.session.objects, {})
+        self.session._on_object_available(self.client, packet)
+        self.assertEqual(self.session.objects[123]['type'], 'Cube')
+
+    def test_real_pycozmo_packet_dispatch_reaches_cube_handler(self):
+        import pycozmo
+        from pycozmo.protocol_encoder import ObjectAvailable, RobotPoked
+        client = pycozmo.Client(auto_initialize=False)
+        prior = self.session.client
+        try:
+            self.session.client = client
+            client.add_handler(ObjectAvailable, self.session._on_object_available)
+            client.add_handler(RobotPoked, self.session._on_poked)
+            client.conn._on_packet_received(ObjectAvailable(factory_id=123, object_type=1, rssi=-45))
+            client.conn._on_packet_received(RobotPoked())
+            self.assertEqual(self.session.objects[123]['type_value'], 1)
+            self.assertGreater(self.session.poked_at, 0)
+        finally:
+            self.session.client = prior
+            client.conn.sock.close()
+
+    def test_cube_connection_and_reaction(self):
+        from pycozmo.protocol_encoder import ObjectAvailable, ObjectConnectionState, ObjectTapped
+        available = ObjectAvailable(factory_id=123, object_type=1, rssi=-50)
+        self.session._on_object_available(self.client, available)
+        with self.session.lock:
+            self.session._connect_available_cube(self.client, time.monotonic())
+            self.assertEqual(len(self.client.conn.sent), 1)
+            self.session._connect_available_cube(self.client, time.monotonic())
+            self.assertEqual(len(self.client.conn.sent), 1)
+            self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=7, factory_id=123, object_type=1, connected=True))
+            self.session._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+            self.assertGreater(self.session.cube_signal_at, 0)
+            self.session.command('cube_lights', {'object_id': 7, 'color': 'blue'})
+            self.assertEqual(len(self.client.conn.sent), 3)
+
+    def test_saved_cube_is_preferred_and_reported(self):
+        from pycozmo.protocol_encoder import ObjectAvailable
+        self.session.saved_cube_reader = lambda conn, timeout: {
+            'Block_LIGHTCUBE1': 0, 'Block_LIGHTCUBE2': 456, 'Block_LIGHTCUBE3': 0}
+        self.session._read_saved_cubes(self.client)
+        self.assertEqual((self.session.saved_cubes, self.session.saved_cubes_state), ({456: 2}, 'read'))
+        for ident in (123, 456):
+            self.session._on_object_available(self.client, ObjectAvailable(factory_id=ident, object_type=1, rssi=-40))
+        with self.session.lock:
+            self.session._connect_available_cube(self.client, time.monotonic())
+        self.assertEqual(self.client.conn.sent[-1].factory_id, 456)
+        self.session.phase = 'disconnected'  # status() without fake telemetry
+        status = self.session.status()
+        self.session.phase = 'connected'
+        self.assertEqual(status['saved_cubes'], {'state': 'read', 'count': 1})
+        self.assertEqual({o['factory_id']: o['saved'] for o in status['objects']}, {123: False, 456: True})
+
+    def test_saved_cube_read_failure_or_stale_client_changes_nothing(self):
+        def failing(conn, timeout): raise RuntimeError('NV')
+        self.session.saved_cube_reader = failing
+        self.session._read_saved_cubes(self.client)
+        self.assertEqual((self.session.saved_cubes, self.session.saved_cubes_state), ({}, 'failed'))
+        self.session.saved_cube_reader = lambda conn, timeout: {'Block_LIGHTCUBE1': 9}
+        self.session._read_saved_cubes(FakeRobot())
+        self.assertEqual(self.session.saved_cubes, {})
+        self.session.saved_cube_reader = lambda conn, timeout: {'Block_LIGHTCUBE1': 0}
+        self.session._read_saved_cubes(self.client)
+        self.assertEqual(self.session.saved_cubes_state, 'empty')
+        self.assertEqual(self.client.conn.sent, [])
+
+    def test_cube_connect_rejects_unannounced_or_non_cube(self):
+        from pycozmo.protocol_encoder import ObjectAvailable
+        self.session._on_object_available(self.client, ObjectAvailable(factory_id=555, object_type=13, rssi=-50))
+        with self.assertRaises(RobotError):
+            self.session.command('cube_connect', {'factory_id': 555})
+        with self.assertRaises(RobotError):
+            self.session.command('cube_connect', {'factory_id': 999})
+        self.assertEqual(self.client.conn.sent, [])
+
+    def test_companion_does_not_replace_an_already_connected_cube(self):
+        from pycozmo.protocol_encoder import ObjectAvailable, ObjectConnectionState
+        self.session._on_object_available(self.client.conn, ObjectAvailable(factory_id=123, object_type=1, rssi=-50))
+        self.session._on_object_available(self.client.conn, ObjectAvailable(factory_id=456, object_type=2, rssi=-50))
+        self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=1, factory_id=123, object_type=1, connected=True))
+        self.session._connect_available_cube(self.client, time.monotonic())
+        self.assertEqual(self.client.conn.sent, [])
+
+    def test_face_observation_is_debounced(self):
+        self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+        now = time.monotonic()
+        self.session._on_detection([[1, 1, 20, 20]], 100, 100, now)
+        self.session._on_detection([], 100, 100, now + .1)
+        self.session._on_detection([[1, 1, 20, 20]], 100, 100, now + .2)
+        self.assertEqual(sum(event['message'] == 'Visage détecté' for event in self.session.events), 1)
+        self.assertEqual(self.session.last_face_seen_at, now + .2)
+
+if __name__ == '__main__': unittest.main()
