@@ -1,0 +1,29 @@
+[project]
+name = "cozmonaute"
+version = "0.1.0"
+description = "Appli compagnon pour le robot Cozmo : pilotage, mode compagnon, cubes et studio, en local via PyCozmo."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pycozmo",
+    "numpy",
+    "pillow",
+    "opencv-contrib-python-headless>=4.12,<5",
+]
+
+[project.scripts]
+cozmonaute = "cozmonaute.__main__:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cozmonaute*"]
+
+[tool.setuptools.package-data]
+cozmonaute = ["static/*", "static/fonts/*", "static/icons/*"]
+
+[tool.uv.sources]
+# Fork PyCozmo épinglé par le sous-module third_party/pycozmo.
+pycozmo = { path = "third_party/pycozmo", editable = true }

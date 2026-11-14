@@ -1,0 +1,55 @@
+{
+  "format": "cozmo-rea.program",
+  "version": 2,
+  "name": "Trois passages en couleur",
+  "variables": {
+    "compteur": 0,
+    "pause_ms": 200
+  },
+  "steps": [
+    {
+      "op": "set",
+      "variable": "compteur",
+      "value": 0
+    },
+    {
+      "op": "repeat",
+      "count": 3,
+      "steps": [
+        {
+          "op": "change",
+          "variable": "compteur",
+          "value": 1
+        },
+        {
+          "op": "if",
+          "condition": {
+            "left": {
+              "var": "compteur"
+            },
+            "test": "eq",
+            "right": 3
+          },
+          "then": [
+            {
+              "op": "backpack",
+              "color": "green"
+            }
+          ],
+          "else": [
+            {
+              "op": "backpack",
+              "color": "blue"
+            }
+          ]
+        },
+        {
+          "op": "wait",
+          "ms": {
+            "var": "pause_ms"
+          }
+        }
+      ]
+    }
+  ]
+}

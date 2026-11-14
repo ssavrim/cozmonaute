@@ -1,0 +1,28 @@
+# Environments, caches and local runtime files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+/build/
+*.log
+*.db
+node_modules/
+/dist/
+
+# Original application and resources prepared from it: never redistributed
+/resources/
+/analysis/
+*.apk
+*.obb
+*.wem
+*.bnk
+*.safe
+
+# Extracted or unverified visual assets and local decoder installations
+/cozmonaute/static/*.otf
+/cozmonaute/static/cozmo-icon.png
+/vendor/
+
+# Local secrets (robot Wi-Fi)
+.env

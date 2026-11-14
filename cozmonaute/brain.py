@@ -1,0 +1,368 @@
+"""Companion supervisor: pure decisions from observations; RobotSession owns I/O.
+
+``step`` returns a list of actions, each a tuple:
+    ('react', situation)   play the reaction for that situation (reactions.REACTIONS)
+    ('stop_search',)       stop any wheel motion started by the companion
+    ('search',)            look around for a person (rotation in place)
+    ('explore',)           wander for a while (explore.py): edges and obstacles handled there
+    ('turn_to_face',)      turn head and body toward the face in view (a few seconds)
+    ('track_face', s)      keep the face in view for s seconds
+    ('back_away',)         back up a few centimetres (someone came too close)
+    ('play_cube',)         go and play with the cube in view (cube_play.py)
+    ('look_for_cube',)     turn around looking for the cube that just moved
+    ('recharge',)          drive back to the charger (its pose is known)
+    ('find_charger',)      look around for the charger, then dock
+    ('leave_charger',)     drive off the charger once charged
+    ('sleep',)             fall asleep on the charger while it charges (RobotSession wakes it)
+    ('halt',)              stop everything (link lost)
+Being lifted, flipped or put down is something to react to, not a reason to stop.
+"""
+from dataclasses import dataclass, field
+import random
+
+
+@dataclass(frozen=True)
+class Observation:
+    now: float
+    link_ok: bool
+    camera_ok: bool = False
+    picked_up: bool = False
+    falling: bool = False
+    cliff: bool = False
+    orientation: str = 'upright'
+    on_charger: bool = False
+    battery_voltage: float = 4.0
+    poked: bool = False
+    cube_tapped: bool = False
+    face: bool = False
+    face_close: bool = False           # a face very close, or coming fast
+    cube_seen: bool = False            # a cube marker in view, within reach
+    cube_playing: bool = False         # a cube game is running
+    cube_recently_seen: bool = False   # a cube was in view during the last few seconds
+    motion: bool = False
+    searching: bool = False
+    search_reason: str | None = None
+    exploring: bool = False            # an exploration run is moving the robot
+    busy: bool = False                 # a reaction animation is still playing
+    charger_known: bool = False        # return_to_charger is possible from here
+    docking: bool = False              # a return to the charger (or a search for it) is running
+    charging: bool = False             # the robot reports charging current
+    can_find_charger: bool = False     # camera and marker catalog available for a visual search
+    wheels_allowed: bool = True        # companion may rotate or drive
+    can_explore: bool = False          # companion may wander (setting, and wheels allowed)
+
+
+@dataclass
+class _Memory:
+    orientation: str = 'upright'
+    picked_up: bool = False
+    falling: bool = False
+    on_charger: bool | None = None
+    charger_since: float | None = None
+    full_since: float | None = None
+    disturbed: bool = False            # was held or flipped: react when put back
+    last: dict = field(default_factory=dict)
+
+
+class CompanionBrain:
+    FACE_LOST_DELAY = 12.0
+    GREETING_COOLDOWN = 45.0
+    SEARCH_COOLDOWN = 20.0
+    MAX_SEARCH_ATTEMPTS = 3
+    HELD_REPEAT = 10.0
+    STUCK_REPEAT = 8.0
+    POKE_COOLDOWN = 6.0
+    CUBE_COOLDOWN = 8.0
+    MOTION_COOLDOWN = 30.0
+    IDLE_MIN, IDLE_MAX = 20.0, 40.0
+    # Meeting a face: greet, follow it with the eyes, or invite to play; never the same twice.
+    FACE_MODES = (('greet', .45), ('track', .35), ('play', .20))
+    TRACK_MIN, TRACK_MAX = 8.0, 15.0            # the app tracks a face 8–15 s
+    # Someone was here and left: call them back now and then.
+    ATTENTION_AFTER, ATTENTION_WINDOW = 20.0, 150.0
+    ATTENTION_COOLDOWN = 35.0
+    MAX_ATTENTION = 3
+    # Too close: scared (backs away), wary or annoyed, varied.
+    CLOSE_MODES = (('scared', .4), ('wary', .3), ('annoyed', .3))
+    CLOSE_COOLDOWN = 12.0
+    FUN_CHANCE = .2                   # idle moments that become a little dance or wiggle
+    # Calmer pace (2026-11-14): with constant activity the battery went from 3.8 to 3.6 V in about
+    # 30 min. Longer pauses between wheel activities stretch a session.
+    CUBE_PLAY_COOLDOWN = 90.0
+    # Between explorations: rest, look around, play an idle animation.
+    EXPLORE_REST_MIN, EXPLORE_REST_MAX = 60.0, 150.0
+    # Battery thresholds (V) off the charger; a full battery reads ~4.1–4.6 V.
+    BATTERY_LOW = 3.7
+    BATTERY_CRITICAL = 3.6
+    LOW_REPEAT = 120.0
+    CRITICAL_REPEAT = 60.0
+    RECHARGE_RETRY = 90.0
+    # Leave the charger once charging stopped for a while, or after a long charge.
+    FULL_FOR = 30.0
+    MAX_CHARGE = 3600.0
+    # The charging flag sometimes drops early (left at 3.97 V on 2026-11-14): stay at least this long.
+    MIN_CHARGE = 900.0
+    # A visual search that fails costs battery: wait longer after each failure.
+    SEARCH_RETRY_DELAYS = (90.0, 150.0, 240.0, 360.0)
+    # Charging: fall asleep after this long without anything happening (as the app does).
+    SLEEP_AFTER = 45.0
+
+    def __init__(self, rng=None, battery_low=None, battery_critical=None):
+        self.rng = rng or random.Random()
+        # Adjustable per robot (companion_settings); kept across start/stop.
+        self.battery_low = self.BATTERY_LOW if battery_low is None else battery_low
+        self.battery_critical = self.BATTERY_CRITICAL if battery_critical is None else battery_critical
+        self.enabled = False
+        self.state = 'off'
+        self.reason = 'Mode compagnon désactivé'
+        self.started_at = 0.0
+        self.last_face_at = None
+        self.last_search_at = None
+        self.search_attempts = 0
+        self.was_searching = False
+        self.memory = _Memory()
+        self.next_idle_at = 0.0
+        self.next_explore_at = 0.0
+        self.sleep_ready_at = None
+        self.last_face_mode = None
+        self.last_close_mode = None
+        self.find_attempts = 0
+        self.attention_calls = 0
+
+    def start(self, now):
+        self.__init__(self.rng, self.battery_low, self.battery_critical)
+        self.enabled = True
+        self.started_at = now
+        self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
+        self.next_explore_at = now + self.rng.uniform(5.0, 15.0)
+        self.state, self.reason = 'observing', 'Observation de l’environnement'
+
+    def woke(self, now):
+        """The robot woke up (touched, lifted, charged): stay awake a while before sleeping again."""
+        self.sleep_ready_at = now + self.SLEEP_AFTER
+
+    def stop(self, reason='Mode compagnon arrêté'):
+        self.enabled = False
+        self.state, self.reason = 'off', reason
+
+    def _ready(self, key, now, cooldown):
+        last = self.memory.last.get(key)
+        if last is None or now - last >= cooldown:
+            self.memory.last[key] = now
+            return True
+        return False
+
+    def _set(self, state, reason):
+        self.state, self.reason = state, reason
+
+    def _interactions(self, obs, now, stop_wheels):
+        """Touch, cube, face and motion reactions; None when nothing happened."""
+        if obs.busy:
+            return None
+        if obs.poked or obs.cube_tapped or obs.face:
+            self.sleep_ready_at = now + self.SLEEP_AFTER
+            # Stay with whoever is there instead of wandering off right away.
+            self.next_explore_at = max(self.next_explore_at, now + self.rng.uniform(20.0, 40.0))
+        if obs.poked and self._ready('poke', now, self.POKE_COOLDOWN):
+            self._set('reacting', 'Touché')
+            return stop_wheels + [('react', 'poked')]
+        if obs.cube_tapped and self._ready('cube', now, self.CUBE_COOLDOWN):
+            self._set('reacting', 'Cube manipulé')
+            if (obs.wheels_allowed and not obs.on_charger and not obs.cube_recently_seen and obs.camera_ok
+                    and not obs.cube_playing):
+                # It moved but it is out of view: go and look for it.
+                return stop_wheels + [('react', 'cube'), ('look_for_cube',)]
+            return stop_wheels + [('react', 'cube')]
+        if obs.face_close and self._ready('too_close', now, self.CLOSE_COOLDOWN):
+            self.last_face_at = now
+            modes = [(m, w) for m, w in self.CLOSE_MODES if m != self.last_close_mode]
+            mode = self.rng.choices([m for m, _ in modes], [w for _, w in modes])[0]
+            self.last_close_mode = mode
+            self.memory.last['greet'] = now           # no greeting on top of it
+            self._set('reacting', 'Trop près !')
+            actions = stop_wheels + [('react', 'too_close_' + mode)]
+            if mode == 'scared' and obs.wheels_allowed and not obs.on_charger:
+                actions.append(('back_away',))
+            return actions
+        if obs.face:
+            self.last_face_at = now
+            self.search_attempts = self.attention_calls = 0
+            self._set('interacting', 'Visage détecté')
+            if self._ready('greet', now, self.GREETING_COOLDOWN):
+                mode = self._face_mode()
+                if mode == 'track':
+                    return stop_wheels + [('react', 'face_track'),
+                                          ('track_face', self.rng.uniform(self.TRACK_MIN, self.TRACK_MAX))]
+                if mode == 'play':
+                    return stop_wheels + [('turn_to_face',), ('react', 'face_play')]
+                return stop_wheels + [('turn_to_face',), ('react', 'face_greet')]
+            # Already greeted: a cube in view can still be played with.
+        if obs.cube_seen and not obs.cube_playing and self._ready('cube_seen', now, self.CUBE_PLAY_COOLDOWN):
+            self.next_explore_at = max(self.next_explore_at, now + 20.0)
+            self._set('playing', 'Un cube !')
+            if obs.wheels_allowed and not obs.on_charger:
+                return stop_wheels + [('react', 'cube_seen'), ('play_cube',)]
+            return [('react', 'cube_seen')]
+        if obs.face:
+            return []
+        if obs.motion and not obs.searching and self._ready('motion', now, self.MOTION_COOLDOWN):
+            self._set('reacting', 'Mouvement visible')
+            return [('react', 'motion')]
+        return None
+
+    def _face_mode(self):
+        modes = [(m, w) for m, w in self.FACE_MODES if m != self.last_face_mode]
+        mode = self.rng.choices([m for m, _ in modes], [w for _, w in modes])[0]
+        self.last_face_mode = mode
+        return mode
+
+    def step(self, obs: Observation):
+        if not self.enabled:
+            return []
+        if not obs.link_ok:
+            self.stop('Liaison perdue : mode compagnon arrêté')
+            return [('halt',)]
+        mem, now, actions = self.memory, obs.now, []
+        stop_wheels = [('stop_search',)] if obs.searching or obs.exploring else []
+
+        # 1. Physical events, edge-triggered, highest priority (they interrupt anything).
+        if obs.falling and not mem.falling:
+            mem.falling, mem.disturbed = True, True
+            self._set('reacting', 'Chute détectée')
+            return stop_wheels + [('react', 'falling')]
+        mem.falling = obs.falling
+        if obs.orientation != 'upright':
+            first = obs.orientation != mem.orientation
+            mem.orientation, mem.disturbed = obs.orientation, True
+            self._set('reacting', {'upside_down': 'À l’envers', 'on_back': 'Sur le dos', 'on_face': 'Sur le nez',
+                                   'on_left': 'Sur le côté', 'on_right': 'Sur le côté'}[obs.orientation])
+            if first:
+                self.memory.last['stuck'] = now
+                return stop_wheels + [('react', obs.orientation)]
+            if not obs.busy and self._ready('stuck', now, self.STUCK_REPEAT):
+                stuck = {'on_left': 'stuck_left', 'on_right': 'stuck_right'}.get(obs.orientation, 'stuck_over')
+                return stop_wheels + [('react', stuck)]
+            return stop_wheels
+        if obs.picked_up:
+            if not mem.picked_up:
+                mem.picked_up, mem.disturbed = True, True
+                self.memory.last['held'] = now
+                self._set('reacting', 'Soulevé')
+                return stop_wheels + [('react', 'picked_up')]
+            self._set('held', 'Dans les bras')
+            if not obs.busy and self._ready('held', now, self.HELD_REPEAT):
+                return stop_wheels + [('react', 'held')]
+            return stop_wheels
+        put_back = mem.disturbed
+        mem.picked_up, mem.orientation, mem.disturbed = False, 'upright', False
+        if put_back:
+            if obs.on_charger and mem.on_charger is False:
+                mem.on_charger = True
+                self._set('reacting', 'Posé sur le chargeur')
+                return [('react', 'placed_on_charger')]
+            mem.on_charger = obs.on_charger
+            self._set('reacting', 'Reposé')
+            return [('react', 'put_down')]
+        if obs.on_charger and mem.on_charger is False:
+            mem.on_charger = True
+            self._set('reacting', 'Posé sur le chargeur')
+            return [('react', 'placed_on_charger')]
+        mem.on_charger = obs.on_charger
+
+        # 2. Energy: leave the charger once charged; ask, then go back when low.
+        if obs.on_charger:
+            mem.charger_since = mem.charger_since if mem.charger_since is not None else now
+            mem.full_since = None if obs.charging else (mem.full_since if mem.full_since is not None else now)
+            charged = ((mem.full_since is not None and now - mem.full_since >= self.FULL_FOR
+                        and now - mem.charger_since >= self.MIN_CHARGE)
+                       or now - mem.charger_since >= self.MAX_CHARGE)
+            self.find_attempts = 0
+            if charged and obs.wheels_allowed and not obs.busy and self._ready('leave', now, self.RECHARGE_RETRY):
+                self._set('leaving', 'Batterie chargée : je descends du chargeur')
+                return [('leave_charger',)]
+            if self.sleep_ready_at is None:
+                self.sleep_ready_at = now + self.SLEEP_AFTER
+            if obs.charging and not charged and not obs.busy and now >= self.sleep_ready_at:
+                self.sleep_ready_at = now + self.SLEEP_AFTER
+                self._set('sleeping', 'Je dors pendant la charge')
+                return [('sleep',)]
+        else:
+            mem.charger_since = mem.full_since = None
+            self.sleep_ready_at = None
+        if obs.docking:
+            self._set('recharging', 'Retour au chargeur')
+            return []
+        voltage = obs.battery_voltage
+        if not obs.on_charger and 0 < voltage < self.battery_critical:
+            if obs.charger_known and obs.wheels_allowed and self._ready('recharge', now, self.RECHARGE_RETRY):
+                self._set('recharging', 'Batterie très basse : retour au chargeur')
+                return stop_wheels + [('react', 'battery_critical'), ('recharge',)]
+            delay = self.SEARCH_RETRY_DELAYS[min(max(self.find_attempts - 1, 0), len(self.SEARCH_RETRY_DELAYS) - 1)]
+            if (not obs.charger_known and obs.can_find_charger and obs.wheels_allowed
+                    and self._ready('recharge', now, delay)):
+                self.find_attempts += 1
+                self._set('recharging', 'Batterie très basse : je cherche mon chargeur')
+                return stop_wheels + [('react', 'battery_critical'), ('find_charger',)]
+            self._set('resting', 'Batterie très basse : pose-moi sur mon chargeur'
+                      if not obs.charger_known else 'Batterie très basse')
+            if not obs.busy and self._ready('critical', now, self.CRITICAL_REPEAT):
+                return stop_wheels + [('react', 'battery_critical')]
+            # Still answers touches, cubes and faces, but no longer looks around or idles.
+            interaction = self._interactions(obs, now, stop_wheels)
+            return interaction if interaction is not None else stop_wheels
+        if not obs.on_charger and 0 < voltage < self.battery_low and not obs.busy \
+                and self._ready('low', now, self.LOW_REPEAT):
+            actions.append(('react', 'battery_low'))
+
+        if obs.cube_playing:
+            self._set('playing', 'Je joue avec un cube')
+            return actions
+        if obs.busy:
+            return actions
+        # 3. Interactions.
+        interaction = self._interactions(obs, now, stop_wheels)
+        if interaction is not None:
+            return interaction or actions
+        if actions:
+            return actions
+
+        # 4. Calling back someone who just left, then wandering, then looking for people.
+        if (obs.camera_ok and not obs.exploring and not obs.searching and self.last_face_at is not None
+                and self.ATTENTION_AFTER <= now - self.last_face_at <= self.ATTENTION_WINDOW
+                and self.attention_calls < self.MAX_ATTENTION
+                and self._ready('attention', now, self.ATTENTION_COOLDOWN)):
+            self.attention_calls += 1
+            self._set('calling', 'J’appelle quelqu’un')
+            return [('react', 'attention')]
+        if obs.exploring:
+            self._set('exploring', 'Exploration')
+            return []
+        if obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at:
+            self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX)
+            self._set('exploring', 'Exploration')
+            return [('explore',)]
+        if obs.searching:
+            self.was_searching = True
+            self._set('searching', 'Recherche d’une personne')
+            return []
+        if self.was_searching:
+            self.was_searching = False
+            self.last_search_at = now
+        if obs.camera_ok and obs.wheels_allowed and not obs.on_charger:
+            last_seen = self.last_face_at if self.last_face_at is not None else self.started_at
+            if (now - last_seen >= self.FACE_LOST_DELAY and self.search_attempts < self.MAX_SEARCH_ATTEMPTS
+                    and (self.last_search_at is None or now - self.last_search_at >= self.SEARCH_COOLDOWN)):
+                self.search_attempts += 1
+                self.last_search_at = now
+                self._set('searching', 'Recherche d’une personne')
+                return [('search',)]
+
+        # 5. Idle life.
+        if now >= self.next_idle_at:
+            self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
+            self._set('idle', 'Petite vie au repos')
+            if self.rng.random() < self.FUN_CHANCE:
+                return [('react', 'fun')]
+            return [('react', 'idle_on_charger' if obs.on_charger else 'bored')]
+        self._set('observing', 'Sur le chargeur : je surveille' if obs.on_charger else 'Observation de l’environnement')
+        return []

@@ -1,0 +1,78 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const calls = [], elements = new Map(), listeners = {};
+let game = {state:'idle', active:false, total_rounds:6};
+const views = ['companion', 'explore', 'cubes', 'studio'].map(view => ({
+  dataset:{view}, classList:{toggle(){}}, setAttribute(){}, removeAttribute(){},
+  addEventListener(name, fn){if (name === 'click') this.click = fn;}
+}));
+const panels = views.map((view, index) => ({dataset:{viewPanel:view.dataset.view}, hidden:index !== 0}));
+function element(id) {
+  if (!elements.has(id)) elements.set(id, {id, value: '', dataset: {}, classList: {remove(){}, toggle(){}}, replaceChildren(){}, append(){}, setPointerCapture(){}, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
+  return elements.get(id);
+}
+const context = {console, setInterval(){return 1}, clearInterval(){}, URL, confirm(){return false},
+ document: {getElementById: element, querySelectorAll(selector){return selector === '.activity-nav [data-view]' ? views : selector === '[data-view]' ? [...views,element('workspace')] : selector === '[data-view-panel]' ? panels : []}, addEventListener(){}, createElement(){return {}}},
+ window: {addEventListener(name, fn){listeners[name] = fn}},
+ fetch: async (url, opts) => {
+   calls.push([url, opts]);
+   if (url === '/api/command/game_start') game = {state:'waiting', active:true, object_id:7, round:1, total_rounds:6, level_label:'Rapide', response_s:1.2};
+   if (url === '/api/command/game_stop') game = {state:'cancelled', active:false, total_rounds:6};
+   return {ok:true,json:async()=>url === '/api/status' ? {phase:'connected', lifecycle:'awake', game, vision:{enabled:true,faces:1,autonomy:true}} : {voices:[],animations:[]}};
+ }};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('cozmonaute/static/app.js', 'utf8'), context);
+setImmediate(async () => {
+  assert.equal(element('workspace').dataset.online, 'true', 'connecté : les commandes remplacent les explications');
+  assert.equal(element('hero-title').textContent, 'Cozmo t’a vu !');
+  assert.equal(element('hero-action').textContent, 'Activer le mode compagnon', 'une seule action principale, selon la situation');
+  assert.equal(element('hero-eyes').dataset.state, 'happy');
+  await element('hero-action').onclick();
+  assert.equal(calls.filter(([url]) => url === '/api/command/companion').length, 1);
+  assert.equal(element('workspace').click, undefined, 'le contenu ne doit pas capter les clics de navigation : les panneaux gardent leur état et l’onglet son repère actif');
+  views[2].click();
+  assert.deepEqual(panels.map(panel => panel.hidden), [true, true, false, true], 'un seul espace est visible');
+  listeners.blur();
+  assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, 0, 'le flou sans conduite ne doit pas arrêter le suivi');
+  element('stop').onclick();
+  assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, 1, 'le bouton arrêt doit toujours envoyer un arrêt');
+  element('volume').value = '35';
+  element('volume').oninput();
+  element('volume').onchange();
+  assert.equal(element('volume-value').textContent, '35 %');
+  const volumeRequest = calls.find(([url]) => url === '/api/command/volume');
+  assert.equal(JSON.parse(volumeRequest[1].body).percent, 35);
+  element('game-cube').value = '7';
+  element('game-level').value = '3';
+  vm.runInContext("active = 'forward'; driveTimer = 2", context);
+  await element('game-start').onclick();
+  const gameRequest = calls.find(([url]) => url === '/api/command/game_start');
+  assert.equal(JSON.parse(gameRequest[1].body).object_id, 7);
+  assert.equal(JSON.parse(gameRequest[1].body).level, 3);
+  assert.equal(element('game-level').disabled, true);
+  assert.equal(element('game-start').disabled, true);
+  assert.equal(element('game-stop').disabled, false);
+  assert.equal(vm.runInContext('active', context), null, 'une partie externe termine les renouvellements de conduite sans arrêter le jeu');
+  assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, 1);
+  assert.equal(element('hero-action').textContent, 'Voir la partie');
+  views[0].click();
+  element('hero-action').onclick();
+  assert.deepEqual(panels.map(panel => panel.hidden), [true, true, false, true], 'l’accueil ramène à la partie en cours');
+  assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, 1, 'changer d’espace sans conduite n’envoie pas d’arrêt');
+  await element('game-stop').onclick();
+  assert.equal(element('game-stop').disabled, true);
+  assert.equal(element('game-stop').hidden, true, 'l’arrêt de partie n’encombre pas l’écran au repos');
+  assert.equal(element('workspace').dataset.visualOpen, 'false', 'les cubes gardent les commandes au premier plan');
+  views[1].click();
+  context.document.activeElement = {tagName:'SUMMARY'};
+  const drivesBefore = calls.filter(([url]) => url === '/api/command/drive').length;
+  listeners.keydown({key:'ArrowUp',preventDefault(){}});
+  assert.equal(calls.filter(([url]) => url === '/api/command/drive').length, drivesBefore, 'les flèches dans un panneau ne pilotent pas le robot');
+  context.document.activeElement = {tagName:'BODY'};
+  element('speed').value = '40';
+  listeners.keydown({key:'ArrowUp',preventDefault(){}});
+  listeners.keyup({key:'ArrowUp',preventDefault(){}});
+  assert.equal(calls.filter(([url]) => url === '/api/command/drive').length, drivesBefore + 1);
+  console.log('Interface : suivi préservé au flou, arrêt explicite envoyé.');
+});

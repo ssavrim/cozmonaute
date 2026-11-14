@@ -1,0 +1,145 @@
+'use strict';
+// Browsable catalog of expressions (animations) and sounds for the Studio.
+// Loaded after app.js; app.js hands over the catalog and the connection state.
+(function () {
+  const PAGE = 60;
+  const RECENT_KEY = 'cozmo.media.recent';
+  const byId = id => document.getElementById(id);
+  const state = {tab: 'animations', group: '', query: '', shown: PAGE, enabled: false, data: {animations: [], sounds: []}, playing: null};
+
+  function readRecent() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').slice(0, 24); } catch (_) { return []; }
+  }
+  function remember(tab, id) {
+    const recent = readRecent().filter(r => !(r.tab === tab && r.id === id));
+    recent.unshift({tab, id});
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, 24))); } catch (_) {}
+  }
+  function normalize(text) {
+    return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  }
+  function items() { return state.data[state.tab] || []; }
+  function filtered() {
+    const words = normalize(state.query).split(/\s+/).filter(Boolean);
+    let list = items();
+    if (state.group === '__recent') {
+      const ids = readRecent().filter(r => r.tab === state.tab).map(r => r.id);
+      list = ids.map(id => list.find(item => item.id === id)).filter(Boolean);
+    } else if (state.group) {
+      list = list.filter(item => item.group === state.group);
+    }
+    if (words.length) {
+      list = list.filter(item => {
+        const text = normalize(item.name + ' ' + item.group + ' ' + (item.source || item.id));
+        return words.every(word => text.includes(word));
+      });
+    }
+    return list;
+  }
+  function seconds(ms) {
+    return ms == null ? '' : (ms / 1000).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' s';
+  }
+  function badge(text, kind) {
+    const span = document.createElement('span');
+    span.className = 'badge badge-sm ' + (kind || 'badge-ghost');
+    span.textContent = text;
+    return span;
+  }
+  function renderGroups() {
+    const box = byId('media-groups');
+    box.replaceChildren();
+    const counts = new Map();
+    for (const item of items()) counts.set(item.group, (counts.get(item.group) || 0) + 1);
+    const chips = [['', 'Tout', items().length], ['__recent', 'Récents', null], ...[...counts].map(([g, n]) => [g, g, n])];
+    for (const [value, label, count] of chips) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'btn btn-xs media-chip' + (state.group === value ? ' btn-secondary' : '');
+      chip.setAttribute('aria-pressed', String(state.group === value));
+      chip.textContent = count == null ? label : `${label} · ${count}`;
+      chip.onclick = () => { state.group = value; state.shown = PAGE; render(); };
+      box.append(chip);
+    }
+  }
+  function card(item) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'media-card' + (state.playing === item.id ? ' playing' : '');
+    button.disabled = !state.enabled;
+    button.title = item.source || item.id;
+    const name = document.createElement('span');
+    name.className = 'media-name';
+    name.textContent = item.name;
+    const meta = document.createElement('span');
+    meta.className = 'media-meta';
+    if (state.tab === 'animations') {
+      if (item.duration_ms != null) meta.append(document.createTextNode(seconds(item.duration_ms)));
+      if (item.sound) meta.append(badge('son', 'badge-info'));
+      if (item.moves_head) meta.append(badge('tête et bras'));
+      if (item.motion) meta.append(badge(byId('media-motion').checked ? 'roues' : 'roues coupées', byId('media-motion').checked ? 'badge-warning' : 'badge-ghost'));
+    } else {
+      meta.append(document.createTextNode(item.group));
+    }
+    const play = document.createElement('span');
+    play.className = 'media-play';
+    play.setAttribute('aria-hidden', 'true');
+    play.textContent = state.playing === item.id ? '♪' : '▶';
+    button.append(play, name, meta);
+    button.onclick = () => playItem(item);
+    li.append(button);
+    return li;
+  }
+  function render() {
+    for (const tab of document.querySelectorAll('[data-media-tab]')) {
+      const active = tab.dataset.mediaTab === state.tab;
+      tab.classList.toggle('btn-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    }
+    byId('media-motion-field').hidden = state.tab !== 'animations';
+    renderGroups();
+    const list = filtered();
+    const grid = byId('media-list');
+    grid.replaceChildren(...list.slice(0, state.shown).map(card));
+    byId('media-more').hidden = list.length <= state.shown;
+    byId('media-count').textContent = list.length
+      ? `${list.length} ${state.tab === 'animations' ? 'animation' : 'son'}${list.length > 1 ? 's' : ''}`
+      : (items().length ? 'Aucun résultat.' : 'Aucun élément disponible.');
+  }
+  async function playItem(item) {
+    if (!state.enabled) return;
+    const motion = state.tab === 'animations' && item.motion && byId('media-motion').checked;
+    const path = state.tab === 'animations' ? '/api/command/animation' : '/api/command/voice';
+    const body = state.tab === 'animations' ? {name: item.id, motion} : {id: item.id};
+    state.playing = item.id;
+    byId('media-status').textContent = 'Lecture : ' + item.name;
+    render();
+    try {
+      await window.consolePost(path, body);
+      remember(state.tab, item.id);
+    } catch (err) {
+      byId('media-status').textContent = 'Échec : ' + err.message;
+    } finally {
+      const duration = state.tab === 'animations' ? (item.duration_ms || 1500) : 2500;
+      setTimeout(() => { if (state.playing === item.id) { state.playing = null; render(); } }, Math.min(duration, 8000));
+    }
+  }
+  function load(data) {
+    state.data = {animations: data.animations || [], sounds: data.voices || []};
+    state.shown = PAGE;
+    render();
+  }
+  function setEnabled(enabled) {
+    if (state.enabled === enabled) return;
+    state.enabled = enabled;
+    for (const button of document.querySelectorAll('.media-card')) button.disabled = !enabled;
+  }
+  for (const tab of document.querySelectorAll('[data-media-tab]')) {
+    tab.onclick = () => { state.tab = tab.dataset.mediaTab; state.group = ''; state.shown = PAGE; render(); };
+  }
+  byId('media-search').oninput = () => { state.query = byId('media-search').value; state.shown = PAGE; render(); };
+  byId('media-more').onclick = () => { state.shown += PAGE; render(); };
+  byId('media-motion').onchange = render;
+  window.mediaBrowser = {load, setEnabled};
+  if (window.mediaCatalog) load(window.mediaCatalog);
+})();
