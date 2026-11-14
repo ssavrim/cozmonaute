@@ -149,6 +149,7 @@ class RobotSession:
         self.companion_explore = True      # wander when nothing else happens (needs wheels)
         self.companion_sleep_full_since = None
         self.companion_slept_at = None
+        self.companion_off_charger_since = None
         self.face_follow_until = 0.0       # turn the body toward the face in view until then
         self.face_sizes = []               # (time, width fraction) of the largest face, recent
         self.cube_seen = None              # {'at', 'xy', 'name', 'distance'}: latest cube from the camera
@@ -2391,6 +2392,10 @@ class RobotSession:
         if self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT:
             return
         flags = c.robot_status if type(c.robot_status) is int else 0
+        if flags & 0x1000:
+            self.companion_off_charger_since = None
+        elif self.companion_off_charger_since is None:
+            self.companion_off_charger_since = now
         if flags & 0x2000:
             self.companion_sleep_full_since = None
         elif self.companion_sleep_full_since is None:
@@ -2398,7 +2403,9 @@ class RobotSession:
         reason = None
         if flags & 0x8:
             reason = 'Réveillé : soulevé'
-        elif not flags & 0x1000:
+        elif not flags & 0x1000 and self.companion_off_charger_since is not None \
+                and now - self.companion_off_charger_since >= 1.5:
+            # The charger contact flickers now and then: only a lasting absence counts.
             reason = 'Réveillé : plus sur le chargeur'
         elif self.poked_at and now - self.poked_at < 1.0:
             reason = 'Réveillé : touché'
