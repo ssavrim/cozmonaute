@@ -136,7 +136,7 @@ function renderSenses(s) {
   $('sense-posture').textContent = !s.telemetry ? '—' : (flags & 0x8) ? posture + ' · dans les bras' : posture;
   const v = t.battery_voltage, onCharger = !!(flags & 0x1000);
   $('sense-battery').textContent = !(v > 0) ? '—' : onCharger ? batteryLabel(t)
-    : batteryLabel(t) + ' · ' + (v < c.low_battery_voltage ? 'basse' : 'correcte');
+    : batteryLabel(t) + ' · ' + (v < c.battery_critical_voltage ? 'très basse' : v < c.battery_low_voltage ? 'basse' : 'correcte');
   $('sense-charger').textContent = !s.telemetry ? '—' : onCharger ? 'Dessus' : c.charger_known ? 'Position connue' : 'Position inconnue';
   $('companion-reacting').hidden = !c.reacting;
   if (document.activeElement !== $('companion-wheels') && typeof c.wheels === 'boolean') $('companion-wheels').checked = c.wheels;
