@@ -251,7 +251,13 @@ class SessionTests(unittest.TestCase):
                 self.client.robot_status = flags
                 self.session.state_at = now
                 setup()
+                self.session.companion_off_charger_since = None
                 self.session._companion_sleep_tick(now)
+                if not flags & 0x1000:
+                    # Off the charger: only once it lasts (contact flicker).
+                    self.assertNotEqual(self.session.event_journal.records()[-1]['message'], 'Réveillé : plus sur le chargeur')
+                    self.session.state_at = now + 2
+                    self.session._companion_sleep_tick(now + 2)
                 self.assertEqual(wakes[-1], 'wake')
                 self.assertIn(expected, self.session.event_journal.records()[-1]['message'])
             # Charged: charging stopped for 30 s.

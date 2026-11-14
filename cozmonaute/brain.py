@@ -99,7 +99,8 @@ class CompanionBrain:
     RECHARGE_RETRY = 90.0
     # Leave the charger once charging stopped for a while, or after a long charge.
     FULL_FOR = 30.0
-    MAX_CHARGE = 3600.0
+    # The charging flag can stay on (top-up charging) for long: leave after this much anyway.
+    MAX_CHARGE = 1800.0
     # The charging flag sometimes drops early (left at 3.97 V on 2026-11-14): stay at least this long.
     MIN_CHARGE = 900.0
     # A visual search that fails costs battery: wait longer after each failure.
