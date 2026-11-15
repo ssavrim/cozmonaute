@@ -9,7 +9,10 @@ Reflexes, like the app's ReactToCliff / ReactToObstacle:
   is on) → back up a little, turn away, react;
 - obstacle: a collision report from the robot, or the wheels driving without the pose
   moving (stall) → back up, turn away, react.
-Backing up is blind (the cliff sensors look forward), so it stays short.
+Backing up is blind (the cliff sensor looks forward), so it stays short; 6 cm off an
+edge leaves room for the body to turn. ``clear(x, y, heading)``, when given, says how far
+the robot can drive before a known edge: headings toward one are avoided and drives stop
+short of it.
 
 Commands: ('wheels', left, right), ('stop',), ('head', degrees), ('react', situation),
 ('done', reason).
@@ -37,7 +40,9 @@ class ExploreRun:
     DRIVE_MMPS = 40.0
     TURN_MMPS = 28.0
     BACKUP_MMPS = 30.0
-    BACKUP_MM = 40.0
+    BACKUP_MM = 60.0
+    EDGE_STOP_MM = 40.0             # drive no closer than this to a known edge
+    HEADING_TRIES = 8
     STEP_MIN_MM, STEP_MAX_MM = 80.0, 200.0
     TURN_MIN_DEG, TURN_MAX_DEG = 40.0, 120.0       # app look-around turns 40–55°, wider to roam
     PAUSE_MIN_S, PAUSE_MAX_S = 1.5, 3.5
@@ -50,8 +55,9 @@ class ExploreRun:
     DURATION_MIN_S, DURATION_MAX_S = 40.0, 80.0
     MAX_ESCAPES = 4                # in a row without a clean step: give up for now
 
-    def __init__(self, start: Snapshot, anchor=None, rng=None):
+    def __init__(self, start: Snapshot, anchor=None, rng=None, clear=None):
         self.rng = rng or random.Random()
+        self.clear = clear
         self.anchor = anchor or (start.x_mm, start.y_mm)
         self.started = start.now
         self.ends_at = start.now + self.rng.uniform(self.DURATION_MIN_S, self.DURATION_MAX_S)
@@ -73,13 +79,27 @@ class ExploreRun:
     def _distance_from_anchor(self, s):
         return math.hypot(s.x_mm - self.anchor[0], s.y_mm - self.anchor[1])
 
-    def _pick_heading(self, s):
+    def _candidate_heading(self, s):
         if self._distance_from_anchor(s) > self.MAX_RANGE_MM * 0.8:
             # Far out: head back toward the anchor, with some spread.
             home = math.atan2(self.anchor[1] - s.y_mm, self.anchor[0] - s.x_mm)
             return _angle(home + math.radians(self.rng.uniform(-30, 30)))
         turn = math.radians(self.rng.uniform(self.TURN_MIN_DEG, self.TURN_MAX_DEG))
         return _angle(s.heading_rad + self.rng.choice((-1, 1)) * turn)
+
+    def _pick_heading(self, s):
+        if self.clear is None:
+            return self._candidate_heading(s)
+        # Away from known edges: the first heading with room for a full step, else the roomiest.
+        best, best_room = None, -1.0
+        for _ in range(self.HEADING_TRIES):
+            heading = self._candidate_heading(s)
+            room = self.clear(s.x_mm, s.y_mm, heading)
+            if room >= self.STEP_MIN_MM + self.EDGE_STOP_MM:
+                return heading
+            if room > best_room:
+                best, best_room = heading, room
+        return best
 
     def _start_turn(self, s, heading, then):
         self.phase, self.phase_started = 'turn', s.now
@@ -97,6 +117,10 @@ class ExploreRun:
         ahead = math.cos(_angle(math.atan2(s.y_mm - self.anchor[1], s.x_mm - self.anchor[0]) - s.heading_rad))
         if ahead > 0:                  # driving outward: keep within range
             self.drive_mm = max(30.0, min(self.drive_mm, room))
+        if self.clear is not None:
+            self.drive_mm = min(self.drive_mm, self.clear(s.x_mm, s.y_mm, s.heading_rad) - self.EDGE_STOP_MM)
+            if self.drive_mm < 20.0:   # a known edge right ahead: look around instead
+                return self._start_pause(s)
         self.progress = [(s.now, 0.0)]
         return [('wheels', self.DRIVE_MMPS, self.DRIVE_MMPS)]
 

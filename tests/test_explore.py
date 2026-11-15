@@ -41,12 +41,18 @@ class World:
         return Snapshot(now, self.x, self.y, self.h, cliff=cliff)
 
 
-def run(world, seconds=200.0, seed=1, dt=.05):
+def run(world, seconds=200.0, seed=1, dt=.05, memory=None):
     rng = random.Random(seed)
-    explore = ExploreRun(world.snapshot(0.0), rng=rng)
+    clear = None
+    if memory is not None:
+        clear = lambda x, y, h: memory.clear_ahead(x, y, h, 1, now)
+    explore = ExploreRun(world.snapshot(0.0), rng=rng, clear=clear)
     reactions, now, far = [], 0.0, 0.0
     while now < seconds and explore.phase != 'done':
-        commands = explore.step(world.snapshot(now))
+        snapshot = world.snapshot(now)
+        if memory is not None and snapshot.cliff:
+            memory.note_edge(snapshot.x_mm, snapshot.y_mm, snapshot.heading_rad, 1, now)
+        commands = explore.step(snapshot)
         world.apply(commands)
         if world.snapshot(now).cliff:
             world.wheels = tuple(min(v, 0.0) for v in world.wheels) if world.wheels[0] > 0 else world.wheels
@@ -75,6 +81,17 @@ class ExploreTests(unittest.TestCase):
                 self.assertFalse(world.fell)
                 met += 'cliff' in reactions
         self.assertGreaterEqual(met, 4)      # half the runs or more reach the edge and turn back
+
+    def test_remembered_edges_are_not_driven_into_again(self):
+        from cozmonaute.edges import TableMemory
+        hits = {False: 0, True: 0}
+        for seed in range(8):
+            for remember in (False, True):
+                world = World(edge_x=60)
+                _, reactions, _ = run(world, seconds=400, seed=seed, memory=TableMemory() if remember else None)
+                self.assertFalse(world.fell)
+                hits[remember] += reactions.count('cliff')
+        self.assertLess(hits[True], hits[False])
 
     def test_stall_against_a_wall_is_an_obstacle(self):
         world = World(wall_y=60)

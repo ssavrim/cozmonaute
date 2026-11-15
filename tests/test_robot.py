@@ -27,6 +27,21 @@ class FakeRobot:
     def stop(self): self.commands.append(('close',))
 
 
+def place(client, x=0.0, y=0.0, heading=0.0, origin=1, left=0.0, right=0.0):
+    """Give the fake robot a pose and wheel speeds."""
+    client.pose = SimpleNamespace(position=SimpleNamespace(x=x, y=y),
+                                  rotation=SimpleNamespace(angle_z=SimpleNamespace(radians=heading)), origin_id=origin)
+    client.pose_frame_id = 0
+    client.left_wheel_speed, client.right_wheel_speed = SimpleNamespace(mmps=left), SimpleNamespace(mmps=right)
+
+
+def drive_path(session, client, points):
+    """Record a path the robot drove (floor it stood on)."""
+    for x, y, heading in points:
+        place(client, x, y, heading)
+        session.table.note_pose(x, y, heading, 1)
+
+
 class SessionTests(unittest.TestCase):
     def setUp(self):
         self.session = RobotSession()
@@ -277,6 +292,7 @@ class SessionTests(unittest.TestCase):
             now = time.monotonic()
             self.session.brain.start(now)
             self.client.robot_status = 0
+            place(self.client)
             self.session._follow_face_with_body(self.client, .3, now)          # not asked: nothing
             self.assertFalse([c for c in self.client.commands if c[0] == 'drive'])
             self.session.face_follow_until = now + 5
@@ -288,7 +304,94 @@ class SessionTests(unittest.TestCase):
             self.session._follow_face_with_body(self.client, .05, now)         # centered
             self.client.robot_status = 0x1000
             self.session._follow_face_with_body(self.client, .3, now)          # on the charger: head only
+            self.client.robot_status = 0x4000
+            self.session._follow_face_with_body(self.client, .3, now)          # front over a drop
+            self.client.robot_status = 0
+            self.session.table.note_edge(0, 0, 0, 1, now)                     # drop just ahead
+            self.session._follow_face_with_body(self.client, .3, now)          # corners would swing over it
             self.assertEqual(len(self.client.commands), count)
+            place(self.client, -60)                                            # 9 cm back: room to turn
+            self.session._follow_face_with_body(self.client, .3, now)
+            self.assertEqual(len(self.client.commands), count + 1)
+
+    def test_drop_ahead_stops_companion_moves_and_backs_off_within_known_floor(self):
+        s, c = self.session, self.client
+        with s.lock:
+            now = time.monotonic()
+            s.brain.start(now)
+            drive_path(s, c, [(x, 0, 0) for x in range(-100, 1, 10)])
+            s.cube_search = {'step': 1, 'phase': 'turn', 'until': now + 4, 'from': 0, 'from_heading': 0,
+                             'looked': 0, 'started': now}
+            c.robot_status = 0x4000 | 0x40                       # front over a drop, animating
+            s.state_at = now
+            s._edge_tick(now)
+            self.assertIsNone(s.cube_search)
+            self.assertIn(('cancel',), c.commands)               # no lift swing over the edge
+            self.assertEqual(c.commands[-1], ('drive', -40.0, -40.0))
+            self.assertIsNotNone(s.cliff_retreat)
+            self.assertEqual(len(s.table.edges), 1)
+            count = len(c.commands)
+            s._companion_react('fun', c, now)                    # retreating, still over the drop
+            self.assertEqual(len(c.commands), count)
+            place(c, -60)
+            c.robot_status = 0
+            s.state_at = now + 2.5
+            s._edge_tick(now + 2.5)                              # backed 6 cm: turn away
+            self.assertEqual(s.cliff_retreat.phase, 'turn')
+            s.cliff_retreat.target = 0.0
+            s.state_at = now + 3
+            s._edge_tick(now + 3)
+            self.assertIsNone(s.cliff_retreat)
+            self.assertIn('Loin du bord', s.event_journal.records()[-1]['message'])
+
+    def test_still_over_the_drop_after_backing_waits_for_help(self):
+        s, c = self.session, self.client
+        with s.lock:
+            now = time.monotonic()
+            s.brain.start(now)
+            place(c)
+            s.table.note_pose(0, 0, 0, 1)
+            c.robot_status = 0x4000
+            s.state_at = now
+            s._edge_tick(now)
+            self.assertEqual(s.cliff_retreat.goal_mm, 15.0)      # nothing known behind: barely back
+            s.state_at = now + 4.5
+            s._edge_tick(now + 4.5)                              # did not move: still over it
+            self.assertIsNone(s.cliff_retreat)
+            self.assertTrue(s.edge_stuck)
+            count = len([cmd for cmd in c.commands if cmd[0] == 'drive' and cmd[1] < 0])
+            s.state_at = now + 5
+            s._edge_tick(now + 5)
+            self.assertEqual(len([cmd for cmd in c.commands if cmd[0] == 'drive' and cmd[1] < 0]), count)
+            c.robot_status = 0
+            s.state_at = now + 6
+            s._edge_tick(now + 6)
+            self.assertFalse(s.edge_stuck)
+
+    def test_blind_moves_under_way_stop_off_known_floor_or_near_an_edge(self):
+        s, c = self.session, self.client
+        with s.lock:
+            now = time.monotonic()
+            s.brain.start(now)
+            place(c, left=-30, right=-30)                        # backing up where nothing is known
+            s.table.note_pose(0, 0, 0, 1)
+            s.drive_deadline = now + 1
+            s._edge_tick(now)
+            self.assertEqual(c.commands[-1], ('drive', 0, 0))
+            self.assertEqual(s.drive_deadline, 0)
+            s.table.note_edge(0, 0, 0, 1, now)
+            place(c, left=-22, right=22)                         # turning in place next to it
+            s.face_follow_until = now + 3
+            s.state_at = now + 6
+            s._edge_tick(now + 6)
+            self.assertEqual(c.commands[-1], ('drive', 0, 0))
+            self.assertEqual(s.face_follow_until, 0.0)
+            c.robot_status = 0x1000 | 0x4000                     # on the charger: platform edge, not a drop
+            count = len(c.commands)
+            s.state_at = now + 12
+            s._edge_tick(now + 12)
+            self.assertEqual(len(c.commands), count)
+            self.assertIsNone(s.cliff_retreat)
 
     def test_close_or_fast_approaching_face_is_noticed_and_backing_away_is_short(self):
         s = self.session
@@ -306,7 +409,12 @@ class SessionTests(unittest.TestCase):
             s.brain.start(0)
             self.client.robot_status = 0
             now = time.monotonic()
-            s._back_away(self.client, now)
+            place(self.client)
+            s.table.note_pose(0, 0, 0, 1)
+            s._back_away(self.client, now)              # just put down: nothing known behind
+            self.assertFalse([c for c in self.client.commands if c[0] == 'drive'])
+            drive_path(s, self.client, [(x, 0, 0) for x in range(-100, 1, 10)])
+            s._back_away(self.client, now)              # came from behind: back over that floor
             self.assertEqual([c for c in self.client.commands if c[0] == 'drive'][-1][1:], (-40.0, -40.0))
             self.assertAlmostEqual(s.drive_deadline, now + 1.5)
             count = len(self.client.commands)
@@ -322,8 +430,13 @@ class SessionTests(unittest.TestCase):
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
             self.session.brain.start(now - 13)
+            place(self.client)
             self.session._brain_tick(now)
             self.assertTrue(self.session.searching)
+            self.session.table.note_edge(0, 0, 0, 1, now)       # a known edge just ahead: head only
+            self.session._search_tick(time.monotonic())
+            self.assertFalse([cmd for cmd in self.client.commands if cmd[0] == 'drive'])
+            self.session.table.edges.clear()
             self.session._search_tick(time.monotonic())
             drive = [cmd for cmd in self.client.commands if cmd[0] == 'drive'][-1]
             self.assertEqual(drive[1], -drive[2])
