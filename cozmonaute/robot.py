@@ -1876,6 +1876,7 @@ class RobotSession:
         self.face_follow_until = 0.0
         self._stop_explore(reason)
         self._stop_cube_search()
+        self._stop_put_down()
         if self.cube_play is not None:
             self._stop_cube_play(reason)
         if self.navigation.active:
@@ -2158,6 +2159,7 @@ class RobotSession:
             return
         self.cube_play = None
         self.cube_play_pickup_at = None
+        self._stop_put_down()
         self._stop_fw_dock('jeu interrompu')
         if self.cube_play_nav is not None and self.navigation.active and self.navigation.run_id == self.cube_play_nav:
             self._stop_navigation('requested_stop')
@@ -2414,6 +2416,14 @@ class RobotSession:
             except Exception:
                 pass
 
+    def _stop_put_down(self):
+        run, self.put_down_run = self.put_down_run, None
+        if run is not None and run['phase'] == 'backing' and run['client'] is self.client and self.client:
+            self.client.drive_wheels(0, 0)
+            self.drive_deadline = 0
+
+    PUT_DOWN_BACKUP_MM = 50.0
+
     def _put_down_tick(self, now):
         from pycozmo import protocol_encoder as pe
         run = self.put_down_run
@@ -2423,17 +2433,23 @@ class RobotSession:
         if c is not self.client or self.phase != 'connected':
             self.put_down_run = None
             return
+        flags = c.robot_status if type(c.robot_status) is int else 0
+        if flags & (0x8 | 0x20 | 0x1000 | 0x4000):
+            self._stop_put_down()
+            return
         pose = self._navigation_pose()
         if run['phase'] == 'lowering' and now >= run['until']:
             try:
                 c.conn.send(pe.SetCarryState(state=pe.CarryState.CARRY_NONE))
             except AttributeError:
                 pass
-            run.update(phase='backing', until=now + 3.0, start=pose and (pose.x_mm, pose.y_mm))
+            # Backing up is blind: only over floor already stood on.
+            run.update(phase='backing', until=now + 3.0, start=pose and (pose.x_mm, pose.y_mm),
+                       goal=self._backup_room(self.PUT_DOWN_BACKUP_MM))
         elif run['phase'] == 'backing':
             moved = (math.hypot(pose.x_mm - run['start'][0], pose.y_mm - run['start'][1])
                      if pose is not None and run['start'] else 0.0)
-            if moved >= 50 or now >= run['until']:
+            if moved >= run['goal'] or now >= run['until']:
                 c.drive_wheels(0, 0)
                 self.drive_deadline = 0
                 self.put_down_run = None
@@ -2549,6 +2565,8 @@ class RobotSession:
         self._stop_explore(reason)
         self._stop_cube_play(reason)
         self._stop_cube_search()
+        self._stop_put_down()
+        self.cliff_retreat = None
         if self.brain.enabled:
             self.brain.stop(reason)
             self.brain_generation += 1
