@@ -379,13 +379,20 @@ class SessionTests(unittest.TestCase):
             s._edge_tick(now)
             self.assertEqual(c.commands[-1], ('drive', 0, 0))
             self.assertEqual(s.drive_deadline, 0)
+            self.assertIn('Recul arrêté', s.event_journal.records()[-1]['message'])
+            count = len(c.commands)
+            place(c, left=-30, right=0)                          # a turn starting: one tread first
+            s.drive_deadline = now + 1
+            s._edge_tick(now)
+            self.assertEqual(len(c.commands), count)
             s.table.note_edge(0, 0, 0, 1, now)
             place(c, left=-22, right=22)                         # turning in place next to it
-            s.face_follow_until = now + 3
+            s.face_follow_until = now + 10
             s.state_at = now + 6
             s._edge_tick(now + 6)
             self.assertEqual(c.commands[-1], ('drive', 0, 0))
             self.assertEqual(s.face_follow_until, 0.0)
+            self.assertIn('(suivi du visage)', s.event_journal.records()[-1]['message'])
             c.robot_status = 0x1000 | 0x4000                     # on the charger: platform edge, not a drop
             count = len(c.commands)
             s.state_at = now + 12

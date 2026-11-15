@@ -93,6 +93,21 @@ class ExploreTests(unittest.TestCase):
                 hits[remember] += reactions.count('cliff')
         self.assertLess(hits[True], hits[False])
 
+    def test_backups_stay_on_known_floor(self):
+        explore = ExploreRun(Snapshot(0.0, 0, 0, 0), rng=random.Random(2), back_room=lambda x, y, h: 0.0)
+        explore._start_drive(Snapshot(1.0, 0, 0, 0))
+        out = explore.step(Snapshot(1.1, 2, 0, 0, bumped=True))      # nothing known behind: turn away
+        self.assertEqual(out[:2], [('stop',), ('react', 'obstacle')])
+        self.assertEqual(explore.phase, 'turn')
+        self.assertEqual(out[2][1], -out[2][2])
+        explore._start_drive(Snapshot(2.0, 0, 0, 0))
+        explore.step(Snapshot(2.1, 2, 0, 0, cliff=True))             # a drop: back off a little anyway
+        self.assertEqual((explore.phase, explore.backup_mm), ('backup', ExploreRun.MIN_BACKUP_MM))
+        roomy = ExploreRun(Snapshot(0.0, 0, 0, 0), rng=random.Random(2), back_room=lambda x, y, h: 35.0)
+        roomy._start_drive(Snapshot(1.0, 0, 0, 0))
+        roomy.step(Snapshot(1.1, 2, 0, 0, cliff=True))
+        self.assertEqual(roomy.backup_mm, 35.0)
+
     def test_stall_against_a_wall_is_an_obstacle(self):
         world = World(wall_y=60)
         explore, reactions, _ = run(world, seconds=150, seed=3)
