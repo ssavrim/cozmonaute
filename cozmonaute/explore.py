@@ -12,7 +12,9 @@ Reflexes, like the app's ReactToCliff / ReactToObstacle:
 Backing up is blind (the cliff sensor looks forward), so it stays short; 6 cm off an
 edge leaves room for the body to turn. ``clear(x, y, heading)``, when given, says how far
 the robot can drive before a known edge: headings toward one are avoided and drives stop
-short of it.
+short of it. ``back_room(x, y, heading)``, when given, says how far it can back up over
+floor already stood on: backups stay within it, and an obstacle with no room behind is
+escaped by turning in place.
 
 Commands: ('wheels', left, right), ('stop',), ('head', degrees), ('react', situation),
 ('done', reason).
@@ -55,9 +57,13 @@ class ExploreRun:
     DURATION_MIN_S, DURATION_MAX_S = 40.0, 80.0
     MAX_ESCAPES = 4                # in a row without a clean step: give up for now
 
-    def __init__(self, start: Snapshot, anchor=None, rng=None, clear=None):
+    MIN_BACKUP_MM = 15.0
+
+    def __init__(self, start: Snapshot, anchor=None, rng=None, clear=None, back_room=None):
         self.rng = rng or random.Random()
         self.clear = clear
+        self.back_room = back_room
+        self.backup_mm = self.BACKUP_MM
         self.anchor = anchor or (start.x_mm, start.y_mm)
         self.started = start.now
         self.ends_at = start.now + self.rng.uniform(self.DURATION_MIN_S, self.DURATION_MAX_S)
@@ -142,6 +148,15 @@ class ExploreRun:
         if self.escapes > self.MAX_ESCAPES:
             self.phase = 'done'
             return [('stop',), ('react', situation), ('done', 'Trop d’obstacles autour de moi')]
+        room = self.BACKUP_MM if self.back_room is None else self.back_room(s.x_mm, s.y_mm, s.heading_rad)
+        self.backup_mm = min(self.BACKUP_MM, room)
+        if situation == 'cliff':
+            # The drop is ahead: back off at least enough to lift the sensor off it.
+            self.backup_mm = max(self.backup_mm, self.MIN_BACKUP_MM)
+        elif self.backup_mm < self.MIN_BACKUP_MM:
+            # Nothing known behind: escape the obstacle by turning in place.
+            away = _angle(s.heading_rad + self.rng.choice((-1, 1)) * math.radians(self.rng.uniform(100, 170)))
+            return [('stop',), ('react', situation)] + self._start_turn(s, away, 'pause')
         self.phase, self.phase_started = 'backup', s.now
         self.drive_from = (s.x_mm, s.y_mm)
         return [('stop',), ('react', situation), ('wheels', -self.BACKUP_MMPS, -self.BACKUP_MMPS)]
@@ -193,7 +208,7 @@ class ExploreRun:
 
         if self.phase == 'backup':
             travelled = math.hypot(s.x_mm - self.drive_from[0], s.y_mm - self.drive_from[1])
-            if travelled >= self.BACKUP_MM or s.now - self.phase_started > 3.0:
+            if travelled >= self.backup_mm or s.now - self.phase_started > 3.0:
                 away = _angle(s.heading_rad + self.rng.choice((-1, 1)) * math.radians(self.rng.uniform(100, 170)))
                 return [('stop',)] + self._start_turn(s, away, 'pause')
             return [('wheels', -self.BACKUP_MMPS, -self.BACKUP_MMPS)]

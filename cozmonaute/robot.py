@@ -1924,14 +1924,25 @@ class RobotSession:
         if pose is None:
             return
         # Moves already under way: stop a blind one that leaves known floor or nears an edge.
-        forward = (pose.left_mmps + pose.right_mmps) / 2
-        turn = (pose.right_mmps - pose.left_mmps) / 2
-        if forward < -5 and abs(forward) >= abs(turn) and self._backup_room(15.0) < 10.0:
-            self._halt_companion_motion('Recul arrêté : sol inconnu derrière')
-            self._edge_note('Recul arrêté : sol inconnu derrière', now)
-        elif abs(turn) > 5 and abs(turn) > abs(forward) and not self._turn_safe(now):
-            self._halt_companion_motion('Rotation arrêtée : bord trop près')
-            self._edge_note('Rotation arrêtée : bord trop près', now)
+        # Measured speeds: one tread starting before the other is neither a backup nor a turn yet.
+        left, right = pose.left_mmps, pose.right_mmps
+        if left < -5 and right < -5 and self._backup_room(15.0) < 10.0:
+            message = 'Recul arrêté (%s) : sol inconnu derrière' % self._moving_activity(now)
+        elif left * right < -25 and not self._turn_safe(now):
+            message = 'Rotation arrêtée (%s) : bord trop près' % self._moving_activity(now)
+        else:
+            return
+        self._halt_companion_motion(message)
+        self._edge_note(message, now)
+
+    def _moving_activity(self, now):
+        for name, active in (('exploration', self.explore is not None), ('jeu de cube', self.cube_play is not None),
+                             ('dépose', self.put_down_run is not None), ('recherche de cube', self.cube_search is not None),
+                             ('trajet', self.navigation.active), ('recherche de visage', self.searching),
+                             ('suivi du visage', now < self.face_follow_until)):
+            if active:
+                return name
+        return 'recul ou rotation'
 
     def _cliff_retreat_tick(self, c, pose, flags, now):
         run = self.cliff_retreat
@@ -2860,7 +2871,8 @@ class RobotSession:
             self.camera_enabled = True
         origin = pose.origin_id
         self.explore = ExploreRun(Snapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad), anchor=anchor,
-                                  clear=lambda x, y, h: self.table.clear_ahead(x, y, h, origin, time.monotonic()))
+                                  clear=lambda x, y, h: self.table.clear_ahead(x, y, h, origin, time.monotonic()),
+                                  back_room=lambda x, y, h: self.table.backup_room(x, y, h, origin, ExploreRun.BACKUP_MM))
         self.bumped_at = None
         self._event('Exploration')
 
