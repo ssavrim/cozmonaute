@@ -393,6 +393,25 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(len(c.commands), count)
             self.assertIsNone(s.cliff_retreat)
 
+    def test_put_down_backs_only_over_known_floor_and_stops_with_the_stop_command(self):
+        s, c = self.session, self.client
+        c.set_lift_height = lambda mm: c.commands.append(('lift', mm))
+        with s.lock:
+            now = time.monotonic()
+            drive_path(s, c, [(x, 0, 0) for x in range(-20, 1, 10)])   # 2 cm known behind
+            s._start_put_down(c)
+            s._put_down_tick(now + 2)
+            self.assertEqual(s.put_down_run['phase'], 'backing')
+            self.assertLessEqual(s.put_down_run['goal'], 25.0)
+            s._put_down_tick(now + 2.1)
+            self.assertEqual(c.commands[-1], ('drive', -30.0, -30.0))
+        s.command('stop', {})
+        with s.lock:
+            self.assertIsNone(s.put_down_run)
+            count = len(c.commands)
+            s._put_down_tick(now + 2.5)
+            self.assertEqual(len(c.commands), count)
+
     def test_close_or_fast_approaching_face_is_noticed_and_backing_away_is_short(self):
         s = self.session
         s._note_face_size(.2, 0.0)
