@@ -7,6 +7,7 @@ import threading
 import time
 from collections import deque
 from .brain import CompanionBrain, Observation
+from .edges import CliffRetreat, TableMemory
 from .cube_game import CubeReactionGame
 from .programs import ProgramRun, compile_program, MAX_SECONDS
 from .firmware import describe_firmware
@@ -91,6 +92,10 @@ class RobotSession:
         self.autonomy = False
         self.searching = False
         self.explore = None              # ExploreRun while the companion wanders
+        self.table = TableMemory()       # known edges and floor, for blind moves
+        self.cliff_retreat = None        # CliffRetreat after the sensor saw a drop
+        self.edge_note_at = 0.0          # last edge-safety event (rate limit)
+        self.edge_stuck = False          # a retreat could not clear the drop: wait for help
         self.bumped_at = None            # last collision report from the robot
         self.search_started = 0.0
         self.search_next_head = 0.0
@@ -1845,16 +1850,133 @@ class RobotSession:
                 fraction >= self.FACE_APPROACH_MIN_FRACTION and fraction >= oldest * self.FACE_APPROACH_GROWTH):
             self.face_close_at = now
 
+    # --- Table edges: blind moves only where they are safe -----------------
+    def _turn_safe(self, now):
+        pose = self._navigation_pose()
+        return pose is not None and self.table.can_turn(pose.x_mm, pose.y_mm, pose.origin_id, now)
+
+    def _backup_room(self, limit_mm):
+        pose = self._navigation_pose()
+        if pose is None:
+            return 0.0
+        return self.table.backup_room(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id, limit_mm)
+
+    def _edge_note(self, message, now):
+        if now - self.edge_note_at >= 5.0:
+            self.edge_note_at = now
+            self._event(message)
+
+    def _edge_guard_applies(self, flags):
+        """Companion moves only; the charger approach, climb and exit handle the platform edge."""
+        return (self.brain.enabled and self.lifecycle == 'awake' and not flags & (0x8 | 0x20 | 0x1000 | 0x2000)
+                and self.docking is None and self.charger_exit is None and self.charger_search is None
+                and self.fw_dock is None and not self.program.active and not self.game.active)
+
+    def _halt_companion_motion(self, reason):
+        self.face_follow_until = 0.0
+        self._stop_explore(reason)
+        self._stop_cube_search()
+        if self.cube_play is not None:
+            self._stop_cube_play(reason)
+        if self.navigation.active:
+            self._stop_navigation('requested_stop')
+        if self.searching:
+            self._stop_search(reason)
+        self.drive_deadline = 0
+        self.search_wheels_active = False
+        if self.client:
+            self.client.drive_wheels(0, 0)
+
+    def _edge_tick(self, now):
+        c = self.client
+        if c is None or self.phase != 'connected' or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT:
+            return
+        flags = c.robot_status if type(c.robot_status) is int else 0
+        pose = self._navigation_pose()
+        if pose is not None and not flags & (0x8 | 0x20):
+            self.table.note_pose(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id)
+        if flags & 0x4000 and pose is not None and not flags & (0x8 | 0x20 | 0x1000):
+            self.table.note_edge(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id, now)
+        if self.cliff_retreat is not None:
+            self._cliff_retreat_tick(c, pose, flags, now)
+            return
+        if not flags & 0x4000 or flags & (0x8 | 0x20):
+            self.edge_stuck = False
+        if not self._edge_guard_applies(flags):
+            return
+        if flags & 0x4000:
+            if self.explore is not None:
+                return                     # exploration has its own edge reflex
+            if (self.drive_deadline or now < self.face_follow_until or flags & 0x8000 or self.cube_play is not None
+                    or self.cube_search is not None or self.navigation.active or self.searching):
+                self._halt_companion_motion('Bord détecté')
+            if flags & 0x40:
+                c.cancel_anim()            # no lift or head swing with the front over a drop
+            if pose is None or not self.companion_wheels or self.edge_stuck:
+                self._edge_note('Au bord : je ne bouge plus', now)
+                return
+            self.cliff_retreat = CliffRetreat(pose.x_mm, pose.y_mm, pose.heading_rad, now,
+                                              self._backup_room(CliffRetreat.BACKUP_MM))
+            self._event('Bord détecté : je recule')
+            self._run_retreat_commands(c, self.cliff_retreat.first(), now)
+            return
+        if pose is None:
+            return
+        # Moves already under way: stop a blind one that leaves known floor or nears an edge.
+        forward = (pose.left_mmps + pose.right_mmps) / 2
+        turn = (pose.right_mmps - pose.left_mmps) / 2
+        if forward < -5 and abs(forward) >= abs(turn) and self._backup_room(15.0) < 10.0:
+            self._halt_companion_motion('Recul arrêté : sol inconnu derrière')
+            self._edge_note('Recul arrêté : sol inconnu derrière', now)
+        elif abs(turn) > 5 and abs(turn) > abs(forward) and not self._turn_safe(now):
+            self._halt_companion_motion('Rotation arrêtée : bord trop près')
+            self._edge_note('Rotation arrêtée : bord trop près', now)
+
+    def _cliff_retreat_tick(self, c, pose, flags, now):
+        run = self.cliff_retreat
+        if (flags & (0x8 | 0x20 | 0x1000) or not self.brain.enabled or self.lifecycle != 'awake'
+                or not self.companion_wheels or pose is None):
+            self.cliff_retreat = None
+            c.drive_wheels(0, 0)
+            self.drive_deadline = 0
+            return
+        can_turn = self.table.can_turn(pose.x_mm, pose.y_mm, pose.origin_id, now)
+        self._run_retreat_commands(c, run.step(pose.x_mm, pose.y_mm, pose.heading_rad, bool(flags & 0x4000),
+                                               now, can_turn), now)
+
+    def _run_retreat_commands(self, c, commands, now):
+        for command in commands:
+            kind = command[0]
+            if kind == 'wheels':
+                c.drive_wheels(command[1], command[2])
+                self.search_wheels_active = True
+                self.drive_deadline = now + 0.6
+            elif kind == 'stop':
+                c.drive_wheels(0, 0)
+                self.drive_deadline = 0
+            elif kind == 'react':
+                self._companion_react(command[1], c, now)
+            elif kind == 'done':
+                self.cliff_retreat = None
+                self.drive_deadline = 0
+                self.search_wheels_active = False
+                self.edge_stuck = command[1] == 'stuck'
+                self._event({'safe': 'Loin du bord', 'backed': 'Reculé du bord (pas la place de tourner)',
+                             'stuck': 'Toujours au bord : je ne bouge plus'}[command[1]])
+
     def _back_away(self, c, now):
         flags = c.robot_status if type(c.robot_status) is int else 0
         if (not self.companion_wheels or flags & (0x8 | 0x20 | 0x1000 | 0x2000) or self.navigation.active
                 or self.docking is not None or self.charger_search is not None):
             return
+        # Blind (the cliff sensor looks forward): at most ~6 cm, onto floor already stood on.
+        room = self._backup_room(60.0)
+        if room < 20.0 or self.cliff_retreat is not None:
+            return
         self._stop_search('Recul')
-        # Blind (the cliff sensors look forward): ~6 cm only.
         c.drive_wheels(-40.0, -40.0)
         self.search_wheels_active = True
-        self.drive_deadline = now + 1.5
+        self.drive_deadline = now + room / 40.0
 
     FACE_TURN_MMPS = 22.0
     FACE_TURN_DEADBAND = .12           # fraction of the image width off-center
@@ -1863,9 +1985,10 @@ class RobotSession:
         """Small in-place turns toward a face, while greeting or tracking it (not on the charger)."""
         flags = c.robot_status if type(c.robot_status) is int else 0
         if (now >= self.face_follow_until or not self.brain.enabled or not self.companion_wheels
-                or flags & (0x8 | 0x20 | 0x1000 | 0x2000) or self.explore is not None or self.searching
+                or flags & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000) or self.explore is not None or self.searching
                 or self.docking is not None or self.charger_search is not None or self.charger_exit is not None
-                or self.navigation.active or abs(error) <= self.FACE_TURN_DEADBAND):
+                or self.navigation.active or self.cliff_retreat is not None or abs(error) <= self.FACE_TURN_DEADBAND
+                or not self._turn_safe(now)):
             return
         # Face to the right of the image (error > 0): turn right (clockwise).
         sign = -1.0 if error > 0 else 1.0
@@ -1946,8 +2069,11 @@ class RobotSession:
     def _start_cube_search(self, c, now):
         flags = c.robot_status if type(c.robot_status) is int else 0
         pose = self._navigation_pose()
-        if (pose is None or not self.companion_wheels or flags & (0x8 | 0x20 | 0x1000 | 0x2000)
-                or self.cube_play is not None or self.cube_search is not None):
+        if (pose is None or not self.companion_wheels or flags & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000)
+                or self.cube_play is not None or self.cube_search is not None or self.cliff_retreat is not None):
+            return
+        if not self._turn_safe(now):
+            self._edge_note('Pas de recherche du cube : bord trop près pour tourner', now)
             return
         self._stop_search('Recherche du cube')
         c.set_head_angle(math.radians(-5))
@@ -1995,6 +2121,9 @@ class RobotSession:
             run.update(phase='turn', step=run['step'] + 1, from_heading=pose.heading_rad, until=now + 4.0)
         elif run['phase'] == 'turn':
             turned = abs(angle(pose.heading_rad - run['from_heading']))
+            if flags & 0x4000 or not self._turn_safe(now):
+                self._stop_cube_search('Recherche du cube arrêtée : bord trop près pour tourner')
+                return
             if turned >= self.CUBE_SEARCH_STEP_RAD or now >= run['until']:
                 c.drive_wheels(0, 0)
                 self.drive_deadline = 0
@@ -2007,7 +2136,7 @@ class RobotSession:
         from .cube_play import CubePlay, CubeSnapshot
         flags = c.robot_status if type(c.robot_status) is int else 0
         if (self.cube_seen is None or now - self.cube_seen['at'] > 8 or not self.companion_wheels
-                or flags & (0x8 | 0x20 | 0x1000 | 0x2000)):
+                or flags & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000) or self.cliff_retreat is not None):
             return
         pose = self._navigation_pose()
         if pose is None:
@@ -2625,6 +2754,9 @@ class RobotSession:
 
     def _companion_react(self, situation, client, now):
         from .reactions import choose
+        flags = client.robot_status if type(client.robot_status) is int else 0
+        if flags & 0x4000 and situation not in self.URGENT_REACTIONS and not flags & 0x1000:
+            return
         head = math.degrees(getattr(getattr(client, 'head_angle', None), 'radians', 0.0))
         name, fallback, phrase = choose(situation, self._trigger_lib(), head)
         self.companion_busy_until = now + 1.0       # until the clip is ready
@@ -2708,7 +2840,9 @@ class RobotSession:
         if self.vision:
             c.enable_camera(True)
             self.camera_enabled = True
-        self.explore = ExploreRun(Snapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad), anchor=anchor)
+        origin = pose.origin_id
+        self.explore = ExploreRun(Snapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad), anchor=anchor,
+                                  clear=lambda x, y, h: self.table.clear_ahead(x, y, h, origin, time.monotonic()))
         self.bumped_at = None
         self._event('Exploration')
 
@@ -2785,7 +2919,8 @@ class RobotSession:
             c.set_head_angle(math.radians(target))
             self.search_head_step += 1
             self.search_next_head = now + 1.0
-        if now >= self.search_next_wheels and not self.search_wheels_active:
+        if (now >= self.search_next_wheels and not self.search_wheels_active
+                and not (self.brain.enabled and not self._turn_safe(now))):     # near an edge: head only
             # Sweep left, then right, return towards the start and change position.
             movements = ([(-35, 35)] * 2 + [(35, -35)] * 4
                          + [(-35, 35)] * 2 + [(35, 35), (-35, -35)])
@@ -3160,6 +3295,7 @@ class RobotSession:
                             pass
                     self.search_wheels_active = False
                 try:
+                    self._edge_tick(time.monotonic())
                     self._navigation_tick(time.monotonic())
                     self._program_tick(time.monotonic())
                     self._game_tick(time.monotonic())
