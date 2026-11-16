@@ -555,11 +555,18 @@ class SessionTests(unittest.TestCase):
         c.set_lift_height = lambda mm: c.commands.append(('lift', mm))
         with s.lock:
             now = time.monotonic()
-            drive_path(s, c, [(x, 0, 0) for x in range(-20, 1, 10)])   # 2 cm known behind
+            drive_path(s, c, [(x, 0, 0) for x in range(-20, 1, 10)])   # 2 cm known behind: no backup
             s._start_put_down(c)
             s._put_down_tick(now + 2)
             self.assertEqual(s.put_down_run['phase'], 'backing')
-            self.assertLessEqual(s.put_down_run['goal'], 25.0)
+            self.assertLess(s.put_down_run['goal'], 10.0)
+            s._put_down_tick(now + 2.1)
+            self.assertIsNone(s.put_down_run)
+            self.assertEqual(c.commands[-1], ('drive', 0, 0))
+            drive_path(s, c, [(x, 0, 0) for x in range(-60, 1, 10)])   # 6 cm known: backs, short of the limit
+            s._start_put_down(c)
+            s._put_down_tick(now + 2)
+            self.assertTrue(10 <= s.put_down_run['goal'] <= 45)
             s._put_down_tick(now + 2.1)
             self.assertEqual(c.commands[-1], ('drive', -30.0, -30.0))
         s.command('stop', {})

@@ -2542,11 +2542,11 @@ class RobotSession:
                 pass
             # Backing up is blind: only over floor already stood on.
             run.update(phase='backing', until=now + 3.0, start=pose and (pose.x_mm, pose.y_mm),
-                       goal=self._backup_room(self.PUT_DOWN_BACKUP_MM))
+                       goal=min(self.PUT_DOWN_BACKUP_MM, self._backup_room(self.PUT_DOWN_BACKUP_MM + 20) - 20))
         elif run['phase'] == 'backing':
             moved = (math.hypot(pose.x_mm - run['start'][0], pose.y_mm - run['start'][1])
                      if pose is not None and run['start'] else 0.0)
-            if moved >= run['goal'] or now >= run['until']:
+            if moved >= run['goal'] or now >= run['until'] or run['goal'] < 10:   # no room: put down in place
                 c.drive_wheels(0, 0)
                 self.drive_deadline = 0
                 self.put_down_run = None

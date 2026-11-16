@@ -38,6 +38,8 @@ class CubeSnapshot:
 class CubePlay:
     GAMES = ('pounce', 'push', 'tap', 'inspect', 'carry', 'roll')
     CARRY_TURN_S = 2.5               # in-place turn with the cube held (about half a turn)
+    CARRY_DRIVE_MM = 80.0            # then forward, back over floor already driven: the put-down
+    CARRY_DRIVE_S = 4.0              # backs up onto floor known to be there
     SIDE_LOOK_RAD = math.radians(30)  # second viewpoint around the cube, to tell the face's yaw
     SQUARE_UP_MM = 130.0             # pickup start: this far from the cube centre, facing its face
     APPROACH_MM = 120.0          # from the cube centre: room to look at it
@@ -217,7 +219,13 @@ class CubePlay:
                 self.carry_turn_started = getattr(self, 'carry_turn_started', s.now)
                 if s.now - self.carry_turn_started < self.CARRY_TURN_S:
                     return [('wheels', -30.0, 30.0)]
-            self.carry_turn_done = True
+            if not hasattr(self, 'carry_turn_done'):
+                self.carry_turn_done = True
+                self.carry_from = (s.x_mm, s.y_mm)
+                self.carry_drive_started = s.now
+            travelled = math.hypot(s.x_mm - self.carry_from[0], s.y_mm - self.carry_from[1])
+            if travelled < self.CARRY_DRIVE_MM and s.now - self.carry_drive_started < self.CARRY_DRIVE_S and not s.cliff:
+                return [('wheels', 30.0, 30.0)]
             self._enter('put_down', s)
             return [('stop',), ('put_down',)]
 

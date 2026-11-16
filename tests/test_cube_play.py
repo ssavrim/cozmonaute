@@ -138,10 +138,12 @@ class CubePlayTests(unittest.TestCase):
         self.assertEqual(play.step(CubeSnapshot(8, 260, 0, 0, pickup='success')), [('react', 'cube_win')])
         turn = play.step(CubeSnapshot(15, 260, 0, 0))
         self.assertEqual(turn, [('wheels', -30.0, 30.0)])
-        out = play.step(CubeSnapshot(18, 260, 0, 1.5))
+        self.assertEqual(play.step(CubeSnapshot(18, 260, 0, 1.5)), [('wheels', 30.0, 30.0)])   # back along its path
+        self.assertEqual(play.step(CubeSnapshot(19, 220, 0, 1.5)), [('wheels', 30.0, 30.0)])
+        out = play.step(CubeSnapshot(20, 175, 0, 1.5))
         self.assertEqual(out, [('stop',), ('put_down',)])
-        self.assertEqual(play.step(CubeSnapshot(19, 260, 0, 1.5, putting_down=True)), [])
-        self.assertEqual(play.step(CubeSnapshot(21, 230, 0, 1.5)), [('react', 'cube_win')])
+        self.assertEqual(play.step(CubeSnapshot(20.5, 175, 0, 1.5, putting_down=True)), [])
+        self.assertEqual(play.step(CubeSnapshot(22, 145, 0, 1.5)), [('react', 'cube_win')])
 
     def test_failed_carry_is_a_sad_ending(self):
         play = CubePlay(CubeSnapshot(0, 0, 0, 0), (300, 0), rng=random.Random(1))
