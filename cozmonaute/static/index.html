@@ -202,13 +202,13 @@
         <p class="offline-banner" data-offline-only>Tu peux parcourir les animations et préparer une demande. Connecte Cozmo pour les jouer.</p>
         <div class="studio-basics">
 <section class="panel inner-panel card bg-base-100"><div class="section-head flex gap-4"><div><h2>Faire parler Cozmo</h2></div></div>
-<label class="field">Texte à dire<input id="speech-text" maxlength="140" placeholder="Bonjour !" class="input"></label><button id="speak" class="btn btn-primary" data-command disabled>Dire le texte</button><p class="note" id="speech-help">Vérification de la voix de texte…</p>
-<details class="disclosure collapse collapse-arrow" id="voice-options"><summary class="collapse-title">Réglages de la voix</summary><div class="collapse-content">
-<label class="slider">Volume du haut-parleur <span><output id="volume-value">Non réglé</output></span><input id="volume" data-command type="range" min="0" max="100" value="25" disabled class="range range-sm"></label><p class="note">Dernière valeur envoyée ; le volume actuel du robot ne peut pas être lu.</p>
-<label class="field">Voix pour le texte<select id="voice-variant" data-command disabled class="select"><option value="fr">Française</option>
+<div class="speech-fields"><label class="field">Texte à dire<input id="speech-text" maxlength="140" placeholder="Bonjour !" class="input"></label><label class="field">Voix<select id="voice-variant" data-command disabled class="select"><option value="fr">Française</option>
 <option value="fr+m3">Grave</option>
 <option value="fr+f3">Aiguë</option>
-<option value="fr+croak">Rauque</option></select></label><p class="note">La parole utilise eSpeak NG sur cet ordinateur. Installe-le puis recharge la page pour activer le texte.</p>
+<option value="fr+croak">Rauque</option></select></label></div><button id="speak" class="btn btn-primary" data-command disabled>Dire le texte</button><p class="note" id="speech-help">Vérification de la voix de texte…</p>
+<details class="disclosure collapse collapse-arrow" id="voice-options"><summary class="collapse-title">Réglages de la voix</summary><div class="collapse-content">
+<label class="slider">Volume du haut-parleur <span><output id="volume-value">Non réglé</output></span><input id="volume" data-command type="range" min="0" max="100" value="25" disabled class="range range-sm"></label><p class="note">Dernière valeur envoyée ; le volume actuel du robot ne peut pas être lu.</p>
+<p class="note">La parole utilise eSpeak NG sur cet ordinateur. Installe-le puis recharge la page pour activer le texte.</p>
 </div></details></section>
         <section class="panel inner-panel card bg-base-100 media-browser" aria-labelledby="media-title"><div class="section-head flex gap-4"><div><h2 id="media-title">Expressions et sons</h2><p class="description">Clique sur une carte pour la jouer.</p></div>
 <div class="join media-tabs" role="tablist" aria-label="Type"><button type="button" class="btn btn-sm join-item btn-active" data-media-tab="animations" role="tab" aria-selected="true">Animations</button><button type="button" class="btn btn-sm join-item" data-media-tab="sounds" role="tab" aria-selected="false">Sons</button></div></div>
