@@ -74,6 +74,10 @@ class TableMemory:
                 return
         self.edges.append((ex, ey, heading, now))
 
+    def forget_edges_since(self, since):
+        """Drop edges seen at or after ``since`` (a lift shows a drop before it is reported)."""
+        self.edges = deque((e for e in self.edges if e[3] < since), maxlen=self.MAX_EDGES)
+
     def edges_known(self, origin, now):
         return [e for e in self.edges if origin == self.origin and now - e[3] <= self.EDGE_TTL_S]
 

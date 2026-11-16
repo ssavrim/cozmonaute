@@ -493,6 +493,31 @@ class SessionTests(unittest.TestCase):
             s._edge_tick(now + 6)
             self.assertFalse(s.edge_stuck)
 
+    def test_drops_seen_around_a_lift_are_not_edges(self):
+        s, c = self.session, self.client
+        with s.lock:
+            now = time.monotonic()
+            s.brain.start(now)
+            place(c)
+            s.table.note_pose(0, 0, 0, 1)
+            c.robot_status = 0x4000                              # wheels leave the table first...
+            s.state_at = now
+            s._edge_tick(now)
+            self.assertEqual(len(s.table.edges), 1)
+            c.robot_status = 0x8 | 0x4000                        # ...then the lift is reported
+            s.state_at = now + 1
+            s._edge_tick(now + 1)
+            self.assertEqual(len(s.table.edges), 0)
+            c.robot_status = 0x4000                              # put down: still "a drop" a moment
+            s.state_at = now + 1.5
+            s._edge_tick(now + 1.5)
+            self.assertEqual(len(s.table.edges), 0)
+            self.assertIsNone(s.cliff_retreat)
+            s.state_at = now + 3.5                               # a real drop once settled
+            s._edge_tick(now + 3.5)
+            self.assertEqual(len(s.table.edges), 1)
+            self.assertIsNotNone(s.cliff_retreat)
+
     def test_blind_moves_under_way_stop_off_known_floor_or_near_an_edge(self):
         s, c = self.session, self.client
         with s.lock:
