@@ -572,7 +572,7 @@ class SessionTests(unittest.TestCase):
             self.session._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
             self.assertGreater(self.session.cube_signal_at, 0)
             self.session.command('cube_lights', {'object_id': 7, 'color': 'blue'})
-            self.assertEqual(len(self.client.conn.sent), 3)
+            self.assertEqual(len(self.client.conn.sent), 5)   # connect, slot colour on connection (2), colour (2)
             self.assertEqual(self.session.cube_connections[7]['color'], 'blue')
             # Blink: in its colour, then back to it.
             self.session.command('cube_blink', {'object_id': 7})
@@ -588,6 +588,11 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(self.session.cube_connections[7]['color'], 'blue')
             with self.assertRaises(RobotError):
                 self.session.command('cube_blink', {'object_id': 8})
+            # Another cube in the same slot gets the slot's colour, on the cube and in the status.
+            self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=7, factory_id=123, object_type=1, connected=False))
+            self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=7, factory_id=456, object_type=2, connected=True))
+            self.assertEqual(self.session.cube_connections[7]['color'], 'blue')
+            self.assertEqual(self.client.conn.sent[-1].states[0].on_color, steady.on_color)
 
     def test_saved_cube_is_preferred_and_reported(self):
         from pycozmo.protocol_encoder import ObjectAvailable
@@ -634,7 +639,8 @@ class SessionTests(unittest.TestCase):
         self.session._on_object_available(self.client.conn, ObjectAvailable(factory_id=456, object_type=2, rssi=-50))
         self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=1, factory_id=123, object_type=1, connected=True))
         self.session._connect_available_cube(self.client, time.monotonic())
-        self.assertEqual(self.client.conn.sent, [])
+        # Only the slot colour sent on connection; no connection request.
+        self.assertEqual([type(p).__name__ for p in self.client.conn.sent], ['CubeId', 'CubeLights'])
 
     def test_face_observation_is_debounced(self):
         self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))

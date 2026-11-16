@@ -129,6 +129,9 @@ class RobotSession:
         self.objects = {}
         self.cube_connections = {}
         self.cube_blinks = {}              # object_id -> time to restore its colour
+        # The robot keeps a light state per connection slot and gives it to the next cube
+        # connected there: the colour is remembered per slot and sent again on connection.
+        self.cube_slot_colors = {}
         # Cubes the user paired in the original app, read from robot NV:
         # factory_id -> ObjectType value. Read-only.
         self.saved_cubes = {}
@@ -1378,9 +1381,14 @@ class RobotSession:
                     if self.program.active and self.program.cube and self.program.cube[0] == int(packet.object_id):
                         self._stop_program('Le cube de la séquence a changé.')
                     self.cube_tap_timestamps.pop(int(packet.object_id), None)
+                color = self.cube_slot_colors.get(int(packet.object_id), 'off')
                 self.cube_connections[int(packet.object_id)] = {'factory_id': factory_id,
                                                                 'type': str(packet.object_type.name),
-                                                                'battery_raw': None, 'color': 'off'}
+                                                                'battery_raw': None, 'color': color}
+                try:
+                    self._cube_light(int(packet.object_id), color)
+                except Exception:
+                    pass
                 self._event('Cube connecté')
             else:
                 current = self.cube_connections.get(int(packet.object_id))
@@ -1433,6 +1441,7 @@ class RobotSession:
         self.client.conn.send(CubeId(object_id=object_id))
         self.client.conn.send(CubeLights(states=(light,) * 4))
         self.cube_blinks.pop(object_id, None)
+        self.cube_slot_colors[object_id] = color
         if object_id in self.cube_connections:
             self.cube_connections[object_id]['color'] = color
 
@@ -3495,6 +3504,7 @@ class RobotSession:
             self.objects.clear()
             self.cube_connections.clear()
             self.cube_blinks.clear()
+            self.cube_slot_colors.clear()
             self.saved_cubes, self.saved_cubes_state = {}, 'unknown'
             self.cube_tap_timestamps.clear()
             self.cube_diagnostics.clear()
