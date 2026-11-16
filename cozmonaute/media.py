@@ -202,7 +202,14 @@ class MediaLibrary:
         import numpy as np
         variant = self.picker.pick(recipe)
         catalog = self.originals()
-        pcm = catalog.media_pcm(variant.media) if variant.media is not None else catalog.event_pcm(variant.event_id)
+        if variant.media is not None and variant.media in self.media:
+            # Played on its own, a sound media sounds like the same voice in the sound list
+            # (decoded as is); the effects chain, quieter, stays for sounds inside animations.
+            pcm = self._decode_wem_pcm(self.media[variant.media][1])
+        elif variant.media is not None:
+            pcm = catalog.media_pcm(variant.media)
+        else:
+            pcm = catalog.event_pcm(variant.event_id)
         return np.clip(np.round(np.asarray(pcm, dtype=np.float64) * variant.volume), -32768, 32767).astype(np.int16)
 
     def export_creation(self, kind, name, fmt):

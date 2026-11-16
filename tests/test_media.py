@@ -162,6 +162,13 @@ class CreationMediaTests(unittest.TestCase):
         self.assertTrue(all(isinstance(p, OutputAudio) for p in voice))
         loud = self.library._creation_pcm(self.library._creation_recipe('sound', 'mine:hello'))
         self.assertEqual(int(loud.max()), 500)
+        # A media also in the sound list plays at the list's level (no effects chain).
+        import numpy as np
+        self.library.media['7'] = ('Robot_VO__Hello.wav', Path('/nonexistent.wem'))
+        with patch.object(self.library, '_decode_wem_pcm', return_value=np.full(10, 2000, dtype=np.int16)) as plain:
+            same = self.library._creation_pcm(self.library._creation_recipe('sound', 'mine:hello'))
+        plain.assert_called_once_with(Path('/nonexistent.wem'))
+        self.assertEqual(int(same.max()), 1000)
 
     def test_exports(self):
         import io
