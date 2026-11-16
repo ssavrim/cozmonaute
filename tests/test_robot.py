@@ -573,6 +573,21 @@ class SessionTests(unittest.TestCase):
             self.assertGreater(self.session.cube_signal_at, 0)
             self.session.command('cube_lights', {'object_id': 7, 'color': 'blue'})
             self.assertEqual(len(self.client.conn.sent), 3)
+            self.assertEqual(self.session.cube_connections[7]['color'], 'blue')
+            # Blink: in its colour, then back to it.
+            self.session.command('cube_blink', {'object_id': 7})
+            blink = self.client.conn.sent[-1].states[0]
+            self.assertEqual((blink.off_color, blink.on_frames > 0), (0, True))
+            self.assertNotEqual(blink.on_color, 0)
+            count = len(self.client.conn.sent)
+            self.session._cube_blink_tick(time.monotonic() + 1)
+            self.assertEqual(len(self.client.conn.sent), count)
+            self.session._cube_blink_tick(time.monotonic() + 3)
+            steady = self.client.conn.sent[-1].states[0]
+            self.assertEqual((steady.on_color, steady.off_color), (blink.on_color, blink.on_color))
+            self.assertEqual(self.session.cube_connections[7]['color'], 'blue')
+            with self.assertRaises(RobotError):
+                self.session.command('cube_blink', {'object_id': 8})
 
     def test_saved_cube_is_preferred_and_reported(self):
         from pycozmo.protocol_encoder import ObjectAvailable

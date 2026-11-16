@@ -128,6 +128,7 @@ class RobotSession:
         self.event_journal = EventJournal(events=self.events)
         self.objects = {}
         self.cube_connections = {}
+        self.cube_blinks = {}              # object_id -> time to restore its colour
         # Cubes the user paired in the original app, read from robot NV:
         # factory_id -> ObjectType value. Read-only.
         self.saved_cubes = {}
@@ -1379,7 +1380,7 @@ class RobotSession:
                     self.cube_tap_timestamps.pop(int(packet.object_id), None)
                 self.cube_connections[int(packet.object_id)] = {'factory_id': factory_id,
                                                                 'type': str(packet.object_type.name),
-                                                                'battery_raw': None}
+                                                                'battery_raw': None, 'color': 'off'}
                 self._event('Cube connecté')
             else:
                 current = self.cube_connections.get(int(packet.object_id))
@@ -1390,6 +1391,7 @@ class RobotSession:
                 if int(packet.object_id) == self.game.object_id:
                     self._stop_game('Cube déconnecté.')
                 self.cube_connections.pop(int(packet.object_id), None)
+                self.cube_blinks.pop(int(packet.object_id), None)
                 self.cube_tap_timestamps.pop(int(packet.object_id), None)
                 self._event('Cube déconnecté')
 
@@ -1430,6 +1432,31 @@ class RobotSession:
         light = cube_light_state(color)
         self.client.conn.send(CubeId(object_id=object_id))
         self.client.conn.send(CubeLights(states=(light,) * 4))
+        self.cube_blinks.pop(object_id, None)
+        if object_id in self.cube_connections:
+            self.cube_connections[object_id]['color'] = color
+
+    CUBE_BLINK_S = 2.0
+
+    def _cube_blink(self, object_id, now):
+        """Blink the cube in its colour for a moment, then give it its colour back."""
+        from pycozmo.protocol_encoder import CubeId, CubeLights
+        from .cube_lights import cube_blink_state
+        light = cube_blink_state(self.cube_connections[object_id].get('color', 'off'))
+        self.client.conn.send(CubeId(object_id=object_id))
+        self.client.conn.send(CubeLights(states=(light,) * 4))
+        self.cube_blinks[object_id] = now + self.CUBE_BLINK_S
+
+    def _cube_blink_tick(self, now):
+        for object_id, until in list(self.cube_blinks.items()):
+            if now < until:
+                continue
+            self.cube_blinks.pop(object_id, None)
+            if object_id in self.cube_connections and self.client:
+                try:
+                    self._cube_light(object_id, self.cube_connections[object_id].get('color', 'off'))
+                except Exception:
+                    pass
 
     def _apply_game_light(self):
         try:
@@ -3278,6 +3305,11 @@ class RobotSession:
                 if not isinstance(data.get('color'), str) or data['color'] not in COLORS:
                     raise ValueError('Couleur inconnue.')
                 self._cube_light(object_id, data['color'])
+            elif action == 'cube_blink':
+                object_id = data.get('object_id')
+                if isinstance(object_id, bool) or not isinstance(object_id, int) or object_id not in self.cube_connections:
+                    raise RobotError('Cube non connecté.')
+                self._cube_blink(object_id, time.monotonic())
             elif action == 'animation':
                 self._stop_search('Animation lancée')
                 self._stop_companion('Mode compagnon interrompu par une animation')
@@ -3355,6 +3387,7 @@ class RobotSession:
                     self._cube_search_tick(time.monotonic())
                     self._put_down_tick(time.monotonic())
                     self._lift_check_tick(time.monotonic())
+                    self._cube_blink_tick(time.monotonic())
                     self._brain_tick(time.monotonic())
                 except Exception:
                     self._finish_charger_exit('failed', 'Erreur interne')
@@ -3461,6 +3494,7 @@ class RobotSession:
             self.faces = []
             self.objects.clear()
             self.cube_connections.clear()
+            self.cube_blinks.clear()
             self.saved_cubes, self.saved_cubes_state = {}, 'unknown'
             self.cube_tap_timestamps.clear()
             self.cube_diagnostics.clear()

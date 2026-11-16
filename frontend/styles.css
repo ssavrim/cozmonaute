@@ -297,8 +297,26 @@ summary { cursor: pointer; }
 .swatches button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .off { margin-left: auto; }
 .cube-controls { display: grid; gap: 8px; margin-top: 14px; }
-.cube-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.cube-row>span { font-size: 14px; flex: 1; min-width: 110px; }
+/* Cubes drawn with their real light colour; a lit cube glows, a blinking one pulses. */
+.cube-tiles { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.cube-tile { --cube-color: var(--line); display: grid; justify-items: center; gap: 6px; padding: 14px 8px 12px; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--color-base-100); color: var(--muted); font-size: 12px; cursor: pointer; min-height: 44px;
+  transition: border-color .2s, transform .1s; }
+.cube-tile:hover:not(:disabled) { border-color: var(--color-primary); }
+.cube-tile:active:not(:disabled) { transform: scale(.97); }
+.cube-tile:disabled { cursor: default; }
+.cube-tile[data-state=absent] { opacity: .6; }
+.cube-face { width: 40px; height: 40px; border-radius: 10px; background: var(--cube-color); box-shadow: inset 0 0 0 1px rgba(127,127,127,.25); }
+.cube-tile[data-state=connected][style*="--cube-color"] .cube-face { box-shadow: 0 0 16px color-mix(in srgb, var(--cube-color) 65%, transparent); }
+.cube-tile[data-state=asleep] .cube-face { background: transparent; box-shadow: inset 0 0 0 2px var(--line); }
+.cube-tile.blinking .cube-face { animation: cube-blink .5s steps(1) infinite; }
+.cube-name { font-weight: 650; color: var(--color-base-content); font-size: 13px; }
+.cube-state { line-height: 1.2; text-align: center; }
+@keyframes cube-blink { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { .cube-tile.blinking .cube-face { animation: none; outline: 3px solid var(--cube-color); outline-offset: 3px; } }
+.cube-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.cube-colors-label { font-size: 14px; flex: 1; min-width: 140px; }
+.cube-color[style*="--swatch"]::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); }
 .cube-lights { margin-left: auto; font-size: 13px; }
 .cube-lights>summary { font-weight: 600; padding: 8px 0; }
 .cube-lights .feature-actions { margin: 8px 0 0; }
