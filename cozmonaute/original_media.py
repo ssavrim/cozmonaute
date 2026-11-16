@@ -17,9 +17,13 @@ animation's 33 ms frame grid so image, motion and voice stay in step.
 """
 import csv
 import json
+import io
 import random
+import re
+import wave
 from pathlib import Path
 
+CREATION_SOUND_BASE = 1 << 40  # audio ids from this value on name a user creation sound
 FRAME_MS = 33  # PyCozmo plays one frame per 33 ms (play_anim_ppclip).
 # Wake/sleep transitions on the charger: no tread motion (BodyMotion) keyframes.
 LIFECYCLE_CLIPS = {'sleep': 'anim_gotosleep_getin_01', 'wake': 'anim_energy_wakeup_01'}
@@ -51,16 +55,16 @@ def add_audio(grid, start_ms, packets):
     return grid
 
 
-def mix(sounds):
+def mix_pcm(sounds):
     """Sum overlapping sounds sample by sample, aligned on animation frames.
 
-    ``sounds`` holds (trigger_ms, int16 PCM at 22,050 Hz, volume). Frame k of
-    the animation plays samples k*744..; a sound starting at frame f is added
+    ``sounds`` holds (trigger_ms, int16 PCM at the robot rate, volume). Frame k
+    of the animation plays samples k*744..; a sound starting at frame f is added
     from sample f*744, so a voice is never cut by an earlier sound effect.
-    ``sounds`` PCM is at the robot rate. Returns (first frame time in ms, packets).
+    Returns (first frame time in ms, int16 PCM).
     """
     import numpy as np
-    from .audio import FRAME_SAMPLES, pcm_to_packets
+    from .audio import FRAME_SAMPLES
     starts = [round(at / FRAME_MS) for at, _, _ in sounds]
     first = min(starts)
     length = max((s - first) * FRAME_SAMPLES + len(pcm) for s, (_, pcm, _) in zip(starts, sounds))
@@ -68,8 +72,35 @@ def mix(sounds):
     for s, (_, pcm, volume) in zip(starts, sounds):
         offset = (s - first) * FRAME_SAMPLES
         buffer[offset:offset + len(pcm)] += np.asarray(pcm, dtype=np.float64) * max(0.0, min(1.0, volume))
-    pcm = np.clip(np.round(buffer), -32768, 32767).astype(np.int16)
-    return first * FRAME_MS, pcm_to_packets(pcm)
+    return first * FRAME_MS, np.clip(np.round(buffer), -32768, 32767).astype(np.int16)
+
+
+def mix(sounds):
+    """Like ``mix_pcm`` but returns (first frame time in ms, audio packets)."""
+    from .audio import pcm_to_packets
+    first, pcm = mix_pcm(sounds)
+    return first, pcm_to_packets(pcm)
+
+
+def clip_to_bin(clip):
+    """FlatBuffers bytes of a single animation clip."""
+    from pycozmo.anim_encoder import AnimClips
+    out = io.BytesIO()
+    AnimClips([clip]).to_fb_stream(out)
+    return out.getvalue()
+
+
+def pcm_to_wav(pcm):
+    """Mono 16-bit WAV bytes at the robot sample rate."""
+    import numpy as np
+    from .audio import ROBOT_SAMPLE_RATE
+    out = io.BytesIO()
+    with wave.open(out, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(ROBOT_SAMPLE_RATE)
+        w.writeframes(np.asarray(pcm, dtype='<i2').tobytes())
+    return out.getvalue()
 
 
 class OriginalCatalog:
@@ -81,6 +112,7 @@ class OriginalCatalog:
         self._metadata = None
         self._media = None
         self._events = None
+        self._event_ids = None
         self.last_audio = []            # [(trigger_ms, event_id, media name or error)]
 
     @property
@@ -140,8 +172,93 @@ class OriginalCatalog:
         available = [(str(s),) + self.media()[str(s)] for s in sources if str(s) in self.media()]
         return self.rng.choice(available) if available else None
 
+    def clip_names(self):
+        return sorted(self.metadata())
+
+    def event_ids(self):
+        """Sound event names -> ids, from the local soundbanks info (cached)."""
+        if self._event_ids is None:
+            path = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml'
+            self._event_ids = {}
+            if path.is_file():
+                text = path.read_text(encoding='utf-8', errors='replace')
+                for found in re.finditer(r'<Event Id="(\d+)" Name="([^"]+)"', text):
+                    self._event_ids[found.group(2)] = int(found.group(1))
+        return self._event_ids
+
+    def media_pcm(self, media_id):
+        """PCM of one media id with its static Wwise parameters."""
+        entry = self.media().get(str(media_id))
+        if entry is None:
+            raise ValueError('Son inconnu.')
+        return self.decode(entry[1], self.wwise_params().get(str(media_id)), self.rng)
+
+    def event_pcm(self, event_id):
+        """PCM of one source picked for a sound event."""
+        choice = self.pick_media(event_id)
+        if choice is None:
+            raise ValueError('Aucun média pour cet événement.')
+        media_id, _, path = choice
+        return self.decode(path, self.wwise_params().get(media_id), self.rng)
+
+    def _sounds(self, source, resolve=None):
+        """[(trigger_ms, pcm, volume)] for every playable audio id of the clip."""
+        from pycozmo import anim_encoder
+        self.last_audio = []
+        sounds = []
+        for keyframe in source.keyframes:
+            if not isinstance(keyframe, anim_encoder.AnimRobotAudio):
+                continue
+            at = keyframe.trigger_time_ms
+            for audio_id in keyframe.audio_event_ids:
+                volume = keyframe.volume
+                if resolve is not None and audio_id >= CREATION_SOUND_BASE:
+                    target = resolve(audio_id)
+                    if target is None:
+                        self.last_audio.append((at, audio_id, 'aucun média'))
+                        continue
+                    media_id, event_id, gain = target
+                    volume *= gain
+                    if media_id is not None:
+                        entry = self.media().get(str(media_id))
+                        if entry is None:
+                            self.last_audio.append((at, audio_id, 'aucun média'))
+                            continue
+                        label, path, key = entry[0], entry[1], str(media_id)
+                    else:
+                        choice = self.pick_media(event_id) if event_id is not None else None
+                        if choice is None:
+                            self.last_audio.append((at, audio_id, 'aucun média'))
+                            continue
+                        key, label, path = choice
+                    shown = audio_id
+                else:
+                    choice = self.pick_media(audio_id)
+                    shown = audio_id & 0xffffffff
+                    if choice is None:
+                        self.last_audio.append((at, shown, 'aucun média'))
+                        continue
+                    key, label, path = choice
+                try:
+                    pcm = self.decode(path, self.wwise_params().get(key), self.rng)
+                except ValueError as exc:
+                    self.last_audio.append((at, shown, str(exc)))
+                    continue
+                sounds.append((at, pcm, volume))
+                self.last_audio.append((at, shown, label))
+        return sounds
+
+    def audio_track(self, source, resolve=None):
+        """(start_ms, int16 PCM) mix of the clip's sounds, or None when silent."""
+        sounds = self._sounds(source, resolve)
+        return mix_pcm(sounds) if sounds else None
+
     def clip(self, name, *, motion=True, sound=True, still=False):
         """PreprocessedClip with face, lights, head and lift (unless ``still``), optional treads and sound."""
+        return self.render(self.load(name), motion=motion, sound=sound, still=still)
+
+    def render(self, source, *, motion=True, sound=True, still=False, resolve=None):
+        """PreprocessedClip of an AnimClip; ``resolve(audio_id)`` maps creation sound ids."""
         from pycozmo import anim, anim_encoder
         types = [anim_encoder.AnimProceduralFace, anim_encoder.AnimBackpackLights]
         if not still:
@@ -149,27 +266,9 @@ class OriginalCatalog:
         if motion:
             types += [anim_encoder.AnimBodyMotion, anim_encoder.AnimRecordHeading,
                       anim_encoder.AnimTurnToRecordedHeading]
-        source = self.load(name)
         grid = on_grid(anim.PreprocessedClip.from_anim_clip(source, allowed_types=tuple(types)).keyframes)
         self.last_audio = []
-        sounds = []
-        if sound:
-            for keyframe in source.keyframes:
-                if not isinstance(keyframe, anim_encoder.AnimRobotAudio):
-                    continue
-                for event_id in keyframe.audio_event_ids:
-                    choice = self.pick_media(event_id)
-                    if choice is None:
-                        self.last_audio.append((keyframe.trigger_time_ms, event_id & 0xffffffff, 'aucun média'))
-                        continue
-                    media_id, label, path = choice
-                    try:
-                        pcm = self.decode(path, self.wwise_params().get(media_id), self.rng)
-                    except ValueError as exc:
-                        self.last_audio.append((keyframe.trigger_time_ms, event_id & 0xffffffff, str(exc)))
-                        continue
-                    sounds.append((keyframe.trigger_time_ms, pcm, keyframe.volume))
-                    self.last_audio.append((keyframe.trigger_time_ms, event_id & 0xffffffff, label))
+        sounds = self._sounds(source, resolve) if sound else []
         if sounds:
             start, packets = mix(sounds)
             add_audio(grid, start, packets)
