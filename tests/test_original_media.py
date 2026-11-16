@@ -187,6 +187,12 @@ class CreationRenderTests(unittest.TestCase):
         catalog._sounds(self.source(self.base), table.get)
         self.assertEqual(seen, [None])           # a chosen media: as in the sound list
 
+    def test_sound_is_followed_by_silence_before_the_clip_ends(self):
+        from cozmonaute.original_media import SOUND_TAIL_MS
+        clip = self.catalog.render(self.source(self.base), resolve={self.base: ('12', None, 1.0)}.get)
+        last_sound = max(at for at, ps in clip.keyframes.items() if any(isinstance(p, OutputAudio) for p in ps))
+        self.assertGreaterEqual(max(clip.keyframes), last_sound + SOUND_TAIL_MS)
+
     def test_ids_below_base_ignore_resolver_and_none_resolver_skips_nothing(self):
         calls = []
         sounds = self.catalog._sounds(self.source(1001), lambda i: calls.append(i))

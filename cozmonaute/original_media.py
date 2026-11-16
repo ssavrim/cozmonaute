@@ -25,6 +25,10 @@ from pathlib import Path
 
 CREATION_SOUND_BASE = 1 << 40  # audio ids from this value on name a user creation sound
 FRAME_MS = 33  # PyCozmo plays one frame per 33 ms (play_anim_ppclip).
+# The robot buffers frames ahead of playback and stops on the end-of-animation
+# message: frames still buffered then, sound included, are lost. A clip whose
+# sound reaches its end gets this much silence after it.
+SOUND_TAIL_MS = 20 * FRAME_MS
 # Wake/sleep transitions on the charger: no tread motion (BodyMotion) keyframes.
 LIFECYCLE_CLIPS = {'sleep': 'anim_gotosleep_getin_01', 'wake': 'anim_energy_wakeup_01'}
 
@@ -276,4 +280,7 @@ class OriginalCatalog:
         if sounds:
             start, packets = mix(sounds)
             add_audio(grid, start, packets)
+            from pycozmo.protocol_encoder import OutputAudio
+            last_sound = max(at for at, packets in grid.items() if any(isinstance(p, OutputAudio) for p in packets))
+            grid.setdefault(last_sound + SOUND_TAIL_MS, [])
         return anim.PreprocessedClip(grid)
