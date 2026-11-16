@@ -32,6 +32,12 @@ class CompiledProgram:
     conditional: bool = False
     drives: bool = False
 
+    def uses(self, operation):
+        def visit(items):
+            return any(step['op'] == operation or (step['op'] == 'if'
+                       and (visit(step['then']) or visit(step['else']))) for step in items)
+        return visit(self.steps)
+
     @property
     def max_steps(self):
         def count(items):
@@ -122,9 +128,14 @@ def compile_program(document):
                 if not isinstance(item['variable'], str) or item['variable'] not in variables:
                     raise ValueError('Variable à modifier inconnue.')
                 operand(item['value'])
-            elif op in ('wait', 'wait_tap', 'wait_face'):
+            elif op in ('wait', 'wait_tap', 'wait_face', 'search_face'):
                 keys(item, ('op', 'ms'))
                 delay += number(item['ms'], 100, 10000, 'Durée en ms', integer=True)
+            elif op == 'speech':
+                keys(item, ('op', 'text'))
+                if not isinstance(item['text'], str) or not item['text'].strip() or len(item['text']) > 140:
+                    raise ValueError('Parole : texte requis de 1 à 140 caractères.')
+                delay += 30000  # Up to 15 s synthesis, then up to 15 s audio.
             elif op == 'drive':
                 keys(item, ('op', 'left', 'right', 'ms'))
                 number(item['left'], -50, 50, 'Roue gauche en mm/s')
@@ -158,9 +169,9 @@ def compile_program(document):
                 raise ValueError('Le programme dépasse le budget de 60 secondes.')
             steps.append(normalized if op == 'if' else deepcopy(item))
             cube_required |= op in ('cube', 'wait_tap')
-            face_required |= op == 'wait_face'
-            motion |= op in ('drive', 'head', 'lift')
-            drives |= op == 'drive'
+            face_required |= op in ('wait_face', 'search_face')
+            motion |= op in ('drive', 'head', 'lift', 'search_face')
+            drives |= op in ('drive', 'search_face')
         return steps, budget_ms
     steps, _ = visit(document['steps'])
     return CompiledProgram(name.strip(), tuple(steps), cube_required, face_required, motion,

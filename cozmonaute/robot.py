@@ -1479,7 +1479,7 @@ class RobotSession:
                 if len(self.game.results) == self.game.ROUNDS:
                     self.progress.record(self.game.level, self.game.results, self.game.automatic)
 
-    def _program_problem(self, now, plan, cube):
+    def _program_problem(self, now, plan, cube, camera_start=False):
         c = self.client
         if (not c or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT):
@@ -1493,7 +1493,7 @@ class RobotSession:
             return 'Séquence interrompue : batterie basse.'
         if plan.cube_required and (not cube or self.cube_connections.get(cube[0], {}).get('factory_id') != cube[1]):
             return 'Cube de la séquence indisponible.'
-        if plan.face_required and (not self.vision or not self.camera_enabled
+        if plan.face_required and not camera_start and (not self.vision or not self.camera_enabled
                                    or not self.face_time or now - self.face_time >= 2):
             return 'Activez la détection et attendez une image récente avant cette séquence.'
         return None
@@ -1530,10 +1530,32 @@ class RobotSession:
             self._cleanup_program()
             self._event('Séquence terminée : ' + self.program.plan.name)
 
+    def _program_speech(self, step, voice):
+        # Synthesis must never block the watchdog or the emergency stop lock.
+        try:
+            audio = self.media.synthesize(step['text'], voice)
+            if not audio or len(audio) > 450:
+                raise ValueError('Phrase trop longue à prononcer : raccourcis le texte.')
+            with self.lock:
+                if self.program.active and self.program.current is step:
+                    self._program_tick(time.monotonic(), advance=False)
+                    if not self.program.active:
+                        return
+                    self.client.enable_animations(True)
+                    self.client.anim_controller.play_audio(audio)
+                    self.program.current_detail['synthesizing'] = False
+                    self.program.deadline = time.monotonic() + len(audio) / 30 + .1
+        except Exception as exc:
+            with self.lock:
+                if self.program.active and self.program.current is step:
+                    self._stop_program('Parole impossible : ' + str(exc)[:160], failed=True)
+
     def _program_tick(self, now, advance=True):
         if not self.program.active:
             return
-        problem = self._program_problem(now, self.program.plan, self.program.cube)
+        camera_start = (self.program.plan.uses('search_face')
+                        and now - self.program.started_at < 2)
+        problem = self._program_problem(now, self.program.plan, self.program.cube, camera_start)
         if problem:
             self._stop_program(problem)
             return
@@ -1542,7 +1564,8 @@ class RobotSession:
             return
         try:
             current = self.program.current
-            if current and current['op'] in ('wait_tap', 'wait_face', 'head', 'lift') and now >= self.program.deadline:
+            if current and (current['op'] in ('wait_tap', 'wait_face', 'search_face', 'head', 'lift')
+                            or self.program.current_detail.get('synthesizing')) and now >= self.program.deadline:
                 self._stop_program('Délai dépassé pour ' + current['op'] + '.', failed=True)
                 return
             if not advance:
@@ -1555,9 +1578,24 @@ class RobotSession:
                     target = current['degrees'] if op == 'head' else current['mm']
                     if self.state_at > self.program.step_at and math.isfinite(actual) and abs(actual - target) <= 2:
                         self._complete_program_step('position_observed')
-                elif op == 'wait_face':
+                elif op in ('wait_face', 'search_face'):
                     if self.face_time >= self.program.step_at and self.faces and now - self.face_time < 1.2:
+                        if op == 'search_face':
+                            c.drive_wheels(0, 0)
+                            self.drive_deadline = 0
                         self._complete_program_step('face_observed')
+                    elif op == 'search_face':
+                        elapsed = now - self.program.step_at
+                        # Alternate slow rotations and head positions, with a short wheel lease.
+                        direction = 1 if int(elapsed / 2) % 2 == 0 else -1
+                        c.drive_wheels(-20 * direction, 20 * direction)
+                        self.drive_deadline = now + .35
+                        head = 30 if int(elapsed) % 2 == 0 else -10
+                        if self.program.current_detail.get('search_head') != head:
+                            c.set_head_angle(math.radians(head))
+                            self.program.current_detail['search_head'] = head
+                elif op == 'speech' and self.program.current_detail.get('synthesizing'):
+                    pass
                 elif op != 'wait_tap' and now >= self.program.deadline:
                     if op == 'drive':
                         c.drive_wheels(0, 0)
@@ -1598,6 +1636,10 @@ class RobotSession:
                 c.enable_animations(True)
                 c.anim_controller.play_audio(self.media.decode_voice(step['name']))
                 self.program.deadline = now + 1
+            elif op == 'speech':
+                self.program.current_detail['synthesizing'] = True
+                self.program.deadline = now + 15
+                threading.Thread(target=self._program_speech, args=(step, self.voice_variant), daemon=True).start()
             elif op in ('backpack', 'cube'):
                 if op == 'cube':
                     self._cube_light(self.program.cube[0], step['color'])
@@ -3002,9 +3044,19 @@ class RobotSession:
                         raise RobotError('Choisissez un cube connecté pour cette séquence.')
                     cube = (ident, self.cube_connections[ident]['factory_id'])
                 now = time.monotonic()
-                problem = self._program_problem(now, plan, cube)
+                search_face = plan.uses('search_face')
+                if plan.uses('speech') and not self.media.speech_available():
+                    raise RobotError('Installe eSpeak NG pour les séquences qui font parler Cozmo.')
+                problem = self._program_problem(now, plan, cube, camera_start=search_face)
                 if problem:
                     raise RobotError(problem)
+                if search_face:
+                    if self.vision is None:
+                        from .vision import FaceVision
+                        self.vision = FaceVision(self._on_detection)
+                    if not self.camera_enabled:
+                        c.enable_camera(True)
+                        self.camera_enabled = True
                 self._stop_search('Séquence programmée')
                 self._stop_companion('Séquence programmée')
                 self.autonomy = False

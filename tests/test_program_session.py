@@ -1,4 +1,5 @@
 import math
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,7 @@ class ProgramClient(GameClient):
         self.head_angle = SimpleNamespace(radians=0)
         self.lift_position = SimpleNamespace(height=SimpleNamespace(mm=32))
         self.anim_controller = SimpleNamespace(play_audio=lambda audio: self.calls.append(('audio', len(audio))))
+    def enable_camera(self, enabled): self.calls.append(('camera', enabled))
     def drive_wheels(self, left, right): self.calls.append(('drive', left, right))
     def set_head_angle(self, angle): self.calls.append(('head', angle))
     def set_lift_height(self, mm): self.calls.append(('lift', mm))
@@ -153,3 +155,72 @@ class ProgramSessionTests(unittest.TestCase):
         self.assertEqual(self.session.program.state, 'finished')
         self.assertTrue(any(isinstance(c, tuple) and c[0] == 'clip' for c in self.client.calls))
         self.assertTrue(any(isinstance(c, tuple) and c[0] == 'audio' for c in self.client.calls))
+
+
+    def test_search_face_activates_camera_stops_wheels_on_detection_and_continues(self):
+        detector = SimpleNamespace(closed=threading.Event())
+        with patch('cozmonaute.vision.FaceVision', return_value=detector):
+            self.start([{'op': 'search_face', 'ms': 3000}, {'op': 'backpack', 'color': 'blue'}])
+        self.assertIn(('camera', True), self.client.calls)
+        self.tick(1000.1)
+        self.assertIn(('drive', -20, 20), self.client.calls)
+        self.assertAlmostEqual(self.session.drive_deadline, 1000.45)
+        self.session.face_time = 1000.2; self.session.faces = [[1, 1, 10, 10]]
+        self.tick(1000.2)
+        self.assertEqual(self.client.calls[-1], ('drive', 0, 0))
+        self.assertEqual(self.session.drive_deadline, 0)
+        self.tick(1000.3)
+        self.assertEqual(self.session.program.state, 'finished')
+        self.assertEqual(self.session.program.results[0]['evidence'], 'face_observed')
+
+    def test_search_timeout_or_missing_frames_prevents_following_action(self):
+        self.session.vision = SimpleNamespace(closed=threading.Event())
+        self.session.camera_enabled = True
+        self.start([{'op': 'search_face', 'ms': 1000}, {'op': 'backpack', 'color': 'blue'}])
+        self.session.face_time = 1000.9
+        self.tick(1001)
+        self.assertEqual(self.session.program.state, 'failed')
+        self.assertIn('stop', self.client.calls)
+        self.assertEqual(self.session.program.results, [])
+        self.start([{'op': 'search_face', 'ms': 5000}])
+        self.tick(1003)
+        self.assertFalse(self.session.program.active)
+        self.assertIn('image récente', self.session.program.reason)
+
+    def test_speech_synthesis_is_outside_lock_and_late_audio_is_discarded_after_stop(self):
+        started, release = threading.Event(), threading.Event()
+        worker = []
+        def synthesize(*_args):
+            worker.append(threading.current_thread())
+            started.set(); release.wait(3)
+            return [None] * 30
+        with patch.object(self.session.media, 'speech_available', return_value=True), \
+                patch.object(self.session.media, 'synthesize', side_effect=synthesize):
+            self.start([{'op': 'speech', 'text': 'Coucou'}])
+            self.assertTrue(started.wait(2))
+            self.session.command('stop', {})
+            self.assertEqual(self.session.program.state, 'cancelled')
+            release.set(); worker[0].join(3)
+        self.assertNotIn(('audio', 30), self.client.calls)
+
+    def test_speech_waits_for_audio_duration_before_following_step(self):
+        with patch.object(self.session.media, 'speech_available', return_value=True), \
+                patch('cozmonaute.robot.threading.Thread'):
+            self.start([{'op': 'speech', 'text': 'Coucou'}, {'op': 'backpack', 'color': 'blue'}])
+        step = self.session.program.current
+        with patch.object(self.session.media, 'synthesize', return_value=[None] * 30), \
+                patch('cozmonaute.robot.time.monotonic', return_value=1000.2):
+            self.session._program_speech(step, 'fr')
+        self.assertIn(('audio', 30), self.client.calls)
+        self.tick(1001.2)
+        self.assertEqual(self.session.program.results, [])
+        self.tick(1001.31); self.tick(1001.4)
+        self.assertEqual(self.session.program.state, 'finished')
+
+    def test_speech_requires_espeak_before_any_robot_action(self):
+        self.client.calls.clear()
+        with patch.object(self.session.media, 'speech_available', return_value=False):
+            with self.assertRaisesRegex(RobotError, 'eSpeak'):
+                self.start([{'op': 'drive', 'left': 20, 'right': 20, 'ms': 100},
+                            {'op': 'speech', 'text': 'Bonjour'}])
+        self.assertEqual(self.client.calls, [])
