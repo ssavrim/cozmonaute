@@ -10,6 +10,7 @@ let speechAvailable = false;
 let cubeSignature = '';
 const cubeLightPanels = new Set();
 let activeView = 'companion';
+let connectionPending = false;
 async function post(path, data = {}, options = {}) {
   try {
     const res = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
@@ -20,10 +21,18 @@ async function post(path, data = {}, options = {}) {
 }
 function report(promise) { promise.catch(() => {}); }
 window.consolePost = post;
-function connectRobot() { $('error').hidden = true; report(post('/api/connect', {ip: $('ip').value.trim()})); }
+async function connectRobot() {
+  if (connectionPending) return;
+  connectionPending = true;
+  $('error').hidden = true;
+  $('hero-action').disabled = true;
+  try { await post('/api/connect'); await poll(); }
+  catch (_) { /* post displays the connection error. */ }
+  finally { connectionPending = false; }
+}
 let heroRun = connectRobot;
-$('hero-action').onclick = () => { if (heroRun) heroRun(); };
-$('disconnect').onclick = () => { stop(); report(post('/api/disconnect')); };
+$('hero-action').onclick = () => { if (!connectionPending && heroRun) return heroRun(); };
+$('disconnect').onclick = () => { stop(); report(post('/api/disconnect').then(() => window.sequenceStudio?.cancelPending())); };
 $('stop').onclick = () => stop(true);
 $('charger-exit').onclick = () => { $('error').hidden = true; report(post('/api/command/drive_off_charger')); };
 $('charger-return').onclick = () => { $('error').hidden = true; report(post('/api/command/return_to_charger')); };
@@ -43,9 +52,9 @@ function stop(force = false) {
   const wasDriving = active !== null;
   active = null; clearInterval(driveTimer); driveTimer = null;
   document.querySelectorAll('[data-drive]').forEach(b => b.classList.remove('pressed'));
-  if (canStop && (force === true || wasDriving)) report(post('/api/command/stop'));
+  if (canStop && (force === true || wasDriving)) report(post('/api/command/stop').then(() => window.sequenceStudio?.cancelPending()));
 }
-function showView(view) {
+function showView(view, updateUrl = true, settingsTab) {
   stop();
   activeView = view;
   configureWorkspace(activeView);
@@ -58,19 +67,31 @@ function showView(view) {
   document.querySelectorAll('[data-view-panel]').forEach(panel => {
     panel.hidden = panel.dataset.viewPanel !== view;
   });
+  const link = $('settings-open');
+  if (view === 'settings') link.setAttribute('aria-current', 'page');
+  else link.removeAttribute?.('aria-current');
+  if (updateUrl && window.history && window.location) {
+    const path = view === 'settings' ? '/settings' + (settingsTab ? '#' + settingsTab : '') : '/';
+    if (window.location.pathname !== path) window.history.pushState({view}, '', path);
+    else window.history.replaceState({view}, '', path);
+  }
+  if (view === 'settings') window.connectionSettings?.openTab(settingsTab || window.location?.hash?.slice(1));
 }
 document.querySelectorAll('.activity-nav [data-view]').forEach(button => {
   button.addEventListener('click', () => showView(button.dataset.view));
 });
+document.querySelectorAll('[data-view-link]').forEach(link => {
+  link.addEventListener('click', event => { event.preventDefault(); showView(link.dataset.viewLink, true, link.dataset.settingsTarget); });
+});
+window.addEventListener('popstate', event => showView(window.location?.pathname === '/settings' ? 'settings' : event.state?.view || 'companion', false));
 function configureWorkspace(view) {
-  const compact = window.matchMedia ? window.matchMedia('(max-width:900px)').matches : false;
-  const open = !compact && ['companion','explore'].includes(view);
+  if (['companion','explore'].includes(view)) {
+    $('camera-slot-' + view).append($('robot-panel'));
+  }
   $('workspace').dataset.view = view;
-  $('workspace').dataset.visualOpen = String(open);
-  $('robot-panel').open = open;
 }
-$('robot-panel').ontoggle = () => { $('workspace').dataset.visualOpen = String($('robot-panel').open); };
 configureWorkspace(activeView);
+if (window.location?.pathname === '/settings') showView('settings', false);
 function startDrive(direction) {
   if (!connected || gameActive || programActive || active === direction) return;
   clearInterval(driveTimer); active = direction;
@@ -348,7 +369,7 @@ async function loadCatalog() {
 function renderCamera() {
   $('camera-dot').classList.toggle('on', camera);
   $('camera').textContent = camera ? 'Désactiver' : 'Activer';
-  $('camera-status').textContent = camera ? 'Connexion au flux…' : 'En attente';
+  $('camera-status').textContent = camera ? 'Connexion au flux…' : connected ? 'Caméra désactivée' : 'Robot déconnecté';
   $('image').hidden = true; $('camera-empty').hidden = false;
   clearInterval(cameraTimer); cameraTimer = camera ? setInterval(loadImage, 300) : null;
 }
@@ -410,12 +431,14 @@ function renderHero(s) {
   if ($('welcome-message').textContent !== h.sub) $('welcome-message').textContent = h.sub;
   if ($('hero-action').textContent !== h.label) $('hero-action').textContent = h.label;
   heroRun = h.run || null;
-  $('hero-action').disabled = !h.run;
+  $('hero-action').disabled = connectionPending || !h.run;
 }
 async function poll() {
   try {
     const s = await (await fetch('/api/status')).json(); const was = connected; connected = s.phase === 'connected';
     $('workspace').dataset.online = String(connected);
+    $('camera-placeholder').textContent = connected ? 'La caméra est désactivée' : 'Connecte Cozmo pour voir sa caméra.';
+    if (!connected) $('camera-status').textContent = 'Robot déconnecté';
     renderMood(robotMood(s));
     gameActive = !!s.game?.active; programActive = !!s.program?.active;
     renderHero(s);
@@ -463,6 +486,7 @@ async function poll() {
     renderCubes(s.objects || [], s.cubes || []);
     renderGame(s.game || {}, s.cubes || [], s);
     window.sequenceStudio?.renderStatus(s);
+    window.connectionSettings?.renderStatus(s);
     const events = $('events'); events.replaceChildren();
     for (const item of (s.events || []).slice().reverse()) { const li = document.createElement('li'); li.textContent = item.message; events.append(li); }
     if (!s.events?.length) { const li = document.createElement('li'); li.textContent = 'Rien à signaler pour le moment.'; events.append(li); }
@@ -475,7 +499,7 @@ async function poll() {
     $('face-count').textContent = vision ? (s.vision.faces + (s.vision.faces === 1 ? ' visage détecté' : ' visages détectés')) : 'Détection inactive';
     if (vision && s.vision.name) $('face-count').textContent += ' · ' + s.vision.name + ' ?';
     $('tracking-status').textContent = !vision ? 'Active d’abord la détection.' : s.vision.error ? 'Erreur de vision : ' + s.vision.error : searching ? 'Recherche active : Cozmo balaie son environnement.' : s.vision.search_reason || (autonomy ? (s.vision.faces ? 'Suivi actif : la tête suit le visage en hauteur.' : 'Suivi actif : en attente d’un visage.') : 'Suivi désactivé.');
-    const t = s.telemetry; $('battery').innerHTML = (t ? batteryLabel(t).replace(' %', '') + (t.battery_percent != null && !(t.status & 0x1000) ? ' <small>%</small>' : '') + ' <small>· ' + t.battery_voltage.toFixed(2) + ' V</small>' : '— <small>V</small>');
+    const t = connected ? s.telemetry : null; $('battery').innerHTML = (t ? batteryLabel(t).replace(' %', '') + (t.battery_percent != null && !(t.status & 0x1000) ? ' <small>%</small>' : '') + ' <small>· ' + t.battery_voltage.toFixed(2) + ' V</small>' : '— <small>V</small>');
     renderBattery(t, connected);
     $('x').innerHTML = (t ? t.x_mm.toFixed(0) : '—') + ' <small>mm</small>'; $('y').innerHTML = (t ? t.y_mm.toFixed(0) : '—') + ' <small>mm</small>';
     $('wheels').innerHTML = (t ? t.left_mmps.toFixed(0) + ' / ' + t.right_mmps.toFixed(0) : '—') + ' <small>mm/s</small>';
@@ -483,6 +507,6 @@ async function poll() {
     renderMood('off'); $('workspace').dataset.online = 'false';
     $('hero-title').textContent = 'Console inaccessible'; $('welcome-message').textContent = 'Vérifie que la console tourne toujours sur ce PC, puis recharge la page.';
     $('hero-action').disabled = true; heroRun = null;
-    window.sequenceStudio?.offline(); $('status').textContent = 'Console inaccessible'; connected = false; canStop = false; clearInterval(driveTimer); active = null; document.querySelectorAll('[data-command], [data-drive], [data-color], #game-start, #game-stop, #game-cube, #charger-exit, #charger-return').forEach(el => el.disabled = true); }
+    window.sequenceStudio?.offline(); window.connectionSettings?.renderStatus({phase:'disconnected'}); $('status').textContent = 'Console inaccessible'; connected = false; canStop = false; clearInterval(driveTimer); active = null; document.querySelectorAll('[data-command], [data-drive], [data-color], #game-start, #game-stop, #game-cube, #charger-exit, #charger-return').forEach(el => el.disabled = true); }
 }
 poll(); loadCatalog(); setInterval(poll, 800);

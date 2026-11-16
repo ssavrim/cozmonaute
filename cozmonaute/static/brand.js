@@ -16,7 +16,7 @@
   if (!THEMES[theme]) theme = 'auto';
   const apply = () => { if (theme === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = theme; };
   apply();
-  // Mode simple par défaut ; le mode avancé montre diagnostic, JSON et détails radio.
+  // Mode simple par défaut ; le mode avancé montre diagnostic et détails radio.
   let advanced = load('mode') === 'advanced';
   const applyMode = () => { if (advanced) root.dataset.mode = 'advanced'; else root.removeAttribute('data-mode'); };
   applyMode();

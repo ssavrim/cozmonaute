@@ -63,7 +63,6 @@ setImmediate(async () => {
   await element('game-stop').onclick();
   assert.equal(element('game-stop').disabled, true);
   assert.equal(element('game-stop').hidden, true, 'l’arrêt de partie n’encombre pas l’écran au repos');
-  assert.equal(element('workspace').dataset.visualOpen, 'false', 'les cubes gardent les commandes au premier plan');
   views[1].click();
   context.document.activeElement = {tagName:'SUMMARY'};
   const drivesBefore = calls.filter(([url]) => url === '/api/command/drive').length;
@@ -74,5 +73,12 @@ setImmediate(async () => {
   listeners.keydown({key:'ArrowUp',preventDefault(){}});
   listeners.keyup({key:'ArrowUp',preventDefault(){}});
   assert.equal(calls.filter(([url]) => url === '/api/command/drive').length, drivesBefore + 1);
-  console.log('Interface : suivi préservé au flou, arrêt explicite envoyé.');
+  vm.runInContext("renderHero({phase:'lost'})", context);
+  const beforeConnect = calls.filter(([url]) => url === '/api/connect').length;
+  const firstConnect = element('hero-action').onclick();
+  assert.equal(element('hero-action').disabled, true, 'un clic désactive immédiatement la connexion');
+  element('hero-action').onclick();
+  await firstConnect;
+  assert.equal(calls.filter(([url]) => url === '/api/connect').length, beforeConnect + 1, 'un double clic envoie une seule demande');
+  console.log('Interface : arrêt explicite, navigation et protection contre les connexions en double vérifiés.');
 });

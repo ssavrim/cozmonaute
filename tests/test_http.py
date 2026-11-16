@@ -3,16 +3,20 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from cozmonaute.__main__ import make_handler
 from cozmonaute.media import MediaLibrary
+from cozmonaute.llm import SequencePlanner
+from cozmonaute.settings import ConnectionSettings
 
 
 class Robot:
     def __init__(self): self.actions = []
     def status(self): return {'phase': 'disconnected'}
     def command(self, action, data): self.actions.append((action, data))
+    def connect(self, ip): self.actions.append(('connect', ip))
 
 
 class HttpTests(unittest.TestCase):
@@ -20,7 +24,9 @@ class HttpTests(unittest.TestCase):
         self.robot = Robot()
         self.resources = tempfile.TemporaryDirectory()
         self.robot.media = MediaLibrary(self.resources.name)
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.robot))
+        self.planner = SequencePlanner(Path(self.resources.name) / 'llm.json')
+        self.settings = ConnectionSettings(Path(self.resources.name) / 'connection.json')
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.robot, planner=self.planner, settings=self.settings))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.server.server_address[1]
@@ -84,7 +90,7 @@ class HttpTests(unittest.TestCase):
 
     def test_self_contained_interface_assets_are_served(self):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
-        for path in ('/', '/app.js', '/programs.js', '/brand.js', '/style.css', '/console-mark.svg',
+        for path in ('/', '/settings', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/style.css', '/console-mark.svg',
                      '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                      '/icons/maskable-512.png', '/icons/apple-touch-icon.png'):
             c.request('GET', path)
@@ -144,5 +150,160 @@ class HttpTests(unittest.TestCase):
             response = c.getresponse()
             self.assertEqual(response.status, 400)
             response.read(); c.close()
+
+    def json_request(self, method, path, data=None, origin=None):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=3)
+        headers = {'Content-Type': 'application/json'}
+        if origin: headers['Origin'] = origin
+        c.request(method, path, json.dumps(data) if data is not None else None, headers)
+        response = c.getresponse()
+        result = response.status, json.loads(response.read())
+        c.close()
+        return result
+
+    def test_llm_configuration_is_same_origin_and_masks_key(self):
+        data = {'provider': 'api', 'base_url': 'http://localhost:1234/v1', 'model': 'test', 'api_key': 'secret-test'}
+        code, _ = self.json_request('POST', '/api/llm', data, 'https://example.com')
+        self.assertEqual(code, 403)
+        self.assertFalse(self.planner.path.exists())
+        code, result = self.json_request('POST', '/api/llm', data)
+        self.assertEqual(code, 200)
+        self.assertTrue(result['available'])
+        self.assertNotIn('secret-test', json.dumps(result))
+        code, result = self.json_request('GET', '/api/llm')
+        self.assertEqual(code, 200)
+        self.assertNotIn('secret-test', json.dumps(result))
+
+    def test_studio_run_validates_then_dispatches_and_stop_cancels_planning(self):
+        from test_llm import document
+        self.planner.configure({'provider': 'api', 'base_url': 'http://localhost:1234/v1', 'model': 'test'})
+        self.robot.status = lambda: {'phase': 'connected'}
+        with patch.object(self.planner, '_api', return_value=json.dumps(document())):
+            code, result = self.json_request('POST', '/api/studio/run', {'text': 'Avance et dis coucou'})
+        self.assertEqual(code, 200)
+        self.assertEqual(result['program'], document())
+        self.assertEqual(self.robot.actions[-1][0], 'program_start')
+        with patch.object(self.planner, 'cancel') as cancel:
+            code, _ = self.json_request('POST', '/api/command/stop', {})
+            self.assertEqual(code, 200)
+            cancel.assert_called_once()
+
+    def test_studio_rejects_foreign_origin_and_invalid_plan_without_commands(self):
+        self.planner.configure({'provider': 'api', 'base_url': 'http://localhost:1234/v1', 'model': 'test'})
+        self.robot.status = lambda: {'phase': 'connected'}
+        with patch.object(self.planner, '_api', return_value='bad reply') as api:
+            code, _ = self.json_request('POST', '/api/studio/run', {'text': 'Avance'}, 'https://evil.example')
+            self.assertEqual(code, 403)
+            api.assert_not_called()
+            code, result = self.json_request('POST', '/api/studio/run', {'text': 'Avance'})
+            self.assertEqual(code, 400)
+            self.assertIn('JSON', result['error'])
+        self.assertEqual(self.robot.actions, [])
+
+    def test_connection_settings_mask_secrets_and_do_not_activate_wifi(self):
+        config = {'robot_ip': '172.31.1.2', 'wifi_ssid': 'Cozmo_TEST', 'wifi_password': 'test-password'}
+        with patch.object(self.settings, 'connect_wifi') as connect:
+            code, _ = self.json_request('POST', '/api/settings', config, 'https://evil.example')
+            self.assertEqual(code, 403)
+            self.assertFalse(self.settings.path.exists())
+            code, result = self.json_request('POST', '/api/settings', config)
+            self.assertEqual(code, 200)
+            self.assertNotIn('test-password', json.dumps(result))
+            self.assertTrue(result['has_wifi_password'])
+            connect.assert_not_called()
+        code, result = self.json_request('GET', '/api/settings')
+        self.assertEqual(code, 200)
+        self.assertEqual(result['robot_ip'], '172.31.1.2')
+        self.assertNotIn('test-password', json.dumps(result))
+        code, _ = self.json_request('POST', '/api/connect', {})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.robot.actions[-1], ('connect', '172.31.1.2'))
+
+    def test_wifi_requires_explicit_same_origin_request_and_disconnected_robot(self):
+        with patch.object(self.settings, 'connect_wifi', return_value={'wifi': {'state': 'connecting'}}) as connect:
+            code, _ = self.json_request('POST', '/api/settings/wifi/connect', {}, 'https://evil.example')
+            self.assertEqual(code, 403)
+            self.robot.status = lambda: {'phase': 'connected'}
+            code, result = self.json_request('POST', '/api/settings/wifi/connect', {})
+            self.assertEqual(code, 400)
+            self.assertIn('Déconnecte', result['error'])
+            connect.assert_not_called()
+            self.robot.status = lambda: {'phase': 'disconnected'}
+            code, result = self.json_request('POST', '/api/settings/wifi/connect', {})
+            self.assertEqual(code, 200)
+            self.assertEqual(result['wifi']['state'], 'connecting')
+            connect.assert_called_once()
+
+    def test_connection_settings_update_automatic_reconnection(self):
+        from cozmonaute.autoconnect import AutoConnector
+        auto = AutoConnector(self.robot)
+        self.server.RequestHandlerClass = make_handler(self.robot, auto=auto, planner=self.planner, settings=self.settings)
+        code, _ = self.json_request('POST', '/api/settings', {'robot_ip': '172.31.1.9'})
+        self.assertEqual(code, 200)
+        self.assertEqual(auto.ip, '172.31.1.9')
+
+    def test_wifi_temporarily_pauses_autoconnect_and_preserves_manual_pause(self):
+        from cozmonaute.autoconnect import AutoConnector
+        auto = AutoConnector(self.robot)
+        self.server.RequestHandlerClass = make_handler(self.robot, auto=auto, planner=self.planner, settings=self.settings)
+        callbacks = []
+        def connect(on_finish=None):
+            self.assertTrue(auto.paused)
+            callbacks.append(on_finish)
+            return self.settings.snapshot()
+        with patch.object(self.settings, 'connect_wifi', side_effect=connect):
+            code, _ = self.json_request('POST', '/api/settings/wifi/connect', {})
+            self.assertEqual(code, 200)
+            self.assertTrue(auto.paused)
+            callbacks[-1]()
+            self.assertFalse(auto.paused)
+            auto.user_disconnected()
+            code, _ = self.json_request('POST', '/api/settings/wifi/connect', {})
+            self.assertEqual(code, 200)
+            self.assertIsNone(callbacks[-1])
+            self.assertTrue(auto.paused)
+
+    def test_wifi_network_list_is_read_only_and_checks_host(self):
+        listing = {'available': True, 'networks': [{'ssid': 'Cozmo_TEST', 'active': True, 'signal': 85}], 'error': None}
+        with patch.object(self.settings, 'wifi_networks', return_value=listing) as networks:
+            code, result = self.json_request('GET', '/api/settings/wifi/networks')
+            self.assertEqual(code, 200)
+            self.assertEqual(result, listing)
+            networks.assert_called_once()
+            c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
+            c.request('GET', '/api/settings/wifi/networks', headers={'Host': 'example.com'})
+            response = c.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read(); c.close()
+            networks.assert_called_once()
+        self.assertEqual(self.robot.actions, [])
+        self.assertFalse(self.settings.path.exists())
+
+    def test_manual_http_connection_and_disconnection_coordinate_autoconnect(self):
+        from cozmonaute.autoconnect import AutoConnector
+        auto = AutoConnector(self.robot)
+        auto.user_disconnected()
+        self.server.RequestHandlerClass = make_handler(self.robot, auto=auto, planner=self.planner, settings=self.settings)
+        code, _ = self.json_request('POST', '/api/connect', {})
+        self.assertEqual(code, 200)
+        self.assertFalse(auto.paused)
+        self.assertEqual(self.robot.actions[-1], ('connect', '172.31.1.1'))
+        with patch.object(self.robot, 'disconnect', create=True) as disconnect:
+            code, _ = self.json_request('POST', '/api/disconnect', {})
+            self.assertEqual(code, 200)
+            disconnect.assert_called_once()
+        self.assertTrue(auto.paused)
+
+    def test_simultaneous_http_connect_requests_succeed_with_a_single_client_worker(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from cozmonaute.robot import RobotSession
+        session = RobotSession(); session.closed.set(); session.watchdog.join(timeout=1)
+        self.addCleanup(session.close)
+        self.server.RequestHandlerClass = make_handler(session, planner=self.planner, settings=self.settings)
+        with patch.object(session, '_connect') as worker, ThreadPoolExecutor(max_workers=2) as pool:
+            requests = [pool.submit(self.json_request, 'POST', '/api/connect', {}) for _ in range(2)]
+            self.assertEqual([request.result()[0] for request in requests], [200, 200])
+        worker.assert_called_once()
+        self.assertEqual(session.phase, 'connecting')
 
 if __name__ == '__main__': unittest.main()
