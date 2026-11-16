@@ -35,6 +35,22 @@ class HttpTests(unittest.TestCase):
         self.server.shutdown(); self.server.server_close(); self.thread.join()
         self.resources.cleanup()
 
+    def test_cube_symbols_come_from_the_local_marker_catalog(self):
+        import json
+        from test_cube_symbols import catalog
+        def get(path):
+            c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
+            c.request('GET', path, headers={'Host': f'127.0.0.1:{self.port}'})
+            r = c.getresponse(); body = r.read(); c.close()
+            return r.status, r.getheader('Content-Type'), body
+        self.assertEqual(get('/api/cube-symbol/1.png')[0], 404)          # no local catalog selected
+        root = Path(self.resources.name)
+        (root / 'marker-catalog-local.json').write_text(json.dumps(catalog(lambda r, c: c < 16)))
+        self.robot.media = MediaLibrary(self.resources.name, root / 'creations')
+        status, kind, body = get('/api/cube-symbol/3.png')
+        self.assertEqual((status, kind, body[:4]), (200, 'image/png', b'\x89PNG'))
+        self.assertEqual(get('/api/cube-symbol/4.png')[0], 404)
+
     def request(self, host, origin=None):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
         headers = {'Host': host, 'Content-Type': 'application/json'}

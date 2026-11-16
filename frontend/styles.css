@@ -306,17 +306,22 @@ summary { cursor: pointer; }
 .cube-tile:active:not(:disabled) { transform: scale(.97); }
 .cube-tile:disabled { cursor: default; }
 .cube-tile[data-state=absent] { opacity: .6; }
-.cube-face { width: 40px; height: 40px; border-radius: 10px; background: var(--cube-color); box-shadow: inset 0 0 0 1px rgba(127,127,127,.25); }
-.cube-tile[data-state=connected][style*="--cube-color"] .cube-face { box-shadow: 0 0 16px color-mix(in srgb, var(--cube-color) 65%, transparent); }
-.cube-tile[data-state=asleep] .cube-face { background: transparent; box-shadow: inset 0 0 0 2px var(--line); }
+.cube-face { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: #FBFAF7;
+  box-shadow: 0 0 0 3px var(--cube-color), inset 0 0 0 1px rgba(0,0,0,.08); }
+.cube-symbol { width: 40px; height: 33px; background: #1F2328; -webkit-mask: var(--symbol) center / contain no-repeat; mask: var(--symbol) center / contain no-repeat; }
+.cube-tile[data-state=connected][style*="--cube-color"] .cube-face { box-shadow: 0 0 0 3px var(--cube-color), 0 0 18px color-mix(in srgb, var(--cube-color) 70%, transparent); }
+.cube-tile[data-state=asleep] .cube-face { opacity: .55; }
 .cube-tile.blinking .cube-face { animation: cube-blink .5s steps(1) infinite; }
 .cube-name { font-weight: 650; color: var(--color-base-content); font-size: 13px; }
 .cube-state { line-height: 1.2; text-align: center; }
-@keyframes cube-blink { 50% { opacity: .15; } }
-@media (prefers-reduced-motion: reduce) { .cube-tile.blinking .cube-face { animation: none; outline: 3px solid var(--cube-color); outline-offset: 3px; } }
-.cube-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
-.cube-colors-label { font-size: 14px; flex: 1; min-width: 140px; }
-.cube-color[style*="--swatch"]::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); }
+@keyframes cube-blink { 50% { box-shadow: 0 0 0 3px var(--line), inset 0 0 0 1px rgba(0,0,0,.08); } }
+@media (prefers-reduced-motion: reduce) { .cube-tile.blinking .cube-face { animation: none; outline: 3px dashed var(--cube-color); outline-offset: 4px; } }
+.cube-swatches { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; }
+.cube-swatch { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgba(127,127,127,.35); }
+.cube-swatch-off { background: linear-gradient(135deg, transparent 46%, var(--muted) 46% 54%, transparent 54%), var(--color-base-100); }
+.cube-swatch[aria-pressed=true] { box-shadow: inset 0 0 0 1px rgba(127,127,127,.35), 0 0 0 3px var(--color-base-100), 0 0 0 5px var(--color-base-content); }
+.cube-swatch:disabled { opacity: .45; cursor: default; }
 .cube-lights { margin-left: auto; font-size: 13px; }
 .cube-lights>summary { font-weight: 600; padding: 8px 0; }
 .cube-lights .feature-actions { margin: 8px 0 0; }
