@@ -35,8 +35,8 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
   vert, puis tapote le cube).
 - **Studio** : faire parler Cozmo (eSpeak NG), jouer expressions et sons, et
-  créer des séquences (répétitions, variables, conditions) à partager en JSON.
-- Thèmes clair et sombre, mode simple ou avancé (diagnostic, JSON), utilisable
+  demander une séquence en langage naturel avec Claude, Codex ou une API LLM.
+- Thèmes clair et sombre, mode simple ou avancé (diagnostic), utilisable
   sur téléphone et installable comme une appli.
 
 ## Installation
@@ -82,8 +82,80 @@ Options utiles :
 | `--resources [DOSSIER]` | Utilise les ressources d'origine préparées localement (voir plus bas). |
 | `--port`, `--robot-ip` | Port de la console (8766) et adresse du robot (172.31.1.1). |
 
+La page **Réglages**, accessible par la clé de l’en-tête ou à `/settings`,
+propose trois onglets : **Connexion au robot**, **Moteur LLM** et **Informations
+robot**. Ce dernier regroupe la télémétrie, le firmware et le diagnostic exportable,
+auparavant dans le panneau commun des activités. Il est accessible en mode normal
+et contient aussi l’option de mode avancé. Le widget caméra apparaît uniquement
+dans Compagnon et Explorer, sans contrôle de repli. Dans Compagnon, il est
+sous « Mode compagnon », à gauche des widgets de ressenti et de suivi des visages.
+Dans Explorer, il est sous le titre et le sous-titre, à gauche des commandes.
+Sur mobile, la caméra précède les widgets de droite.
+Il reste visible hors ligne, avec le bouton d’activation désactivé. Afficher le
+widget n’active pas la caméra. Les onglets se parcourent au clavier (flèches, Début et Fin) ; une
+adresse comme `/settings#robot` ouvre directement l’onglet voulu.
+L’adresse enregistrée sert à la connexion manuelle et automatique ;
+`--robot-ip` permet de la remplacer pour un lancement.
+
+Les réseaux `Cozmo_…` détectés par NetworkManager sont proposés dans le champ
+Wi-Fi. Sans réseau enregistré, le réseau Cozmo actuellement connecté est
+prérempli ; à défaut, un unique réseau détecté est proposé. **Actualiser les
+réseaux** relit la liste connue du système sans changer de connexion ni lancer
+de balayage radio. Le réseau enregistré et une saisie en cours sont préservés.
+
+**Enregistrer la connexion** ne change pas de réseau. **Se connecter au Wi-Fi**
+rejoint explicitement le réseau du robot via NetworkManager (`nmcli`, sous Linux),
+avec les autorisations du compte qui exécute la console. Déconnecter Cozmo avant
+ce changement. Depuis un téléphone, un changement de réseau sur l’ordinateur
+peut interrompre l’accès à la console. Sans NetworkManager, rejoindre le Wi-Fi
+depuis les réglages réseau du système.
+
+Les paramètres de connexion restent dans `~/.config/cozmonaute/connection.json`
+(ou sous `XDG_CONFIG_HOME`), accessible seulement au compte utilisateur. Le mot
+de passe n’est pas renvoyé au navigateur ni passé dans les arguments des processus.
+Laisser le champ vide conserve le mot de passe du même réseau ; changer le nom
+du réseau nécessite d’en saisir un nouveau. Le profil Wi-Fi propre à Cozmonaute
+utilise une MTU de 1500 et ne se reconnecte pas automatiquement au niveau système.
+
 Les visages enregistrés et la progression du jeu restent sur l'ordinateur,
 dans `~/.local/share/cozmo-console/`.
+
+## Séquences en langage naturel
+
+Dans **Studio**, « À toi de lui demander » remplace l’éditeur « Ma séquence ».
+Exemple : *Avance, tourne à gauche, cherche un visage et dis « Coucou ça va ? »*.
+**Exécuter la demande** fait analyser le texte, valide les étapes puis les lance
+sur Cozmo. Les étapes et la progression s’affichent dans le Studio. Les mouvements
+restent courts et lents ; les angles et distances ne sont pas garantis.
+
+Le champ de demande apparaît quand un moteur est disponible. Ouvrir
+**Réglages → Moteur LLM** pour choisir :
+
+- **Claude** ou **Codex** : leur commande doit être installée dans le `PATH` de
+  l’ordinateur qui lance Cozmonaute, avec une authentification fonctionnelle.
+  Les CLI tournent dans un dossier temporaire, sans outils de commande activés.
+  Installé sur cet ordinateur ne signifie pas que le modèle fonctionne hors ligne.
+- **API LLM** : choisir le protocole compatible OpenAI ou Anthropic, l’adresse de
+  base (avec `/v1` si nécessaire), le modèle et éventuellement une clé. Exemple
+  local : `http://localhost:1234/v1` ou `http://localhost:11434/v1` ; API distante :
+  `https://api.openai.com/v1` ou `https://api.anthropic.com/v1`.
+  Les protocoles suivent les références officielles
+  [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+  et [Messages](https://platform.claude.com/docs/en/api/messages/create).
+- **Automatique** : Claude, puis Codex, puis l’API configurée, selon disponibilité.
+
+La détection des CLI vérifie leur installation ; une erreur d’authentification
+ou de connexion apparaît lors de l’exécution. Aucune clé ni aucun modèle n’est
+fourni par Cozmonaute. Les réglages sont conservés dans
+`~/.config/cozmonaute/llm.json` (ou sous `XDG_CONFIG_HOME`), avec des permissions
+réservées au compte utilisateur. La clé API n’est jamais renvoyée au navigateur.
+
+Le LLM reçoit le texte et les capacités disponibles, sans images de caméra.
+Le serveur n’exécute que des étapes JSON reconnues, dans la limite de 128 étapes
+et 60 secondes. La recherche de visage active la détection locale ; si aucun
+visage n’est trouvé avant son délai, la suite est interrompue. La parole utilise
+eSpeak NG. **Arrêt** annule aussi une analyse en cours : une réponse tardive ne
+lance pas de séquence.
 
 ## Sécurité
 

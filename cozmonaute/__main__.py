@@ -9,9 +9,11 @@ from urllib.parse import urlparse
 
 from .robot import RobotError, RobotSession
 from .programs import compile_program
+from .llm import SequencePlanner
+from .settings import ConnectionSettings
 
 STATIC = Path(__file__).parent / 'static'
-STATIC_FILES = ('/', '/app.js', '/programs.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
+STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
 
@@ -75,8 +77,10 @@ def local_names(bind):
     return names
 
 
-def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None):
+def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, settings=None):
     allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
+    planner = planner if planner is not None else SequencePlanner()
+    settings = settings if settings is not None else ConnectionSettings()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -104,9 +108,16 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None):
             if path == '/api/status':
                 status = robot.status()
                 status['auto_connect'] = auto.snapshot() if auto else {'enabled': False}
+                status['llm'] = {'running': planner.running}
                 self.reply(200, status)
             elif path == '/api/diagnostics':
                 self.reply(200, robot.diagnostics())
+            elif path == '/api/llm':
+                self.reply(200, planner.snapshot())
+            elif path == '/api/settings':
+                self.reply(200, settings.snapshot())
+            elif path == '/api/settings/wifi/networks':
+                self.reply(200, settings.wifi_networks())
             elif path == '/api/catalog':
                 try:
                     self.reply(200, {'voices': robot.media.voices(), 'animations': robot.media.animation_catalog(),
@@ -120,7 +131,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None):
             elif path == '/manifest.webmanifest':
                 self.reply(200, json.dumps(web_manifest(), ensure_ascii=False).encode(), 'application/manifest+json')
             elif path in STATIC_FILES:
-                name = 'index.html' if path == '/' else path[1:]
+                name = 'index.html' if path in ('/', '/settings') else path[1:]
                 try:
                     data = (STATIC / name).read_bytes()
                 except FileNotFoundError:     # the review bundle ships without the app icons
@@ -142,7 +153,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None):
             try:
                 size = int(self.headers.get('Content-Length', '0'))
                 path = urlparse(self.path).path
-                limit = 16384 if path in ('/api/program/validate', '/api/command/program_start', '/api/command/navigate') else 4096
+                limit = 16384 if path in ('/api/program/validate', '/api/command/program_start', '/api/command/navigate', '/api/llm', '/api/studio/run') else 4096
                 if size < 0 or size > limit:
                     raise ValueError('Requête trop volumineuse.')
                 data = json.loads(self.rfile.read(size))
@@ -150,15 +161,46 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None):
                     raise ValueError('Objet JSON requis.')
                 if path == '/api/program/validate':
                     return self.reply(200, compile_program(data.get('program')).summary())
-                elif path == '/api/connect':
-                    robot.connect(data.get('ip', '172.31.1.1'))
+                elif path == '/api/llm':
+                    return self.reply(200, planner.configure(data))
+                elif path == '/api/settings':
+                    result = settings.save(data)
                     if auto:
-                        auto.user_connected()
-                elif path == '/api/disconnect':
+                        auto.set_ip(settings.robot_ip)
+                    return self.reply(200, result)
+                elif path == '/api/settings/wifi/connect':
+                    if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
+                        raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')
+                    resume = auto is not None and not auto.paused
                     if auto:
                         auto.user_disconnected()
-                    robot.disconnect()
+                    try:
+                        if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
+                            raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')
+                        result = settings.connect_wifi(on_finish=auto.user_connected if resume else None)
+                    except Exception:
+                        if resume:
+                            auto.user_connected()
+                        raise
+                    return self.reply(200, result)
+                elif path == '/api/studio/run':
+                    return self.reply(200, planner.run(robot, data))
+                elif path == '/api/connect':
+                    if settings.snapshot()['wifi']['state'] == 'connecting':
+                        raise ValueError('Attends la fin de la connexion Wi-Fi avant de connecter Cozmo.')
+                    if auto:
+                        auto.connect(data.get('ip') or settings.robot_ip)
+                    else:
+                        robot.connect(data.get('ip') or settings.robot_ip)
+                elif path == '/api/disconnect':
+                    planner.cancel()
+                    if auto:
+                        auto.disconnect()
+                    else:
+                        robot.disconnect()
                 elif path.startswith('/api/command/'):
+                    if path.rsplit('/', 1)[-1] in ('stop', 'program_stop'):
+                        planner.cancel()
                     robot.command(path.rsplit('/', 1)[-1], data)
                 else:
                     return self.reply(404, {'error': 'Introuvable.'})
@@ -184,7 +226,7 @@ def main():
     parser.add_argument('--auto-connect', action='store_true',
                         help='Se connecter au robot dès qu’il répond sur son réseau, et après une perte de liaison. '
                              '« Déconnecter » suspend ce comportement jusqu’à la prochaine connexion manuelle.')
-    parser.add_argument('--robot-ip', default='172.31.1.1', help='Adresse du robot pour --auto-connect.')
+    parser.add_argument('--robot-ip', help='Adresse du robot (prioritaire sur l’adresse enregistrée dans Réglages).')
     parser.add_argument('--companion', action='store_true',
                         help='Activer le mode compagnon dès que le robot est connecté et réveillé.')
     parser.add_argument('--allow-host', action='append', default=[], metavar='NOM',
@@ -209,11 +251,12 @@ def main():
     loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
     allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
     auto = None
+    settings = ConnectionSettings(robot_ip=args.robot_ip)
     if args.auto_connect:
         from .autoconnect import AutoConnector
-        auto = AutoConnector(robot, args.robot_ip)
+        auto = AutoConnector(robot, settings.robot_ip)
         auto.start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(robot, allowed, auto))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(robot, allowed, auto, settings=settings))
     print(f'Console : http://127.0.0.1:{args.port}', flush=True)
     if not loopback:
         for name in sorted(allowed - LOOPBACK_NAMES):
