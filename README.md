@@ -157,7 +157,10 @@ visage n’est trouvé avant son délai, la suite est interrompue. La parole uti
 eSpeak NG. **Arrêt** annule aussi une analyse en cours : une réponse tardive ne
 lance pas de séquence.
 
-## Créations
+## Créations (expérimental)
+
+En cours de mise au point : les créations ne sont pas encore proposées dans
+l'interface, seulement par l'API ci-dessous.
 
 Avec un catalogue local sélectionné (voir plus bas), tu peux écrire tes propres
 sons et animations sous forme de recettes JSON. Une recette ne copie jamais tes
@@ -190,9 +193,8 @@ Une animation : des pistes découpées et décalées dans une animation existant
 
 L'API : `GET /api/creations` liste les recettes, `POST /api/creations`
 enregistre une recette valide, `POST /api/creations/delete` (`kind`, `name`) la
-supprime. Dans le Studio, le bloc « Mes créations » permet de les jouer, de les
-exporter et de les supprimer ; elles apparaissent aussi dans les listes
-d'animations et de sons, groupe « Mes créations » (identifiant `mine:<nom>`).
+supprime. Elles se jouent avec les commandes habituelles `animation` (`name`) et
+`voice` (`id`), identifiant `mine:<nom>`.
 
 Exports : `GET /api/creations/animation/<nom>.bin` (clip FlatBuffers ; les
 sons de création sont remplacés par un événement sonore de leur variante, ou

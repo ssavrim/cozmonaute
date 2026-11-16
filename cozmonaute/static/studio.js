@@ -107,47 +107,6 @@
     } catch (error) { $('studio-message').textContent = error.message; }
     controls();
   };
-  const kinds = [['animations', 'animation', 'Animation', '/api/command/animation'], ['sounds', 'sound', 'Son', '/api/command/voice']];
-  async function refreshCreations() {
-    try {
-      const data = await api('/api/creations');
-      const list = $('creations-list');
-      list.replaceChildren();
-      for (const [key, kind, label, path] of kinds) {
-        for (const doc of data[key] || []) {
-          const item = document.createElement('li'); item.className = 'creation-item';
-          const title = document.createElement('span'); title.className = 'media-name'; title.textContent = `${label} · ${doc.label || doc.name}`;
-          const actions = document.createElement('span'); actions.className = 'feature-actions flex flex-wrap gap-2';
-          const play = document.createElement('button'); play.type = 'button'; play.className = 'btn btn-sm'; play.textContent = 'Jouer';
-          play.disabled = status.phase !== 'connected'; play.dataset.creationPlay = '1';
-          play.onclick = async () => {
-            $('creations-status').textContent = 'Lecture : ' + (doc.label || doc.name);
-            try { await api(path, kind === 'animation' ? {name: 'mine:' + doc.name, motion: false} : {id: 'mine:' + doc.name}); }
-            catch (error) { $('creations-status').textContent = 'Échec : ' + error.message; }
-          };
-          actions.append(play);
-          for (const fmt of kind === 'animation' ? ['bin', 'wav'] : ['wav']) {
-            const link = document.createElement('a'); link.className = 'btn btn-sm'; link.textContent = 'Exporter .' + fmt;
-            link.href = `/api/creations/${kind}/${doc.name}.${fmt}`; link.download = `${doc.name}.${fmt}`;
-            actions.append(link);
-          }
-          const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-sm'; remove.textContent = 'Supprimer';
-          remove.onclick = async () => {
-            try {
-              await api('/api/creations/delete', {kind, name: doc.name});
-              $('creations-status').textContent = 'Création supprimée.';
-              const catalog = await (await fetch('/api/catalog')).json();
-              window.mediaCatalog = catalog; window.mediaBrowser?.load(catalog);
-              refreshCreations();
-            } catch (error) { $('creations-status').textContent = error.message; }
-          };
-          actions.append(remove);
-          item.append(title, actions); list.append(item);
-        }
-      }
-      $('creations-empty').hidden = list.children.length > 0;
-    } catch (error) { $('creations-status').textContent = error.message; }
-  }
   window.sequenceStudio = {
     cancelPending() {
       if (pending || status.llm?.running) {
@@ -178,12 +137,9 @@
         if (run.active && index === (run.step || 1) - 1) item.setAttribute('aria-current', 'step');
         else item.removeAttribute('aria-current');
       });
-      for (const button of document.querySelectorAll('[data-creation-play]')) button.disabled = status.phase !== 'connected';
       controls();
     },
-    refreshCreations,
-    offline() { status = {phase:'disconnected'}; for (const button of document.querySelectorAll('[data-creation-play]')) button.disabled = true; controls(); }
+    offline() { status = {phase:'disconnected'}; controls(); }
   };
-  refreshCreations();
   api('/api/llm').then(result => setEngine(result, true)).catch(error => { $('llm-availability').textContent = error.message; });
 })();

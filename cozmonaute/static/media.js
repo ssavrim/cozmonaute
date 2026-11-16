@@ -125,7 +125,9 @@
     }
   }
   function load(data) {
-    state.data = {animations: data.animations || [], sounds: data.voices || []};
+    // Creations (ids "mine:…") stay out of the lists while their playback is being finished.
+    const shown = items => (items || []).filter(item => !String(item.id).startsWith('mine:'));
+    state.data = {animations: shown(data.animations), sounds: shown(data.voices)};
     state.shown = PAGE;
     render();
   }
