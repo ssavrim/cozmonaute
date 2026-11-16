@@ -23,7 +23,7 @@ class HttpTests(unittest.TestCase):
     def setUp(self):
         self.robot = Robot()
         self.resources = tempfile.TemporaryDirectory()
-        self.robot.media = MediaLibrary(self.resources.name)
+        self.robot.media = MediaLibrary(self.resources.name, Path(self.resources.name) / 'creations')
         self.planner = SequencePlanner(Path(self.resources.name) / 'llm.json')
         self.settings = ConnectionSettings(Path(self.resources.name) / 'connection.json')
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.robot, planner=self.planner, settings=self.settings))
@@ -307,3 +307,78 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(session.phase, 'connecting')
 
 if __name__ == '__main__': unittest.main()
+
+
+class CreationHttpTests(unittest.TestCase):
+    def setUp(self):
+        from tests.test_media import fake_library
+        self.tmp = tempfile.TemporaryDirectory()
+        self.robot = Robot()
+        self.robot.media = fake_library(self.tmp.name, Path(self.tmp.name) / 'creations')
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.robot))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.port = self.server.server_address[1]
+
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.thread.join()
+        self.tmp.cleanup()
+
+    def call(self, method, path, body=None):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        c.request(method, path, body=None if body is None else json.dumps(body),
+                  headers={'Content-Type': 'application/json'})
+        r = c.getresponse(); data = r.read(); headers = dict(r.getheaders()); c.close()
+        return r.status, headers, data
+
+    def save(self, document):
+        return self.call('POST', '/api/creations', document)
+
+    def test_save_list_catalog_delete(self):
+        from tests.test_media import ANIMATION, SOUND
+        self.assertEqual(json.loads(self.call('GET', '/api/creations')[2]), {'sounds': [], 'animations': []})
+        self.assertEqual(self.save(SOUND)[0], 200)
+        self.assertEqual(self.save({**SOUND, 'name': 'evt', 'variants': [{'event': 'Play__Fixture'}]})[0], 200)
+        status, _, data = self.save(ANIMATION)
+        self.assertEqual((status, json.loads(data)), (200, {'saved': 'combo'}))
+        listed = json.loads(self.call('GET', '/api/creations')[2])
+        self.assertEqual([d['name'] for d in listed['animations']], ['combo'])
+        catalog = json.loads(self.call('GET', '/api/catalog')[2])
+        self.assertIn('mine:combo', [a['id'] for a in catalog['animations'] if a['group'] == 'Mes créations'])
+        self.assertIn('mine:hello', [v['id'] for v in catalog['voices'] if v['group'] == 'Mes créations'])
+        self.assertEqual(json.loads(self.call('POST', '/api/creations/delete', {'kind': 'animation', 'name': 'combo'})[2]), {'deleted': True})
+        self.assertEqual(json.loads(self.call('POST', '/api/creations/delete', {'kind': 'animation', 'name': 'combo'})[2]), {'deleted': False})
+
+    def test_invalid_documents_are_refused(self):
+        from tests.test_media import SOUND
+        status, _, data = self.save({**SOUND, 'variants': [{'media': 'nope'}]})
+        self.assertEqual(status, 400)
+        self.assertIn('error', json.loads(data))
+        self.assertEqual(self.save({**SOUND, 'name': 'Bad Name'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/creations/delete', {'kind': 'other', 'name': 'x'})[0], 400)
+        big = {**SOUND, 'label': 'x' * 70000}
+        self.assertEqual(self.save(big)[0], 400)
+
+    def test_downloads(self):
+        from tests.test_media import ANIMATION, SOUND
+        self.save(SOUND); self.save({**SOUND, 'name': 'evt', 'variants': [{'event': 'Play__Fixture'}]}); self.save(ANIMATION)
+        status, headers, data = self.call('GET', '/api/creations/animation/combo.bin')
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Disposition'], 'attachment; filename="combo.bin"')
+        self.assertEqual(headers['Content-Type'], 'application/octet-stream')
+        import io
+        from pycozmo.anim_encoder import AnimClips
+        self.assertEqual(AnimClips.from_fb_stream(io.BytesIO(data)).clips[0].name, 'combo')
+        status, headers, data = self.call('GET', '/api/creations/sound/hello.wav')
+        self.assertEqual((status, headers['Content-Type']), (200, 'audio/wav'))
+        self.assertEqual(data[:4], b'RIFF')
+        self.assertEqual(self.call('GET', '/api/creations/animation/combo.wav')[0], 200)
+
+    def test_download_errors(self):
+        from tests.test_media import SOUND
+        self.save(SOUND)
+        for path, code in (('/api/creations/sound/missing.wav', 404), ('/api/creations/sound/hello.bin', 400),
+                           ('/api/creations/other/hello.wav', 400), ('/api/creations/sound/Hello.wav', 400),
+                           ('/api/creations/sound/hello.mp3', 400), ('/api/creations/sound/..%2Fx.wav', 400),
+                           ('/api/creations/sound/hello', 400)):
+            self.assertEqual(self.call('GET', path)[0], code, path)
