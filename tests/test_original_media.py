@@ -12,7 +12,8 @@ from pycozmo import anim_encoder as enc
 from pycozmo.protocol_encoder import AnimHead, DisplayImage, DriveWheels, OutputAudio
 
 from cozmonaute.media import MediaLibrary
-from cozmonaute.original_media import FRAME_MS, OriginalCatalog, add_audio, on_grid
+from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
+                                       clip_to_bin, on_grid, pcm_to_wav)
 
 EYE = [0.0] * 4 + [1.0] * 2 + [0.0] * 13
 
@@ -144,6 +145,88 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.audio_slots(clip), {})
         self.assertTrue(any(isinstance(p, DisplayImage) for ps in clip.keyframes.values() for p in ps))
         self.assertIn('introuvable', catalog.last_audio[0][2])
+
+
+class CreationRenderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        build_catalog(self.root)
+        sb = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets'
+        sb.mkdir(parents=True)
+        (sb / 'SoundbanksInfo.xml').write_text(
+            '<R><Event Id="1001" Name="Play_A"/>\n<Event Id="1002" Name="Play_B"/></R>', encoding='utf-8')
+        self.catalog = OriginalCatalog(self.root, fake_decode, random.Random(1))
+        self.base = CREATION_SOUND_BASE
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def source(self, *ids, volume=1.0, at=0):
+        return enc.AnimClip('x', [enc.AnimRobotAudio(
+            trigger_time_ms=at, audio_event_ids=list(ids), probabilities=[1.0] * len(ids), volume=volume)])
+
+    def test_resolver_media_event_skip_and_volume(self):
+        table = {self.base: ('12', None, 0.5), self.base + 1: (None, 1001, 1.0), self.base + 2: None}
+        sounds = self.catalog._sounds(self.source(self.base, self.base + 1, self.base + 2, volume=0.5),
+                                      table.get)
+        self.assertEqual([(at, int(p[0]), v) for at, p, v in sounds], [(0, 1200, 0.25), (0, 1100, 0.5)])
+        self.assertEqual([x[2] for x in self.catalog.last_audio],
+                         ['Robot_SFX__Sad_01.wav', 'Robot_VO__Fall_Asleep_01.wav', 'aucun média'])
+        clip = self.catalog.render(self.source(self.base, self.base + 1), resolve=table.get)
+        self.assertTrue(any(isinstance(p, OutputAudio) for ps in clip.keyframes.values() for p in ps))
+
+    def test_ids_below_base_ignore_resolver_and_none_resolver_skips_nothing(self):
+        calls = []
+        sounds = self.catalog._sounds(self.source(1001), lambda i: calls.append(i))
+        self.assertEqual(len(sounds), 1)
+        self.assertEqual(calls, [])
+
+    def test_clip_unchanged(self):
+        direct = self.catalog.clip('anim_gotosleep_getin_01')
+        again = self.catalog.render(self.catalog.load('anim_gotosleep_getin_01'))
+        self.assertEqual(sorted(direct.keyframes), sorted(again.keyframes))
+
+    def test_audio_track(self):
+        self.assertIsNone(self.catalog.audio_track(self.source()))
+        clip = enc.AnimClip('y', [
+            enc.AnimRobotAudio(trigger_time_ms=0, audio_event_ids=[1001], probabilities=[1.0]),
+            enc.AnimRobotAudio(trigger_time_ms=33, audio_event_ids=[1002], probabilities=[1.0])])
+        start, pcm = self.catalog.audio_track(clip)
+        self.assertEqual(start, 0)
+        self.assertEqual(len(pcm), 4 * 744)
+        self.assertEqual([int(pcm[0]), int(pcm[744]), int(pcm[3 * 744])], [1100, 2300, 1200])
+
+    def test_media_and_event_pcm(self):
+        self.assertEqual(int(self.catalog.media_pcm('11')[0]), 1100)
+        self.assertEqual(int(self.catalog.event_pcm(1002)[0]), 1200)
+        with self.assertRaises(ValueError):
+            self.catalog.media_pcm('nope')
+        with self.assertRaises(ValueError):
+            self.catalog.event_pcm(5)
+
+    def test_event_ids_parsed_and_cached(self):
+        self.assertEqual(self.catalog.event_ids(), {'Play_A': 1001, 'Play_B': 1002})
+        (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml').unlink()
+        self.assertEqual(self.catalog.event_ids()['Play_A'], 1001)
+        self.assertEqual(OriginalCatalog(self.root, fake_decode).event_ids(), {})
+        self.assertEqual(self.catalog.clip_names(), ['anim_energy_wakeup_01', 'anim_gotosleep_getin_01'])
+
+    def test_clip_to_bin_round_trip(self):
+        import io
+        clip = self.catalog.load('anim_gotosleep_getin_01')
+        back = enc.AnimClips.from_fb_stream(io.BytesIO(clip_to_bin(clip))).clips
+        self.assertEqual([c.name for c in back], ['anim_gotosleep_getin_01'])
+        self.assertEqual(len(back[0].keyframes), len(clip.keyframes))
+
+    def test_pcm_to_wav(self):
+        import io
+        import wave
+        import numpy as np
+        from cozmonaute.audio import ROBOT_SAMPLE_RATE
+        with wave.open(io.BytesIO(pcm_to_wav(np.arange(100, dtype=np.int16)))) as w:
+            self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()),
+                             (1, 2, ROBOT_SAMPLE_RATE, 100))
 
 
 class MediaLibraryTests(unittest.TestCase):
