@@ -70,6 +70,16 @@ class SessionTests(unittest.TestCase):
         self.assertIsInstance(clip, PreprocessedClip)
         self.assertTrue(clip.keyframes)
 
+    def test_a_played_sound_holds_companion_reactions_until_its_end(self):
+        self.client.enable_animations = Mock()
+        self.client.anim_controller = Mock()
+        packets = ['frame'] * 60                                  # 2 s of audio
+        with patch.object(self.session.media, 'decode_voice', return_value=packets):
+            before = time.monotonic()
+            self.session.command('voice', {'id': 'mine:hello'})
+        self.client.anim_controller.play_audio.assert_called_once_with(packets)
+        self.assertGreaterEqual(self.session.companion_busy_until, before + 2.0)
+
     def test_values_rejected_before_sending(self):
         for value in (81, float('nan'), True, '20'):
             with self.assertRaises(ValueError):

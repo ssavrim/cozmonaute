@@ -3185,6 +3185,10 @@ class RobotSession:
             elif action in ('voice', 'speech'):
                 c.enable_animations(True)
                 c.anim_controller.play_audio(audio)
+                # Any clip started meanwhile would cut the sound (it clears the queue): the
+                # companion waits for its end before its next reaction.
+                self.companion_busy_until = max(self.companion_busy_until,
+                                                time.monotonic() + len(audio) / 30 + .3)
             elif action == 'volume':
                 percent = data.get('percent')
                 if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
