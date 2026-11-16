@@ -1,0 +1,348 @@
+"""Validated local creation recipes and animation composition."""
+
+from copy import deepcopy
+from dataclasses import dataclass
+import json
+import math
+import os
+from pathlib import Path
+import random
+import re
+import tempfile
+
+from pycozmo import anim_encoder as anim
+
+SOUND_ID_BASE = 1 << 40
+MAX_DURATION_MS = 30000
+MAX_KEYFRAMES = 2000
+NAME_RE = re.compile(r'^[a-z0-9_]{1,40}$')
+TRACKS = ('face', 'head', 'lift', 'lights', 'audio', 'wheels', 'events')
+
+
+class CreationError(ValueError):
+    """A recipe cannot be validated or composed."""
+
+
+@dataclass(frozen=True)
+class Variant:
+    media: str | None
+    event_id: int | None
+    weight: float
+    volume: float
+
+
+@dataclass(frozen=True)
+class SoundRecipe:
+    name: str
+    label: str
+    variants: tuple[Variant, ...]
+
+
+@dataclass(frozen=True)
+class AnimationRecipe:
+    name: str
+    label: str
+    motion: bool
+    parts: tuple[dict, ...]
+
+
+def _object(value, allowed, required=()):
+    if not isinstance(value, dict):
+        raise CreationError("Un objet est attendu.")
+    if set(value) - set(allowed):
+        raise CreationError("Champ inconnu.")
+    if set(required) - set(value):
+        raise CreationError("Champ obligatoire manquant.")
+
+
+def _text(value):
+    if not isinstance(value, str) or not value:
+        raise CreationError("Un texte non vide est attendu.")
+    return value
+
+
+def _name(value):
+    if not isinstance(value, str) or NAME_RE.fullmatch(value) is None:
+        raise CreationError("Nom invalide : utilisez 1 à 40 lettres minuscules, chiffres ou soulignements.")
+    return value
+
+
+def _number(value, low, high, integer=False):
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or (integer and not isinstance(value, int))):
+        raise CreationError("Type numérique invalide.")
+    if not low <= value <= high:
+        raise CreationError("Valeur numérique hors limites.")
+    return value
+
+
+def _items(value, low, high):
+    if not isinstance(value, list) or not low <= len(value) <= high:
+        raise CreationError("Nombre d’éléments invalide.")
+    return value
+
+
+def _header(document, kind, extra):
+    _object(document, ('version', 'kind', 'name', 'label') + extra,
+            ('version', 'kind', 'name'))
+    if type(document['version']) is not int or document['version'] != 1:
+        raise CreationError("Version de création inconnue.")
+    if document['kind'] != kind:
+        raise CreationError("Type de création invalide.")
+    name = _name(document['name'])
+    label = _text(document.get('label', name))
+    if len(label) > 60:
+        raise CreationError("Le libellé dépasse 60 caractères.")
+    return name, label
+
+
+def _event(name, event_id):
+    value = event_id(_text(name))
+    if type(value) is not int or not 0 <= value < (1 << 32):
+        raise CreationError("Événement sonore inconnu ou invalide.")
+    return value
+
+
+def parse_sound(document, known_media, event_id):
+    name, label = _header(document, 'sound', ('variants',))
+    variants = []
+    for item in _items(document.get('variants'), 1, 16):
+        _object(item, ('media', 'event', 'weight', 'volume'))
+        if ('media' in item) == ('event' in item):
+            raise CreationError("Choisissez un média ou un événement sonore.")
+        media = None
+        resolved = None
+        if 'media' in item:
+            media = _text(item['media'])
+            if not known_media(media):
+                raise CreationError("Média sonore inconnu.")
+        else:
+            resolved = _event(item['event'], event_id)
+        weight = _number(item.get('weight', 1), 0, 100)
+        if weight == 0:
+            raise CreationError("Le poids doit être strictement positif.")
+        volume = _number(item.get('volume', 1), 0, 1)
+        variants.append(Variant(media, resolved, float(weight), float(volume)))
+    return SoundRecipe(name, label, tuple(variants))
+
+
+def _time(value):
+    return _number(value, 0, MAX_DURATION_MS, integer=True)
+
+
+def _manual_frame(item):
+    _object(item, ('track', 'at_ms', 'duration_ms', 'angle_deg', 'height_mm', 'color'),
+            ('track', 'at_ms', 'duration_ms'))
+    track = item['track']
+    if track not in ('head', 'lift', 'lights'):
+        raise CreationError("Piste de point clé invalide.")
+    field = {'head': 'angle_deg', 'lift': 'height_mm', 'lights': 'color'}[track]
+    _object(item, ('track', 'at_ms', 'duration_ms', field), (field,))
+    result = {'track': track, 'at_ms': _time(item['at_ms']),
+              'duration_ms': _number(item['duration_ms'], 0, 5000, integer=True)}
+    if track == 'lights':
+        result[field] = [_number(v, 0, 255, integer=True)
+                         for v in _items(item[field], 3, 3)]
+    else:
+        low, high = (-25, 44) if track == 'head' else (0, 92)
+        result[field] = _number(item[field], low, high)
+    return result
+
+
+def parse_animation(document, known_clip, known_sound, event_id):
+    name, label = _header(document, 'animation', ('motion', 'parts'))
+    motion = document.get('motion', False)
+    if type(motion) is not bool:
+        raise CreationError("L’option de mouvement doit être un booléen.")
+    parts = []
+    for item in _items(document.get('parts'), 1, 64):
+        _object(item, ('clip', 'keyframes', 'sound', 'event', 'tracks',
+                       'from_ms', 'to_ms', 'at_ms', 'volume'))
+        kinds = [key for key in ('clip', 'keyframes', 'sound', 'event') if key in item]
+        if len(kinds) != 1:
+            raise CreationError("Chaque partie doit avoir un seul type.")
+        kind = kinds[0]
+        if kind == 'clip':
+            _object(item, ('clip', 'tracks', 'from_ms', 'to_ms', 'at_ms'), ('tracks',))
+            clip = _text(item['clip'])
+            if not known_clip(clip):
+                raise CreationError("Animation source inconnue.")
+            tracks = _items(item['tracks'], 1, len(TRACKS))
+            if any(not isinstance(t, str) or t not in TRACKS for t in tracks):
+                raise CreationError("Piste inconnue.")
+            if len(set(tracks)) != len(tracks):
+                raise CreationError("Piste répétée.")
+            if 'wheels' in tracks and not motion:
+                raise CreationError("Les roues nécessitent l’activation du mouvement.")
+            start = _number(item.get('from_ms', 0), 0, math.inf, integer=True)
+            end = None
+            if 'to_ms' in item:
+                end = _number(item['to_ms'], 0, math.inf, integer=True)
+                if end <= start:
+                    raise CreationError("La fin doit suivre le début.")
+            parts.append({'clip': clip, 'tracks': list(tracks), 'from_ms': start,
+                          'to_ms': end, 'at_ms': _time(item.get('at_ms', 0))})
+        elif kind == 'keyframes':
+            _object(item, ('keyframes',))
+            parts.append({'keyframes': [_manual_frame(frame)
+                          for frame in _items(item['keyframes'], 1, 200)]})
+        else:
+            _object(item, (kind, 'at_ms', 'volume'), ('at_ms',))
+            reference = _text(item[kind])
+            part = {kind: reference, 'at_ms': _time(item['at_ms']),
+                    'volume': _number(item.get('volume', 1), 0, 1)}
+            if kind == 'sound':
+                _name(reference)
+                if not known_sound(reference):
+                    raise CreationError("Création sonore inconnue.")
+            else:
+                part['event_id'] = _event(reference, event_id)
+            parts.append(part)
+    return AnimationRecipe(name, label, motion, tuple(parts))
+
+
+_TRACK_CLASSES = {
+    'face': (anim.AnimProceduralFace, anim.AnimFaceAnimation),
+    'head': (anim.AnimHeadAngle,), 'lift': (anim.AnimLiftHeight,),
+    'lights': (anim.AnimBackpackLights,), 'audio': (anim.AnimRobotAudio,),
+    'wheels': (anim.AnimBodyMotion, anim.AnimRecordHeading, anim.AnimTurnToRecordedHeading),
+    'events': (anim.AnimEvent,),
+}
+
+
+def compose(recipe, load_clip, sound_id):
+    frames = []
+
+    def append(frame):
+        end = frame.trigger_time_ms + getattr(frame, 'duration_ms', 0)
+        if end > MAX_DURATION_MS:
+            raise CreationError("L’animation dépasse la durée maximale.")
+        if len(frames) >= MAX_KEYFRAMES:
+            raise CreationError("L’animation contient trop de points clés.")
+        frames.append(frame)
+
+    for part in recipe.parts:
+        if 'clip' in part:
+            classes = tuple(cls for track in part['tracks'] for cls in _TRACK_CLASSES[track])
+            for source in load_clip(part['clip']).keyframes:
+                time = source.trigger_time_ms
+                if (isinstance(source, classes) and time >= part['from_ms']
+                        and (part['to_ms'] is None or time < part['to_ms'])):
+                    frame = deepcopy(source)
+                    frame.trigger_time_ms = part['at_ms'] + time - part['from_ms']
+                    append(frame)
+        elif 'keyframes' in part:
+            for item in part['keyframes']:
+                args = (item['at_ms'], item['duration_ms'])
+                if item['track'] == 'head':
+                    frame = anim.AnimHeadAngle(*args, item['angle_deg'], 0)
+                elif item['track'] == 'lift':
+                    frame = anim.AnimLiftHeight(*args, item['height_mm'], 0)
+                else:
+                    lights = [anim.AnimLight(*item['color'], 0) for _ in range(5)]
+                    frame = anim.AnimBackpackLights(*args, *lights)
+                append(frame)
+        else:
+            if 'sound' in part:
+                audio_id = sound_id(part['sound'])
+                if type(audio_id) is not int or not SOUND_ID_BASE <= audio_id < (1 << 63):
+                    raise CreationError("Identifiant de création sonore invalide.")
+            else:
+                audio_id = part['event_id']
+            append(anim.AnimRobotAudio(part['at_ms'], [audio_id], part['volume'], [1.0], False))
+    return anim.AnimClip(recipe.name, sorted(frames, key=lambda frame: frame.trigger_time_ms))
+
+
+class VariantPicker:
+    def __init__(self, rng=None):
+        self.rng = rng if rng is not None else random.Random()
+        self._previous = {}
+
+    def pick(self, recipe):
+        previous = self._previous.get(recipe.name)
+        choices = [v for v in recipe.variants if len(recipe.variants) == 1 or v != previous]
+        # Duplicate entries are distinct choices when no different value exists.
+        if not choices:
+            choices = [v for v in recipe.variants if v is not previous]
+        if not choices:
+            raise CreationError("La création sonore ne contient aucune variante.")
+        threshold = self.rng.random() * sum(v.weight for v in choices)
+        chosen = choices[-1]
+        for variant in choices:
+            threshold -= variant.weight
+            if threshold < 0:
+                chosen = variant
+                break
+        self._previous[recipe.name] = chosen
+        return chosen
+
+
+class CreationStore:
+    def __init__(self, root=None):
+        if root is None:
+            root = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
+            root = root / 'cozmo-console' / 'creations'
+        self.root = Path(root)
+
+    def _path(self, kind, name):
+        _name(name)
+        if kind not in ('sound', 'animation'):
+            raise CreationError("Type de création invalide.")
+        return self.root / (kind + 's') / (name + '.json')
+
+    def get(self, kind, name):
+        path = self._path(kind, name)
+        try:
+            with path.open(encoding='utf-8') as stream:
+                document = json.load(stream)
+        except (OSError, ValueError):
+            return None
+        if (not isinstance(document, dict) or document.get('kind') != kind
+                or document.get('name') != name):
+            return None
+        return document
+
+    def list(self):
+        result = {}
+        for kind in ('sound', 'animation'):
+            documents = []
+            try:
+                paths = sorted((self.root / (kind + 's')).glob('*.json'))
+            except OSError:
+                paths = []
+            for path in paths:
+                if NAME_RE.fullmatch(path.stem) is None:
+                    continue
+                document = self.get(kind, path.stem)
+                if document is not None:
+                    documents.append(document)
+            result[kind + 's'] = documents
+        return result
+
+    def save(self, document):
+        if not isinstance(document, dict):
+            raise CreationError("Un objet est attendu.")
+        path = self._path(document.get('kind'), document.get('name'))
+        payload = json.dumps(document, ensure_ascii=False, indent=1)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
+                                             dir=path.parent, delete=False) as stream:
+                temporary = stream.name
+                stream.write(payload)
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except FileNotFoundError:
+                    pass
+
+    def delete(self, kind, name):
+        path = self._path(kind, name)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return False
+        return True
