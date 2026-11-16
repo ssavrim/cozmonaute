@@ -2226,7 +2226,7 @@ class RobotSession:
                 pass
         self._event(reason)
 
-    # Marker families I, J, K taken as cubes 1, 2, 3 (natural order; not confirmed by the app).
+    # Marker families I, J, K are cubes 1, 2, 3 (paperclip, lamp or heart, "ab" over "T").
     CUBE_FAMILY_TYPES = {'I': 'LIGHTCUBE1', 'J': 'LIGHTCUBE2', 'K': 'LIGHTCUBE3'}
 
     def _cube_play_light(self, color):
