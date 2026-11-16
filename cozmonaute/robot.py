@@ -2259,6 +2259,8 @@ class RobotSession:
                 pass
         self._event(reason)
 
+    CUBE_DOCK_MMPS = 30.0
+
     # Marker families I, J, K are cubes 1, 2, 3 (paperclip, lamp or heart, "ab" over "T").
     CUBE_FAMILY_TYPES = {'I': 'LIGHTCUBE1', 'J': 'LIGHTCUBE2', 'K': 'LIGHTCUBE3'}
 
@@ -2359,9 +2361,11 @@ class RobotSession:
                 self.cube_play_pickup_at = now
                 self.cube_play_dock_kind = kind
                 try:
-                    # Pickups use hybrid docking, rolls blind docking, as the app does.
+                    # Pickups use hybrid docking, rolls blind docking, as the app does. Slower than
+                    # the robot's default so the marker stays trackable from one image to the next.
                     self._start_fw_dock(c, {'action': 'pickup_low' if kind == 'pickup' else 'roll_low',
-                                            'method': 2 if kind == 'pickup' else 0}, keep_companion=True)
+                                            'method': 2 if kind == 'pickup' else 0,
+                                            'speed': self.CUBE_DOCK_MMPS}, keep_companion=True)
                 except (ValueError, RobotError) as exc:
                     self._event('Prise du cube impossible : ' + str(exc))
             elif kind == 'put_down':
