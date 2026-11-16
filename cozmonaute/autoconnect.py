@@ -41,6 +41,7 @@ class AutoConnector:
         self.lost_since = None
         self._stop = threading.Event()
         self._thread = None
+        self._lock = threading.RLock()
 
     def start(self):
         self._thread = threading.Thread(target=self._run, name='AutoConnector', daemon=True)
@@ -52,11 +53,31 @@ class AutoConnector:
             self._thread.join(timeout=2)
 
     def user_connected(self):
-        self.paused = False
-        self.attempts = 0
+        with self._lock:
+            self.paused = False
+            self.attempts = 0
 
     def user_disconnected(self):
-        self.paused = True
+        with self._lock:
+            self.paused = True
+
+    def connect(self, ip=None):
+        """Serialize a manual request with the automatic connection worker."""
+        with self._lock:
+            self.session.connect(ip or self.ip)
+            self.user_connected()
+
+    def disconnect(self):
+        with self._lock:
+            self.user_disconnected()
+            self.session.disconnect()
+
+    def set_ip(self, ip):
+        with self._lock:
+            self.ip = ip
+            self.next_at = 0.0
+            self.attempts = 0
+            self.lost_since = None
 
     def snapshot(self):
         now = self.clock()
@@ -72,6 +93,10 @@ class AutoConnector:
                 self.last_result = 'erreur : ' + (str(exc) or type(exc).__name__)
 
     def tick(self):
+        with self._lock:
+            self._tick()
+
+    def _tick(self):
         if self.paused:
             return
         phase = self.session.status()['phase']
@@ -89,9 +114,12 @@ class AutoConnector:
             return
         if now < self.next_at:
             return
-        if not self.reachable(self.ip):
+        ip = self.ip
+        if not self.reachable(ip):
             self.last_result = 'robot injoignable'
             self.next_at = now + self.MIN_DELAY
+            return
+        if self.paused or ip != self.ip:
             return
         if phase == 'lost':
             # Robot rebooted or link dropped: close the stale session first.
@@ -104,7 +132,7 @@ class AutoConnector:
         delay = min(self.MAX_DELAY, self.MIN_DELAY * 2 ** min(self.attempts - 1, 3))
         self.next_at = now + delay
         try:
-            self.session.connect(self.ip)
+            self.session.connect(ip)
             self.last_result = 'connexion lancée'
         except Exception as exc:
             self.last_result = str(exc) or type(exc).__name__

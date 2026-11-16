@@ -1,5 +1,8 @@
 """Reconnexion automatique : robot rallumé, perte de liaison, déconnexion voulue."""
 import unittest
+import threading
+from unittest.mock import patch
+from cozmonaute.robot import RobotSession
 
 from cozmonaute.autoconnect import AutoConnector
 
@@ -78,6 +81,40 @@ class AutoConnectTests(unittest.TestCase):
         self.auto.user_connected()
         self.advance(1)
         self.assertEqual(self.session.calls, [('connect', '172.31.1.1')])
+
+    def test_manual_connect_waits_for_automatic_attempt_without_duplicate_worker(self):
+        session = RobotSession(); session.closed.set(); session.watchdog.join(timeout=1)
+        self.addCleanup(session.close)
+        checking, release, manual_done = threading.Event(), threading.Event(), threading.Event()
+        errors = []
+        def reachable(_ip):
+            checking.set(); release.wait(3)
+            return True
+        auto = AutoConnector(session, reachable=reachable)
+        def manual_connect():
+            try: auto.connect()
+            except Exception as exc: errors.append(exc)
+            finally: manual_done.set()
+        with patch.object(session, '_connect') as worker:
+            automatic = threading.Thread(target=auto.tick, daemon=True)
+            manual = threading.Thread(target=manual_connect, daemon=True)
+            automatic.start(); self.assertTrue(checking.wait(2))
+            manual.start()
+            try: self.assertFalse(manual_done.wait(.05))
+            finally:
+                release.set(); automatic.join(3); manual.join(3)
+        self.assertTrue(manual_done.is_set())
+        self.assertEqual(errors, [])
+        worker.assert_called_once()
+        self.assertEqual(session.phase, 'connecting')
+
+    def test_manual_disconnect_pauses_automatic_retries(self):
+        self.auto.connect()
+        self.auto.disconnect()
+        self.up = True
+        self.advance(60)
+        self.assertEqual(self.session.calls, [('connect', '172.31.1.1'), ('disconnect',)])
+        self.assertTrue(self.auto.paused)
 
 
 if __name__ == '__main__':

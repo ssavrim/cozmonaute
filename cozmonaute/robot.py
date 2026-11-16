@@ -59,6 +59,9 @@ class RobotSession:
     DOCK_CLIFF_IGNORE_MM = 40.0
     def __init__(self, client_factory=None, progress=None):
         self.lock = threading.RLock()
+        self.connection_lock = threading.RLock()
+        self.connection_generation = 0
+        self.connection_ip = None
         self.client_factory = client_factory
         self.client = None
         self.phase = 'disconnected'
@@ -189,21 +192,41 @@ class RobotSession:
 
     def connect(self, ip='172.31.1.1'):
         import ipaddress
-        ipaddress.ip_address(ip)
+        ip = str(ipaddress.ip_address(ip))
+        with self.connection_lock:
+            self._request_connection(ip)
+
+    def _request_connection(self, ip):
+        with self.lock:
+            c = self.client
+            lost = self.phase == 'lost' or (self.phase == 'connected' and (
+                not c or c.conn.state != c.conn.CONNECTED or
+                self.state_at is not None and time.monotonic() - self.state_at > self.TELEMETRY_TIMEOUT))
+            if self.phase in ('connected', 'connecting') and not lost:
+                if self.connection_ip is not None and self.connection_ip != ip:
+                    raise RobotError('Une autre adresse est déjà utilisée. Déconnecte Cozmo avant de changer de robot.')
+                return  # Repeated requests must not create a second client or fail a successful connection.
+        if lost:
+            # Close the obsolete transport before starting another one. Keep the
+            # watchdog/stop lock free during the transport's shutdown.
+            self._disconnect_now()
         with self.lock:
             if self.phase == 'error':
                 if self.client is not None:
                     raise RobotError('La tentative précédente se termine. Réessaie dans un instant.')
                 self.phase = 'disconnected'
             if self.phase != 'disconnected':
-                raise RobotError('Une connexion est déjà active ou en cours.')
+                raise RobotError('Déconnexion en cours. Attends sa fin avant de reconnecter Cozmo.')
+            self.connection_generation += 1
+            generation = self.connection_generation
+            self.connection_ip = ip
             self.pose_reference = secrets.token_hex(16)
             self._last_pose_origin = None
             self._pose_was_unsafe = False
             self.phase, self.error = 'connecting', None
-        threading.Thread(target=self._connect, args=(ip,), daemon=True).start()
+        threading.Thread(target=self._connect, args=(ip, generation), daemon=True).start()
 
-    def _connect(self, ip):
+    def _connect(self, ip, generation):
         client = None
         try:
             import pycozmo
@@ -230,7 +253,7 @@ class RobotSession:
                 if hasattr(protocol_encoder, docking_event):
                     client.add_handler(getattr(protocol_encoder, docking_event), self._on_dock_event)
             with self.lock:
-                if self.phase != 'connecting':
+                if self.phase != 'connecting' or self.connection_generation != generation:
                     return
                 self.client = client
                 client.start()
@@ -266,7 +289,7 @@ class RobotSession:
                     self._start_lifecycle('wake', client)
         except Exception as exc:
             with self.lock:
-                if self.client is client:
+                if self.client is client and self.connection_generation == generation:
                     if type(exc).__name__ == 'ConnectionTimeout':
                         self.error = 'Le robot ne répond pas. Vérifie son alimentation et son réseau Wi-Fi, puis réessaie.'
                     else:
@@ -3124,6 +3147,10 @@ class RobotSession:
                             pass
 
     def disconnect(self):
+        with self.connection_lock:
+            self._request_disconnection()
+
+    def _request_disconnection(self):
         with self.lock:
             c = self.client
             self._stop_navigation('disconnected')
@@ -3154,6 +3181,10 @@ class RobotSession:
         self._disconnect_now()
 
     def _disconnect_now(self):
+        with self.connection_lock:
+            self._close_connection()
+
+    def _close_connection(self):
         with self.lock:
             c = self.client
             self._finish_charger_exit('failed', 'Robot déconnecté')
@@ -3174,6 +3205,8 @@ class RobotSession:
             self._stop_program('Robot déconnecté.')
             self._stop_game('Robot déconnecté.')
             self.lifecycle_generation += 1
+            self.connection_generation += 1
+            self.connection_ip = None
             self.client = None
             self.pose_reference = secrets.token_hex(16)
             self._last_pose_origin = None
