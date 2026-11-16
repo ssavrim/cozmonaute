@@ -212,6 +212,7 @@ class OriginalCatalog:
             at = keyframe.trigger_time_ms
             for audio_id in keyframe.audio_event_ids:
                 volume = keyframe.volume
+                chain = True
                 if resolve is not None and audio_id >= CREATION_SOUND_BASE:
                     target = resolve(audio_id)
                     if target is None:
@@ -225,6 +226,9 @@ class OriginalCatalog:
                             self.last_audio.append((at, audio_id, 'aucun média'))
                             continue
                         label, path, key = entry[0], entry[1], str(media_id)
+                        # A chosen media plays as is, at the sound list's level; the
+                        # effects chain (quieter) stays for sound events.
+                        chain = False
                     else:
                         choice = self.pick_media(event_id) if event_id is not None else None
                         if choice is None:
@@ -240,7 +244,7 @@ class OriginalCatalog:
                         continue
                     key, label, path = choice
                 try:
-                    pcm = self.decode(path, self.wwise_params().get(key), self.rng)
+                    pcm = self.decode(path, self.wwise_params().get(key) if chain else None, self.rng)
                 except ValueError as exc:
                     self.last_audio.append((at, shown, str(exc)))
                     continue

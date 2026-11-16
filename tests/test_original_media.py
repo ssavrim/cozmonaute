@@ -176,6 +176,17 @@ class CreationRenderTests(unittest.TestCase):
         clip = self.catalog.render(self.source(self.base, self.base + 1), resolve=table.get)
         self.assertTrue(any(isinstance(p, OutputAudio) for ps in clip.keyframes.values() for p in ps))
 
+    def test_creation_media_play_without_the_effects_chain(self):
+        seen = []
+        def recording(path, params, rng):
+            seen.append(params)
+            return fake_decode(path, params, rng)
+        catalog = OriginalCatalog(self.root, recording, random.Random(1))
+        catalog._params = {'12': {'volume_db': -6.0}, '11': {'volume_db': -6.0}}
+        table = {self.base: ('12', None, 1.0)}
+        catalog._sounds(self.source(self.base), table.get)
+        self.assertEqual(seen, [None])           # a chosen media: as in the sound list
+
     def test_ids_below_base_ignore_resolver_and_none_resolver_skips_nothing(self):
         calls = []
         sounds = self.catalog._sounds(self.source(1001), lambda i: calls.append(i))
