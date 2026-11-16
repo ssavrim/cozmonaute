@@ -49,11 +49,13 @@ class CubePlay:
     LOOK_TIMEOUT_S = 4.0
     STEP_TIMEOUT_S = 25.0
 
-    def __init__(self, start: CubeSnapshot, cube_xy, rng=None, last_game=None):
+    def __init__(self, start: CubeSnapshot, cube_xy, rng=None, last_game=None, game=None):
+        if game is not None and game not in self.GAMES:
+            raise ValueError('Jeu de cube inconnu.')
         self.rng = rng or random.Random()
         self.cube = cube_xy
         games = [g for g in self.GAMES if g != last_game]
-        self.game = self.rng.choice(games)
+        self.game = game if game is not None else self.rng.choice(games)
         self.phase = None
         self.started = start.now
         self.phase_started = start.now

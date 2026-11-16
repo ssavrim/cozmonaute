@@ -59,6 +59,15 @@ class Sim:
 
 
 class CubePlayTests(unittest.TestCase):
+    def test_forced_game_and_unknown_game(self):
+        start = CubeSnapshot(0, 0, 0, 0)
+        for game in CubePlay.GAMES:
+            with self.subTest(game=game):
+                play = CubePlay(start, (300, 0), game=game, last_game=game)
+                self.assertEqual(play.game, game)
+        with self.assertRaises(ValueError):
+            CubePlay(start, (300, 0), game='unknown')
+
     def reactions(self, log):
         return [c[1] for c in log if c[0] == 'react']
 

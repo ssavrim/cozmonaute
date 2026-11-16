@@ -52,6 +52,121 @@ class SessionTests(unittest.TestCase):
 
     def tearDown(self): self.session.close()
 
+    def prepare_cube(self):
+        s = self.session
+        place(self.client)
+        s.brain.start(time.monotonic())
+        s.cube_seen = {'at': time.monotonic(), 'xy': (300, 0), 'name': 'MARKER_LIGHTCUBEJ_FRONT'}
+        s.cube_connections = {7: {'type': 'Block_LIGHTCUBE2', 'factory_id': 123},
+                              8: {'type': 'Block_LIGHTCUBE1', 'factory_id': 456}}
+        return s
+
+    def test_cube_play_command_forces_game_or_selects_one(self):
+        from cozmonaute.cube_play import CubePlay
+        s = self.prepare_cube()
+        s.command('cube_play', {'game': 'carry'})
+        self.assertEqual(s.cube_play.game, 'carry')
+        s._stop_cube_play('Arrêt du test')
+        s.command('cube_play', {})
+        self.assertIn(s.cube_play.game, CubePlay.GAMES)
+
+    def test_cube_play_command_refusals(self):
+        cases = [
+            ('companion', lambda s: setattr(s.brain, 'enabled', False), 'Active le mode compagnon'),
+            ('missing', lambda s: setattr(s, 'cube_seen', None), 'Montre un cube'),
+            ('old', lambda s: s.cube_seen.update(at=time.monotonic() - 9), 'Montre un cube'),
+            ('running', lambda s: setattr(s, 'cube_play', SimpleNamespace()), 'déjà en cours'),
+            ('wheels', lambda s: setattr(s, 'companion_wheels', False), 'Autorise les roues'),
+            ('lifted', lambda s: setattr(self.client, 'robot_status', 0x8), 'Repose Cozmo'),
+            ('falling', lambda s: setattr(self.client, 'robot_status', 0x20), 'Repose Cozmo'),
+            ('charger', lambda s: setattr(self.client, 'robot_status', 0x1000), 'chargeur'),
+            ('charging', lambda s: setattr(self.client, 'robot_status', 0x2000), 'chargeur'),
+            ('drop', lambda s: setattr(self.client, 'robot_status', 0x4000), 'bord'),
+            ('retreat', lambda s: setattr(s, 'cliff_retreat', {}), 'bord'),
+            ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep'), 'Réveille'),
+            ('telemetry', lambda s: setattr(s, 'state_at', None), 'Télémétrie'),
+            ('game', lambda s: s.game.start(7, time.monotonic()), 'Arrêtez la partie'),
+            ('pose', lambda s: setattr(self.client, 'pose', None), 'Position'),
+        ]
+        for name, change, message in cases:
+            with self.subTest(name=name):
+                s = self.prepare_cube()
+                s.cube_play = None
+                s.lifecycle = 'awake'
+                s.state_at = time.monotonic()
+                s.companion_wheels = True
+                s.cliff_retreat = None
+                self.client.robot_status = 0
+                change(s)
+                with self.assertRaisesRegex(RobotError, message):
+                    s.command('cube_play', {'game': 'carry'})
+                s.cube_play = None
+                s.game.cancel('Arrêt du test')
+        s = self.prepare_cube()
+        with self.assertRaises(ValueError):
+            s.command('cube_play', {'game': 'unknown'})
+        self.assertIsNone(s.cube_play)
+
+    def test_pickup_requires_target_motion_or_lift_load(self):
+        from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
+        s = self.prepare_cube()
+        s.cube_play_pickup_at = 10.0
+        s.cube_play = SimpleNamespace()
+        result = {'at': 20.0, 'success': True}
+        self.assertIsNone(s._pickup_verdict(result, 23.9))
+        for packet in (ObjectTapped(object_id=7), ObjectMoved(object_id=8)):
+            with self.subTest(packet=type(packet).__name__):
+                with patch('cozmonaute.robot.time.monotonic', return_value=15):
+                    s._on_cube_signal(self.client.conn, packet)
+                self.assertEqual(s.cube_signal_at, 15)
+                self.assertEqual(s._pickup_verdict(result, 24), 'failed')
+        s.cube_moved_at[7] = 9.0
+        self.assertEqual(s._pickup_verdict(result, 24), 'failed')
+        with patch('cozmonaute.robot.time.monotonic', return_value=15):
+            s._on_cube_signal(self.client.conn, ObjectMoved(object_id=7))
+        self.assertEqual(s._pickup_verdict(result, 24), 'success')
+        for name in ('MARKER_LIGHTCUBE', 'unknown', 'MARKER_LIGHTCUBEK_FRONT'):
+            s.cube_seen['name'] = name
+            self.assertEqual(s._pickup_verdict(result, 24), 'failed')
+        s.lift_load = {'at': 21, 'has_load': True}
+        self.assertEqual(s._pickup_verdict(result, 21), 'success')
+        s.cube_seen['name'] = 'MARKER_LIGHTCUBEJ_FRONT'
+        s.lift_load['has_load'] = False
+        self.assertEqual(s._pickup_verdict(result, 24), 'failed')
+        s.cube_play = None
+
+    def test_manual_target_motion_invalidates_pose_only_when_idle(self):
+        from pycozmo.protocol_encoder import ObjectMoved, ObjectTapped
+        s = self.prepare_cube()
+        for active in (None, 'cube_play', 'fw_dock', 'put_down_run'):
+            for packet in (ObjectMoved(object_id=7), ObjectMoved(object_id=8), ObjectTapped(object_id=7)):
+                with self.subTest(active=active, packet=type(packet).__name__, object_id=packet.object_id):
+                    seen = {'at': time.monotonic(), 'xy': (300, 0), 'name': 'MARKER_LIGHTCUBEJ_FRONT'}
+                    s.cube_seen = seen
+                    if active:
+                        setattr(s, active, SimpleNamespace())
+                    s._on_cube_signal(self.client.conn, packet)
+                    if active is None and isinstance(packet, ObjectMoved) and packet.object_id == 7:
+                        self.assertIsNone(s.cube_seen)
+                    else:
+                        self.assertIs(s.cube_seen, seen)
+                    if active:
+                        setattr(s, active, None)
+
+    def test_cube_motion_cleanup_on_disconnect_and_slot_replacement(self):
+        from pycozmo.protocol_encoder import ObjectConnectionState
+        s = self.prepare_cube()
+        s.cube_moved_at = {7: 15, 8: 16}
+        s._on_cube_connection(self.client.conn, ObjectConnectionState(
+            object_id=7, factory_id=123, object_type=2, connected=False))
+        self.assertEqual(s.cube_moved_at, {8: 16})
+        s._on_cube_connection(self.client.conn, ObjectConnectionState(
+            object_id=8, factory_id=999, object_type=1, connected=True))
+        self.assertEqual(s.cube_moved_at, {})
+        s.cube_moved_at[8] = 17
+        s._disconnect_now()
+        self.assertEqual(s.cube_moved_at, {})
+
     def test_wheels_stop_when_lease_expires(self):
         self.session.command('drive', {'left': 30, 'right': 20})
         time.sleep(.85)
