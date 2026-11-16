@@ -97,6 +97,7 @@ class RobotSession:
         self.edge_note_at = 0.0          # last edge-safety event (rate limit)
         self.edge_stuck = False          # a retreat could not clear the drop: wait for help
         self.edge_quiet_until = 0.0      # wheels still settling after a retreat
+        self.edge_grace_until = 0.0      # held or just put down: the drop seen is the air, not an edge
         self.bumped_at = None            # last collision report from the robot
         self.search_started = 0.0
         self.search_next_head = 0.0
@@ -1913,6 +1914,9 @@ class RobotSession:
             self.edge_note_at = now
             self._event(message)
 
+    LIFT_EDGE_LEAD_S = 2.5            # the cliff bit can come this long before the lift bit
+    PUT_DOWN_GRACE_S = 1.5            # after being put down, wheels settle on the table
+
     def _edge_guard_applies(self, flags):
         """Companion moves only; the charger approach, climb and exit handle the platform edge."""
         return (self.brain.enabled and self.lifecycle == 'awake' and not flags & (0x8 | 0x20 | 0x1000 | 0x2000)
@@ -1943,8 +1947,14 @@ class RobotSession:
         pose = self._navigation_pose()
         if pose is not None and not flags & (0x8 | 0x20):
             self.table.note_pose(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id)
+        if flags & (0x8 | 0x20):
+            # Lifted: the cliff sensor already saw "a drop" before the lift was reported, and sees
+            # one again while being put down. None of that is a table edge.
+            if now >= self.edge_grace_until:
+                self.table.forget_edges_since(now - self.LIFT_EDGE_LEAD_S)
+            self.edge_grace_until = now + self.PUT_DOWN_GRACE_S
         # The charger platform edge looks like a drop while climbing on or off: not a table edge.
-        if (flags & 0x4000 and pose is not None and not flags & (0x8 | 0x20 | 0x1000)
+        if (flags & 0x4000 and pose is not None and not flags & (0x8 | 0x20 | 0x1000) and now >= self.edge_grace_until
                 and self.charger_exit is None and self.docking is None and self.charger_search is None):
             self.table.note_edge(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id, now)
         if self.cliff_retreat is not None:
@@ -1952,7 +1962,7 @@ class RobotSession:
             return
         if not flags & 0x4000 or flags & (0x8 | 0x20):
             self.edge_stuck = False
-        if not self._edge_guard_applies(flags):
+        if not self._edge_guard_applies(flags) or now < self.edge_grace_until:
             return
         if flags & 0x4000:
             if self.explore is not None:
