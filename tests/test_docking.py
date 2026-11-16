@@ -175,6 +175,10 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
         s.lift_load = None
         self.assertEqual(s._pickup_verdict(ok, 25.0), 'failed')                # no answer, cube never moved
         s.cube_signal_at = 15.0
+        self.assertEqual(s._pickup_verdict(ok, 25.0), 'failed')                # a tap cannot confirm pickup
+        s.cube_seen = {'name': 'MARKER_LIGHTCUBEJ_FRONT'}
+        s.cube_connections[7] = {'type': 'Block_LIGHTCUBE2'}
+        s.cube_moved_at[7] = 15.0
         self.assertEqual(s._pickup_verdict(ok, 25.0), 'success')               # the cube felt the lift
         self.assertEqual(s._pickup_verdict({'at': 20.0, 'success': False}, 21.0), 'failed')
 

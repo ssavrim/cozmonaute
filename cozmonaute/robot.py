@@ -128,6 +128,7 @@ class RobotSession:
         self.event_journal = EventJournal(events=self.events)
         self.objects = {}
         self.cube_connections = {}
+        self.cube_moved_at = {}
         self.cube_blinks = {}              # object_id -> time to restore its colour
         # The robot keeps a light state per connection slot and gives it to the next cube
         # connected there: the colour is remembered per slot and sent again on connection.
@@ -1381,6 +1382,7 @@ class RobotSession:
                     if self.program.active and self.program.cube and self.program.cube[0] == int(packet.object_id):
                         self._stop_program('Le cube de la séquence a changé.')
                     self.cube_tap_timestamps.pop(int(packet.object_id), None)
+                    self.cube_moved_at.pop(int(packet.object_id), None)
                 color = self.cube_slot_colors.get(int(packet.object_id), 'off')
                 self.cube_connections[int(packet.object_id)] = {'factory_id': factory_id,
                                                                 'type': str(packet.object_type.name),
@@ -1399,6 +1401,7 @@ class RobotSession:
                 if int(packet.object_id) == self.game.object_id:
                     self._stop_game('Cube déconnecté.')
                 self.cube_connections.pop(int(packet.object_id), None)
+                self.cube_moved_at.pop(int(packet.object_id), None)
                 self.cube_blinks.pop(int(packet.object_id), None)
                 self.cube_tap_timestamps.pop(int(packet.object_id), None)
                 self._event('Cube déconnecté')
@@ -1411,7 +1414,12 @@ class RobotSession:
             if now - self.cube_signal_at > 2:
                 self._event('Cube manipulé')
             self.cube_signal_at = now
-            from pycozmo.protocol_encoder import ObjectTapped
+            from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
+            if isinstance(packet, ObjectMoved):
+                self.cube_moved_at[int(packet.object_id)] = now
+                if (int(packet.object_id) == self._target_cube_id() and self.cube_play is None
+                        and self.fw_dock is None and self.put_down_run is None):
+                    self.cube_seen = None
             if isinstance(packet, ObjectTapped):
                 ident, timestamp = int(packet.object_id), int(packet.timestamp)
                 previous = self.cube_tap_timestamps.get(ident)
@@ -2186,19 +2194,34 @@ class RobotSession:
                 c.drive_wheels(-22.0, 22.0)
                 self.drive_deadline = now + 0.6
 
-    def _start_cube_play(self, c, now):
+    def _start_cube_play(self, c, now, game=None):
+        """Start a game, or return its refusal reason for an explicit command."""
         from .cube_play import CubePlay, CubeSnapshot
+        if not self.brain.enabled:
+            return 'Active le mode compagnon pour jouer avec un cube.'
+        if self.lifecycle != 'awake':
+            return 'Réveille Cozmo pour jouer avec un cube.'
+        if self.cube_play is not None:
+            return 'Un jeu avec un cube est déjà en cours.'
+        if self.cube_seen is None or now - self.cube_seen['at'] > 8:
+            return 'Montre un cube à Cozmo d’abord.'
+        if not self.companion_wheels:
+            return 'Autorise les roues du mode compagnon pour jouer avec un cube.'
         flags = c.robot_status if type(c.robot_status) is int else 0
-        if (self.cube_seen is None or now - self.cube_seen['at'] > 8 or not self.companion_wheels
-                or flags & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000) or self.cliff_retreat is not None):
-            return
+        if flags & (0x8 | 0x20):
+            return 'Repose Cozmo pour jouer avec un cube.'
+        if flags & (0x1000 | 0x2000):
+            return 'Retire Cozmo du chargeur pour jouer avec un cube.'
+        if flags & 0x4000 or self.cliff_retreat is not None:
+            return 'Éloigne Cozmo du bord pour jouer avec un cube.'
         pose = self._navigation_pose()
         if pose is None:
-            return
+            return 'Position de Cozmo indisponible pour jouer avec un cube.'
+        play = CubePlay(CubeSnapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad),
+                        self.cube_seen['xy'], last_game=self.cube_play_last_game, game=game)
         self._stop_search('Jeu avec un cube')
         self._stop_cube_search()
-        self.cube_play = CubePlay(CubeSnapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad),
-                                  self.cube_seen['xy'], last_game=self.cube_play_last_game)
+        self.cube_play = play
         self.cube_play_last_game = self.cube_play.game
         self.cube_play_nav = None
         self.cube_play_tap_seen = self.cube_signal_at
@@ -2229,15 +2252,22 @@ class RobotSession:
     # Marker families I, J, K are cubes 1, 2, 3 (paperclip, lamp or heart, "ab" over "T").
     CUBE_FAMILY_TYPES = {'I': 'LIGHTCUBE1', 'J': 'LIGHTCUBE2', 'K': 'LIGHTCUBE3'}
 
-    def _cube_play_light(self, color):
-        """Light the cube being played with, only if it is the one connected by radio."""
+    def _target_cube_id(self):
+        """Match the visible marker family to a connected cube."""
         name = (self.cube_seen or {}).get('name', '')
-        family = name[len('MARKER_LIGHTCUBE')] if name.startswith('MARKER_LIGHTCUBE') else None
+        prefix = 'MARKER_LIGHTCUBE'
+        family = name[len(prefix):len(prefix) + 1] if name.startswith(prefix) else None
         wanted = self.CUBE_FAMILY_TYPES.get(family)
         for object_id, cube in sorted(self.cube_connections.items()):
             if wanted and str(cube.get('type', '')).endswith(wanted):
-                self._cube_light(object_id, color)
-                return
+                return object_id
+        return None
+
+    def _cube_play_light(self, color):
+        """Light the cube being played with, only if it is connected by radio."""
+        object_id = self._target_cube_id()
+        if object_id is not None:
+            self._cube_light(object_id, color)
 
     def _cube_play_tick(self, now):
         from .cube_play import CubeSnapshot
@@ -2443,7 +2473,11 @@ class RobotSession:
         elif now - result['at'] < 4.0:
             return None
         else:
-            verdict = 'success' if self.cube_signal_at >= self.cube_play_pickup_at else 'failed'
+            target = self._target_cube_id()
+            moved_at = self.cube_moved_at.get(target)
+            verdict = 'success' if (target is not None and moved_at is not None
+                                    and self.cube_play_pickup_at is not None
+                                    and moved_at >= self.cube_play_pickup_at) else 'failed'
         if verdict == 'failed' and not getattr(self, '_empty_lift_noted', None) == result['at']:
             self._empty_lift_noted = result['at']
             self._event('Bras levé à vide : prise ratée')
@@ -3089,6 +3123,10 @@ class RobotSession:
                 self._go_home(c, time.monotonic(), visual=bool((data or {}).get('visual')))
             elif action == 'dock_cube':
                 self._start_fw_dock(c, data)
+            elif action == 'cube_play':
+                reason = self._start_cube_play(c, time.monotonic(), game=data.get('game'))
+                if reason is not None:
+                    raise RobotError(reason)
             elif action == 'put_down_cube':
                 self._stop_companion('Dépose du cube')
                 self._start_put_down(c)
@@ -3503,6 +3541,7 @@ class RobotSession:
             self.faces = []
             self.objects.clear()
             self.cube_connections.clear()
+            self.cube_moved_at.clear()
             self.cube_blinks.clear()
             self.cube_slot_colors.clear()
             self.saved_cubes, self.saved_cubes_state = {}, 'unknown'
