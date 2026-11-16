@@ -173,6 +173,15 @@ class ProgramSessionTests(unittest.TestCase):
         self.assertEqual(self.session.program.state, 'finished')
         self.assertEqual(self.session.program.results[0]['evidence'], 'face_observed')
 
+    def test_search_face_near_a_known_edge_moves_the_head_only(self):
+        detector = SimpleNamespace(closed=threading.Event())
+        with patch('cozmonaute.vision.FaceVision', return_value=detector):
+            self.start([{'op': 'search_face', 'ms': 3000}])
+        with patch.object(self.session, '_turn_safe', return_value=False):
+            self.tick(1000.1)
+        self.assertFalse([call for call in self.client.calls if call[0] == 'drive' and call[1] != 0])
+        self.assertTrue([call for call in self.client.calls if call[0] == 'head'])
+
     def test_search_timeout_or_missing_frames_prevents_following_action(self):
         self.session.vision = SimpleNamespace(closed=threading.Event())
         self.session.camera_enabled = True
