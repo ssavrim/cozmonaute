@@ -9,7 +9,7 @@ from cozmonaute.media import MediaLibrary
 
 class IndependentMediaTests(unittest.TestCase):
     def test_default_ignores_extracted_resources(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(Path, 'open', side_effect=AssertionError('No asset reads')):
+        with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, {'COZMO_CREATIONS': empty}, clear=True), patch.object(Path, 'open', side_effect=AssertionError('No asset reads')):
             library = MediaLibrary()
             self.assertFalse(library.external_enabled)
             self.assertEqual(len(library.animation_names()), 4)
@@ -79,3 +79,140 @@ class IndependentMediaTests(unittest.TestCase):
                 run.assert_not_called()
             with patch.dict(os.environ, {'COZMO_ESPEAK_PREFIX':prefix}), patch('cozmonaute.media.shutil.which', return_value='/fixture/espeak-ng'):
                 self.assertTrue(library.speech_available())
+
+
+def fake_library(root, creations):
+    """MediaLibrary whose local catalog is a fake (no real resources)."""
+    import numpy as np
+    from pycozmo import anim_encoder as enc
+    from cozmonaute.original_media import OriginalCatalog
+
+    class Fake(OriginalCatalog):
+        def metadata(self):
+            return {'src': object()}
+
+        def load(self, name):
+            if name != 'src':
+                raise ValueError('Animation inconnue.')
+            return enc.AnimClip('src', [enc.AnimHeadAngle(0, 100, 10, 0), enc.AnimHeadAngle(400, 100, -5, 0)])
+
+        def media(self):
+            return {'7': ('fixture', Path(root) / 'x.wem')}
+
+        def event_ids(self):
+            return {'Play__Fixture': 1234}
+
+        def pick_media(self, event_id):
+            return ('7', 'fixture', Path(root) / 'x.wem') if event_id == 1234 else None
+
+    library = MediaLibrary(root, creations)
+    library._originals = Fake(root, lambda path, params=None, rng=None: np.full(1500, 1000, dtype=np.int16))
+    return library
+
+
+SOUND = {'version': 1, 'kind': 'sound', 'name': 'hello', 'variants': [{'media': '7', 'volume': 0.5}]}
+EVENT_SOUND = {'version': 1, 'kind': 'sound', 'name': 'evt', 'variants': [{'event': 'Play__Fixture'}]}
+ANIMATION = {'version': 1, 'kind': 'animation', 'name': 'combo', 'label': 'Combo', 'parts': [
+    {'clip': 'src', 'tracks': ['head']}, {'sound': 'hello', 'at_ms': 100}, {'sound': 'evt', 'at_ms': 300}]}
+
+
+class CreationMediaTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.library = fake_library(self.tmp.name, Path(self.tmp.name) / 'creations')
+        for document in (SOUND, EVENT_SOUND, ANIMATION):
+            self.library.parse_creation(document)
+            self.library.creations.save(document)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_listed_in_catalogs(self):
+        self.assertIn('mine:hello', [v['id'] for v in self.library.voices() if v['group'] == 'Mes créations'])
+        self.assertIn('mine:combo', self.library.animation_names())
+        entry = next(e for e in self.library.animation_catalog() if e['id'] == 'mine:combo')
+        self.assertEqual((entry['group'], entry['name'], entry['sound'], entry['moves_head']),
+                         ('Mes créations', 'Combo', True, True))
+        self.assertGreaterEqual(entry['duration_ms'], 500)
+
+    def test_refused_without_catalog(self):
+        from cozmonaute.creations import CreationError
+        library = MediaLibrary(self.tmp.name + '/none', Path(self.tmp.name) / 'creations')
+        with patch.dict(os.environ, {}, clear=True):
+            library = MediaLibrary(None, Path(self.tmp.name) / 'creations')
+        with self.assertRaisesRegex(CreationError, 'non sélectionnées'):
+            library.parse_creation(SOUND)
+        self.assertEqual([v for v in library.voices() if v['group'] == 'Mes créations'], [])
+
+    def test_invalid_recipes_are_refused(self):
+        from cozmonaute.creations import CreationError
+        with self.assertRaises(CreationError):
+            self.library.parse_creation({**SOUND, 'variants': [{'media': 'missing'}]})
+        with self.assertRaises(CreationError):
+            self.library.parse_creation({**ANIMATION, 'parts': [{'sound': 'nothing', 'at_ms': 0}]})
+
+    def test_build_animation_and_voice(self):
+        from pycozmo.protocol_encoder import OutputAudio
+        clip = self.library.build_animation('mine:combo')
+        packets = [p for frame in clip.keyframes.values() for p in frame]
+        self.assertTrue(any(isinstance(p, OutputAudio) for p in packets))
+        with self.assertRaises(ValueError):
+            self.library.build_animation('mine:other')
+        voice = self.library.decode_voice('mine:hello')
+        self.assertTrue(all(isinstance(p, OutputAudio) for p in voice))
+        loud = self.library._creation_pcm(self.library._creation_recipe('sound', 'mine:hello'))
+        self.assertEqual(int(loud.max()), 500)
+
+    def test_exports(self):
+        import io
+        import wave
+        from pycozmo.anim_encoder import AnimClips, AnimRobotAudio
+        data, name, kind = self.library.export_creation('sound', 'hello', 'wav')
+        self.assertEqual((name, kind), ('hello.wav', 'audio/wav'))
+        with wave.open(io.BytesIO(data)) as w:
+            self.assertEqual(w.getnframes(), 1500)
+        data, name, kind = self.library.export_creation('animation', 'combo', 'wav')
+        self.assertEqual(kind, 'audio/wav')
+        data, name, kind = self.library.export_creation('animation', 'combo', 'bin')
+        self.assertEqual((name, kind), ('combo.bin', 'application/octet-stream'))
+        clips = AnimClips.from_fb_stream(io.BytesIO(data)).clips
+        audio = [f for f in clips[0].keyframes if isinstance(f, AnimRobotAudio)]
+        self.assertEqual([f.audio_event_ids for f in audio], [[1234]])
+        with self.assertRaises(ValueError):
+            self.library.export_creation('sound', 'hello', 'bin')
+
+    def test_wav_export_keeps_start_offset(self):
+        import io
+        import wave
+        data, _, _ = self.library.export_creation('animation', 'combo', 'wav')
+        with wave.open(io.BytesIO(data)) as w:
+            rate = w.getframerate()
+            samples = w.readframes(w.getnframes())
+        first = next(i for i in range(0, len(samples), 2) if samples[i:i + 2] != b'\x00\x00') // 2
+        self.assertGreaterEqual(first, int(rate * 0.09))
+
+    def test_bin_export_keeps_source_probabilities(self):
+        import io
+        from pycozmo.anim_encoder import AnimClips, AnimClip, AnimRobotAudio
+        library = self.library
+        original = library._originals.load
+
+        def load(name):
+            clip = original(name)
+            clip.keyframes.append(AnimRobotAudio(50, [1234], 1.0, [0.25]))
+            return clip
+        library._originals.load = load
+        doc = {**ANIMATION, 'name': 'keep', 'parts': [{'clip': 'src', 'tracks': ['head', 'audio']}]}
+        library.parse_creation(doc)
+        library.creations.save(doc)
+        data, _, _ = library.export_creation('animation', 'keep', 'bin')
+        audio = [f for f in AnimClips.from_fb_stream(io.BytesIO(data)).clips[0].keyframes if isinstance(f, AnimRobotAudio)]
+        self.assertIn(0.25, [round(p, 2) for f in audio for p in f.probabilities])
+
+    def test_catalog_follows_sound_deletion_and_restoration(self):
+        ids = lambda: [e['id'] for e in self.library.animation_catalog()]
+        self.assertIn('mine:combo', ids())
+        self.library.creations.delete('sound', 'hello')
+        self.assertNotIn('mine:combo', ids())
+        self.library.creations.save(SOUND)
+        self.assertIn('mine:combo', ids())

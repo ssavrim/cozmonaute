@@ -86,13 +86,15 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
         def log_message(self, *_args):
             pass
 
-        def reply(self, code, data, content_type='application/json'):
+        def reply(self, code, data, content_type='application/json', headers=None):
             if isinstance(data, (dict, list)):
                 data = json.dumps(data, allow_nan=False).encode()
             self.send_response(code)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'no-store')
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
             try:
@@ -124,6 +126,13 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                                      'speech_available': robot.media.speech_available()})
                 except Exception as exc:
                     self.reply(500, {'error': str(exc)})
+            elif path == '/api/creations':
+                try:
+                    self.reply(200, robot.media.creations.list())
+                except Exception as exc:
+                    self.reply(500, {'error': str(exc)})
+            elif path.startswith('/api/creations/'):
+                self.download_creation(path)
             elif path == '/api/camera':
                 with robot.lock:
                     image = robot.image
@@ -141,6 +150,24 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             else:
                 self.reply(404, {'error': 'Introuvable.'})
 
+        def download_creation(self, path):
+            from .creations import NAME_RE, CreationError
+            parts = path[len('/api/creations/'):].split('/')
+            stem, _, fmt = parts[-1].rpartition('.')
+            if len(parts) != 2 or parts[0] not in ('sound', 'animation') or NAME_RE.fullmatch(stem) is None \
+                    or fmt not in ('bin', 'wav') or (parts[0] == 'sound' and fmt == 'bin'):
+                return self.reply(400, {'error': 'Export invalide.'})
+            media = robot.media
+            if media.creations.get(parts[0], stem) is None:
+                return self.reply(404, {'error': 'Création inconnue.'})
+            try:
+                data, filename, content_type = media.export_creation(parts[0], stem, fmt)
+            except CreationError as exc:
+                return self.reply(400, {'error': str(exc)})
+            except (ValueError, OSError) as exc:
+                return self.reply(500, {'error': str(exc) or 'Erreur interne.'})
+            self.reply(200, data, content_type, {'Content-Disposition': f'attachment; filename="{filename}"'})
+
         def do_POST(self):
             if not self.valid_host():
                 return self.reply(403, {'error': 'Hôte refusé.'})
@@ -153,7 +180,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             try:
                 size = int(self.headers.get('Content-Length', '0'))
                 path = urlparse(self.path).path
-                limit = 16384 if path in ('/api/program/validate', '/api/command/program_start', '/api/command/navigate', '/api/llm', '/api/studio/run') else 4096
+                limit = 16384 if path in ('/api/program/validate', '/api/command/program_start', '/api/command/navigate', '/api/llm', '/api/studio/run') else 65536 if path == '/api/creations' else 4096
                 if size < 0 or size > limit:
                     raise ValueError('Requête trop volumineuse.')
                 data = json.loads(self.rfile.read(size))
@@ -161,6 +188,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     raise ValueError('Objet JSON requis.')
                 if path == '/api/program/validate':
                     return self.reply(200, compile_program(data.get('program')).summary())
+                elif path == '/api/creations':
+                    recipe = robot.media.parse_creation(data)
+                    robot.media.creations.save(data)
+                    return self.reply(200, {'saved': recipe.name})
+                elif path == '/api/creations/delete':
+                    return self.reply(200, {'deleted': robot.media.creations.delete(data.get('kind'), data.get('name'))})
                 elif path == '/api/llm':
                     return self.reply(200, planner.configure(data))
                 elif path == '/api/settings':

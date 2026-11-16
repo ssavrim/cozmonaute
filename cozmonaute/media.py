@@ -1,5 +1,6 @@
 """Built-in media plus explicitly selected local resources."""
 import csv
+import json
 import os
 import shutil
 from pathlib import Path
@@ -8,8 +9,16 @@ import tempfile
 import wave
 
 
+CREATION_PREFIX = 'mine:'
+CREATION_GROUP = 'Mes créations'
+
+
 class MediaLibrary:
-    def __init__(self, root=None):
+    def __init__(self, root=None, creations_root=None):
+        from .creations import CreationStore, VariantPicker
+        self.creations = CreationStore(creations_root or os.environ.get('COZMO_CREATIONS') or None)
+        self.picker = VariantPicker()
+        self._creation_info = {}
         default = Path(__file__).resolve().parents[1] / 'resources'
         selected = root if root is not None else os.environ.get('COZMO_RESOURCES')
         self.external_enabled = selected is not None and str(selected) != ''
@@ -32,7 +41,10 @@ class MediaLibrary:
         own = [{'id': ident, 'name': name, 'group': 'Signaux du projet', 'source': ident} for ident, name in SOUNDS.items()]
         local = [{'id': ident, 'name': sound_label(name), 'group': sound_group(name), 'source': name}
                  for ident, (name, _) in self.media.items() if 'robot_vo' in name.lower()]
-        return own + sorted(local, key=lambda v: (v['group'], v['name'].lower()))
+        mine = [{'id': CREATION_PREFIX + doc['name'], 'name': str(doc.get('label') or doc['name']),
+                 'group': CREATION_GROUP, 'source': CREATION_PREFIX + doc['name']}
+                for doc in self._stored('sound')]
+        return own + sorted(local, key=lambda v: (v['group'], v['name'].lower())) + mine
 
     def animation_names(self):
         from .sequences import ANIMATIONS
@@ -42,7 +54,8 @@ class MediaLibrary:
                 from pycozmo.anim_encoder import get_clip_metadata
                 path = self.root / 'obb/assets/cozmo_resources/assets/animations'
                 self.animations = get_clip_metadata(str(path)) if path.is_dir() else {}
-        return sorted(set(ANIMATIONS) | self.animations.keys())
+        mine = {CREATION_PREFIX + doc['name'] for doc in self._stored('animation')}
+        return sorted(set(ANIMATIONS) | self.animations.keys() | mine)
 
     def configure_animations(self, client):
         from .face_compat import install
@@ -82,6 +95,8 @@ class MediaLibrary:
         details = self.animation_details() if self.external_enabled else {}
         entries = []
         for name in self.animation_names():
+            if name.startswith(CREATION_PREFIX):
+                continue
             if name in ANIMATIONS:
                 info = {'duration_ms': 4600 if name in EXPRESSIVE else 1300, 'sound': name in EXPRESSIVE,
                         'motion': False, 'moves_head': name in EXPRESSIVE}
@@ -90,8 +105,151 @@ class MediaLibrary:
                 info = details.get(name, {'duration_ms': None, 'sound': False, 'motion': False, 'moves_head': False})
                 label = animation_label(name)
             entries.append({'id': name, 'name': label, 'group': animation_group(name), **info})
+        for doc in self._stored('animation'):
+            info = self._creation_animation_info(doc)
+            if info is not None:
+                entries.append({'id': CREATION_PREFIX + doc['name'], 'name': str(doc.get('label') or doc['name']),
+                                'group': CREATION_GROUP, **info})
         order = {g: i for i, (g, _) in enumerate(__import__('cozmonaute.catalog_labels', fromlist=['x']).ANIMATION_GROUPS)}
-        return sorted(entries, key=lambda e: (order.get(e['group'], 99), e['name'].lower()))
+        return sorted(entries, key=lambda e: (order.get(e['group'], 99 if e['group'] != CREATION_GROUP else 100), e['name'].lower()))
+
+    # --- User creations -------------------------------------------------------
+
+    def _stored(self, kind):
+        """Stored creation documents of one kind; none without a local catalog,
+        since they could not be played."""
+        if self.originals() is None:
+            return []
+        try:
+            return self.creations.list()[kind + 's']
+        except OSError:
+            return []
+
+    def parse_creation(self, document):
+        """Validate a creation document against the local catalog."""
+        from .creations import CreationError, parse_animation, parse_sound
+        catalog = self.originals()
+        if catalog is None:
+            raise CreationError('Ressources d’origine non sélectionnées.')
+        kind = document.get('kind') if isinstance(document, dict) else None
+        event_id = catalog.event_ids().get
+        if kind == 'animation':
+            return parse_animation(
+                document, catalog.has,
+                lambda name: self.creations.get('sound', name) is not None, event_id)
+        known_media = lambda ident: ident in catalog.media()
+        return parse_sound(document, known_media, event_id)
+
+    def _creation_recipe(self, kind, ident):
+        from .creations import CreationError
+        if not isinstance(ident, str) or not ident.startswith(CREATION_PREFIX):
+            raise CreationError('Création inconnue.')
+        document = self.creations.get(kind, ident[len(CREATION_PREFIX):])
+        if document is None:
+            raise CreationError('Création inconnue.')
+        return self.parse_creation(document)
+
+    def _compose(self, recipe):
+        """Composed clip plus ``{audio id: SoundRecipe}`` for its sound parts."""
+        from .creations import SOUND_ID_BASE, CreationError, compose
+        names = []
+        for part in recipe.parts:
+            if 'sound' in part and part['sound'] not in names:
+                names.append(part['sound'])
+        ids = {name: SOUND_ID_BASE + i for i, name in enumerate(names)}
+        sounds = {ids[name]: self._creation_recipe('sound', CREATION_PREFIX + name) for name in names}
+        clip = compose(recipe, self.originals().load, ids.__getitem__)
+        return clip, sounds
+
+    def _creation_animation_info(self, document):
+        from pycozmo import anim_encoder as enc
+        # Composition also depends on the stored sounds the animation references.
+        parts = document.get('parts') if isinstance(document, dict) else None
+        names = sorted({part['sound'] for part in parts if isinstance(part, dict) and isinstance(part.get('sound'), str)}
+                       if isinstance(parts, list) else set())
+        try:
+            deps = [self.creations.get('sound', name) for name in names]
+        except (OSError, ValueError):
+            deps = None
+        key = json.dumps([document, deps], sort_keys=True)
+        if key not in self._creation_info:
+            try:
+                clip, _ = self._compose(self.parse_creation(document))
+            except (ValueError, OSError, KeyError):
+                self._creation_info[key] = None
+            else:
+                frames = clip.keyframes
+                end = max((f.trigger_time_ms + getattr(f, 'duration_ms', 0) for f in frames), default=0)
+                self._creation_info[key] = {
+                    'duration_ms': int(end),
+                    'sound': any(isinstance(f, enc.AnimRobotAudio) for f in frames),
+                    'motion': any(isinstance(f, enc.AnimBodyMotion) for f in frames),
+                    'moves_head': any(isinstance(f, (enc.AnimHeadAngle, enc.AnimLiftHeight)) for f in frames)}
+            if len(self._creation_info) > 256:
+                self._creation_info.pop(next(iter(self._creation_info)))
+        return self._creation_info[key]
+
+    def _pick_resolver(self, sounds):
+        def resolve(audio_id):
+            recipe = sounds.get(audio_id)
+            if recipe is None:
+                return None
+            variant = self.picker.pick(recipe)
+            return variant.media, variant.event_id, variant.volume
+        return resolve
+
+    def _creation_pcm(self, recipe):
+        import numpy as np
+        variant = self.picker.pick(recipe)
+        catalog = self.originals()
+        pcm = catalog.media_pcm(variant.media) if variant.media is not None else catalog.event_pcm(variant.event_id)
+        return np.clip(np.round(np.asarray(pcm, dtype=np.float64) * variant.volume), -32768, 32767).astype(np.int16)
+
+    def export_creation(self, kind, name, fmt):
+        """(bytes, filename, content type) of a stored creation as .bin or .wav."""
+        from .creations import SOUND_ID_BASE, CreationError
+        from .original_media import clip_to_bin, pcm_to_wav
+        from pycozmo import anim_encoder as enc
+        if fmt not in ('bin', 'wav') or kind not in ('sound', 'animation') or (kind == 'sound' and fmt == 'bin'):
+            raise CreationError('Format d’export invalide.')
+        ident = CREATION_PREFIX + name
+        recipe = self._creation_recipe(kind, ident)
+        filename = f'{name}.{fmt}'
+        if kind == 'sound':
+            return pcm_to_wav(self._creation_pcm(recipe)), filename, 'audio/wav'
+        clip, sounds = self._compose(recipe)
+        if fmt == 'wav':
+            track = self.originals().audio_track(clip, self._pick_resolver(sounds))
+            if track is None:
+                raise CreationError('Cette animation n’a pas de son.')
+            import numpy as np
+            from .audio import ROBOT_SAMPLE_RATE
+            # Keep the sound aligned with the animation: leading silence up to its start.
+            lead = np.zeros(int(round(track[0] * ROBOT_SAMPLE_RATE / 1000)), dtype=np.int16)
+            return pcm_to_wav(np.concatenate([lead, np.asarray(track[1], dtype=np.int16)])), filename, 'audio/wav'
+        kept = []
+        for frame in clip.keyframes:
+            if isinstance(frame, enc.AnimRobotAudio):
+                ids = []
+                probs = []
+                originals = list(getattr(frame, 'probabilities', None) or [])
+                for index, audio_id in enumerate(frame.audio_event_ids):
+                    if audio_id < SOUND_ID_BASE:
+                        ids.append(audio_id)
+                        probs.append(originals[index] if index < len(originals) else 1.0)
+                        continue
+                    variant = self.picker.pick(sounds[audio_id])
+                    if variant.event_id is not None:
+                        ids.append(variant.event_id)
+                        probs.append(1.0)
+                        frame.volume *= variant.volume
+                if not ids:
+                    continue
+                frame.audio_event_ids = ids
+                frame.probabilities = probs
+            kept.append(frame)
+        clip.keyframes = kept
+        return clip_to_bin(clip), filename, 'application/octet-stream'
 
     def originals(self):
         """Local Anki clips with their sounds, only when a catalog was selected."""
@@ -149,6 +307,11 @@ class MediaLibrary:
         from .sequences import ANIMATIONS, animation
         if name in ANIMATIONS:
             return animation(name)
+        if isinstance(name, str) and name.startswith(CREATION_PREFIX):
+            recipe = self._creation_recipe('animation', name)
+            clip, sounds = self._compose(recipe)
+            return self.originals().render(clip, motion=motion, sound=True, still=still,
+                                           resolve=self._pick_resolver(sounds))
         catalog = self.originals()
         if catalog is not None and catalog.has(name):
             return catalog.clip(name, motion=motion, still=still)
@@ -161,6 +324,9 @@ class MediaLibrary:
         from .sequences import SOUNDS, sound
         if isinstance(ident, str) and ident in SOUNDS:
             return sound(ident)
+        if isinstance(ident, str) and ident.startswith(CREATION_PREFIX):
+            from .audio import pcm_to_packets
+            return pcm_to_packets(self._creation_pcm(self._creation_recipe('sound', ident)))
         name, path = self.media.get(str(ident), (None, None))
         if not path or 'robot_vo' not in name.lower():
             raise ValueError('Son vocal inconnu.')

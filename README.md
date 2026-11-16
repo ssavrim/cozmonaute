@@ -157,6 +157,48 @@ visage n’est trouvé avant son délai, la suite est interrompue. La parole uti
 eSpeak NG. **Arrêt** annule aussi une analyse en cours : une réponse tardive ne
 lance pas de séquence.
 
+## Créations
+
+Avec un catalogue local sélectionné (voir plus bas), tu peux écrire tes propres
+sons et animations sous forme de recettes JSON. Une recette ne copie jamais tes
+ressources : elle les désigne par leur nom ou leur identifiant, et le son est
+recomposé à chaque lecture.
+
+Dossier de stockage : `~/.local/share/cozmo-console/creations` (`sounds/` et
+`animations/`), modifiable avec `COZMO_CREATIONS`. Les noms sont en minuscules,
+chiffres et soulignements (40 caractères au plus).
+
+Un son : des variantes tirées au hasard selon leur poids (un média ou un
+événement sonore, volume de 0 à 1).
+
+```json
+{"version": 1, "kind": "sound", "name": "salut", "label": "Salut",
+ "variants": [{"media": "123456", "weight": 2, "volume": 0.8},
+              {"event": "Play__Robot_Vo__Greeting", "weight": 1}]}
+```
+
+Une animation : des pistes découpées et décalées dans une animation existante
+(`face`, `head`, `lift`, `lights`, `audio`, `wheels`, `events`), des points clés
+écrits à la main (tête, bras, lumières) et des sons placés dans le temps.
+
+```json
+{"version": 1, "kind": "animation", "name": "bonjour_long", "label": "Bonjour long",
+ "parts": [{"clip": "anim_greeting_happy_01", "tracks": ["face", "head"], "from_ms": 0, "to_ms": 1500},
+           {"keyframes": [{"track": "lights", "at_ms": 0, "duration_ms": 300, "color": [0, 255, 0]}]},
+           {"sound": "salut", "at_ms": 200, "volume": 1}]}
+```
+
+L'API : `GET /api/creations` liste les recettes, `POST /api/creations`
+enregistre une recette valide, `POST /api/creations/delete` (`kind`, `name`) la
+supprime. Dans le Studio, le bloc « Mes créations » permet de les jouer, de les
+exporter et de les supprimer ; elles apparaissent aussi dans les listes
+d'animations et de sons, groupe « Mes créations » (identifiant `mine:<nom>`).
+
+Exports : `GET /api/creations/animation/<nom>.bin` (clip FlatBuffers ; les
+sons de création sont remplacés par un événement sonore de leur variante, ou
+retirés s'il n'y en a pas), `/api/creations/animation/<nom>.wav` (bande son
+mélangée) et `/api/creations/sound/<nom>.wav`.
+
 ## Sécurité
 
 - Le bouton **Arrêt** (en haut, ou rond rouge sur téléphone) arrête tous les
