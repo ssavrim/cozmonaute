@@ -342,6 +342,9 @@ function renderCubes(objects, cubes) {
   for (const slot of cubeSlots(objects, cubes)) {
     const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'cube-tile';
     const face = document.createElement('i'); face.className = 'cube-face'; face.setAttribute('aria-hidden', 'true');
+    // The cube's own symbol, drawn by the console from the local marker catalog (nothing shown without it).
+    const symbol = document.createElement('b'); symbol.className = 'cube-symbol';
+    symbol.style.setProperty('--symbol', `url(/api/cube-symbol/${slot.type}.png)`); face.append(symbol);
     const name = document.createElement('span'); name.className = 'cube-name'; name.textContent = 'Cube ' + slot.type;
     const state = document.createElement('span'); state.className = 'cube-state';
     if (slot.cube) {
@@ -375,19 +378,19 @@ function renderCubes(objects, cubes) {
   container.append(tiles);
   const linked = cubes[0];
   if (linked) {
-    const row = document.createElement('div'); row.className = 'cube-colors';
-    const label = document.createElement('span'); label.className = 'cube-colors-label';
-    label.textContent = 'Couleur du ' + cubeName(linked.type).replace(/^Cube/, 'cube');
-    const actions = document.createElement('div'); actions.className = 'feature-actions flex flex-wrap gap-2';
-    for (const [color, [label2, hex]] of Object.entries(CUBE_COLORS)) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-sm cube-color';
-      if (hex) button.style.setProperty('--swatch', hex);
-      button.textContent = color === 'off' ? 'Éteindre' : label2;
+    const swatches = document.createElement('div'); swatches.className = 'cube-swatches';
+    swatches.setAttribute('role', 'group'); swatches.setAttribute('aria-label', 'Couleur du ' + cubeName(linked.type).replace(/^Cube/, 'cube'));
+    for (const [color, [name, hex]] of Object.entries(CUBE_COLORS)) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'cube-swatch';
+      if (hex) button.style.setProperty('--swatch', hex); else button.classList.add('cube-swatch-off');
+      const label = color === 'off' ? 'Éteindre' : name;
+      button.title = label; button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', String((linked.color || 'off') === color));
       button.disabled = busy;
       button.onclick = () => report(post('/api/command/cube_lights', {object_id: linked.object_id, color}));
-      actions.append(button);
+      swatches.append(button);
     }
-    row.append(label, actions); container.append(row);
+    container.append(swatches);
   }
 }
 async function loadCatalog() {

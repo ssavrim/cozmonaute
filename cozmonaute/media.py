@@ -327,6 +327,19 @@ class MediaLibrary:
     def play_animation(self, client, name, motion=False):
         client.play_anim_ppclip(self.build_animation(name, motion))
 
+    def cube_symbol(self, cube):
+        """PNG mask of a light cube's symbol, from the local marker catalog (cached)."""
+        cache = self.__dict__.setdefault('_cube_symbols', {})
+        if cube not in cache:
+            catalog = self.originals()
+            path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
+            if path is None or not path.is_file():
+                raise ValueError('Catalogue des marqueurs absent.')
+            import json
+            from .cube_symbols import cube_symbol_png
+            cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
+        return cache[cube]
+
     def decode_voice(self, ident):
         from .sequences import SOUNDS, sound
         if isinstance(ident, str) and ident in SOUNDS:

@@ -126,6 +126,11 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                                      'speech_available': robot.media.speech_available()})
                 except Exception as exc:
                     self.reply(500, {'error': str(exc)})
+            elif path in ('/api/cube-symbol/1.png', '/api/cube-symbol/2.png', '/api/cube-symbol/3.png'):
+                try:
+                    self.reply(200, robot.media.cube_symbol(int(path[-5])), 'image/png')
+                except ValueError as exc:
+                    self.reply(404, {'error': str(exc)})
             elif path == '/api/creations':
                 try:
                     self.reply(200, robot.media.creations.list())
