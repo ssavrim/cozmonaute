@@ -96,6 +96,7 @@ class RobotSession:
         self.cliff_retreat = None        # CliffRetreat after the sensor saw a drop
         self.edge_note_at = 0.0          # last edge-safety event (rate limit)
         self.edge_stuck = False          # a retreat could not clear the drop: wait for help
+        self.edge_quiet_until = 0.0      # wheels still settling after a retreat
         self.bumped_at = None            # last collision report from the robot
         self.search_started = 0.0
         self.search_next_head = 0.0
@@ -1593,8 +1594,9 @@ class RobotSession:
                         elapsed = now - self.program.step_at
                         # Alternate slow rotations and head positions, with a short wheel lease.
                         direction = 1 if int(elapsed / 2) % 2 == 0 else -1
-                        c.drive_wheels(-20 * direction, 20 * direction)
-                        self.drive_deadline = now + .35
+                        if self._turn_safe(now):          # near a known edge: head only
+                            c.drive_wheels(-20 * direction, 20 * direction)
+                            self.drive_deadline = now + .35
                         head = 30 if int(elapsed) % 2 == 0 else -10
                         if self.program.current_detail.get('search_head') != head:
                             c.set_head_angle(math.radians(head))
@@ -1852,8 +1854,9 @@ class RobotSession:
 
     # --- Table edges: blind moves only where they are safe -----------------
     def _turn_safe(self, now):
+        """No known edge within reach of the body corners (edges are only known with a pose)."""
         pose = self._navigation_pose()
-        return pose is not None and self.table.can_turn(pose.x_mm, pose.y_mm, pose.origin_id, now)
+        return pose is None or self.table.can_turn(pose.x_mm, pose.y_mm, pose.origin_id, now)
 
     def _backup_room(self, limit_mm):
         pose = self._navigation_pose()
@@ -1896,7 +1899,9 @@ class RobotSession:
         pose = self._navigation_pose()
         if pose is not None and not flags & (0x8 | 0x20):
             self.table.note_pose(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id)
-        if flags & 0x4000 and pose is not None and not flags & (0x8 | 0x20 | 0x1000):
+        # The charger platform edge looks like a drop while climbing on or off: not a table edge.
+        if (flags & 0x4000 and pose is not None and not flags & (0x8 | 0x20 | 0x1000)
+                and self.charger_exit is None and self.docking is None and self.charger_search is None):
             self.table.note_edge(pose.x_mm, pose.y_mm, pose.heading_rad, pose.origin_id, now)
         if self.cliff_retreat is not None:
             self._cliff_retreat_tick(c, pose, flags, now)
@@ -1921,7 +1926,7 @@ class RobotSession:
             self._event('Bord détecté : je recule')
             self._run_retreat_commands(c, self.cliff_retreat.first(), now)
             return
-        if pose is None:
+        if pose is None or now < self.edge_quiet_until:
             return
         # Moves already under way: stop a blind one that leaves known floor or nears an edge.
         # Measured speeds: one tread starting before the other is neither a backup nor a turn yet.
@@ -1973,6 +1978,7 @@ class RobotSession:
                 self.drive_deadline = 0
                 self.search_wheels_active = False
                 self.edge_stuck = command[1] == 'stuck'
+                self.edge_quiet_until = now + 0.8
                 self._event({'safe': 'Loin du bord', 'backed': 'Reculé du bord (pas la place de tourner)',
                              'stuck': 'Toujours au bord : je ne bouge plus'}[command[1]])
 
@@ -2792,11 +2798,13 @@ class RobotSession:
         generation = self.brain_generation
         urgent = situation in self.URGENT_REACTIONS
         threading.Thread(target=self._play_companion_clip, daemon=True,
-                         args=(name or fallback, phrase, generation, client, urgent, situation)).start()
+                         args=(name or fallback, phrase, generation, client, urgent, situation,
+                               not self._turn_safe(now))).start()
 
-    def _play_companion_clip(self, name, phrase, generation, client, urgent, situation):
+    def _play_companion_clip(self, name, phrase, generation, client, urgent, situation, still=False):
         try:
-            clip = self.media.build_animation(name, motion=False)
+            # Near a known edge: eyes and sound only, no head or lift swing to shift the weight.
+            clip = self.media.build_animation(name, motion=False, still=still)
         except Exception as exc:
             with self.lock:
                 self._event('Réaction indisponible : ' + (str(exc) or type(exc).__name__))

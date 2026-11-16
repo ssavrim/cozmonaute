@@ -140,11 +140,12 @@ class OriginalCatalog:
         available = [(str(s),) + self.media()[str(s)] for s in sources if str(s) in self.media()]
         return self.rng.choice(available) if available else None
 
-    def clip(self, name, *, motion=True, sound=True):
-        """PreprocessedClip with face, head, lift, lights, optional treads and sound."""
+    def clip(self, name, *, motion=True, sound=True, still=False):
+        """PreprocessedClip with face, lights, head and lift (unless ``still``), optional treads and sound."""
         from pycozmo import anim, anim_encoder
-        types = [anim_encoder.AnimHeadAngle, anim_encoder.AnimLiftHeight,
-                 anim_encoder.AnimProceduralFace, anim_encoder.AnimBackpackLights]
+        types = [anim_encoder.AnimProceduralFace, anim_encoder.AnimBackpackLights]
+        if not still:
+            types += [anim_encoder.AnimHeadAngle, anim_encoder.AnimLiftHeight]
         if motion:
             types += [anim_encoder.AnimBodyMotion, anim_encoder.AnimRecordHeading,
                       anim_encoder.AnimTurnToRecordedHeading]

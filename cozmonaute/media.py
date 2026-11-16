@@ -138,8 +138,9 @@ class MediaLibrary:
             return []   # The clip carries its own sounds.
         return sound(names[kind])
 
-    def build_animation(self, name, motion=False):
+    def build_animation(self, name, motion=False, still=False):
         """Playable clip for ``name``; tread keyframes only when ``motion`` is True.
+        ``still`` also leaves out head and lift moves (face, lights and sound only).
 
         Catalog animations often drive the treads. The robot usually sits on a
         desk or its charger, so tread motion is opt-in. Building can take a few
@@ -150,7 +151,7 @@ class MediaLibrary:
             return animation(name)
         catalog = self.originals()
         if catalog is not None and catalog.has(name):
-            return catalog.clip(name, motion=motion)
+            return catalog.clip(name, motion=motion, still=still)
         raise ValueError('Animation inconnue.')
 
     def play_animation(self, client, name, motion=False):

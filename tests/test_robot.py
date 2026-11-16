@@ -419,6 +419,28 @@ class SessionTests(unittest.TestCase):
             s._put_down_tick(now + 2.5)
             self.assertEqual(len(c.commands), count)
 
+    def test_reactions_near_an_edge_keep_head_and_lift_still(self):
+        s, c = self.session, self.client
+        with s.lock, patch('cozmonaute.robot.threading.Thread') as thread:
+            now = time.monotonic()
+            place(c)
+            s._companion_react('fun', c, now)
+            self.assertFalse(thread.call_args.kwargs['args'][-1])
+            s.table.note_edge(0, 0, 0, 1, now)
+            s._companion_react('fun', c, now)
+            self.assertTrue(thread.call_args.kwargs['args'][-1])
+
+    def test_charger_platform_edge_is_not_remembered(self):
+        s, c = self.session, self.client
+        with s.lock:
+            now = time.monotonic()
+            place(c)
+            c.robot_status = 0x4000
+            s.charger_exit = {'phase': 'drive'}
+            s._edge_tick(now)
+            self.assertEqual(len(s.table.edges), 0)
+            s.charger_exit = None
+
     def test_close_or_fast_approaching_face_is_noticed_and_backing_away_is_short(self):
         s = self.session
         s._note_face_size(.2, 0.0)
