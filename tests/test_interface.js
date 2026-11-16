@@ -13,7 +13,7 @@ function element(id) {
   return elements.get(id);
 }
 const context = {console, setInterval(){return 1}, clearInterval(){}, URL, confirm(){return false},
- document: {getElementById: element, querySelectorAll(selector){return selector === '.activity-nav [data-view]' ? views : selector === '[data-view]' ? [...views,element('workspace')] : selector === '[data-view-panel]' ? panels : []}, addEventListener(){}, createElement(){return {}}},
+ document: {getElementById: element, querySelectorAll(selector){return selector === '.activity-nav [data-view]' ? views : selector === '[data-view]' ? [...views,element('workspace')] : selector === '[data-view-panel]' ? panels : []}, addEventListener(){}, createElement(){return {dataset:{}, style:{setProperty(){}}, classList:{toggle(){}, add(){}}, setAttribute(){}, append(){}}}},
  window: {addEventListener(name, fn){listeners[name] = fn}},
  fetch: async (url, opts) => {
    calls.push([url, opts]);

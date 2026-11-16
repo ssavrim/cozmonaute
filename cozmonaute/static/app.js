@@ -8,7 +8,6 @@ let gameActive = false, programActive = false, gamePending = false, gameCubeSign
 let listening = false;
 let speechAvailable = false;
 let cubeSignature = '';
-const cubeLightPanels = new Set();
 let activeView = 'companion';
 let connectionPending = false;
 async function post(path, data = {}, options = {}) {
@@ -318,40 +317,77 @@ function renderProgress(progress, game) {
     const row = document.createElement('li'); row.textContent = 'Aucune partie terminée.'; history.append(row);
   }
 }
+const CUBE_COLORS = {red: ['Rouge', '#FF5A5F'], green: ['Vert', '#2FA866'], blue: ['Bleu', '#3B82F6'],
+                     white: ['Blanc', '#FFFFFF'], off: ['Éteint', '']};
+let cubeBlinking = {};
+function cubeSlots(objects, cubes) {
+  // Three slots, cube 1 to 3: connected, detected (asleep until connected) or not found.
+  return [1, 2, 3].map(type => {
+    const found = objects.filter(item => item.type_value === type)
+      .sort((a, b) => Number(Boolean(b.saved)) - Number(Boolean(a.saved)));
+    const link = cubes.find(cube => found.some(item => item.factory_id === cube.factory_id))
+      || cubes.find(cube => String(cube.type || '').endsWith(String(type)));
+    return {type, object: found[0], cube: link};
+  });
+}
 function renderCubes(objects, cubes) {
-  // Cubes saved in the robot by the original app are listed first.
-  const available = objects.filter(item => [1, 2, 3].includes(item.type_value))
-    .sort((a, b) => Number(Boolean(b.saved)) - Number(Boolean(a.saved)));
-  const signature = JSON.stringify([connected, gameActive, programActive, available.map(x => [x.factory_id, x.type, x.connected, Boolean(x.saved)]), cubes]);
+  const now = Date.now();
+  const signature = JSON.stringify([connected, gameActive, programActive, objects.map(x => [x.factory_id, x.type_value, x.connected, Boolean(x.saved)]),
+                                    cubes, Object.keys(cubeBlinking).filter(id => cubeBlinking[id] > now)]);
   if (signature === cubeSignature) return;
   cubeSignature = signature;
+  const busy = !connected || gameActive || programActive;
   const container = $('cube-controls'); container.replaceChildren();
-  for (const item of available.filter(x => !x.connected)) {
-    const row = document.createElement('div'); row.className = 'cube-row';
-    const label = document.createElement('span'); label.textContent = cubeName(item.type) + (item.saved ? ' · enregistré' : '');
-    const button = document.createElement('button'); button.className = 'btn btn-sm'; button.textContent = cubes.length ? 'Changer de cube' : 'Connecter';
-    button.disabled = !connected || gameActive || programActive;
-    button.onclick = () => report(post('/api/command/cube_connect', {factory_id:item.factory_id}));
-    row.append(label, button); container.append(row);
+  const tiles = document.createElement('div'); tiles.className = 'cube-tiles';
+  for (const slot of cubeSlots(objects, cubes)) {
+    const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'cube-tile';
+    const face = document.createElement('i'); face.className = 'cube-face'; face.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span'); name.className = 'cube-name'; name.textContent = 'Cube ' + slot.type;
+    const state = document.createElement('span'); state.className = 'cube-state';
+    if (slot.cube) {
+      const color = CUBE_COLORS[slot.cube.color] ? slot.cube.color : 'off';
+      const blinking = (cubeBlinking[slot.cube.object_id] || 0) > now;
+      tile.dataset.state = 'connected';
+      if (CUBE_COLORS[color][1]) tile.style.setProperty('--cube-color', CUBE_COLORS[color][1]);
+      tile.classList.toggle('blinking', blinking);
+      state.textContent = blinking ? 'Clignote' : 'Relié · ' + CUBE_COLORS[color][0].toLowerCase();
+      tile.title = 'Faire clignoter le cube ' + slot.type;
+      tile.disabled = busy;
+      tile.onclick = () => {
+        cubeBlinking[slot.cube.object_id] = Date.now() + 2000;
+        cubeSignature = null; renderCubes(objects, cubes);
+        setTimeout(() => { cubeSignature = null; renderCubes(objects, cubes); }, 2100);
+        report(post('/api/command/cube_blink', {object_id: slot.cube.object_id}));
+      };
+    } else if (slot.object) {
+      tile.dataset.state = 'asleep';
+      state.textContent = 'En veille · relier';
+      tile.title = 'Relier le cube ' + slot.type + (cubes.length ? ' (remplace le cube relié)' : '');
+      tile.disabled = busy;
+      tile.onclick = () => report(post('/api/command/cube_connect', {factory_id: slot.object.factory_id}));
+    } else {
+      tile.dataset.state = 'absent';
+      state.textContent = 'Non relié';
+      tile.disabled = true;
+    }
+    tile.append(face, name, state); tiles.append(tile);
   }
-  for (const cube of cubes) {
-    const row = document.createElement('div'); row.className = 'cube-row';
-    const label = document.createElement('span');
-    const obj = objects.find(item => item.factory_id === cube.factory_id);
-    label.textContent = cubeName(obj ? obj.type : cube.type) + (obj?.saved ? ' (enregistré)' : '') + ' connecté'; row.append(label);
-    const lightPanel = document.createElement('details'); lightPanel.className = 'cube-lights';
-    lightPanel.open = cubeLightPanels.has(cube.object_id);
-    lightPanel.ontoggle = () => { if (lightPanel.isConnected) lightPanel.open ? cubeLightPanels.add(cube.object_id) : cubeLightPanels.delete(cube.object_id); };
-    const summary = document.createElement('summary'); summary.textContent = 'Lumières'; lightPanel.append(summary);
+  container.append(tiles);
+  const linked = cubes[0];
+  if (linked) {
+    const row = document.createElement('div'); row.className = 'cube-colors';
+    const label = document.createElement('span'); label.className = 'cube-colors-label';
+    label.textContent = 'Couleur du ' + cubeName(linked.type).replace(/^Cube/, 'cube');
     const actions = document.createElement('div'); actions.className = 'feature-actions flex flex-wrap gap-2';
-    for (const [color, name] of [['red','Rouge'], ['green','Vert'], ['blue','Bleu'], ['off','Éteindre']]) {
-      const button = document.createElement('button'); button.className = 'btn btn-sm'; button.textContent = name;
-      button.disabled = !connected || gameActive || programActive;
-      button.onclick = () => report(post('/api/command/cube_lights', {object_id:cube.object_id, color}));
+    for (const [color, [label2, hex]] of Object.entries(CUBE_COLORS)) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-sm cube-color';
+      if (hex) button.style.setProperty('--swatch', hex);
+      button.textContent = color === 'off' ? 'Éteindre' : label2;
+      button.disabled = busy;
+      button.onclick = () => report(post('/api/command/cube_lights', {object_id: linked.object_id, color}));
       actions.append(button);
     }
-    lightPanel.append(actions); row.append(lightPanel);
-    container.append(row);
+    row.append(label, actions); container.append(row);
   }
 }
 async function loadCatalog() {

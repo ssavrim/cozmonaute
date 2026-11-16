@@ -22,3 +22,12 @@ def cube_light_state(color):
     """LightState for one cube LED; raises KeyError for an unknown colour name."""
     value = lights.Color(rgb=white_balance(COLORS[color])).to_int16()
     return LightState(on_color=value, off_color=value)
+
+
+BLINK_FRAMES = 8           # on and off durations, in cube light frames
+
+
+def cube_blink_state(color):
+    """Blinking LightState in ``color`` (white when the cube is off)."""
+    value = lights.Color(rgb=white_balance(COLORS['white' if color == 'off' else color])).to_int16()
+    return LightState(on_color=value, off_color=0, on_frames=BLINK_FRAMES, off_frames=BLINK_FRAMES)

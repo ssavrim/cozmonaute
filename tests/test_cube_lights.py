@@ -1,7 +1,7 @@
 import unittest
 
 from pycozmo import lights
-from cozmonaute.cube_lights import COLORS, cube_light_state, white_balance
+from cozmonaute.cube_lights import COLORS, cube_blink_state, cube_light_state, white_balance
 
 
 class CubeLightTests(unittest.TestCase):
@@ -25,6 +25,15 @@ class CubeLightTests(unittest.TestCase):
             cube_light_state(name)
         with self.assertRaises(KeyError):
             cube_light_state('purple')
+
+
+class BlinkTests(unittest.TestCase):
+    def test_blink_alternates_colour_and_dark_and_uses_white_when_off(self):
+        state = cube_blink_state('green')
+        self.assertEqual((state.on_color, state.off_color), (cube_light_state('green').on_color, 0))
+        self.assertGreater(state.on_frames, 0)
+        self.assertEqual(state.on_frames, state.off_frames)
+        self.assertEqual(cube_blink_state('off').on_color, cube_light_state('white').on_color)
 
 
 if __name__ == '__main__':
