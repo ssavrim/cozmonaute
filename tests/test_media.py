@@ -6,6 +6,20 @@ from unittest.mock import Mock, patch
 
 from cozmonaute.media import MediaLibrary
 
+_creations = None
+
+
+def setUpModule():
+    # Never read the user's own creations: every library here starts with an empty store.
+    global _creations
+    _creations = tempfile.TemporaryDirectory()
+    os.environ['COZMO_CREATIONS'] = _creations.name
+
+
+def tearDownModule():
+    os.environ.pop('COZMO_CREATIONS', None)
+    _creations.cleanup()
+
 
 class IndependentMediaTests(unittest.TestCase):
     def test_default_ignores_extracted_resources(self):
