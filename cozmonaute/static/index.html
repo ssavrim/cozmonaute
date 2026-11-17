@@ -26,10 +26,10 @@
   <a class="brand" href="/" aria-label="Accueil"><span class="brand-mark robot-face" aria-hidden="true"><span class="eyes" id="brand-eyes" data-state="off"><span class="eye"></span><span class="eye"></span></span></span><span><span class="brand-name" data-app-name></span><small data-app-tagline></small></span></a>
   <div class="top-actions">
     <div class="status">
-<i id="dot"></i><span id="status">Déconnecté</span>
+<i id="dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10.5 10.5 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path class="slash" d="M3.5 3.5l17 17"/></svg></i><span id="status" class="sr-only" role="status">Déconnecté</span>
 </div>
-    <div id="battery-badge" class="battery-badge" title="Batterie estimée à partir de la tension" hidden><span class="battery-icon" aria-hidden="true"><span id="battery-fill"></span></span><span id="battery-text">—</span></div>
-    <a id="settings-open" href="/settings" data-view-link="settings" class="btn btn-ghost settings-open" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>Réglages</span></a>
+    <div id="battery-badge" class="battery-badge" title="Batterie estimée à partir de la tension" hidden><span class="battery-icon" aria-hidden="true"><span id="battery-fill"></span></span><span id="battery-text" class="sr-only">—</span></div>
+    <a id="settings-open" href="/settings" data-view-link="settings" class="btn btn-ghost settings-open" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></a>
     <button id="theme-toggle" type="button" class="btn btn-ghost theme-toggle"></button>
     <button id="stop" class="btn stop btn-error" data-command disabled aria-label="Arrêt"><span class="stop-icon" aria-hidden="true"></span><span class="stop-label">Arrêt</span></button>
   </div>
