@@ -27,6 +27,17 @@
       ...installed(data).flatMap(voice => data.presets.map(p => option(`piper:${voice.id}:${p.id}`, `${voice.name} · ${p.name}`))));
     select.value = current;
   }
+  const ICONS = {
+    download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>',
+    retry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>',
+  };
+  function iconButton(icon, label, className = '') {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'btn btn-sm icon-btn ' + className;
+    button.innerHTML = ICONS[icon]; button.title = label; button.setAttribute('aria-label', label);
+    return button;
+  }
   function row(voice) {
     const item = document.createElement('li'), name = document.createElement('span'), action = document.createElement('span');
     item.className = 'voice-row';
@@ -42,12 +53,13 @@
     } else if (voice.installed) {
       const label = document.createElement('span');
       label.textContent = 'Installée ';
-      const remove = Object.assign(document.createElement('button'), {type:'button', className:'btn btn-ghost btn-sm', textContent:'Supprimer'});
+      const remove = iconButton('trash', `Supprimer la voix ${voice.name}`, 'btn-ghost');
       remove.disabled = downloading;
       remove.onclick = () => erase(voice);
       action.append(label, remove);
     } else {
-      const button = Object.assign(document.createElement('button'), {type:'button', className:'btn btn-sm', textContent:d.state === 'error' ? 'Réessayer' : 'Télécharger'});
+      const button = iconButton(d.state === 'error' ? 'retry' : 'download',
+        (d.state === 'error' ? 'Réessayer le téléchargement de ' : 'Télécharger la voix ') + voice.name);
       button.disabled = downloading;
       button.onclick = () => install(voice.id);
       action.append(button);

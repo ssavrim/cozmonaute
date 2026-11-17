@@ -87,7 +87,8 @@ class IndependentMediaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             library = MediaLibrary(root)
             prefix = str(Path(root) / 'speech')
-            with patch.dict(os.environ, {'COZMO_ESPEAK_PREFIX':prefix}), patch('cozmonaute.media.shutil.which', return_value=None) as which, patch('cozmonaute.media.subprocess.run') as run:
+            # XDG_DATA_HOME : ne pas lire les voix Piper téléchargées par l'utilisateur
+            with patch.dict(os.environ, {'COZMO_ESPEAK_PREFIX':prefix, 'XDG_DATA_HOME':root}), patch('cozmonaute.media.shutil.which', return_value=None) as which, patch('cozmonaute.media.subprocess.run') as run:
                 self.assertFalse(library.speech_available())
                 which.assert_called_once_with(str(Path(prefix) / 'usr/bin/espeak-ng'))
                 run.assert_not_called()
