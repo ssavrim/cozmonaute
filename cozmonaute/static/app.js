@@ -425,7 +425,7 @@ function robotMood(s) {
   if (s.companion?.reacting || (s.vision?.enabled && s.vision.faces > 0)) return 'happy';
   return 'awake';
 }
-function renderMood(mood) { for (const id of ['brand-eyes', 'hero-eyes']) $(id).dataset.state = mood; }
+function renderMood(mood) { $('hero-eyes').dataset.state = mood; }
 // Accueil : l'état du robot en une phrase et une seule action principale, selon la situation.
 function heroState(s) {
   const t = s.telemetry || {}, flags = t.status || 0, c = s.companion || {}, v = s.vision || {};
