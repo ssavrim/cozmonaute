@@ -91,8 +91,8 @@ Options utiles :
 | `--port`, `--robot-ip` | Port de la console (8766) et adresse du robot (172.31.1.1). |
 
 La page **Réglages**, accessible par la clé de l’en-tête ou à `/settings`,
-propose trois onglets : **Connexion au robot**, **Moteur LLM** et **Informations
-robot**. Ce dernier regroupe la télémétrie, le firmware et le diagnostic exportable,
+propose quatre onglets : **Connexion au robot**, **Voix**, **Moteur LLM** et
+**Informations robot**. Ce dernier regroupe la télémétrie, le firmware et le diagnostic exportable,
 auparavant dans le panneau commun des activités. Il est accessible en mode normal
 et contient aussi l’option de mode avancé. Le widget caméra apparaît uniquement
 dans Compagnon et Explorer, sans contrôle de repli. Dans Compagnon, il est
@@ -162,8 +162,8 @@ Le LLM reçoit le texte et les capacités disponibles, sans images de caméra.
 Le serveur n’exécute que des étapes JSON reconnues, dans la limite de 128 étapes
 et 60 secondes. La recherche de visage active la détection locale ; si aucun
 visage n’est trouvé avant son délai, la suite est interrompue. La parole utilise
-le moteur et la voix choisis dans les réglages (eSpeak NG ou Piper). **Arrêt** annule aussi une analyse en cours : une réponse tardive ne
-lance pas de séquence.
+le moteur et la voix choisis dans les réglages (eSpeak NG ou Piper). **Arrêt**
+annule aussi une analyse en cours : une réponse tardive ne lance pas de séquence.
 
 ## Créations (expérimental)
 

@@ -8,8 +8,13 @@ simple, après l'ajout de fonctions d'analyse et de programmation.
 
 - Les quatre espaces restent Compagnon, Explorer, Cubes et Studio. La clé de
   l’en-tête ouvre une page Réglages à `/settings`, aussi accessible hors ligne.
-  Elle propose trois onglets : Connexion au robot (adresse, Wi-Fi et mot de passe),
-  Moteur LLM et Informations robot (télémétrie, firmware et diagnostic exportable).
+  Elle propose quatre onglets : Connexion au robot (adresse, Wi-Fi et mot de passe),
+  Voix (moteur eSpeak NG ou Piper, voix à télécharger, hauteur et timbre), Moteur LLM
+  et Informations robot (télémétrie, firmware et diagnostic exportable).
+- L’en-tête n’affiche que des icônes : logo fixe, Wi-Fi (connecté, non connecté, en
+  connexion), batterie (animée pendant la charge), réglages, thème et Arrêt. Le texte
+  reste disponible pour les lecteurs d’écran et en infobulle. Le visage animé n’existe
+  que dans le widget d’état de Cozmo, pour ne pas le répéter dans l’en-tête.
   Les informations robot sont visibles en mode normal uniquement dans cet onglet ;
   elles ne figurent plus dans le panneau partagé des autres espaces. Les options
   d’affichage, dont le mode avancé, restent en bas de cet onglet. Les onglets se
