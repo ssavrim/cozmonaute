@@ -3403,6 +3403,14 @@ class RobotSession:
         from .voice import save_choice
         save_choice(variant)
 
+    def delete_voice(self, ident):
+        """Supprime une voix Piper téléchargée ; si c'était la voix en cours, retour à eSpeak NG."""
+        self.media.speech.remove(ident)
+        if not self.media.voice_usable(self.voice_variant):
+            from .voice import save_choice
+            self.voice_variant = 'espeak:fr'
+            save_choice(self.voice_variant)
+
     @staticmethod
     def _number(data, name, low, high):
         value = data.get(name)

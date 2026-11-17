@@ -1,6 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   let data = null, current = 'fr', connected = false, timer = null, busy = false;
+  let uiEngine = null, waiting = false;       // moteur affiché (peut précéder le moteur utilisé) ; téléchargement attendu
   async function api(path, body) {
     const response = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     const result = await response.json();
@@ -26,48 +27,59 @@
       ...installed(data).flatMap(voice => data.presets.map(p => option(`piper:${voice.id}:${p.id}`, `${voice.name} · ${p.name}`))));
     select.value = current;
   }
+  function row(voice) {
+    const item = document.createElement('li'), name = document.createElement('span'), action = document.createElement('span');
+    item.className = 'voice-row';
+    name.innerHTML = '<strong></strong> <small></small>';
+    name.querySelector('strong').textContent = voice.name;
+    name.querySelector('small').textContent = voice.detail;
+    const d = voice.download || {};
+    const downloading = data.catalog.some(v => v.download?.state === 'downloading');
+    if (d.state === 'downloading') {
+      const bar = Object.assign(document.createElement('progress'), {max:d.total || 1, value:d.done || 0});
+      bar.setAttribute('aria-label', 'Téléchargement de ' + voice.name);
+      action.append(bar);
+    } else if (voice.installed) {
+      const label = document.createElement('span');
+      label.textContent = 'Installée ';
+      const remove = Object.assign(document.createElement('button'), {type:'button', className:'btn btn-ghost btn-sm', textContent:'Supprimer'});
+      remove.disabled = downloading;
+      remove.onclick = () => erase(voice);
+      action.append(label, remove);
+    } else {
+      const button = Object.assign(document.createElement('button'), {type:'button', className:'btn btn-sm', textContent:d.state === 'error' ? 'Réessayer' : 'Télécharger'});
+      button.disabled = downloading;
+      button.onclick = () => install(voice.id);
+      action.append(button);
+      if (d.state === 'error') { const err = document.createElement('small'); err.textContent = ' ' + d.error; action.append(err); }
+    }
+    item.append(name, action);
+    return item;
+  }
   function render() {
     if (!data) return;
     const state = parse(current), hasPiper = data.engines.piper.available, voices = installed(data);
-    $('voice-engine').querySelector('[value=piper]').disabled = !hasPiper || !voices.length;
+    const engine = uiEngine || (state.engine === 'piper' && hasPiper && voices.length ? 'piper' : 'espeak');
+    $('voice-engine').querySelector('[value=piper]').disabled = !hasPiper;
     $('voice-engine').querySelector('[value=espeak]').disabled = !data.engines.espeak.available;
-    const engine = state.engine === 'piper' && hasPiper && voices.length ? 'piper' : 'espeak';
-    if (document.activeElement !== $('voice-engine')) $('voice-engine').value = engine;
+    $('voice-engine').value = engine;
     $('voice-espeak').replaceChildren(...data.espeak.map(v => option(v.id.replace('espeak:', ''), v.name)));
     $('voice-espeak').value = state.engine === 'espeak' ? state.variant : 'fr';
+    const chosen = $('voice-piper').value, chosenPreset = $('voice-preset').value;
     $('voice-piper').replaceChildren(...voices.map(v => option(v.id, `${v.name} · ${v.detail}`)));
     $('voice-preset').replaceChildren(...data.presets.map(p => option(p.id, p.name)));
     if (state.engine === 'piper') { $('voice-piper').value = state.voice; $('voice-preset').value = state.preset; }
-    $('voice-espeak-field').hidden = $('voice-engine').value !== 'espeak';
-    $('voice-piper-fields').hidden = $('voice-engine').value !== 'piper';
+    else if (chosen && voices.some(v => v.id === chosen)) { $('voice-piper').value = chosen; $('voice-preset').value = chosenPreset; }
+    $('voice-espeak-field').hidden = engine !== 'espeak';
+    $('voice-piper-fields').hidden = engine !== 'piper' || !voices.length;
+    $('voice-piper-empty').hidden = engine !== 'piper' || voices.length > 0;
+    $('voice-download').hidden = engine !== 'piper';
     $('voice-engine-status').textContent =
       (data.engines.espeak.available ? 'eSpeak NG : disponible. ' : 'eSpeak NG : non installé sur cet ordinateur. ')
       + (!hasPiper ? 'Piper : module absent, réinstalle Cozmonaute pour l’obtenir.'
         : voices.length ? 'Piper : disponible.' : 'Piper : disponible, aucune voix téléchargée.');
     $('voice-test').disabled = !connected || busy;
-    $('voice-catalog').replaceChildren(...data.catalog.map(voice => {
-      const row = document.createElement('li'), name = document.createElement('span'), action = document.createElement('span');
-      row.className = 'voice-row';
-      name.innerHTML = '<strong></strong> <small></small>';
-      name.querySelector('strong').textContent = voice.name;
-      name.querySelector('small').textContent = voice.detail;
-      const d = voice.download || {};
-      if (d.state === 'downloading') {
-        const bar = Object.assign(document.createElement('progress'), {max:d.total || 1, value:d.done || 0});
-        bar.setAttribute('aria-label', 'Téléchargement de ' + voice.name);
-        action.append(bar);
-      } else if (voice.installed) {
-        action.textContent = 'Installée';
-      } else {
-        const button = Object.assign(document.createElement('button'), {type:'button', className:'btn btn-sm', textContent:d.state === 'error' ? 'Réessayer' : 'Télécharger'});
-        button.disabled = data.catalog.some(v => v.download?.state === 'downloading');
-        button.onclick = () => install(voice.id);
-        action.append(button);
-        if (d.state === 'error') { const err = document.createElement('small'); err.textContent = ' ' + d.error; action.append(err); }
-      }
-      row.append(name, action);
-      return row;
-    }));
+    $('voice-catalog').replaceChildren(...data.catalog.map(row));
     fillStudio();
   }
   async function refresh() {
@@ -76,15 +88,30 @@
       const status = await api('/api/status');
       current = status.voice_variant || current;
       connected = status.phase === 'connected';
-      render();
       const downloading = data.catalog.some(v => v.download?.state === 'downloading');
+      if (waiting && !downloading) {          // un téléchargement vient de se terminer : adopter la voix si Piper est demandé
+        waiting = false;
+        if (uiEngine === 'piper' && parse(current).engine !== 'piper' && installed(data).length) {
+          render();
+          $('voice-piper').value = installed(data)[0].id;
+          return choose();
+        }
+      }
+      render();
       clearTimeout(timer);
       if (downloading) timer = setTimeout(refresh, 1000);
     } catch (error) { say(error.message); }
   }
   async function install(id) {
-    say('Téléchargement lancé…');
-    try { await api('/api/voices/install', {voice:id}); } catch (error) { say(error.message); }
+    say('Téléchargement lancé…'); waiting = true;
+    try { await api('/api/voices/install', {voice:id}); } catch (error) { say(error.message); waiting = false; }
+    refresh();
+  }
+  async function erase(voice) {
+    const shared = voice.shared_with?.length ? ` Elle partage son modèle avec ${voice.shared_with.join(', ')}, qui sera aussi supprimée.` : '';
+    if (!window.confirm(`Supprimer la voix ${voice.name} ?${shared} Tu pourras la télécharger de nouveau.`)) return;
+    try { await api('/api/voices/delete', {voice:voice.id}); say('Voix supprimée.'); }
+    catch (error) { say(error.message); }
     refresh();
   }
   async function choose() {
@@ -95,9 +122,8 @@
   }
   for (const id of ['voice-espeak', 'voice-piper', 'voice-preset']) $(id).onchange = choose;
   $('voice-engine').onchange = () => {
-    if ($('voice-engine').value === 'piper' && !installed(data).length) return;
-    $('voice-espeak-field').hidden = $('voice-engine').value !== 'espeak';
-    $('voice-piper-fields').hidden = $('voice-engine').value !== 'piper';
+    uiEngine = $('voice-engine').value;
+    if (uiEngine === 'piper' && !installed(data).length) return render();    // rien à choisir avant un téléchargement
     choose();
   };
   $('voice-test').onclick = async () => {
