@@ -91,8 +91,8 @@ Options utiles :
 | `--port`, `--robot-ip` | Port de la console (8766) et adresse du robot (172.31.1.1). |
 
 La page **Réglages**, accessible par la clé de l’en-tête ou à `/settings`,
-propose quatre onglets : **Connexion au robot**, **Voix**, **Moteur LLM** et
-**Informations robot**. Ce dernier regroupe la télémétrie, le firmware et le diagnostic exportable,
+propose quatre onglets : **Connexion**, **Voix**, **Moteur LLM** et
+**Informations**. Ce dernier regroupe la télémétrie, le firmware et le diagnostic exportable,
 auparavant dans le panneau commun des activités. Il est accessible en mode normal
 et contient aussi l’option de mode avancé. Le widget caméra apparaît uniquement
 dans Compagnon et Explorer, sans contrôle de repli. Dans Compagnon, il est
