@@ -279,6 +279,7 @@
     <label class="field">Moteur<select id="voice-engine" class="select"><option value="espeak">eSpeak NG</option><option value="piper">Piper</option></select></label>
     <p id="voice-engine-status" class="note" role="status"></p>
     <label class="field" id="voice-espeak-field">Variante eSpeak NG<select id="voice-espeak" class="select"></select></label>
+    <p id="voice-piper-empty" class="note" hidden>Aucune voix Piper n’est téléchargée : choisis-en une dans la liste ci-dessous.</p>
     <div id="voice-piper-fields" hidden>
       <label class="field">Voix Piper<select id="voice-piper" class="select"></select></label>
       <label class="field">Hauteur et timbre<select id="voice-preset" class="select"></select></label>
@@ -286,9 +287,11 @@
     <div class="feature-actions flex flex-wrap gap-2"><button id="voice-test" type="button" class="btn" disabled>Écouter sur Cozmo</button></div>
   </form>
   <p id="voice-status" class="inline-status" role="status" aria-live="polite"></p>
+  <div id="voice-download" hidden>
   <h3 class="voice-catalog-title">Voix Piper à télécharger</h3>
   <p class="note">Les voix viennent du dépôt public de Piper (Hugging Face). Chacune pèse de 60 à 80 Mo ; vérifie la licence de la voix avant tout autre usage que le tien.</p>
   <ul id="voice-catalog" class="voice-catalog"></ul>
+  </div>
 </section>
         </div>
         <div id="settings-panel-llm" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-llm" data-settings-panel="llm" hidden>

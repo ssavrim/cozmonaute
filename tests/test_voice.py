@@ -99,6 +99,29 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(downloads.snapshot('tom')['state'], 'error')
             self.assertFalse(voice.installed('tom'))
 
+    def test_remove_deletes_the_shared_model_and_forgets_it(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
+            voice.data_dir().mkdir(parents=True)
+            for suffix in ('.onnx', '.onnx.json'):
+                (voice.data_dir() / ('fr_FR-upmc-medium' + suffix)).write_bytes(b'x')
+            voices = voice.Voices()
+            snapshot = {v['id']: v for v in voices.snapshot(True)['catalog']}
+            self.assertTrue(snapshot['pierre']['installed'] and snapshot['jessica']['installed'])
+            self.assertEqual(snapshot['pierre']['shared_with'], ['Jessica'])
+            voices.remove('pierre')
+            self.assertFalse(voice.installed('pierre') or voice.installed('jessica'))
+            self.assertEqual(list(voice.data_dir().iterdir()), [])
+            with self.assertRaises(ValueError):
+                voices.remove('inconnue')
+            voices.remove('siwis')                       # déjà absente : sans effet
+
+    def test_remove_refused_while_downloading(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
+            voices = voice.Voices()
+            voices.downloads.state['tom'] = {'state': 'downloading'}
+            with self.assertRaises(ValueError):
+                voices.remove('siwis')
+
     def test_snapshot_lists_engines_and_catalog(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
             snap = voice.Voices().snapshot(True)

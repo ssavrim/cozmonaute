@@ -226,6 +226,9 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 elif path == '/api/voices/select':
                     robot.select_voice(data.get('voice'))
                     return self.reply(200, {'voice': robot.voice_variant})
+                elif path == '/api/voices/delete':
+                    robot.delete_voice(data.get('voice'))
+                    return self.reply(200, {'voice': robot.voice_variant})
                 elif path == '/api/voices/install':
                     robot.media.speech.downloads.start(data.get('voice'))
                     return self.reply(200, {'started': data.get('voice')})

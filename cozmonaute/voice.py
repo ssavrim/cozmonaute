@@ -279,6 +279,23 @@ class Voices:
             return 'piper', match[1], match[2]
         raise ValueError('Voix inconnue.')
 
+    def remove(self, ident):
+        """Supprime le modèle téléchargé (les voix d'un même fichier disparaissent ensemble)."""
+        if ident not in CATALOG:
+            raise ValueError('Voix inconnue.')
+        if self.downloads.busy():
+            raise ValueError('Attends la fin du téléchargement en cours.')
+        model = CATALOG[ident]['model']
+        same = [key for key, info in CATALOG.items() if info['model'] == model]
+        for suffix in ('.onnx', '.onnx.json'):
+            (data_dir() / (model + suffix)).unlink(missing_ok=True)
+        with self._lock:
+            for key in same:
+                self._loaded.pop(key, None)
+        with self.downloads.lock:
+            for key in same:
+                self.downloads.state.pop(key, None)
+
     def usable(self, voice):
         engine, name, _ = self.parse(voice)
         return True if engine == 'espeak' else piper_available() and installed(name)
@@ -289,7 +306,10 @@ class Voices:
             'espeak': [{'id': 'espeak:' + key, 'name': label} for key, label in ESPEAK_VARIANTS.items()],
             'presets': [{'id': key, 'name': label} for key, (label, _, _) in PRESETS.items()],
             'catalog': [{'id': key, 'name': info['name'], 'detail': info['detail'], 'installed': installed(key),
-                         'download': self.downloads.snapshot(key)} for key, info in CATALOG.items()],
+                         'download': self.downloads.snapshot(key),
+                         'shared_with': [CATALOG[o]['name'] for o in CATALOG
+                                         if o != key and CATALOG[o]['model'] == info['model']]}
+                        for key, info in CATALOG.items()],
         }
 
     def _voice(self, ident):
