@@ -47,7 +47,11 @@ def piper_available():
 # --- Hauteur et timbre -------------------------------------------------------
 
 def _pitch_track(x, rate, lo=70.0, hi=450.0, hop=0.005, frame=0.04):
-    """Hauteur par trame (Hz, 0 si non voisée) par autocorrélation normalisée."""
+    """Hauteur par trame (Hz, 0 si non voisée) par autocorrélation normalisée.
+
+    On retient le plus petit retard dont le pic atteint 85 % du maximum, ce qui évite de
+    prendre le double de la période (cause de grains trop longs et de craquements).
+    """
     step, size = int(rate * hop), int(rate * frame)
     min_lag, max_lag = int(rate / hi), min(int(rate / lo), size - 1)
     count = max(0, (len(x) - size) // step)
@@ -55,16 +59,30 @@ def _pitch_track(x, rate, lo=70.0, hi=450.0, hop=0.005, frame=0.04):
     for i in range(count):
         window = x[i * step:i * step + size]
         window = window - window.mean()
-        energy = float(window @ window)
-        if energy < 1e-6 * size:
+        if float(window @ window) < 1e-6 * size:
             continue
         spectrum = np.fft.rfft(window, 2 * size)
         corr = np.fft.irfft(spectrum * np.conj(spectrum))[:max_lag + 1]
-        corr = corr / corr[0]
-        lag = min_lag + int(np.argmax(corr[min_lag:max_lag + 1]))
-        if corr[lag] > 0.45:
-            track[i] = rate / lag
+        segment = corr[min_lag:max_lag + 1] / corr[0]
+        best = segment.max()
+        if best < 0.5:
+            continue
+        peaks = np.flatnonzero((segment[1:-1] >= segment[:-2]) & (segment[1:-1] >= segment[2:])
+                               & (segment[1:-1] >= 0.85 * best)) + 1
+        k = int(peaks[0]) if len(peaks) else int(np.argmax(segment))
+        offset = 0.0
+        if 0 < k < len(segment) - 1:                       # interpolation parabolique du pic
+            denominator = segment[k - 1] - 2 * segment[k] + segment[k + 1]
+            offset = 0.5 * (segment[k - 1] - segment[k + 1]) / denominator if denominator else 0.0
+        track[i] = rate / (min_lag + k + offset)
     return track, step, size
+
+
+def _low_pass(x, rate, hz, taps=161):
+    n = np.arange(taps) - (taps - 1) / 2
+    cutoff = hz / rate
+    kernel = 2 * cutoff * np.sinc(2 * cutoff * n) * np.hamming(taps)
+    return np.convolve(x, kernel / kernel.sum(), mode='same')
 
 
 def shift_voice(samples, rate, pitch=1.0, formant=1.0):
@@ -72,7 +90,8 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
 
     Superposition-addition synchrone de la période (TD-PSOLA) : chaque période voisée est
     extraite sur deux périodes, rééchantillonnée du rapport de timbre, puis replacée à un
-    écart divisé par le rapport de hauteur. Les zones non voisées sont recopiées telles quelles.
+    écart divisé par le rapport de hauteur. Les zones non voisées sont recopiées avec un
+    recouvrement lissé. Un filtre passe-bas à 8 kHz retire le bruit du rééchantillonnage.
     """
     x = np.asarray(samples, dtype=np.float64)
     if len(x) < rate // 20 or (pitch == 1.0 and formant == 1.0):
@@ -86,9 +105,10 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
         i = int(np.clip((position - size // 2) // step, 0, len(track) - 1))
         near = track[max(0, i - 2):i + 3]
         voiced = near[near > 0]
-        return rate / float(np.median(voiced)) if track[i] > 0 and len(voiced) >= 2 else 0.0
+        return rate / float(np.median(voiced)) if track[i] > 0 and len(voiced) >= 3 else 0.0
 
-    # Marques d'analyse : une par période, calées sur le plus grand pic local.
+    # Marques d'analyse : une par période, sur le plus grand pic de la polarité dominante.
+    sign = 1.0 if np.sum(np.maximum(x, 0) ** 3) >= np.sum(np.maximum(-x, 0) ** 3) else -1.0
     marks, position = [], 0.0
     while position < len(x):
         period = period_at(position)
@@ -96,7 +116,7 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
             position += step
             continue
         lo, hi = int(max(0, position - period / 2)), int(min(len(x), position + period / 2))
-        peak = lo + int(np.argmax(np.abs(x[lo:hi]))) if hi > lo else int(position)
+        peak = lo + int(np.argmax(sign * x[lo:hi])) if hi > lo else int(position)
         marks.append(peak)
         position = peak + period
     if len(marks) < 3:
@@ -108,15 +128,16 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
     t = 0.0
     while t < len(x):
         period = period_at(t)
-        if period <= 0:                                   # non voisé : recopie
+        if period <= 0:                                   # non voisé : recopie fondue
             start = int(t)
-            end = min(len(x), start + step)
-            out[start:end] += x[start:end]
-            weight[start:end] += 1.0
+            end = min(len(x), start + 2 * step)
+            window = np.hanning(end - start + 2)[1:-1]
+            out[start:end] += x[start:end] * window
+            weight[start:end] += window
             t += step
             continue
         center = int(marks[int(np.argmin(np.abs(marks - t)))])
-        lo, hi = center - int(period), center + int(period)
+        lo, hi = center - int(round(period)), center + int(round(period))
         if lo >= 0 and hi <= len(x):
             window = np.hanning(hi - lo)
             grain = x[lo:hi] * window
@@ -131,7 +152,7 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
                 out[a:b] += grain[a - start:b - start]
                 weight[a:b] += window[a - start:b - start]
         t += period / pitch
-    return out / np.maximum(weight, 0.3)
+    return _low_pass(out / np.maximum(weight, 0.3), rate, min(8000.0, rate * 0.45))
 
 
 def _choice_path():
