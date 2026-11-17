@@ -477,7 +477,7 @@ footer span:last-child { text-align: right; }
 .settings-open svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .settings-open[aria-current=page] { background: var(--soft); color: var(--accent-ink); }
 .settings-view { max-width: 920px; }
-.settings-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-bottom: 20px; padding: 4px; background: var(--color-base-100); border: 1px solid var(--line); border-radius: 14px; }
+.settings-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; margin-bottom: 20px; padding: 4px; background: var(--color-base-100); border: 1px solid var(--line); border-radius: 14px; }
 .settings-tab.btn { min-width: 0; height: auto; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 10px; box-shadow: none; background: transparent; white-space: normal; line-height: 1.4; color: var(--muted); }
 .settings-tab.btn[aria-selected=true] { background: var(--soft); color: var(--accent-ink); }
 .settings-section .field { max-width: 620px; }
