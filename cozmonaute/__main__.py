@@ -13,7 +13,7 @@ from .llm import SequencePlanner
 from .settings import ConnectionSettings
 
 STATIC = Path(__file__).parent / 'static'
-STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
+STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
 
@@ -120,6 +120,8 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 self.reply(200, settings.snapshot())
             elif path == '/api/settings/wifi/networks':
                 self.reply(200, settings.wifi_networks())
+            elif path == '/api/voices':
+                self.reply(200, robot.media.voice_settings())
             elif path == '/api/catalog':
                 try:
                     self.reply(200, {'voices': robot.media.voices(), 'animations': robot.media.animation_catalog(),
@@ -221,6 +223,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                             auto.user_connected()
                         raise
                     return self.reply(200, result)
+                elif path == '/api/voices/select':
+                    robot.select_voice(data.get('voice'))
+                    return self.reply(200, {'voice': robot.voice_variant})
+                elif path == '/api/voices/install':
+                    robot.media.speech.downloads.start(data.get('voice'))
+                    return self.reply(200, {'started': data.get('voice')})
                 elif path == '/api/studio/run':
                     return self.reply(200, planner.run(robot, data))
                 elif path == '/api/connect':

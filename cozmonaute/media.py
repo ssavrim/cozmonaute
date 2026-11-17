@@ -16,6 +16,8 @@ CREATION_GROUP = 'Mes créations'
 class MediaLibrary:
     def __init__(self, root=None, creations_root=None):
         from .creations import CreationStore, VariantPicker
+        from .voice import Voices
+        self.speech = Voices()
         self.creations = CreationStore(creations_root or os.environ.get('COZMO_CREATIONS') or None)
         self.picker = VariantPicker()
         self._creation_info = {}
@@ -398,14 +400,30 @@ class MediaLibrary:
         executable = str(Path(prefix) / 'usr/bin/espeak-ng') if prefix else 'espeak-ng'
         return prefix, executable
 
-    def speech_available(self):
+    def espeak_available(self):
         return shutil.which(self._speech_command()[1]) is not None
+
+    def speech_available(self):
+        from .voice import CATALOG, installed, piper_available
+        return self.espeak_available() or (piper_available() and any(installed(name) for name in CATALOG))
+
+    def voice_usable(self, voice):
+        """La voix est connue et utilisable maintenant (moteur présent, modèle installé)."""
+        engine = self.speech.parse(voice)[0]
+        return self.espeak_available() if engine == 'espeak' else self.speech.usable(voice)
+
+    def voice_settings(self):
+        return self.speech.snapshot(self.espeak_available())
 
     def synthesize(self, text, voice='fr'):
         if not isinstance(text, str) or not text.strip() or len(text) > 140:
             raise ValueError('Saisissez un texte de 1 à 140 caractères.')
-        if voice not in ('fr', 'fr+m3', 'fr+f3', 'fr+croak'):
-            raise ValueError('Voix inconnue.')
+        engine, name, _ = self.speech.parse(voice)
+        if engine == 'piper':
+            from .audio import pcm_to_packets, resample
+            samples, rate = self.speech.synthesize(text, voice)
+            return pcm_to_packets(resample(samples * 32768, rate))
+        voice = name
         prefix, executable = self._speech_command()
         env = os.environ.copy()
         args = [executable, '-v', voice, '-s', '145']

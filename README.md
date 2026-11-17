@@ -34,7 +34,7 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   descente du chargeur et retour au chargeur.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
   vert, puis tapote le cube).
-- **Studio** : faire parler Cozmo (eSpeak NG), jouer expressions et sons, et
+- **Studio** : faire parler Cozmo (eSpeak NG ou Piper), jouer expressions et sons, et
   demander une séquence en langage naturel avec Claude, Codex ou une API LLM.
 - Thèmes clair et sombre, mode simple ou avancé (diagnostic), utilisable
   sur téléphone et installable comme une appli.
@@ -55,7 +55,15 @@ uv sync
 `uv.lock`, celles testées avec le robot. Après une mise à jour du sous-module
 (`git submodule update`), relancer `uv sync`.
 
-Pour que Cozmo parle, installer `espeak-ng` (par exemple `sudo apt install espeak-ng`).
+Pour que Cozmo parle, deux moteurs au choix :
+
+- **Piper** est installé avec Cozmonaute (voix naturelle). Il faut télécharger au moins une
+  voix : **Réglages → Voix**, bouton *Télécharger* (60 à 80 Mo par voix, une seule fois ; les
+  voix sont rangées dans `~/.local/share/cozmonaute/voices`). Trois réglages de hauteur et de
+  timbre sont proposés : naturelle, claire, aiguë.
+- **eSpeak NG**, plus léger : `sudo apt install espeak-ng`.
+
+Le choix du moteur et de la voix se fait dans **Réglages → Voix** et est mémorisé.
 
 ## Démarrer
 
@@ -154,7 +162,7 @@ Le LLM reçoit le texte et les capacités disponibles, sans images de caméra.
 Le serveur n’exécute que des étapes JSON reconnues, dans la limite de 128 étapes
 et 60 secondes. La recherche de visage active la détection locale ; si aucun
 visage n’est trouvé avant son délai, la suite est interrompue. La parole utilise
-eSpeak NG. **Arrêt** annule aussi une analyse en cours : une réponse tardive ne
+le moteur et la voix choisis dans les réglages (eSpeak NG ou Piper). **Arrêt** annule aussi une analyse en cours : une réponse tardive ne
 lance pas de séquence.
 
 ## Créations (expérimental)
