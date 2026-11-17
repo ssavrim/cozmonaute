@@ -8,9 +8,9 @@ simple, après l'ajout de fonctions d'analyse et de programmation.
 
 - Les quatre espaces restent Compagnon, Explorer, Cubes et Studio. La clé de
   l’en-tête ouvre une page Réglages à `/settings`, aussi accessible hors ligne.
-  Elle propose quatre onglets : Connexion au robot (adresse, Wi-Fi et mot de passe),
+  Elle propose quatre onglets : Connexion (adresse, Wi-Fi et mot de passe),
   Voix (moteur eSpeak NG ou Piper, voix à télécharger, hauteur et timbre), Moteur LLM
-  et Informations robot (télémétrie, firmware et diagnostic exportable).
+  et Informations (télémétrie, firmware et diagnostic exportable).
 - L’en-tête n’affiche que des icônes : logo fixe, Wi-Fi (connecté, non connecté, en
   connexion), batterie (animée pendant la charge), réglages, thème et Arrêt. Le texte
   reste disponible pour les lecteurs d’écran et en infobulle. Le visage animé n’existe
@@ -64,7 +64,7 @@ simple, après l'ajout de fonctions d'analyse et de programmation.
   `data-offline-only` ne s'affiche qu'hors ligne.
 - Le mode simple, par défaut, masque l'outillage marqué `data-advanced` :
   détails radio et notes techniques. Télémétrie et diagnostic sont toujours
-  accessibles dans Réglages → Informations robot.
+  accessibles dans Réglages → Informations.
   Le mode avancé s’active dans Réglages ; le choix est retenu par le navigateur.
   Les consignes de sécurité
   restent visibles dans les deux modes.
