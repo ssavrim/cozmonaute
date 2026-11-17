@@ -489,6 +489,7 @@ async function poll() {
     $('status').textContent = s.phase === 'connected' && ({waking:'Réveil…',sleeping:'Endormissement…',asleep:'Endormi'})[s.lifecycle]
       || ({disconnected:'Déconnecté',connecting:'Connexion…',disconnecting:'Endormissement…',connected:'Connecté',lost:'Liaison perdue',error:'Connexion impossible'})[s.phase] || s.phase;
     $('dot').className = connected ? 'connected' : (s.phase === 'connecting' ? 'connecting' : '');
+    $('dot').title = $('status').textContent;
     $('disconnect').hidden = !(connected || s.phase === 'connecting' || s.phase === 'error' || s.phase === 'lost');
     $('ip').disabled = connected || s.phase === 'connecting' || s.phase === 'disconnecting';
     document.querySelectorAll('[data-command], [data-drive], [data-color]').forEach(el => el.disabled = !connected || gameActive || programActive);

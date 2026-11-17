@@ -162,9 +162,16 @@ a { text-underline-offset: .2em; }
 .brand small { display: block; color: var(--muted); font-family: var(--font-body); font-size: 11px; font-weight: 600; letter-spacing: .04em; margin-top: 4px; }
 .top-actions { display: flex; align-items: center; gap: 16px; }
 .status { display: flex; align-items: center; gap: 8px; color: var(--color-base-content); font-size: 13px; font-weight: 600; }
-.status i, .live { width: 8px; height: 8px; border-radius: 50%; background: #8a97a6; display: inline-block; flex: none; }
-.status i.connected, .live.on { background: #2fa866; }
-.status i.connecting { background: var(--color-accent); }
+.live { width: 8px; height: 8px; border-radius: 50%; background: #8a97a6; display: inline-block; flex: none; }
+.live.on { background: #2fa866; }
+.status i { display: inline-flex; width: 22px; height: 22px; color: #8a97a6; flex: none; }
+.status i svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill-opacity: 1; }
+.status i svg path { fill: none; }
+.status i .slash { stroke-width: 2.2; }
+.status i.connected { color: #2fa866; }
+.status i.connected .slash, .status i.connecting .slash { display: none; }
+.status i.connecting { color: var(--color-accent); animation: wifi-pulse 1.2s ease-in-out infinite; }
+@keyframes wifi-pulse { 50% { opacity: .35; } }
 .mode-toggle[aria-pressed=true] { background: var(--soft); color: var(--accent-ink); }
 .theme-toggle.btn { width: 38px; min-height: 38px; height: 38px; padding: 0; border-radius: 50%; color: var(--muted); }
 .theme-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -362,7 +369,6 @@ footer span:last-child { text-align: right; }
   .battery-badge { margin-inline: 4px; }
   .status { font-size: 11px; gap: 5px; }
   .status span { display: none; }
-  .status i { width: 6px; height: 6px; }
   /* L'arrêt devient un bouton rond, toujours au même endroit sous le pouce. */
   .stop.btn { position: fixed; z-index: 30; right: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); width: 60px; height: 60px; min-height: 60px; padding: 0; border-radius: 50%; box-shadow: 0 10px 22px -8px rgba(212,55,61,.7); }
   .stop.btn:disabled { box-shadow: none; background: var(--color-base-300); color: var(--muted); }
@@ -453,7 +459,9 @@ footer span:last-child { text-align: right; }
 .battery-badge[data-level=low] .battery-icon span { background: var(--color-accent); }
 .battery-badge[data-level=critical] { color: var(--color-error); }
 .battery-badge[data-level=critical] .battery-icon span { background: var(--color-error); }
-.battery-badge[data-level=charging] .battery-icon span { background: var(--color-accent); }
+.battery-badge[data-level=charging] .battery-icon span { background: var(--color-accent); animation: battery-charge 1.6s ease-in-out infinite; }
+@keyframes battery-charge { 0% { width: 12%; } 100% { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .battery-badge[data-level=charging] .battery-icon span { animation: none; } .status i.connecting { animation: none; } }
 @media (max-width: 620px) { .battery-badge { font-size: 11px; gap: 5px; } .battery-icon { width: 20px; height: 11px; } #battery-text { display: none; } }
 
 /* Natural-language sequences share the Studio's ordinary form controls. */
@@ -467,7 +475,7 @@ footer span:last-child { text-align: right; }
 .studio-step-done { color: var(--muted); }
 
 /* Dedicated settings page, reached from the header on every screen size. */
-.settings-open.btn { gap: 8px; color: var(--muted); }
+.settings-open.btn { color: var(--muted); width: 34px; min-height: 36px; padding: 0; }
 .settings-open svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .settings-open[aria-current=page] { background: var(--soft); color: var(--accent-ink); }
 .settings-view { max-width: 920px; }
