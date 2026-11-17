@@ -19,6 +19,7 @@
   <script defer src="/app.js"></script>
   <script defer src="/studio.js"></script>
   <script defer src="/settings.js"></script>
+  <script defer src="/voices.js"></script>
   <script defer src="/media.js"></script>
 </head>
 <body>
@@ -239,9 +240,10 @@
 </section>
         </section>
       <section class="view settings-view" id="view-settings" data-view-panel="settings" hidden>
-        <div class="view-heading"><div><h1>Les réglages<span>.</span></h1><p>Connexion, moteur LLM et informations techniques de Cozmo.</p></div></div>
+        <div class="view-heading"><div><h1>Les réglages<span>.</span></h1><p>Connexion, voix, moteur LLM et informations techniques de Cozmo.</p></div></div>
         <div class="settings-tabs" role="tablist" aria-label="Sections des réglages">
           <button id="settings-tab-connection" type="button" class="btn settings-tab" role="tab" aria-selected="true" aria-controls="settings-panel-connection" tabindex="0" data-settings-tab="connection">Connexion au robot</button>
+          <button id="settings-tab-voice" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-voice" tabindex="-1" data-settings-tab="voice">Voix</button>
           <button id="settings-tab-llm" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-llm" tabindex="-1" data-settings-tab="llm">Moteur LLM</button>
           <button id="settings-tab-robot" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-robot" tabindex="-1" data-settings-tab="robot">Informations robot</button>
         </div>
@@ -269,6 +271,25 @@
             <p id="wifi-status" class="inline-status" role="status" aria-live="polite"></p>
           </div>
         </section>
+        </div>
+        <div id="settings-panel-voice" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-voice" data-settings-panel="voice" hidden>
+<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-voice-title"><h2 id="settings-voice-title">Voix de Cozmo</h2>
+<p class="description">eSpeak NG est léger et déjà installé sur beaucoup de systèmes. Piper donne une voix plus naturelle : les voix se téléchargent une fois, puis fonctionnent sans connexion.</p>
+  <form id="voice-form">
+    <label class="field">Moteur<select id="voice-engine" class="select"><option value="espeak">eSpeak NG</option><option value="piper">Piper</option></select></label>
+    <p id="voice-engine-status" class="note" role="status"></p>
+    <label class="field" id="voice-espeak-field">Variante eSpeak NG<select id="voice-espeak" class="select"></select></label>
+    <div id="voice-piper-fields" hidden>
+      <label class="field">Voix Piper<select id="voice-piper" class="select"></select></label>
+      <label class="field">Hauteur et timbre<select id="voice-preset" class="select"></select></label>
+    </div>
+    <div class="feature-actions flex flex-wrap gap-2"><button id="voice-test" type="button" class="btn" disabled>Écouter sur Cozmo</button></div>
+  </form>
+  <p id="voice-status" class="inline-status" role="status" aria-live="polite"></p>
+  <h3>Voix Piper à télécharger</h3>
+  <p class="note">Les voix viennent du dépôt public de Piper (Hugging Face). Chacune pèse de 60 à 80 Mo ; vérifie la licence de la voix avant tout autre usage que le tien.</p>
+  <ul id="voice-catalog" class="voice-catalog"></ul>
+</section>
         </div>
         <div id="settings-panel-llm" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-llm" data-settings-panel="llm" hidden>
 <section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-llm-title"><h2 id="settings-llm-title">Moteur LLM</h2>

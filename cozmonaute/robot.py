@@ -73,7 +73,8 @@ class RobotSession:
         self.drive_deadline = 0.0
         from .media import MediaLibrary
         self.media = MediaLibrary()
-        self.voice_variant = 'fr'
+        from .voice import load_choice
+        self.voice_variant = load_choice()
         self.volume_percent = None
         self.lifecycle = 'awake'
         self.lifecycle_generation = 0
@@ -3285,9 +3286,12 @@ class RobotSession:
                 self.volume_percent = percent
             elif action == 'voice_variant':
                 variant = data.get('voice')
-                if variant not in ('fr', 'fr+m3', 'fr+f3', 'fr+croak'):
-                    raise ValueError('Voix inconnue.')
+                self.media.speech.parse(variant)            # ValueError : voix inconnue
+                if not self.media.voice_usable(variant):
+                    raise ValueError('Cette voix n’est pas installée : télécharge-la dans les réglages.')
                 self.voice_variant = variant
+                from .voice import save_choice
+                save_choice(variant)
             elif action == 'cube_connect':
                 factory_id = data.get('factory_id')
                 if isinstance(factory_id, bool) or not isinstance(factory_id, int):
@@ -3311,7 +3315,7 @@ class RobotSession:
                 now = time.monotonic()
                 search_face = plan.uses('search_face')
                 if plan.uses('speech') and not self.media.speech_available():
-                    raise RobotError('Installe eSpeak NG pour les séquences qui font parler Cozmo.')
+                    raise RobotError('Installe eSpeak NG ou une voix Piper (Réglages, onglet Voix) pour les séquences qui font parler Cozmo.')
                 problem = self._program_problem(now, plan, cube, camera_start=search_face)
                 if problem:
                     raise RobotError(problem)
@@ -3389,6 +3393,15 @@ class RobotSession:
                 c.set_all_backpack_lights(light)
             else:
                 raise ValueError('Commande inconnue.')
+
+    def select_voice(self, variant):
+        """Choisit la voix de synthèse (utilisable sans robot connecté) et la mémorise."""
+        self.media.speech.parse(variant)                    # ValueError : voix inconnue
+        if not self.media.voice_usable(variant):
+            raise ValueError('Cette voix n’est pas installée : télécharge-la dans les réglages.')
+        self.voice_variant = variant
+        from .voice import save_choice
+        save_choice(variant)
 
     @staticmethod
     def _number(data, name, low, high):
