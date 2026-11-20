@@ -377,8 +377,9 @@ def rectangle_pose_candidates(corners, width_mm, height_mm, calibration, image_s
     x, y = width_mm / 2, height_mm / 2
     object_points = np.asarray([[-x, y, 0], [x, y, 0], [x, -y, 0], [-x, -y, 0]], dtype=np.float64)
     poses = []
-    # OpenCV 4.12's square solver can return a large residual for an exactly
-    # frontal square. Reproject every result, then try SQPnP if none passes.
+    # The square solver can return a large residual in degenerate views (OpenCV
+    # 4.12 did for an exactly frontal square). Reproject every result, then try
+    # SQPnP if none passes.
     primary = ('IPPE_SQUARE', cv2.SOLVEPNP_IPPE_SQUARE) if width_mm == height_mm else ('IPPE', cv2.SOLVEPNP_IPPE)
     for solver, flag in [primary, ('SQPNP', cv2.SOLVEPNP_SQPNP)]:
         count, rotations, translations, _ = cv2.solvePnPGeneric(object_points, quad, matrix, distortion, flags=flag)
