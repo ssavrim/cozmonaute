@@ -234,7 +234,7 @@ class SquarePoseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 square_pose_candidates(self.quad, self.side, calibration, (640, 480))
 
-    def test_exactly_frontal_square_uses_verified_fallback(self):
+    def test_exactly_frontal_square_has_verified_pose(self):
         matrix = np.asarray([[300., 0, 160], [0, 300., 120], [0, 0, 1]])
         rotation = np.asarray([np.pi, 0, 0])
         translation = np.asarray([0., 0., 200.])
@@ -244,9 +244,21 @@ class SquarePoseTests(unittest.TestCase):
         result = square_pose_candidates(quad, 30, calibration, (320, 240))
         self.assertTrue(result['candidates'])
         best = result['candidates'][0]
-        self.assertEqual(best['solver'], 'SQPNP')
+        self.assertIn(best['solver'], ('IPPE_SQUARE', 'SQPNP'))
         self.assertLess(best['reprojection_rms_px'], 1e-6)
         np.testing.assert_allclose(best['translation_mm'], translation, atol=1e-6)
+
+    def test_high_residual_primary_falls_back_to_sqpnp(self):
+        real = cv2.solvePnPGeneric
+        def solve(*args, flags):
+            if flags == cv2.SOLVEPNP_IPPE_SQUARE:
+                return (1, [np.asarray([[0.3], [0.], [0.]])], [np.asarray([[0.], [0.], [200.]])], None)
+            return real(*args, flags=flags)
+        with patch('cozmonaute.markers.cv2.solvePnPGeneric', side_effect=solve) as mocked:
+            result = square_pose_candidates(self.quad, self.side, self.calibration, (640, 480))
+        self.assertEqual(mocked.call_count, 2)
+        self.assertTrue(result['candidates'])
+        self.assertTrue(all(c['solver'] == 'SQPNP' for c in result['candidates']))
 
     def test_negative_depth_and_high_residual_solutions_are_excluded(self):
         bad = (2, [np.zeros((3, 1)), np.zeros((3, 1))],
