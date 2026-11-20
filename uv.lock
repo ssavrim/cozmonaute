@@ -6,6 +6,9 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 
+[manifest]
+overrides = [{ name = "opencv-python", marker = "sys_platform == 'never'" }]
+
 [[package]]
 name = "cozmonaute"
 version = "0.1.0"
@@ -130,6 +133,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/9b/2c/328488cba04909ab6f1f00ad98758cb6c4806db4904adf2d12ee988508fd/opencv_contrib_python_headless-4.12.0.88-cp37-abi3-win32.whl", hash = "sha256:902888b4e1b4826c721840d9107e91d32f146a2c3bc8cb728f0088bf44204e4b", size = 36114174, upload-time = "2025-07-07T09:18:06.818Z" },
     { url = "https://files.pythonhosted.org/packages/44/d0/75057aac72cb7134b430a7c4c715af8a0cc68fe17c69889d64f33a5e311a/opencv_contrib_python_headless-4.12.0.88-cp37-abi3-win_amd64.whl", hash = "sha256:c57e32812fea2a542bb220088fb3ce8a210fe114c9454d1c9e8cd162e1a1fde8", size = 45190148, upload-time = "2025-07-07T09:18:15.15Z" },
 ]
+
+[[package]]
+name = "opencv-python"
+version = "5.1.0.95"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/24/a2/97d6867da049747d3cd39ddddbe31d421eec42a2f4edadd2e20d5a84b1da/opencv_python-5.1.0.95.tar.gz", hash = "sha256:3d4a901a458e9503c92610f237850cfc970c66b3f1cc94f45f2942715280ebab", size = 83412736, upload-time = "2026-11-17T18:18:58.78Z" }
 
 [[package]]
 name = "packaging"
@@ -259,43 +271,38 @@ wheels = [
 
 [[package]]
 name = "pycozmo"
-version = "0.8.0"
 source = { editable = "third_party/pycozmo" }
 dependencies = [
     { name = "dpkt" },
     { name = "flatbuffers" },
     { name = "numpy" },
+    { name = "opencv-python", marker = "sys_platform == 'never'" },
     { name = "pillow" },
-    { name = "standard-chunk", marker = "python_full_version >= '3.13'" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "dpkt" },
-    { name = "flatbuffers" },
+    { name = "flatbuffers", specifier = ">=2.0" },
     { name = "numpy" },
-    { name = "opencv-contrib-python-headless", marker = "extra == 'vision'", specifier = ">=4.12,<5" },
-    { name = "pillow", specifier = ">=6.0.0" },
-    { name = "standard-chunk", marker = "python_full_version >= '3.13'", specifier = ">=3.13" },
+    { name = "opencv-python", specifier = ">=4.0.0" },
+    { name = "pillow", specifier = ">=9.1" },
 ]
-provides-extras = ["vision"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "flake8" },
-    { name = "mypy" },
+    { name = "flake8", specifier = ">=7" },
+    { name = "mypy", specifier = ">=1.14" },
+    { name = "myst-parser" },
     { name = "pytest" },
+    { name = "sphinx" },
 ]
 docs = [
     { name = "myst-parser" },
     { name = "sphinx" },
 ]
-
-[[package]]
-name = "standard-chunk"
-version = "3.13.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/43/06/ce1bb165c1f111c7d23a1ad17204d67224baa69725bb6857a264db61beaf/standard_chunk-3.13.0.tar.gz", hash = "sha256:4ac345d37d7e686d2755e01836b8d98eda0d1a3ee90375e597ae43aaf064d654", size = 4672, upload-time = "2024-10-30T16:18:28.326Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/90/a5c1084d87767d787a6caba615aa50dc587229646308d9420c960cb5e4c0/standard_chunk-3.13.0-py3-none-any.whl", hash = "sha256:17880a26c285189c644bd5bd8f8ed2bdb795d216e3293e6dbe55bbd848e2982c", size = 4944, upload-time = "2024-10-30T16:18:26.694Z" },
+lint = [
+    { name = "flake8", specifier = ">=7" },
+    { name = "mypy", specifier = ">=1.14" },
 ]
+test = [{ name = "pytest" }]
