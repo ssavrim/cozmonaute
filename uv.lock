@@ -6,16 +6,12 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 
-[manifest]
-overrides = [{ name = "opencv-python", marker = "sys_platform == 'never'" }]
-
 [[package]]
 name = "cozmonaute"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },
-    { name = "opencv-contrib-python-headless" },
     { name = "pillow" },
     { name = "piper-tts" },
     { name = "pycozmo" },
@@ -24,7 +20,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "numpy" },
-    { name = "opencv-contrib-python-headless", specifier = ">=5.1,<6" },
     { name = "pillow" },
     { name = "piper-tts" },
     { name = "pycozmo", editable = "third_party/pycozmo" },
@@ -136,15 +131,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/1b/d6/5b8a1bc12548f42c6a2922c84b49d2afed735f39b27f14483a33736e7d61/opencv_contrib_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl", hash = "sha256:9d9c1f0592c70377d510d436ec246432177cb02f4eee1c6d09fc89661bb133a9", size = 59085595, upload-time = "2026-11-17T14:37:49.17Z" },
     { url = "https://files.pythonhosted.org/packages/40/b4/54984e822cdbe9dc2b7415416c64f079d97d30a7de04ee6de231ba38f652/opencv_contrib_python_headless-5.1.0.95-cp37-abi3-win_arm64.whl", hash = "sha256:e54171a1e31768f15e904b26892ee8b5860c2fba061732422c0256e048b28918", size = 26993609, upload-time = "2026-11-17T14:37:43.498Z" },
 ]
-
-[[package]]
-name = "opencv-python"
-version = "5.1.0.95"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/24/a2/97d6867da049747d3cd39ddddbe31d421eec42a2f4edadd2e20d5a84b1da/opencv_python-5.1.0.95.tar.gz", hash = "sha256:3d4a901a458e9503c92610f237850cfc970c66b3f1cc94f45f2942715280ebab", size = 83412736, upload-time = "2026-11-17T18:18:58.78Z" }
 
 [[package]]
 name = "packaging"
@@ -279,7 +265,7 @@ dependencies = [
     { name = "dpkt" },
     { name = "flatbuffers" },
     { name = "numpy" },
-    { name = "opencv-python", marker = "sys_platform == 'never'" },
+    { name = "opencv-contrib-python-headless" },
     { name = "pillow" },
 ]
 
@@ -288,7 +274,7 @@ requires-dist = [
     { name = "dpkt" },
     { name = "flatbuffers", specifier = ">=2.0" },
     { name = "numpy" },
-    { name = "opencv-python", specifier = ">=4.0.0" },
+    { name = "opencv-contrib-python-headless", specifier = ">=4.12,<6" },
     { name = "pillow", specifier = ">=9.1" },
 ]
 

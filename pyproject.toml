@@ -9,7 +9,6 @@ dependencies = [
     "numpy",
     "piper-tts",
     "pillow",
-    "opencv-contrib-python-headless>=5.1,<6",
 ]
 
 [project.scripts]
@@ -24,12 +23,6 @@ include = ["cozmonaute*"]
 
 [tool.setuptools.package-data]
 cozmonaute = ["static/*", "static/fonts/*", "static/icons/*"]
-
-[tool.uv]
-# PyCozmo requires opencv-python; Cozmonaute uses opencv-contrib-python-headless (same cv2
-# module, plus the contrib modules: face recognition and cascade classifiers, no GUI).
-# Both installed would clash.
-override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [tool.uv.sources]
 # Fork PyCozmo épinglé par le sous-module third_party/pycozmo.
