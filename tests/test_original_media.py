@@ -9,11 +9,17 @@ import unittest
 from unittest.mock import patch
 
 from pycozmo import anim_encoder as enc
-from pycozmo.protocol_encoder import AnimHead, DisplayImage, DriveWheels, OutputAudio
+from pycozmo.protocol_encoder import AnimBody, AnimHead, DisplayImage, DriveWheels, OutputAudio, TurnInPlaceAtSpeed
 
 from cozmonaute.media import MediaLibrary
 from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
                                        clip_to_bin, on_grid, pcm_to_wav)
+
+
+def drives_treads(packet):
+    """Any packet that moves the treads: AnimBody with a speed (animations), or direct wheel commands."""
+    return (isinstance(packet, AnimBody) and packet.speed != 0) or isinstance(packet, (DriveWheels, TurnInPlaceAtSpeed))
+
 
 EYE = [0.0] * 4 + [1.0] * 2 + [0.0] * 13
 
@@ -132,10 +138,10 @@ class CatalogTests(unittest.TestCase):
 
     def test_motion_filter_drops_treads_but_keeps_head(self):
         packets = [p for ps in self.catalog.clip('anim_gotosleep_getin_01', motion=False).keyframes.values() for p in ps]
-        self.assertFalse(any(isinstance(p, DriveWheels) for p in packets))
+        self.assertFalse(any(drives_treads(p) for p in packets))
         self.assertTrue(any(isinstance(p, AnimHead) for p in packets))
         with_motion = [p for ps in self.catalog.clip('anim_gotosleep_getin_01').keyframes.values() for p in ps]
-        self.assertTrue(any(isinstance(p, DriveWheels) for p in with_motion))
+        self.assertTrue(any(drives_treads(p) for p in with_motion))
 
     def test_missing_decoder_keeps_a_silent_clip(self):
         def broken(*_):
@@ -261,7 +267,7 @@ class MediaLibraryTests(unittest.TestCase):
             clip = library.lifecycle_clip('sleep')
             self.assertEqual(library.lifecycle_audio('sleep'), [])
             self.assertTrue(any(isinstance(p, OutputAudio) for ps in clip.keyframes.values() for p in ps))
-            self.assertFalse(any(isinstance(p, DriveWheels) for ps in clip.keyframes.values() for p in ps))
+            self.assertFalse(any(drives_treads(p) for ps in clip.keyframes.values() for p in ps))
         with patch.dict(os.environ, {'COZMO_RESOURCES': ''}):
             plain = MediaLibrary()
             self.assertIsNone(plain.originals())
@@ -274,7 +280,7 @@ class MediaLibraryTests(unittest.TestCase):
             library = MediaLibrary(root=str(self.root))
             still = library.build_animation('anim_gotosleep_getin_01')
             moving = library.build_animation('anim_gotosleep_getin_01', motion=True)
-        wheels = lambda clip: any(isinstance(p, DriveWheels) for ps in clip.keyframes.values() for p in ps)
+        wheels = lambda clip: any(drives_treads(p) for ps in clip.keyframes.values() for p in ps)
         self.assertFalse(wheels(still))
         self.assertTrue(wheels(moving))
 
