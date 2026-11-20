@@ -177,9 +177,9 @@ def expressive(name):
         image = bytes(ImageEncoder(procedural_image(**shape)).encode())
         keyframes.setdefault(at, []).append(DisplayImage(image=image))
     for at, duration, degrees in head:
-        keyframes.setdefault(at, []).append(AnimHead(duration_ms=duration, variability_deg=0, angle_deg=degrees))
+        keyframes.setdefault(at, []).append(AnimHead(duration_ms=duration, angle_deg=degrees))
     for at, duration, mm in lift:
-        keyframes.setdefault(at, []).append(AnimLift(duration_ms=duration, variability_mm=0, height_mm=mm))
+        keyframes.setdefault(at, []).append(AnimLift(duration_ms=duration, height_mm=mm))
     for at, level in lights:
         keyframes.setdefault(at, []).append(AnimBackpackLights(colors=(level,) * 5))
     grid = on_grid(keyframes)
