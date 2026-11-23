@@ -19,6 +19,10 @@ class FakeRobot:
         self.robot_status = 0
         self.battery_voltage = 4.0
     def drive_wheels(self, left, right): self.commands.append(('drive', left, right))
+    def set_cube_lights(self, object_id, states, **kwargs):
+        from pycozmo.protocol_encoder import CubeId, CubeLights
+        self.conn.send(CubeId(object_id=object_id))
+        self.conn.send(CubeLights(states=states))
     def stop_all_motors(self): self.commands.append(('stop',))
     def cancel_anim(self): self.commands.append(('cancel',))
     def set_head_angle(self, angle): self.commands.append(('head', angle))
