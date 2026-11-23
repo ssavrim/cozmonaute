@@ -1,33 +1,28 @@
-"""Cube LED colours with a white-balance correction.
+"""Cube LED colours, encoded by PyCozmo.
 
-Red is kept and green and blue are multiplied by 0.6 before the 16-bit
-encoding. Without it a full white (31, 31, 31) was seen on the cubes as
-red and yellow (hardware 2026-11-12); the cube coin cell is a likely cause.
-The backpack LEDs are not affected by this correction.
+The white balance of the cubes (red kept, green and blue × 0.6) and the 5-bit encoding are done by
+``pycozmo.lights.make_light_state``, and the gamma of the LEDs is sent by ``Client.set_cube_lights``; without the gamma
+a full white showed as red and yellow on the cubes (hardware 2026-11-12). The backpack LEDs are not affected.
 """
 from pycozmo import lights
-from pycozmo.protocol_encoder import LightState
 
-WHITE_BALANCE_GREEN = WHITE_BALANCE_BLUE = 0.6
 COLORS = {'red': (255, 0, 0), 'green': (0, 255, 0), 'blue': (0, 0, 255),
           'white': (255, 255, 255), 'off': (0, 0, 0)}
 
+BLINK_MS = 240             # on and off durations of a blink
+SOLID_MS = 1000            # on period of a solid colour (its off period is 0)
 
-def white_balance(rgb):
-    r, g, b = rgb
-    return r, int(g * WHITE_BALANCE_GREEN), int(b * WHITE_BALANCE_BLUE)
+
+def _rgba(color):
+    r, g, b = COLORS[color]
+    return r, g, b, 255 if color != 'off' else 0
 
 
 def cube_light_state(color):
     """LightState for one cube LED; raises KeyError for an unknown colour name."""
-    value = lights.Color(rgb=white_balance(COLORS[color])).to_int16()
-    return LightState(on_color=value, off_color=value)
-
-
-BLINK_FRAMES = 8           # on and off durations, in cube light frames
+    return lights.make_light_state(_rgba(color), (0, 0, 0, 0), SOLID_MS, 0)
 
 
 def cube_blink_state(color):
     """Blinking LightState in ``color`` (white when the cube is off)."""
-    value = lights.Color(rgb=white_balance(COLORS['white' if color == 'off' else color])).to_int16()
-    return LightState(on_color=value, off_color=0, on_frames=BLINK_FRAMES, off_frames=BLINK_FRAMES)
+    return lights.make_light_state(_rgba('white' if color == 'off' else color), (0, 0, 0, 0), BLINK_MS, BLINK_MS)

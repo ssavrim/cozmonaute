@@ -1445,11 +1445,8 @@ class RobotSession:
                 self._stop_search('Cube manipulé')
 
     def _cube_light(self, object_id, color):
-        from pycozmo.protocol_encoder import CubeId, CubeLights
         from .cube_lights import cube_light_state
-        light = cube_light_state(color)
-        self.client.conn.send(CubeId(object_id=object_id))
-        self.client.conn.send(CubeLights(states=(light,) * 4))
+        self.client.set_cube_lights(object_id, (cube_light_state(color),) * 4)
         self.cube_blinks.pop(object_id, None)
         self.cube_slot_colors[object_id] = color
         if object_id in self.cube_connections:
@@ -1459,11 +1456,9 @@ class RobotSession:
 
     def _cube_blink(self, object_id, now):
         """Blink the cube in its colour for a moment, then give it its colour back."""
-        from pycozmo.protocol_encoder import CubeId, CubeLights
         from .cube_lights import cube_blink_state
         light = cube_blink_state(self.cube_connections[object_id].get('color', 'off'))
-        self.client.conn.send(CubeId(object_id=object_id))
-        self.client.conn.send(CubeLights(states=(light,) * 4))
+        self.client.set_cube_lights(object_id, (light,) * 4)
         self.cube_blinks[object_id] = now + self.CUBE_BLINK_S
 
     def _cube_blink_tick(self, now):
