@@ -44,6 +44,13 @@ def cube_symbol_png(catalog, cube):
         raise ValueError('Symbole illisible.')
     image = np.zeros((GRID, GRID), dtype=np.uint8)
     image[np.searchsorted(rows, pts[:, 1]), np.searchsorted(cols, pts[:, 0])] = values
+    return _symbol_png(image)
+
+
+def _symbol_png(image):
+    """PNG mask of a 32 x 32 brightness image (row, column): dark ink opaque, the code bar cut off."""
+    import numpy as np
+    from PIL import Image
     symbol = image[:SYMBOL_ROWS]
     # Dark ink → opaque; a soft threshold keeps the anti-aliased edges.
     alpha = np.clip((200.0 - symbol.astype(float)) * (255.0 / 140.0), 0, 255).astype(np.uint8)
@@ -53,3 +60,23 @@ def cube_symbol_png(catalog, cube):
     buffer = io.BytesIO()
     out.save(buffer, format='PNG')
     return buffer.getvalue()
+
+
+def cube_symbol_png_from_library(library, cube):
+    """
+    PNG mask of cube ``cube`` (1, 2 or 3) from the marker library of PyCozmo (``pycozmo.markers.MarkerLibrary``,
+    prepared from the application by ``pycozmo_resources.py prepare``); ValueError if it lacks the symbol.
+    The probes of a symbol are ordered with x changing slowest.
+    """
+    import numpy as np
+    from pycozmo import markers
+    family = CUBE_FAMILIES.get(cube)
+    if family is None:
+        raise ValueError('Cube inconnu.')
+    wanted = int(markers.MarkerType['LIGHTCUBE{}_FRONT'.format(family)])
+    rows = [row for row, label in enumerate(library.labels)
+            if int(library.types[label]) == wanted and float(library.orientations[label]) == 0.0]
+    if not rows or library.probes.shape[1] != GRID * GRID:
+        raise ValueError('Symbole absent du catalogue.')
+    image = np.asarray(library.probes[rows[0]], dtype=np.uint8).reshape(GRID, GRID).T
+    return _symbol_png(image)

@@ -233,7 +233,9 @@ le dossier doit contenir :
 - `audio-index.csv`, `wwiser-candidate-media.json` et `wwise-media-params.json` :
   les index qui relient les animations à leurs sons ;
 - `marker-catalog-local.json` (facultatif) : les repères visuels du chargeur et
-  des cubes ;
+  des cubes (la détection des repères en a besoin). Les symboles des cubes affichés
+  dans l'interface viennent d'abord de la bibliothèque de marqueurs que PyCozmo
+  prépare depuis l'APK (`pycozmo_resources.py prepare`), et de ce catalogue à défaut ;
 - et le décodeur [`vgmstream-cli`](https://github.com/vgmstream/vgmstream) dans
   le `PATH`, dans `vendor/bin/` ou désigné par `VGMSTREAM_CLI`.
 

@@ -330,17 +330,33 @@ class MediaLibrary:
         client.play_anim_ppclip(self.build_animation(name, motion))
 
     def cube_symbol(self, cube):
-        """PNG mask of a light cube's symbol, from the local marker catalog (cached)."""
+        """
+        PNG mask of a light cube's symbol (cached): from the marker library that PyCozmo prepares from the application,
+        or else from the local marker catalog.
+        """
         cache = self.__dict__.setdefault('_cube_symbols', {})
         if cube not in cache:
+            from .cube_symbols import cube_symbol_png, cube_symbol_png_from_library
+            library = self._marker_library()
+            if library is not None:
+                cache[cube] = cube_symbol_png_from_library(library, cube)
+                return cache[cube]
             catalog = self.originals()
             path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
             if path is None or not path.is_file():
                 raise ValueError('Catalogue des marqueurs absent.')
             import json
-            from .cube_symbols import cube_symbol_png
             cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
         return cache[cube]
+
+    @staticmethod
+    def _marker_library():
+        """The marker library of the prepared resources of PyCozmo, or None when it was not prepared."""
+        try:
+            from pycozmo import markers, util
+            return markers.load_marker_library(str(util.get_cozmo_asset_dir()))
+        except (FileNotFoundError, ValueError, OSError):
+            return None
 
     def decode_voice(self, ident):
         from .sequences import SOUNDS, sound
