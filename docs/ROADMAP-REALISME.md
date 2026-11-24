@@ -24,8 +24,11 @@ Spécification : [`boucle-continuite.md`](specs/boucle-continuite.md).
 
 ## Cas d'utilisation
 
-Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 43 cas en
-dix thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée.
+Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 58 cas en
+douze thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée. Ils sont couverts par 118
+[exigences](exigences/README.md) vérifiables, dont la faisabilité est étudiée dans [`faisabilite/`](faisabilite/README.md)
+(bilan dans la [traçabilité](exigences/tracabilite.md) : aucune exigence non faisable, 12 sous condition, 21 à
+mesurer).
 
 | Thème | Exemples |
 |-------|----------|
@@ -39,6 +42,8 @@ dix thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concer
 | Apprentissage et progrès | découvrir son corps ; apprendre une couleur ; voir ses progrès |
 | Mémoire et assistant | se souvenir de ce qu'on a fait ensemble ; interroger sa mémoire ; faire oublier, faire renaître |
 | Sécurité visible | Arrêt, bord de table, batterie |
+| Soins et besoins | se reposer, jouer, être entretenu ; caprices ; le féliciter ; un tempérament qui se façonne ; absence sans culpabilité ; vacances |
+| Le temps qui passe | âge et stades ; apprendre à parler ; rythme de la journée ; anniversaires ; jeux débloqués ; journal de vie |
 
 ## Décisions prises
 
@@ -59,6 +64,8 @@ dix thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concer
 8. **Seuils fixés d'avance** : chaque évaluation a son protocole et ses seuils de poursuite ou d'abandon, écrits avant
    les essais.
 9. **Périmètre** : Cozmonaute d'abord, généralisation vers PyCozmo ensuite.
+10. **Principes du personnage** : pas de mort ni de perte, pas de culpabilité ni de notifications, pas de réprimande,
+    tout réversible, honnête, local (voir [`use_cases/README.md`](use_cases/README.md#principes) et les exigences ETH).
 
 ## Ce qui existe déjà
 
@@ -104,17 +111,18 @@ Vérifié dans le code au 24 novembre 2026 :
 - **Apprendre son corps** : d'abord une poussée courte du cube ; l'empilement reste exploratoire, découpé en
   sous-compétences.
 
-Les protocoles et seuils de toutes les évaluations sont dans [`protocoles-evaluation.md`](specs/protocoles-evaluation.md).
+Les protocoles et seuils de toutes les évaluations sont dans
+[`protocoles-evaluation.md`](specs/protocoles-evaluation.md).
 
 ## Étapes
 
 | # | Étape | Sortie vérifiable |
 |---|-------|-------------------|
-| 0 | Mesures : gestes sur la caméra du robot (gris et couleur, plusieurs éclairages) ; banc des signaux du cube ; latences radio et caméra | rapport de mesures ; seuils des étapes 1 à 6 confirmés ; go/no-go gestes ; liste des signaux de cube utilisables |
+| 0 | Mesures : visages, main tendue et gestes sur la caméra du robot ; banc des signaux du cube ; latences, fréquences et débits ; charge de calcul ; précision des poses | rapport de mesures ; seuils des étapes 1 à 6 confirmés ; go/no-go gestes ; liste des signaux de cube utilisables ; coefficients d'incertitude |
 | 1 | Boucle complète v1 : états du personnage, mémoire minimale, modèle du monde des cubes | après redémarrage, une expérience passée modifie une décision du compagnon (scénarios de `boucle-continuite.md`) |
 | 2 | Modèle du monde v1 | « Je l'ai vu ici il y a 2 min ; il a bougé depuis ; je dois le chercher » : aucune position affirmée qui n'a pas été vue ; invalidation au soulèvement et au changement de repère |
 | 3 | Mémoire v1 + outils MCP de lecture | l'assistant retrouve un événement avec sa source, sa date et sa confiance ; effacement vérifié dans sa portée ; une interprétation n'est jamais relue comme une observation |
-| 4 | Réactions vivantes : signaux du cube validés à l'étape 0, visages connus et inconnus, regard qui suit, premier éveil, nouveaux jeux ; suivre en roulant après la protection commune | chaque signal retenu déclenche sa réaction, déclenchements intempestifs sous le seuil ; les yeux suivent un doigt avec la latence mesurée |
+| 4 | Réactions vivantes : signaux du cube validés à l'étape 0, visages connus et inconnus, regard qui suit (après le mode « visage réactif » de PyCozmo), premier éveil, stades, parole, besoins, caprices, tempérament, nouveaux jeux ; suivre en roulant après la protection commune | chaque signal retenu déclenche sa réaction, déclenchements intempestifs sous le seuil ; les yeux suivent un doigt avec un retard mesuré sous 250 ms |
 | 5 | Piles : position 3D des cubes, puis relation « sur » | pile de 2 détectée ; contre-exemples (alignés dans l'image mais éloignés, cube tenu au-dessus d'un autre) rejetés aux seuils fixés |
 | 6 | Gestes statiques personnalisés ; vocabulaire de couleurs | évaluation sur une autre séance que l'enrôlement, avec gestes inconnus, mouvements de main ordinaires et plusieurs éclairages |
 | 7 | Poussée courte apprise | le modèle appris bat une règle fixe sur des essais nouveaux ; déplacement du cube mesuré par la caméra ; essais bornés en nombre et en durée |
@@ -153,6 +161,9 @@ Dans les limites de ce qui a été cherché pour ce projet :
   possibilité de distinguer un cube soulevé d'un cube glissé.
 - Une réaction visuelle en moins de 300 ms suppose de changer la surveillance des cubes par la caméra (1,5 s
   aujourd'hui) ; une réaction à un signal radio peut suivre une autre voie.
+- Les yeux s'affichent aujourd'hui avec environ 0,47 s de retard, parce que PyCozmo garde 14 images d'avance pour que
+  le son reste fluide ; un regard qui suit un doigt demande un mode « visage réactif » (voir
+  [`faisabilite/latences.md`](faisabilite/latences.md)).
 - Les études qui montrent que la mémoire renforce la relation portent surtout sur des enfants ou sont des préprints
   qualitatifs.
 
@@ -163,7 +174,8 @@ Pistes de conception ; elles ne valident pas leur transfert sur Cozmo.
 - [Mémoire, de l'humain à l'IA (revue)](https://arxiv.org/html/2504.15965)
 - [AI Meets Brain, mémoire des agents](https://arxiv.org/html/2512.23343v1)
 - [Mémoire des agents fondation (revue)](https://arxiv.org/pdf/2602.06052)
-- [Generative Agents](https://arxiv.org/abs/2304.03442) : agents dans un monde simulé ; inspiration pour la mémoire et la
+- [Generative Agents](https://arxiv.org/abs/2304.03442) : agents dans un monde simulé ; inspiration pour la mémoire et
+  la
   réflexion.
 - [Motivation intrinsèque (Oudeyer et al.)](https://adapt.informatik.hu-berlin.de/pub/papers/ims.pdf)
 - [Goal babbling](https://arxiv.org/html/1301.4862)
