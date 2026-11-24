@@ -190,6 +190,31 @@ Lettres statiques de l'alphabet de la LSF, main à 20 et 40 cm, 3 éclairages, 1
 **Critère** : ≥ 0,9 par lettre retenue ; les lettres confondues entre elles sont signalées et le cas reste exploratoire
 s'il en reste plus de 3.
 
+## Limites des moteurs (étape 0)
+
+Tête et bras commandés de bout en bout à vitesse croissante, 10 fois par réglage, en relevant angle ou hauteur dans les
+états du robot. **Résultat** : vitesses et accélérations atteignables sans dépassement ni vibration, qui deviennent les
+limites du format d'animation.
+
+## Haut-parleur (étape 0)
+
+Balayage de fréquences de 100 Hz à 10 kHz et sons de niveaux croissants joués par Cozmo, enregistrés à 30 cm par un
+micro de téléphone. **Résultat** : bande utile (à −10 dB du maximum), niveau maximal sans distorsion audible ; ils
+bornent la conception des sons.
+
+## Fluidité (étape 4)
+
+10 minutes de compagnon avec réactions fréquentes : trames manquantes ou en retard dans le flux, saccades visibles du
+visage (vidéo à 60 images/s), son haché. **Critère** : aucune trame manquante, aucun trou audible ; une interruption se
+voit dans le délai de l'avance du flux plus 100 ms.
+
+## Lisibilité des expressions (étape 4)
+
+12 personnes qui ne connaissent pas Cozmo voient et entendent 7 réactions (joie, curiosité, surprise, tristesse,
+colère, peur, fatigue), 3 fois chacune dans un ordre aléatoire, puis choisissent une émotion dans la liste. **Critère** :
+chaque émotion reconnue par au moins 70 % des réponses (le hasard est à 14 %) ; une émotion confondue est revue.
+Variante : le son seul, puis l'animation seule, pour savoir ce qui porte l'émotion.
+
 ## Boucle de continuité
 
 Pour chaque scénario de [`boucle-continuite.md`](boucle-continuite.md), 10 répétitions sur robot avec la mémoire et

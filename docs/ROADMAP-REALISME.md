@@ -24,10 +24,10 @@ Spécification : [`boucle-continuite.md`](specs/boucle-continuite.md).
 
 ## Cas d'utilisation
 
-Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 62 cas en
-treize thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée. Ils sont couverts par 136
+Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 69 cas en
+quatorze thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée. Ils sont couverts par 153
 [exigences](exigences/README.md) vérifiables, dont la faisabilité est étudiée dans [`faisabilite/`](faisabilite/README.md)
-(bilan dans la [traçabilité](exigences/tracabilite.md) : aucune exigence non faisable, 15 sous condition, 31 à
+(bilan dans la [traçabilité](exigences/tracabilite.md) : aucune exigence non faisable, 16 sous condition, 34 à
 mesurer).
 
 | Thème | Exemples |
@@ -42,6 +42,7 @@ mesurer).
 | Apprentissage et progrès | découvrir son corps ; apprendre une couleur ; voir ses progrès |
 | Mémoire et assistant | se souvenir de ce qu'on a fait ensemble ; interroger sa mémoire ; faire oublier, faire renaître |
 | Sécurité visible | Arrêt, bord de table, batterie |
+| Expression | vivant dès la première connexion ; jamais deux fois la même chose ; expression selon l'humeur et l'âge ; voix sans mots ; transitions sans à-coups ; créer ses animations et sons |
 | Langue des signes | comprendre quelques signes de LSF ; lui apprendre un signe et son signe nominal ; il remarque qu'on lui signe ; épeler (exploratoire) |
 | Soins et besoins | se reposer, jouer, être entretenu ; caprices ; le féliciter ; un tempérament qui se façonne ; absence sans culpabilité ; vacances |
 | Le temps qui passe | âge et stades ; apprendre à parler ; rythme de la journée ; anniversaires ; jeux débloqués ; journal de vie |
@@ -108,6 +109,9 @@ Vérifié dans le code au 24 novembre 2026 :
   cadrage de la personne ; lettres de l'alphabet en exploratoire ; avec MediaPipe pour les points des mains et du corps
   (voir [`faisabilite/langue-des-signes.md`](faisabilite/langue-des-signes.md) et
   [`faisabilite/mediapipe.md`](faisabilite/mediapipe.md)).
+- **Animations et sons propres** : un moteur d'expression (format, courbes, visage par points clés, couches,
+  variation, voix sans mots) dans PyCozmo, une bibliothèque de réactions propres dans Cozmonaute, pour ne plus dépendre
+  des ressources de l'application ; en parallèle des étapes 1 à 4 (voir [`specs/animations-sons.md`](specs/animations-sons.md)).
 - **Regard** : les yeux du visage procédural suivent un objet ou un doigt dans l'image, puis la tête et le corps
   prennent le relais ; demande une détection à chaque image et une latence mesurée.
 - **Premier éveil** : une naissance jouée une fois par robot, sans roues, suivie de la découverte de son corps ; demande
