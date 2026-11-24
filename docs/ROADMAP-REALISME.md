@@ -1,79 +1,150 @@
 # Feuille de route : un Cozmo plus réaliste
 
-*Document de planification, état au 23 novembre 2026. Rien ici n'est implémenté.*
+*Document de planification, état au 24 novembre 2026. Rien ici n'est implémenté. Les spécifications détaillées sont
+dans [`docs/specs/`](specs/) ; les gestes, les couleurs, l'apprentissage moteur et l'empilement auront la leur après
+les mesures de l'étape 0.*
 
 ## Idée directrice
 
-Un personnage réaliste **remarque**, **se souvient**, **apprend** et **réagit avec variété**. Chaque comportement suit
-*stimulus → émotion → action → délai avant de pouvoir se redéclencher*, et les yeux portent l'expression.
+Un personnage réaliste **remarque**, **se souvient**, **apprend** et **réagit selon son histoire**. Ses réactions
+dépendent d'états qui durent et de ce dont il se souvient, pas seulement de délais de répétition : après plusieurs
+échecs, Cozmo hésite ; après une réussite, il recommence volontiers ; après trop de sollicitations, il se calme.
+Chaque comportement suit *stimulus → mise à jour des états → choix d'une action → délai avant de pouvoir se
+redéclencher*, et les yeux portent l'expression.
+
 Le travail se fait dans Cozmonaute ; ce qui devient stable est ensuite extrait vers PyCozmo.
+
+## Premier objectif : une petite boucle complète
+
+Cozmo **observe** une manipulation, **réagit selon son état**, la **mémorise** et **adapte une interaction
+ultérieure**, y compris après un redémarrage. Exemple : un cube est déplacé hors de sa vue ; Cozmo s'en aperçoit, le
+cherche, s'en souvient, et la fois suivante il ne réagit plus de la même façon. Cette boucle teste directement
+l'impression de continuité, avant les compétences de manipulation les plus incertaines.
+Spécification : [`boucle-continuite.md`](specs/boucle-continuite.md).
 
 ## Décisions prises
 
-1. **Gestes de la main** : par la caméra de Cozmo (pas de webcam). Petit vocabulaire, appris sur la personne ; pas de promesse de
-   « comprendre une langue des signes ».
-2. **Mémoire** : état de l'art d'abord ; un assistant LLM peut la **consulter** (lecture seule via MCP), Cozmonaute reste seul à écrire.
-3. **Apprendre ses outils** (roues, tête, bras, cubes) comme un enfant : essais sûrs, observation des effets, progrès mesuré.
-4. **Apprentissage par observation** : observer le monde d'abord ; imitation limitée à reproduire un *objectif* (état final), pas un geste.
-5. **Périmètre** : Cozmonaute d'abord, généralisation vers PyCozmo ensuite.
-6. **Vision qui se développe** : de gris vers la couleur par stades (voir étape 5), déclenchée par l'expérience.
+1. **Gestes de la main** : par la caméra de Cozmo (pas de webcam). Petit vocabulaire, appris sur la personne ; pas de
+   promesse de « comprendre une langue des signes ».
+2. **Mémoire** : locale. Un assistant LLM peut la **consulter** (lecture seule via MCP) ; Cozmonaute reste seul à
+   écrire, et ce qu'il a observé reste distinct de ce qu'il déduit ou de ce qu'un assistant interprète.
+3. **États du personnage** : quelques états qui durent et s'expliquent, introduits tôt, avec la mémoire.
+4. **Apprendre ses outils** (roues, tête, bras, cubes) comme un enfant : essais sûrs, observation des effets, progrès
+   mesuré contre une règle fixe.
+5. **Apprentissage par observation** : observer le monde d'abord ; imitation limitée à reproduire un *objectif* (état
+   final), pas un geste.
+6. **Couleurs** : la perception reste complète ; ce qui progresse, c'est le vocabulaire de couleurs que Cozmo apprend à
+   utiliser. Restreindre volontairement la vue (gris d'abord) n'est qu'une expérience optionnelle, comparée à une
+   perception en couleur dès le départ.
+7. **Une seule protection pour tous les mouvements** : pilotage, compagnon, séquences, animations et apprentissage
+   passent par les mêmes contrôles, avec priorité à l'arrêt.
+8. **Seuils fixés d'avance** : chaque évaluation a son protocole et ses seuils de poursuite ou d'abandon, écrits avant
+   les essais.
+9. **Périmètre** : Cozmonaute d'abord, généralisation vers PyCozmo ensuite.
+
+## Ce qui existe déjà
+
+Vérifié dans le code au 24 novembre 2026 :
+
+- **Compagnon** (`cozmonaute/brain.py`) : superviseur pur, avec délais de répétition et variantes (devant un visage :
+  saluer, suivre des yeux ou inviter à jouer, jamais deux fois de suite le même). Il n'a pas d'état durable : tout est
+  remis à zéro à chaque démarrage du mode compagnon.
+- **Perception** (`cozmonaute/perception.py`) : une observation de marqueur garde une position au sol (x, y) dans le
+  repère d'odométrie et des orientations, sans hauteur. Un seul cube est suivi (`cube_seen`), oublié quand il bouge ;
+  la caméra surveille les cubes toutes les 1,5 s.
+- **Signaux radio des cubes** : `ObjectTapped` et `ObjectMoved` sont utilisés. `ObjectStoppedMoving`,
+  `ObjectUpAxisChanged` et `ObjectAccel` existent dans le protocole de PyCozmo mais ne sont pas utilisés ; ce que le
+  robot envoie réellement, et à quel rythme, n'est pas mesuré.
+- **Données locales** : journal d'événements borné en mémoire vive (40 entrées), visages enregistrés localement
+  (`~/.local/share/cozmo-console/faces`), progression des jeux (`progress.json`).
+- **Mouvements** : les animations sont jouées sans mouvement de roues (`motion=False` par défaut) ; chaque commande de
+  roues a un bail de 0,6 s renouvelé par la boucle qui conduit.
+- **PyCozmo** fournit `pycozmo.emotions` (émotions, décroissance, pénalité de répétition), `pycozmo.needs`,
+  `pycozmo.edges` et la sélection de comportements ; Cozmonaute n'utilise pas encore les émotions ni les besoins.
 
 ## Chantiers
 
-- **Cubes** : détecter secoué, retourné, soulevé, lâché (accéléromètre du cube, environ 27 mesures par seconde) ; détecter une pile
-  (deux marqueurs superposés, écart de hauteur d'environ 44 mm) ; plus tard, empiler soi-même (risqué).
-- **Modèle du monde** (`world`) : objets avec confiance et date de dernière observation, relations (« sur », « porté »),
-  carte légère de l'espace libre réutilisant `pycozmo.edges`. Cas d'usage : « où est mon cube ? », surprise quand un objet a été
-  déplacé, retour au chargeur, contexte pour l'assistant MCP.
-- **Mémoire** : SQLite local, trois tables (événements, faits, compétences) ; outils MCP `memory_search` et `memory_recent` en lecture ;
-  oubli par âge et importance ; données de personnes locales, effaçables, visibles dans l'interface.
-- **Gestes** : 5 à 8 gestes statiques, classifieur léger sur points de la main, enrôlement personnalisé, seuil de rejet.
-- **Apprendre son corps** : babillage moteur borné, choix des actions au plus grand progrès d'apprentissage, apprentissage de ce que
-  chaque objet permet. Tout essai passe par l'enveloppe de sécurité (`pycozmo.edges`, limites MCP) et est journalisé.
-- **Personnalité** : variantes, délais de répétition, réaction en moins de 300 ms, traces enregistrées pour tester sans robot.
+- **États du personnage** : quatre états (confiance, envie de jouer, sociabilité, calme) qui modulent les choix
+  existants, persistants et visibles. [`etats-personnage.md`](specs/etats-personnage.md)
+- **Modèle du monde** : distinguer position observée, dernière position connue et hypothèse ; invalider ce qui doit
+  l'être quand le robot est soulevé ou que son repère change. [`modele-monde.md`](specs/modele-monde.md)
+- **Mémoire** : SQLite local ; chaque fait garde sa source, sa date, sa confiance et sa nature (observation,
+  déduction, interprétation) ; articulation avec le journal, les visages et la progression ; effacement de portée
+  définie ; lecture par MCP. [`memoire.md`](specs/memoire.md)
+- **Protection commune** : un seul contrôle pour toute action qui bouge le robot, avec arrêt prioritaire et
+  interruption sur observations périmées. [`protection-mouvements.md`](specs/protection-mouvements.md)
+- **Cubes** : secoué, retourné, lâché, et peut-être soulevé, si le banc d'essai montre que ces situations se
+  distinguent. Piles : seulement après une position 3D des cubes validée, avec des contre-exemples.
+- **Gestes** : 5 à 8 gestes statiques, enrôlement personnalisé, seuil de rejet. Spécification après l'étape 0.
+- **Couleurs** : apprentissage progressif d'un vocabulaire (une couleur reconnue, puis retrouvée dans d'autres
+  situations).
+- **Apprendre son corps** : d'abord une poussée courte du cube ; l'empilement reste exploratoire, découpé en
+  sous-compétences.
+
+Les protocoles et seuils de toutes les évaluations sont dans [`protocoles-evaluation.md`](specs/protocoles-evaluation.md).
 
 ## Étapes
 
 | # | Étape | Sortie vérifiable |
 |---|-------|-------------------|
-| 0 | Mesures : faisabilité des gestes sur la caméra du robot (gris et couleur), banc d'essai des signaux du cube | rapport de mesures, décision go/no-go |
-| 1 | Gestes du cube + réactions avec variantes et délais | secouer, retourner, soulever déclenchent des réactions distinctes |
-| 2 | Modèle du monde v1 | « où est mon cube ? » répond juste, y compris cube hors de vue |
-| 3 | Mémoire v1 + outil MCP de lecture | l'assistant retrouve un événement ; effacement vérifié |
-| 4 | Réaction aux piles, observation de « sur » | pile de 2 détectée sans faux positif sur une série de tests |
-| 5 | Gestes statiques personnalisés ; stades de vision (gris, une couleur, couleur complète) | taux de reconnaissance mesuré sur la personne enrôlée |
-| 6 | Babillage sûr et apprentissage de la poussée du cube | distance de poussée prédite en fonction de la vitesse |
-| 7 | Empilement actif par objectif ; mode « montre-moi » | cube posé sur un autre, avec arrêt sûr en cas d'échec |
-| 8 | Mémoire épisodique riche, réflexion du LLM ; extraction vers PyCozmo | modules stables déplacés avec tests |
+| 0 | Mesures : gestes sur la caméra du robot (gris et couleur, plusieurs éclairages) ; banc des signaux du cube ; latences radio et caméra | rapport de mesures ; seuils des étapes 1 à 6 confirmés ; go/no-go gestes ; liste des signaux de cube utilisables |
+| 1 | Boucle complète v1 : états du personnage, mémoire minimale, modèle du monde des cubes | après redémarrage, une expérience passée modifie une décision du compagnon (scénarios de `boucle-continuite.md`) |
+| 2 | Modèle du monde v1 | « Je l'ai vu ici il y a 2 min ; il a bougé depuis ; je dois le chercher » : aucune position affirmée qui n'a pas été vue ; invalidation au soulèvement et au changement de repère |
+| 3 | Mémoire v1 + outils MCP de lecture | l'assistant retrouve un événement avec sa source, sa date et sa confiance ; effacement vérifié dans sa portée ; une interprétation n'est jamais relue comme une observation |
+| 4 | Réactions aux signaux du cube validés à l'étape 0, variées selon l'état | chaque signal retenu déclenche sa réaction ; déclenchements intempestifs mesurés sous le seuil |
+| 5 | Piles : position 3D des cubes, puis relation « sur » | pile de 2 détectée ; contre-exemples (alignés dans l'image mais éloignés, cube tenu au-dessus d'un autre) rejetés aux seuils fixés |
+| 6 | Gestes statiques personnalisés ; vocabulaire de couleurs | évaluation sur une autre séance que l'enrôlement, avec gestes inconnus, mouvements de main ordinaires et plusieurs éclairages |
+| 7 | Poussée courte apprise | le modèle appris bat une règle fixe sur des essais nouveaux ; déplacement du cube mesuré par la caméra ; essais bornés en nombre et en durée |
+| 8 | Empilement (exploratoire), compétence par compétence : approche, alignement, prise, pose, vérification | chaque sous-compétence validée avant la suivante ; arrêt du chantier possible à chaque palier |
+| 9 | Mémoire épisodique riche, réflexion de l'assistant (marquée comme interprétation) ; extraction vers PyCozmo | modules stables déplacés avec leurs tests |
 
-Les étapes 1 à 3 sont visibles vite et sans risque ; 7 est la plus risquée (précision de pose, chute de cubes).
+Aucune étape n'est sans risque : dès que les roues bougent, la protection commune s'applique. Les étapes 1 à 4
+ajoutent peu ou pas de mouvement nouveau ; les étapes 7 et 8 sont les plus risquées (précision de pose, chute de
+cubes).
 
-## Vision en stades
+## Couleurs
 
-La caméra sait envoyer de la couleur (320×240, environ 15 images par seconde, chrominance à demi-résolution horizontale).
-Stades : gris seul, puis une couleur apprise à la fois (marqueurs de cube, peau), puis couleur complète. Passage d'un stade à l'autre
-selon l'expérience (interactions, compétences réussies), état conservé en mémoire, réglage pour forcer un stade. Le stade gris est une
-règle de perception côté PC, pas un mode matériel. À mesurer avant de s'engager : coût CPU et bande passante, effet sur les marqueurs
-et sur les gestes.
+La caméra sait envoyer de la couleur (320×240, environ 15 images par seconde, chrominance à demi-résolution
+horizontale). La perception utilise toute l'information disponible ; ce qui se développe, c'est ce que Cozmo sait en
+faire : reconnaître une couleur (marqueurs de cube, objet montré), puis la retrouver dans d'autres situations
+(éclairage, distance, autre objet). L'état d'apprentissage est conservé en mémoire.
+
+Une vision restreinte par stades (gris, puis une couleur, puis couleur complète) peut rester une **expérience**, à
+condition de la comparer à une perception en couleur dès le départ : coût CPU et bande passante, effet sur les
+marqueurs et sur les gestes, et effet sur l'impression laissée par le personnage.
 
 ## Ce que l'on ne sait pas
 
-- Les scores de reconnaissance de gestes publiés sont mesurés sur des signeurs déjà vus à l'entraînement ; aucun chiffre fiable
-  pour une personne nouvelle, ni pour une caméra de 320×240 en gris. D'où l'étape 0.
-- Aucune loi publiée pour faire décroître la confiance d'un objet non revu : à régler par la mesure.
-- Pas de résultat fiable pour l'imitation avec un robot de cette classe ; l'imitation se limite à un objectif.
-- Aucune garantie de convergence de l'apprentissage avec 15 images par seconde et une odométrie qui dérive : compétences étroites.
-- Les preuves que la mémoire renforce la relation viennent surtout d'études sur des enfants et de préprints qualitatifs.
+Dans les limites de ce qui a été cherché pour ce projet :
+
+- Les scores de reconnaissance de gestes trouvés sont mesurés sur des personnes déjà vues à l'entraînement ; nous
+  n'avons pas de chiffre pour une personne nouvelle, ni pour une caméra de 320×240. D'où l'étape 0.
+- Nous n'avons pas trouvé de loi applicable pour faire décroître la confiance dans la position d'un objet non revu :
+  le modèle du monde s'appuie donc d'abord sur des événements (mouvement signalé, absence constatée), et les durées
+  seront réglées par la mesure.
+- Les travaux d'imitation consultés utilisent des bras (PR2, Sawyer) avec un apprentissage préalable ; rien n'indique
+  qu'ils se transposent à un robot de cette classe. L'imitation se limite à un objectif.
+- Rien ne garantit la convergence d'un apprentissage avec 15 images par seconde et une odométrie qui dérive : les
+  compétences restent étroites et comparées à une règle fixe.
+- Le débit et la fiabilité des signaux du cube (mouvement, arrêt, axe, accéléromètre) ne sont pas mesurés, ni la
+  possibilité de distinguer un cube soulevé d'un cube glissé.
+- Une réaction visuelle en moins de 300 ms suppose de changer la surveillance des cubes par la caméra (1,5 s
+  aujourd'hui) ; une réaction à un signal radio peut suivre une autre voie.
+- Les études qui montrent que la mémoire renforce la relation portent surtout sur des enfants ou sont des préprints
+  qualitatifs.
 
 ## Références
+
+Pistes de conception ; elles ne valident pas leur transfert sur Cozmo.
 
 - [Mémoire, de l'humain à l'IA (revue)](https://arxiv.org/html/2504.15965)
 - [AI Meets Brain, mémoire des agents](https://arxiv.org/html/2512.23343v1)
 - [Mémoire des agents fondation (revue)](https://arxiv.org/pdf/2602.06052)
-- [Generative Agents](https://arxiv.org/pdf/2304.03442)
+- [Generative Agents](https://arxiv.org/abs/2304.03442) : agents dans un monde simulé ; inspiration pour la mémoire et la
+  réflexion.
 - [Motivation intrinsèque (Oudeyer et al.)](https://adapt.informatik.hu-berlin.de/pub/papers/ims.pdf)
 - [Goal babbling](https://arxiv.org/html/1301.4862)
 - [Apprendre en regardant (revue)](https://arxiv.org/html/2402.07127v3)
-- [Imitation en un essai](https://arxiv.org/pdf/1802.01557)
+- [Imitation en un essai](https://arxiv.org/abs/1802.01557) : bras PR2 et Sawyer, avec apprentissage préalable.
 - [Suivi de la main MediaPipe](https://research.google/blog/on-device-real-time-hand-tracking-with-mediapipe/)
 - [Filtre de permanence des objets](https://arxiv.org/abs/2403.08231)
