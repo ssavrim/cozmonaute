@@ -83,3 +83,39 @@ Cozmonaute doit détecter que le bras rencontre une main ou un objet (position d
 choc vu par l'accéléromètre).
 - Cas : C2 · Priorité : P3 · Vérification : M
 - Faisabilité : M ([cubes](../faisabilite/cubes.md)) · Spec : —
+
+### PER-15 — Signes isolés appris
+Cozmonaute doit reconnaître 10 à 20 signes isolés de LSF, appris avec la personne qui signe (3 à 5 démonstrations
+chacun), jusqu'à environ 1 m, et rejeter les autres mouvements, aux seuils du protocole.
+- Cas : M1, M2 · Priorité : P2 · Vérification : M
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protocoles-evaluation](../specs/protocoles-evaluation.md#signes-étape-6)
+
+### PER-16 — Signes adressés à Cozmo
+Cozmonaute ne doit tenir compte d'un signe que si la personne est tournée vers lui (orientation du visage et du corps),
+pour ignorer les personnes qui signent entre elles.
+- Cas : M1, M3 · Priorité : P2 · Vérification : M
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protocoles-evaluation](../specs/protocoles-evaluation.md#signes-étape-6)
+
+### PER-17 — Cadrage de la personne qui signe
+Quand quelqu'un signe face à lui, Cozmo doit cadrer le visage et l'espace des mains (tête relevée, petit recul dans
+les limites) et signaler dans l'interface quand les mains sortent du champ.
+- Cas : M3, M1 · Priorité : P2 · Vérification : R, M
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
+
+### PER-18 — Lettres de l'alphabet
+Cozmonaute doit reconnaître les lettres statiques de l'alphabet de la LSF, une main à moins de 40 cm, et les afficher
+une à une.
+- Cas : M4 · Priorité : P3 · Vérification : M
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protocoles-evaluation](../specs/protocoles-evaluation.md#lettres-de-lalphabet-exploratoire)
+
+### PER-19 — Points des mains et gestes tout faits
+Cozmonaute doit obtenir à chaque image les points des mains (et, pour les signes, du corps et des lèvres) et les
+gestes tout faits (paume ouverte, poing, pouce levé, index levé), avec MediaPipe ou une alternative équivalente.
+- Cas : C1, C2, C3, D1, K3, M1 · Priorité : P2 · Vérification : T, M
+- Faisabilité : M ([mediapipe](../faisabilite/mediapipe.md)) · Spec : —
+
+### PER-20 — Stop ou main tendue
+Une paume ouverte immobile et levée doit valoir « stop » ; une paume qui avance vers Cozmo, une main tendue ; dans le
+doute, Cozmo s'arrête.
+- Cas : C1, C3 · Priorité : P1 · Vérification : T, M
+- Faisabilité : M ([mediapipe](../faisabilite/mediapipe.md)) · Spec : —

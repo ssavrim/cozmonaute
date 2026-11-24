@@ -45,3 +45,14 @@ L'interface doit lancer les jeux débloqués et donner le signal « c'est bon »
 L'interface doit guider l'enregistrement des gestes (démonstrations, essai, suppression).
 - Cas : C3 · Priorité : P2 · Vérification : T, I
 - Faisabilité : M ([vision](../faisabilite/vision.md)) · Spec : —
+
+### IHM-09 — Apprendre et voir les signes
+L'interface doit guider l'apprentissage d'un signe (ce qu'il déclenche, 3 à 5 démonstrations, essai), lister les signes
+appris, permettre de les supprimer, et afficher le signe reconnu ou la question de confirmation.
+- Cas : M1, M2 · Priorité : P2 · Vérification : T, I
+- Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
+
+### IHM-10 — Lettres épelées
+L'interface doit afficher les lettres reconnues au fur et à mesure et permettre de corriger le mot.
+- Cas : M4 · Priorité : P3 · Vérification : T
+- Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —

@@ -34,3 +34,15 @@ Après une perte de liaison, Cozmonaute doit tout arrêter, puis reprendre humeu
 reconnexion.
 - Cas : J1, A2 · Priorité : P1 · Vérification : T
 - Faisabilité : F ([robot-capacites](../faisabilite/robot-capacites.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
+
+### NF-07 — Installation de MediaPipe
+La vision des mains doit s'installer comme dépendance optionnelle sans conflit avec l'OpenCV de PyCozmo, sur Linux,
+macOS et Windows, avec Python 3.12 et plus.
+- Cas : C1, C3, M1 · Priorité : P2 · Vérification : T
+- Faisabilité : C ([mediapipe](../faisabilite/mediapipe.md)) · Spec : —
+
+### NF-08 — Charge des signes
+Points des mains, du corps et des lèvres et reconnaissance des signes doivent tenir à 15 images/s sur un cœur de PC
+ordinaire, en plus des visages.
+- Cas : M1, M3 · Priorité : P2 · Vérification : M
+- Faisabilité : M ([mediapipe](../faisabilite/mediapipe.md)) · Spec : [protocoles-evaluation](../specs/protocoles-evaluation.md#charge-de-calcul-étape-0)
