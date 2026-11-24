@@ -98,6 +98,11 @@ s'appliquent partout : tout mouvement passe par la protection commune
 | L4 | Anniversaires et étapes | nouveau | 4 |
 | L5 | Débloquer jeux et tours | partiel | 7 |
 | L6 | Son journal de vie | nouveau | 3 |
+| **M** | **[Langue des signes](m-langue-des-signes.md)** | | |
+| M1 | Comprendre quelques signes | nouveau | 6 |
+| M2 | Lui apprendre un signe | nouveau | 6 |
+| M3 | Il remarque qu'on lui signe | nouveau | 6 |
+| M4 | Épeler avec l'alphabet | nouveau | exploratoire |
 
 ## Exigences et faisabilité
 
