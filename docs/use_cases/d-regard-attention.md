@@ -13,6 +13,9 @@
   partir de la position dans l'image, lissage ; latence mesurée (voie caméra,
   [`protocoles-evaluation.md`](../specs/protocoles-evaluation.md)).
 - **Étape** : 4 (après les mesures de latence de l'étape 0).
+- **Faisabilité** : C — les images du visage partent aujourd'hui avec environ 0,47 s d'avance (flux partagé avec le son)
+  ; il faut un mode « visage réactif » dans PyCozmo, sinon les yeux ne suivent que les mouvements lents
+  ([`regard.md`](../faisabilite/regard.md), [`latences.md`](../faisabilite/latences.md)).
 
 ## D2. La tête et le corps suivent ce qui sort du champ
 
@@ -28,6 +31,7 @@
 - **Sécurité** : nouveau chemin qui fait rouler le robot : il passe par la protection commune (vitesse faible,
   observation récente obligatoire, bords).
 - **À faire** : tout, après la protection commune. **Étape** : 4.
+- **Faisabilité** : C — protection commune d'abord ; le vide n'est surveillé qu'à l'avant.
 
 ## D4. Remarquer un changement
 

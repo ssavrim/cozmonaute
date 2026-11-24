@@ -15,6 +15,8 @@
 - **Situation** : la personne montre un objet d'une couleur et la nomme dans l'interface.
 - **Ce qu'on voit** : il la retrouve ensuite sur d'autres objets, et s'en réjouit ; il se trompe parfois au début.
 - **Étape** : 6.
+- **Faisabilité** : M — balance des blancs et éclairage font varier les teintes ; vocabulaire réduit aux couleurs qui
+  passent le protocole.
 
 ## H3. Voir ses progrès
 

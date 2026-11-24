@@ -13,6 +13,7 @@
 - **Existe** : réveil à la connexion (animation de réveil), visage procédural. **À faire** : séquence de naissance (sans
   roues tant que les bords ne sont pas connus), marqueur « déjà né » en mémoire, découverte du corps (H1).
 - **Étape** : 4 (elle s'appuie sur la mémoire des étapes 1 et 3).
+- **Faisabilité** : F — mémoire par robot par son numéro de série (MEM-01).
 
 ## A2. Réveil de tous les jours
 
@@ -20,7 +21,8 @@
 - **Ce qu'on voit** : il se réveille, cherche du regard, salue la personne s'il la reconnaît.
 - **Selon l'état** : humeur restaurée de la veille (décroissance appliquée) ; un réveil après une soirée où on l'a
   beaucoup secoué est plus calme.
-- **Existe** : réveil, salut d'un visage. **À faire** : états restaurés ([`etats-personnage.md`](../specs/etats-personnage.md)).
+- **Existe** : réveil, salut d'un visage. **À faire** : états restaurés
+  ([`etats-personnage.md`](../specs/etats-personnage.md)).
 - **Étape** : 1.
 
 ## A3. Retrouvailles après une longue absence

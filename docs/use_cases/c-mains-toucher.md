@@ -11,6 +11,8 @@
   l'a beaucoup secoué ; avec l'habitude, de moins en moins craintif.
 - **Sécurité** : approche de quelques centimètres au plus, bras lent, arrêt si la main disparaît ou bouge brusquement.
 - **À faire** : détection de la main (gestes, étape 0 puis 6). **Étape** : 6.
+- **Faisabilité** : M — main détectable jusqu'à environ 60 cm avec cette caméra ; au-delà, hors périmètre
+  ([`vision.md`](../faisabilite/vision.md)).
 
 ## C2. Taper dans la main avec son bras
 
@@ -18,6 +20,7 @@
 - **Ce qu'on voit** : Cozmo lève le bras et vient « taper » ; il se réjouit du contact (le choc se voit dans
   l'accéléromètre du robot).
 - **À faire** : geste reconnu, détection du contact, réaction. **Étape** : 6.
+- **Faisabilité** : M — détection du contact par le bras à mesurer ([`cubes.md`](../faisabilite/cubes.md)).
 
 ## C3. Gestes appris : stop, viens, tourne
 
@@ -26,13 +29,19 @@
   pivoter.
 - **Sécurité** : « stop » est un arrêt comme les autres ; un geste ne lève jamais le verrou d'Arrêt.
 - **À faire** : tout. **Étape** : 6.
+- **Faisabilité** : M — 3 à 5 gestes jusqu'à 60 cm, d'après les résultats publiés d'apprentissage sur une démonstration
+  ([`vision.md`](../faisabilite/vision.md)).
 
 ## C4. Être touché
 
-- **Existe** : réaction à un toucher (tapotement sur le robot).
-- **À faire** : content si le calme est haut, agacé après des touchers répétés. **Étape** : 1.
+- **Situation** : on lui tapote la tête ou le dos.
+- **Ce qu'on voit** : il se tourne, content si son calme est haut, agacé après des tapes répétées.
+- **Contrainte** : Cozmo ne sent pas une caresse : seule une tape franche, quand il est immobile, est détectée par son
+  accéléromètre (vérifié sur un robot ; son capteur de toucher du dos lit toujours 0).
+- **Existe** : réaction à une tape. **À faire** : réaction selon le calme. **Étape** : 1.
 
 ## C5. Être soulevé, porté, retourné
 
 - **Existe** : réactions à la chute, au soulèvement, au port prolongé, à chaque orientation, à la repose.
-- **À faire** : ces événements font baisser le calme ([`etats-personnage.md`](../specs/etats-personnage.md)). **Étape** : 1.
+- **À faire** : ces événements font baisser le calme ([`etats-personnage.md`](../specs/etats-personnage.md)). **Étape**
+  : 1.

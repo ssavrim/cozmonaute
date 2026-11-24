@@ -25,3 +25,13 @@
 
 - **Existe** : une séquence décrite en langage naturel est transformée en étapes JSON reconnues, puis exécutée dans les
   limites (128 étapes, 60 s), sans image de la caméra envoyée au LLM.
+
+## I5. Rencontrer un autre Cozmo
+
+- **Situation** : deux robots, chacun avec son Cozmonaute, sur la même table (exploratoire).
+- **Ce qu'on voit** : ils se remarquent, s'observent, se « saluent » ; avec le temps, ils deviennent familiers.
+- **Contrainte** : un Cozmo ne se reconnaît pas comme les marqueurs des cubes ; il faut soit un repère visuel posé
+  sur l'autre robot, soit un échange entre les deux Cozmonaute sur le réseau local.
+- **À faire** : tout. **Étape** : exploratoire, après l'étape 9.
+- **Faisabilité** : C — chaque Cozmo est son propre point d'accès à la même adresse : deux PC, ou deux interfaces Wi-Fi
+  isolées ([`multi-robots.md`](../faisabilite/multi-robots.md)).

@@ -22,8 +22,11 @@
 - **Situation** : quelqu'un tapote ou secoue un cube pendant que Cozmo fait autre chose.
 - **Ce qu'on voit** : il sursaute, se tourne vers le cube ; s'il était en train de jouer, il s'en réjouit au contraire.
 - **Selon l'état** : sursaut plus fort si le calme est bas ; habituation si on recommence souvent.
-- **Existe** : réaction à un cube manipulé (tapé ou bougé). **À faire** : distinguer tapé, secoué, retourné selon le banc
+- **Existe** : réaction à un cube manipulé (tapé ou bougé). **À faire** : distinguer tapé, secoué, retourné selon le
+  banc
   d'essai de l'étape 0 ; sursaut et habituation. **Étape** : 4.
+- **Faisabilité** : M — tapé et retourné viennent du robot ; secoué et lâché à valider au banc ; « soulevé » seulement
+  s'il se distingue de « glissé » ([`cubes.md`](../faisabilite/cubes.md)).
 
 ## E4. Le cube qu'on lui prend
 
@@ -46,3 +49,5 @@
 
 - **Ce qu'on voit** : il pose un cube sur un autre et vérifie le résultat.
 - **Étape** : 8, exploratoire.
+- **Faisabilité** : C — le matériel sait prendre un cube ; tout dépend de la précision de pose sous 30 cm
+  ([`cubes.md`](../faisabilite/cubes.md)).
