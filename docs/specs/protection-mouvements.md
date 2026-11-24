@@ -38,7 +38,8 @@ arrête les moteurs (le bail de 0,6 s des commandes de roues reste en plus côt�
 | `animation` | 4 | animation jouée avec ses mouvements de roues (aujourd'hui aucune : `motion=False`) |
 | `apprentissage` | 5 | essais d'apprentissage moteur |
 
-Un seul mouvement est actif. Une demande de priorité plus forte interrompt le mouvement en cours (qui reçoit la raison) ;
+Un seul mouvement est actif. Une demande de priorité plus forte interrompt le mouvement en cours (qui reçoit la raison)
+;
 une demande de priorité égale ou plus faible est refusée tant qu'il dure.
 
 ## Contrôles

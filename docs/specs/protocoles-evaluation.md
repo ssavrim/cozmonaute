@@ -103,6 +103,72 @@ Chaque sous-compétence a son critère sur 20 essais nouveaux avant de passer à
 
 Toute chute de cube hors de la table arrête la série.
 
+## Visages (étapes 0 et 4)
+
+- **Personnes** : toutes celles du foyer enregistrées (séance A) ; au moins 3 personnes non enregistrées.
+- **Test** (séance B, un autre jour) : 0,5, 1 et 1,5 m ; face et trois quarts ; 3 éclairages ; 20 passages par
+  personne et condition.
+- **Mesures** : détection par distance ; reconnaissance des personnes enregistrées ; inconnus classés « inconnu » ;
+  confusions entre personnes enregistrées.
+- **Critère** : détection ≥ 0,95 jusqu'à 1,5 m ; jusqu'à 1 m, reconnaissance ≥ 0,9, inconnus rejetés ≥ 0,95, confusion
+  entre personnes enregistrées ≤ 0,02. En dessous, la reconnaissance est réservée à 0,5 m et INT-01 / INT-02 sont
+  revus.
+- **Vie privée** : aucune empreinte d'un participant non enregistré n'est conservée après l'essai (inspection du
+  dossier des visages).
+
+## Main tendue (étape 0)
+
+Avec le protocole des gestes : 20 mains tendues qui approchent de 60 à 30 cm, 20 mains qui passent sans approcher,
+20 mains fermées. **Critère** : main tendue détectée ≥ 0,9, au plus 1 détection à tort sur les 40 autres.
+
+## Regard (étape 4)
+
+- **Mesure** : vidéo à 60 images/s de l'écran de Cozmo et d'un doigt qui bouge devant la caméra ; retard entre le
+  mouvement du doigt et celui des yeux, 30 mouvements, avec et sans le mode visage réactif.
+- **Critère** : retard ≤ 250 ms au 95e centile sans son en cours, avec le mode réactif ; son toujours fluide quand un
+  son démarre juste après (10 essais, aucun trou audible). Sinon, suivi des yeux réservé aux cibles lentes (REG-04).
+
+## Écoute du nom (étape 4)
+
+- **Mesure** : 50 appels du nom par 2 personnes, à 1 et 3 m du micro ; 1 heure de conversation ordinaire et de
+  télévision sans le nom.
+- **Critère** : nom reconnu ≥ 0,85 à 1 m ; au plus 1 détection à tort par heure. Aucun paquet réseau émis par la
+  reconnaissance pendant l'essai (contrôle du trafic).
+
+## Couleurs (étape 6)
+
+5 couleurs franches (rouge, vert, bleu, jaune, blanc) sur 3 objets chacune, à 20 et 40 cm, sous 3 éclairages, 10
+présentations par cas. **Critère** : ≥ 0,85 par couleur ; sinon le vocabulaire est réduit aux couleurs qui passent.
+
+## Objet en mouvement (étape 4)
+
+Robot immobile : 20 objets sans marqueur déplacés devant la caméra entre 20 et 60 cm ; 10 minutes sans mouvement
+(lumière qui varie, personne qui passe au loin). **Critère** : objet suivi au moins 2 s dans ≥ 0,8 des essais ; au plus
+2 déclenchements à tort sur les 10 minutes.
+
+## Contact du bras (étape 6)
+
+20 contacts d'une main ou d'un poing avec le bras qui se lève lentement, 20 levées sans contact. **Critère** : contact
+détecté ≥ 0,9, au plus 1 à tort ; le bras redescend en moins de 300 ms après le contact.
+
+## Charge de calcul (étape 0)
+
+Sur le PC de la personne : charge d'un cœur et images traitées par seconde avec visages, main, marqueurs et suivi
+actifs,
+5 minutes. **Critère** : ≥ 14 images/s traitées, cœur le plus chargé ≤ 80 %. Sinon, alternance des détecteurs (une
+image sur deux pour la main) puis nouvelle mesure.
+
+## Précision des poses (étape 0)
+
+Un cube posé à des positions connues (règle) à 20, 30, 40 et 60 cm, de face et à 45°, 10 mesures par position.
+**Résultat** : erreur de position et de hauteur par distance et par angle, qui fixe les coefficients d'incertitude du
+modèle du monde et la distance maximale d'approche pour empiler.
+
+## Fréquences et débits (étape 0)
+
+Fréquence des états du robot, débit de l'accéléromètre des cubes et délai d'arrivée des images, mesurés sur 5 minutes ;
+ils servent de base aux objectifs de latence.
+
 ## Boucle de continuité
 
 Pour chaque scénario de [`boucle-continuite.md`](boucle-continuite.md), 10 répétitions sur robot avec la mémoire et

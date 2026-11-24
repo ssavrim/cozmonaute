@@ -82,7 +82,8 @@ modifie pas lui-même. Les événements sont appliqués par `RobotSession`.
 3. **Délais.** `CUBE_PLAY_COOLDOWN` (90 s) est multiplié par `1 − 0,5 × envie de jouer`, borné à [45, 180] s ; le repos
    entre deux explorations est multiplié par `1 − 0,3 × confiance`, borné à [0,7, 1,5] fois sa valeur.
 4. **Hésitation.** Quand la confiance est sous −0,3, une activité avec les roues décidée par le compagnon
-   (`look_for_cube`, `play_cube`, `explore`) est précédée d'une réaction d'hésitation ; sous −0,6, elle est remplacée par
+   (`look_for_cube`, `play_cube`, `explore`) est précédée d'une réaction d'hésitation ; sous −0,6, elle est remplacée
+   par
    cette réaction et reportée de 60 s.
 5. **Calme.** Quand le calme est sous −0,5 : plus d'exploration ni de recherche de personne, les réactions au toucher
    prennent les variantes agacées, jusqu'à ce que le calme remonte au-dessus de −0,2.
@@ -99,12 +100,32 @@ Toutes ces valeurs sont des constantes de `brain.py`, réglables, et testées au
   mobile, thèmes).
 - Chaque événement appliqué est consigné dans le journal avec son effet.
 
+## Tempérament
+
+Les humeurs durent des minutes ; le **tempérament** dure des semaines. Il traduit la façon dont on s'occupe de Cozmo
+(cas K4) et ne punit jamais.
+
+| Trait | Nourri par | Effet (poids multiplié par `1 + 0,25 × trait`) |
+|-------|-----------|-----------------------------------------------|
+| Affectueux | tapes et félicitations, visages connus souvent vus | `greet`, rester près de la personne, cadeaux |
+| Joueur | jeux joués et gagnés, invitations acceptées | `play`, caprices de jeu, délai de jeu |
+| Curieux | nouveautés vues (objets, visages, lieux), découvertes | exploration, examen d'un cube, attention au mouvement |
+| Prudent | soulèvements, secousses, retournements, sursauts | variantes méfiantes, recul devant une main, hésitation |
+
+- Chaque trait est une **moyenne glissante sur 14 jours** des événements qui le nourrissent, normalisée dans [0, 1] et
+  rapportée à la moyenne des quatre (un trait n'est fort que relativement aux autres).
+- Les traits évoluent d'au plus 0,05 par jour : un changement de façon de faire se voit en une à deux semaines.
+- Effet deux fois plus faible que les humeurs ; à traits égaux, aucun effet.
+- L'interface montre les traits et ce qui les a nourris ; aucun libellé négatif.
+- Les traits ne décroissent pas pendant une absence ni pendant le mode vacances.
+
 ## Persistance
 
-Valeur et âge de chaque état sont enregistrés dans la mémoire (table `etats`, voir [`memoire.md`](memoire.md)) à
-l'arrêt du compagnon, à la fermeture et toutes les 60 s. Au démarrage, ils sont restaurés et le temps écoulé hors
-ligne (horloge murale) est ajouté à l'âge, donc la décroissance s'applique. Après plus de 24 h d'absence, les états
-repartent de zéro.
+Valeur et âge de chaque humeur, valeur de chaque trait et niveau de chaque besoin sont enregistrés dans la mémoire du
+robot (table `etats`, voir [`memoire.md`](memoire.md)) à l'arrêt du compagnon, à la fermeture et toutes les 60 s. Au
+démarrage, ils sont restaurés et le temps écoulé hors ligne (horloge murale) est ajouté à l'âge des humeurs, donc la
+décroissance s'applique. Après plus de 24 h d'absence, les humeurs repartent de zéro et les besoins d'un niveau moyen ;
+le tempérament ne change pas. En mode vacances, tout est figé jusqu'au retour.
 
 ## Tests hors robot
 
@@ -118,4 +139,6 @@ repartent de zéro.
 
 - Toutes les valeurs numériques sont initiales et seront réglées par l'essai.
 - Afficher une humeur simple (content, triste) dérivée des états ?
-- Lien avec les besoins de PyCozmo (`pycozmo.needs`, énergie et jeu) : pas en v1.
+- Besoins (`pycozmo.needs` : repos, jeu, entretien) : après la v1, voir l'exigence PERS-04.
+- Tempérament : effet perçu à évaluer avec la personne après quelques semaines (étude
+  [`personnage.md`](../faisabilite/personnage.md)).

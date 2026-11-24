@@ -10,8 +10,10 @@ décision du compagnon qui change grâce à un souvenir (voir [`boucle-continuit
 
 ## Principes
 
-- **Locale** : un fichier SQLite, `~/.local/share/cozmo-console/memoire.sqlite`, à côté des visages et de la
-  progression, en permissions utilisateur seules (0600). Rien ne quitte la machine, sauf ce qu'un assistant lit par
+- **Locale et par robot** : un fichier SQLite par robot, `~/.local/share/cozmo-console/memoire-<numéro de série>.sqlite`
+  (numéro reçu à la connexion par PyCozmo), à côté des visages et de la progression, en permissions utilisateur seules
+  (0600). Changer de robot change de mémoire ; un robot sans fichier vit sa naissance. Rien ne quitte la machine, sauf
+  ce qu'un assistant lit par
   MCP.
 - **Un seul écrivain** : Cozmonaute. Le serveur MCP ouvre le fichier en lecture seule et ne se connecte jamais au robot.
 - **Provenance** : chaque fait garde sa source, sa date, sa confiance et sa **nature** : observation du robot, déduction
@@ -46,7 +48,18 @@ décision du compagnon qui change grâce à un souvenir (voir [`boucle-continuit
 
 ### `etats`
 
-Valeur, âge et date d'enregistrement des états du personnage ([`etats-personnage.md`](etats-personnage.md)).
+Humeurs (valeur, âge), traits du tempérament, niveaux des besoins, avec leur date d'enregistrement
+([`etats-personnage.md`](etats-personnage.md)).
+
+### `vie`
+
+Une ligne : date de naissance, nom donné à Cozmo, stade actuel et date d'entrée, mode vacances (depuis quand), heure de
+coucher.
+
+### `jalons` (journal de vie)
+
+Date, type (`naissance`, `premier_visage`, `premier_cube`, `anniversaire`, `stade`, `competence`, `personne`), sujet,
+texte court ; photo seulement si la personne l'a acceptée au moment de la prise (fichier local, chemin dans la ligne).
 
 ### `competences` (étape 7 et suivantes)
 
@@ -86,7 +99,7 @@ Depuis l'interface (Réglages), avec confirmation :
 
 | Portée | Effet |
 |--------|-------|
-| Tout | toutes les tables vidées, y compris les états |
+| Tout | toutes les tables vidées, y compris les états, la vie et les jalons : la prochaine connexion rejoue la naissance |
 | Une personne | événements et faits de ce sujet ; le visage enregistré est supprimé ou gardé selon le choix affiché |
 | Avant une date | événements et faits créés avant cette date |
 
