@@ -22,6 +22,24 @@ cherche, s'en souvient, et la fois suivante il ne réagit plus de la même faço
 l'impression de continuité, avant les compétences de manipulation les plus incertaines.
 Spécification : [`boucle-continuite.md`](specs/boucle-continuite.md).
 
+## Cas d'utilisation
+
+Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`CAS-UTILISATION.md`](CAS-UTILISATION.md) : 43 cas en
+dix thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée.
+
+| Thème | Exemples |
+|-------|----------|
+| Naissance et vie quotidienne | premier éveil comme une naissance ; réveil de tous les jours ; retrouvailles après une absence |
+| Personnes | visage connu : curieux et enjoué ; visage inconnu : méfiant et timide, puis apprivoisé ; faire connaissance |
+| Mains et toucher | main tendue : peur ou curiosité ; taper dans la main avec son bras ; gestes stop, viens, tourne |
+| Regard et attention | les yeux suivent un doigt à l'écran ; la tête puis le corps suivent ; suivre un objet en roulant |
+| Cubes | découvrir un cube ; s'y connecter et choisir sa couleur ; sursauter quand on le tapote ou le secoue |
+| Jeux | cache-cache du cube ; réveille-moi en secouant le cube ; suite de couleurs |
+| Espace | explorer sans tomber ; se retrouver après avoir été déplacé |
+| Apprentissage et progrès | découvrir son corps ; apprendre une couleur ; voir ses progrès |
+| Mémoire et assistant | se souvenir de ce qu'on a fait ensemble ; interroger sa mémoire ; faire oublier, faire renaître |
+| Sécurité visible | Arrêt, bord de table, batterie |
+
 ## Décisions prises
 
 1. **Gestes de la main** : par la caméra de Cozmo (pas de webcam). Petit vocabulaire, appris sur la personne ; pas de
@@ -75,7 +93,12 @@ Vérifié dans le code au 24 novembre 2026 :
   interruption sur observations périmées. [`protection-mouvements.md`](specs/protection-mouvements.md)
 - **Cubes** : secoué, retourné, lâché, et peut-être soulevé, si le banc d'essai montre que ces situations se
   distinguent. Piles : seulement après une position 3D des cubes validée, avec des contre-exemples.
-- **Gestes** : 5 à 8 gestes statiques, enrôlement personnalisé, seuil de rejet. Spécification après l'étape 0.
+- **Gestes** : 5 à 8 gestes statiques (dont la main tendue), enrôlement personnalisé, seuil de rejet. Spécification
+  après l'étape 0.
+- **Regard** : les yeux du visage procédural suivent un objet ou un doigt dans l'image, puis la tête et le corps
+  prennent le relais ; demande une détection à chaque image et une latence mesurée.
+- **Premier éveil** : une naissance jouée une fois par robot, sans roues, suivie de la découverte de son corps ; demande
+  une mémoire rangée par robot.
 - **Couleurs** : apprentissage progressif d'un vocabulaire (une couleur reconnue, puis retrouvée dans d'autres
   situations).
 - **Apprendre son corps** : d'abord une poussée courte du cube ; l'empilement reste exploratoire, découpé en
@@ -91,7 +114,7 @@ Les protocoles et seuils de toutes les évaluations sont dans [`protocoles-evalu
 | 1 | Boucle complète v1 : états du personnage, mémoire minimale, modèle du monde des cubes | après redémarrage, une expérience passée modifie une décision du compagnon (scénarios de `boucle-continuite.md`) |
 | 2 | Modèle du monde v1 | « Je l'ai vu ici il y a 2 min ; il a bougé depuis ; je dois le chercher » : aucune position affirmée qui n'a pas été vue ; invalidation au soulèvement et au changement de repère |
 | 3 | Mémoire v1 + outils MCP de lecture | l'assistant retrouve un événement avec sa source, sa date et sa confiance ; effacement vérifié dans sa portée ; une interprétation n'est jamais relue comme une observation |
-| 4 | Réactions aux signaux du cube validés à l'étape 0, variées selon l'état | chaque signal retenu déclenche sa réaction ; déclenchements intempestifs mesurés sous le seuil |
+| 4 | Réactions vivantes : signaux du cube validés à l'étape 0, visages connus et inconnus, regard qui suit, premier éveil, nouveaux jeux ; suivre en roulant après la protection commune | chaque signal retenu déclenche sa réaction, déclenchements intempestifs sous le seuil ; les yeux suivent un doigt avec la latence mesurée |
 | 5 | Piles : position 3D des cubes, puis relation « sur » | pile de 2 détectée ; contre-exemples (alignés dans l'image mais éloignés, cube tenu au-dessus d'un autre) rejetés aux seuils fixés |
 | 6 | Gestes statiques personnalisés ; vocabulaire de couleurs | évaluation sur une autre séance que l'enrôlement, avec gestes inconnus, mouvements de main ordinaires et plusieurs éclairages |
 | 7 | Poussée courte apprise | le modèle appris bat une règle fixe sur des essais nouveaux ; déplacement du cube mesuré par la caméra ; essais bornés en nombre et en durée |
