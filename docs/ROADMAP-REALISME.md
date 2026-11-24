@@ -24,7 +24,7 @@ Spécification : [`boucle-continuite.md`](specs/boucle-continuite.md).
 
 ## Cas d'utilisation
 
-Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`CAS-UTILISATION.md`](CAS-UTILISATION.md) : 43 cas en
+Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 43 cas en
 dix thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée.
 
 | Thème | Exemples |
