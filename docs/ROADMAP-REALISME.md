@@ -24,10 +24,10 @@ Spécification : [`boucle-continuite.md`](specs/boucle-continuite.md).
 
 ## Cas d'utilisation
 
-Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 58 cas en
-douze thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée. Ils sont couverts par 118
+Ce que la personne vit avec Cozmo, cas par cas, est décrit dans [`use_cases/`](use_cases/README.md) : 62 cas en
+treize thèmes, avec ce qui existe déjà, ce qui reste à faire et l'étape concernée. Ils sont couverts par 136
 [exigences](exigences/README.md) vérifiables, dont la faisabilité est étudiée dans [`faisabilite/`](faisabilite/README.md)
-(bilan dans la [traçabilité](exigences/tracabilite.md) : aucune exigence non faisable, 12 sous condition, 21 à
+(bilan dans la [traçabilité](exigences/tracabilite.md) : aucune exigence non faisable, 15 sous condition, 31 à
 mesurer).
 
 | Thème | Exemples |
@@ -42,13 +42,15 @@ mesurer).
 | Apprentissage et progrès | découvrir son corps ; apprendre une couleur ; voir ses progrès |
 | Mémoire et assistant | se souvenir de ce qu'on a fait ensemble ; interroger sa mémoire ; faire oublier, faire renaître |
 | Sécurité visible | Arrêt, bord de table, batterie |
+| Langue des signes | comprendre quelques signes de LSF ; lui apprendre un signe et son signe nominal ; il remarque qu'on lui signe ; épeler (exploratoire) |
 | Soins et besoins | se reposer, jouer, être entretenu ; caprices ; le féliciter ; un tempérament qui se façonne ; absence sans culpabilité ; vacances |
 | Le temps qui passe | âge et stades ; apprendre à parler ; rythme de la journée ; anniversaires ; jeux débloqués ; journal de vie |
 
 ## Décisions prises
 
-1. **Gestes de la main** : par la caméra de Cozmo (pas de webcam). Petit vocabulaire, appris sur la personne ; pas de
-   promesse de « comprendre une langue des signes ».
+1. **Gestes de la main et signes** : par la caméra de Cozmo (pas de webcam). Petit vocabulaire de gestes, et quelques
+   signes isolés de la LSF, appris avec la personne qui signe et choisis avec des personnes sourdes ; jamais présenté
+   comme une traduction de la LSF.
 2. **Mémoire** : locale. Un assistant LLM peut la **consulter** (lecture seule via MCP) ; Cozmonaute reste seul à
    écrire, et ce qu'il a observé reste distinct de ce qu'il déduit ou de ce qu'un assistant interprète.
 3. **États du personnage** : quelques états qui durent et s'expliquent, introduits tôt, avec la mémoire.
@@ -102,6 +104,10 @@ Vérifié dans le code au 24 novembre 2026 :
   distinguent. Piles : seulement après une position 3D des cubes validée, avec des contre-exemples.
 - **Gestes** : 5 à 8 gestes statiques (dont la main tendue), enrôlement personnalisé, seuil de rejet. Spécification
   après l'étape 0.
+- **Langue des signes** : 10 à 20 signes isolés de LSF appris avec la personne, signes adressés à Cozmo seulement,
+  cadrage de la personne ; lettres de l'alphabet en exploratoire ; avec MediaPipe pour les points des mains et du corps
+  (voir [`faisabilite/langue-des-signes.md`](faisabilite/langue-des-signes.md) et
+  [`faisabilite/mediapipe.md`](faisabilite/mediapipe.md)).
 - **Regard** : les yeux du visage procédural suivent un objet ou un doigt dans l'image, puis la tête et le corps
   prennent le relais ; demande une détection à chaque image et une latence mesurée.
 - **Premier éveil** : une naissance jouée une fois par robot, sans roues, suivie de la découverte de son corps ; demande
@@ -124,7 +130,7 @@ Les protocoles et seuils de toutes les évaluations sont dans
 | 3 | Mémoire v1 + outils MCP de lecture | l'assistant retrouve un événement avec sa source, sa date et sa confiance ; effacement vérifié dans sa portée ; une interprétation n'est jamais relue comme une observation |
 | 4 | Réactions vivantes : signaux du cube validés à l'étape 0, visages connus et inconnus, regard qui suit (après le mode « visage réactif » de PyCozmo), premier éveil, stades, parole, besoins, caprices, tempérament, nouveaux jeux ; suivre en roulant après la protection commune | chaque signal retenu déclenche sa réaction, déclenchements intempestifs sous le seuil ; les yeux suivent un doigt avec un retard mesuré sous 250 ms |
 | 5 | Piles : position 3D des cubes, puis relation « sur » | pile de 2 détectée ; contre-exemples (alignés dans l'image mais éloignés, cube tenu au-dessus d'un autre) rejetés aux seuils fixés |
-| 6 | Gestes statiques personnalisés ; vocabulaire de couleurs | évaluation sur une autre séance que l'enrôlement, avec gestes inconnus, mouvements de main ordinaires et plusieurs éclairages |
+| 6 | Gestes statiques personnalisés ; vocabulaire de couleurs ; quelques signes de LSF (co-conçus avec des personnes sourdes) | évaluation sur une autre séance que l'enrôlement, avec gestes inconnus, mouvements de main ordinaires et plusieurs éclairages ; signes reconnus et rejetés aux seuils, au plus 1 réaction à tort par 10 min de conversation entre personnes |
 | 7 | Poussée courte apprise | le modèle appris bat une règle fixe sur des essais nouveaux ; déplacement du cube mesuré par la caméra ; essais bornés en nombre et en durée |
 | 8 | Empilement (exploratoire), compétence par compétence : approche, alignement, prise, pose, vérification | chaque sous-compétence validée avant la suivante ; arrêt du chantier possible à chaque palier |
 | 9 | Mémoire épisodique riche, réflexion de l'assistant (marquée comme interprétation) ; extraction vers PyCozmo | modules stables déplacés avec leurs tests |

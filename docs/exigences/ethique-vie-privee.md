@@ -47,3 +47,27 @@ Une photo n'entre au journal de vie qu'avec l'accord explicite de la personne au
 Toutes les fonctions, sauf l'assistant LLM optionnel, doivent fonctionner sans connexion à un service distant.
 - Cas : A1, I2, B8 · Priorité : P1 · Vérification : T, I
 - Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : —
+
+### ETH-09 — Jamais présenté comme traducteur
+Cozmonaute ne doit jamais présenter Cozmo comme comprenant ou traduisant la LSF : on parle de « signes appris », jamais
+pour une communication importante, et l'interface le rappelle à l'apprentissage du premier signe.
+- Cas : M1, M4 · Priorité : P1 · Vérification : I
+- Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
+
+### ETH-10 — Données des signes
+Seuls les points des mains, du corps et des lèvres sont gardés pour les signes appris, jamais la vidéo, localement, avec
+l'accord de la personne qui signe ; ils sont effaçables avec la personne.
+- Cas : M2 · Priorité : P1 · Vérification : T, I
+- Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [memoire](../specs/memoire.md)
+
+### ETH-11 — Co-conception avec des personnes sourdes
+Le vocabulaire de départ, la mise en scène des réactions et les textes de l'interface liés aux signes doivent être
+choisis et relus avec des personnes sourdes signantes avant d'être figés.
+- Cas : M1, M2, M3 · Priorité : P1 · Vérification : I
+- Faisabilité : C ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
+
+### ETH-12 — Pas d'envoi réseau par la vision
+Les bibliothèques de vision (dont MediaPipe) ne doivent émettre aucune connexion réseau pendant l'usage ; les modèles
+sont téléchargés une fois à l'installation et vérifiés.
+- Cas : C1, C3, M1, D1 · Priorité : P1 · Vérification : M
+- Faisabilité : C ([mediapipe](../faisabilite/mediapipe.md)) · Spec : —

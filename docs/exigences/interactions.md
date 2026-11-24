@@ -77,3 +77,27 @@ Deux Cozmonaute doivent pouvoir s'annoncer sur le réseau local et échanger la 
 repère visuel posé sur chaque robot permet de se reconnaître.
 - Cas : I5 · Priorité : P3 · Vérification : R
 - Faisabilité : C ([multi-robots](../faisabilite/multi-robots.md)) · Spec : —
+
+### INT-14 — Réagir aux signes
+Chaque signe appris doit déclencher sa réaction (saluer, jouer, recommencer, s'arrêter, venir, dormir, se réjouir) ;
+FINI et STOP arrêtent comme Arrêt sans lever le verrou ; VIENS reste dans les limites de la protection commune.
+- Cas : M1 · Priorité : P2 · Vérification : T, R
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
+
+### INT-15 — Signe douteux
+Sur un signe reconnu avec un score sous le seuil, Cozmo doit pencher la tête et l'interface demander confirmation ; il
+n'agit pas sur un signe douteux, sauf un arrêt, toujours exécuté.
+- Cas : M1 · Priorité : P1 · Vérification : T
+- Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
+
+### INT-16 — Signe nominal
+La personne doit pouvoir enregistrer le signe nominal de Cozmo et le sien ; Cozmo se tourne vers qui signe son nom, et
+salue une personne par la réaction liée à son signe nominal.
+- Cas : M2, M3, B8 · Priorité : P3 · Vérification : T, R
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
+
+### INT-17 — Attention à la personne qui signe
+Quand une personne se met à signer face à lui, Cozmo doit interrompre une activité non prioritaire et la regarder
+signer, comme pour un appel par son nom.
+- Cas : M3 · Priorité : P2 · Vérification : T, R
+- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —

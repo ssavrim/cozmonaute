@@ -154,9 +154,9 @@ détecté ≥ 0,9, au plus 1 à tort ; le bras redescend en moins de 300 ms apr�
 ## Charge de calcul (étape 0)
 
 Sur le PC de la personne : charge d'un cœur et images traitées par seconde avec visages, main, marqueurs et suivi
-actifs,
-5 minutes. **Critère** : ≥ 14 images/s traitées, cœur le plus chargé ≤ 80 %. Sinon, alternance des détecteurs (une
-image sur deux pour la main) puis nouvelle mesure.
+actifs, 5 minutes, puis avec les points du corps et des lèvres pour les signes ; pendant ce temps, aucune connexion
+réseau ne doit partir des bibliothèques de vision (contrôle du trafic, ETH-12). **Critère** : ≥ 14 images/s traitées,
+cœur le plus chargé ≤ 80 %. Sinon, alternance des détecteurs (une image sur deux pour la main) puis nouvelle mesure.
 
 ## Précision des poses (étape 0)
 
@@ -168,6 +168,27 @@ modèle du monde et la distance maximale d'approche pour empiler.
 
 Fréquence des états du robot, débit de l'accéléromètre des cubes et délai d'arrivée des images, mesurés sur 5 minutes ;
 ils servent de base aux objectifs de latence.
+
+## Signes (étape 6)
+
+- **Préalable** : vocabulaire et réactions choisis avec des personnes sourdes signantes (ETH-11) ; chaque participant
+  donne son accord pour l'usage des points de ses signes.
+- **Apprentissage** : séance A, chaque personne qui signe enregistre les signes du vocabulaire (3 à 5 démonstrations).
+- **Test** : séance B, un autre jour, 3 éclairages, à 0,6, 0,8 et 1 m, personne assise face à Cozmo ; 20 occurrences de
+  chaque signe, isolées ; 40 signes hors vocabulaire ; **10 minutes de conversation en LSF entre deux personnes**, à
+  côté de Cozmo, sans s'adresser à lui ; 10 minutes de gestes ordinaires.
+- **Mesures** : reconnaissance par signe et par distance ; rejet des signes hors vocabulaire ; réactions à tort pendant
+  la conversation et les gestes ; part des cas où les mains sortent du champ.
+- **Critère** : reconnaissance ≥ 0,9 et rejet ≥ 0,9 jusqu'à la distance retenue ; au plus 1 réaction à tort par
+  10 minutes de conversation entre personnes ; sinon le vocabulaire est réduit aux signes qui passent, ou la distance
+  ramenée à celle qui passe.
+- **Avis** : les participants sourds jugent les réactions de Cozmo et les textes de l'interface (oui / à revoir).
+
+## Lettres de l'alphabet (exploratoire)
+
+Lettres statiques de l'alphabet de la LSF, main à 20 et 40 cm, 3 éclairages, 10 occurrences par lettre et par personne.
+**Critère** : ≥ 0,9 par lettre retenue ; les lettres confondues entre elles sont signalées et le cas reste exploratoire
+s'il en reste plus de 3.
 
 ## Boucle de continuité
 
