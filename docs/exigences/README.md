@@ -25,6 +25,7 @@ implémenté au-delà de ce qui est marqué « existe ». État au 24 novembre 2
 | [`securite.md`](securite.md) | SEC | protection commune, arrêt, bords, batterie |
 | [`perception.md`](perception.md) | PER | visages, mains, gestes, objets, couleurs, signaux des cubes, écoute du nom |
 | [`regard.md`](regard.md) | REG | yeux, tête et corps qui suivent, attention |
+| [`animation-son.md`](animation-son.md) | ANI | animations et sons propres : format, courbes, couches, variation, voix sans mots |
 | [`personnage.md`](personnage.md) | PERS | humeurs, tempérament, besoins, caprices, félicitations, habituation |
 | [`cycle-de-vie.md`](cycle-de-vie.md) | VIE | naissance, âge et stades, parole, rythme, anniversaires, absence, vacances |
 | [`interactions.md`](interactions.md) | INT | personnes, mains, toucher, cadeaux, nom, autre Cozmo |
