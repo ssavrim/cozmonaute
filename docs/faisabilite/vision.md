@@ -29,6 +29,9 @@ Avec une focale d'environ 288 px (calibration de Cozmonaute), un objet de largeu
 
 ## Mains et gestes (C1, C2, C3)
 
+Voir aussi l'étude dédiée [`mediapipe.md`](mediapipe.md) (installation, gestes tout faits, personnalisation, vie
+privée) et [`langue-des-signes.md`](langue-des-signes.md).
+
 - **MediaPipe Hand Landmarker** : un détecteur de paume (entrée 192×192) puis 21 points par main ; 17 ms par image sur
   le processeur d'un téléphone Pixel 6 ; en mode vidéo, le détecteur de paume ne repasse que si le suivi échoue. Avec
   l'image entière ramenée à 192 px, une paume à 60 cm fait ≈ 26 px : plausible ; à 1 m (≈ 16 px), douteux.

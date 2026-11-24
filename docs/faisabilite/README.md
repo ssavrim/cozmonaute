@@ -23,6 +23,8 @@ Chaque étude distingue ce qui est **vérifié** (dans le code, l'audit de PyCoz
 | [`robot-capacites.md`](robot-capacites.md) | Que sait réellement percevoir et faire le robot ? |
 | [`latences.md`](latences.md) | Combien de temps entre un événement et une réaction visible ? |
 | [`vision.md`](vision.md) | Visages, mains, gestes, objets, couleurs : que peut-on reconnaître avec cette caméra ? |
+| [`mediapipe.md`](mediapipe.md) | MediaPipe peut-il porter la main tendue, les gestes et les signes, dans Cozmonaute ? |
+| [`langue-des-signes.md`](langue-des-signes.md) | Quelques signes de LSF : que peut-on reconnaître, et comment le faire avec les personnes sourdes ? |
 | [`regard.md`](regard.md) | Les yeux peuvent-ils suivre un doigt de façon convaincante ? |
 | [`cubes.md`](cubes.md) | Que peut-on déduire des signaux des cubes, et les manipuler jusqu'à les empiler ? |
 | [`monde.md`](monde.md) | Comment savoir où sont les objets sans les voir, et avec quelle confiance ? |
