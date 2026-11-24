@@ -26,6 +26,7 @@ Chaque étude distingue ce qui est **vérifié** (dans le code, l'audit de PyCoz
 | [`mediapipe.md`](mediapipe.md) | MediaPipe peut-il porter la main tendue, les gestes et les signes, dans Cozmonaute ? |
 | [`langue-des-signes.md`](langue-des-signes.md) | Quelques signes de LSF : que peut-on reconnaître, et comment le faire avec les personnes sourdes ? |
 | [`regard.md`](regard.md) | Les yeux peuvent-ils suivre un doigt de façon convaincante ? |
+| [`animations-sons.md`](animations-sons.md) | Créer ses propres animations et sons, fluides et réalistes, sans les ressources de l'application ? |
 | [`cubes.md`](cubes.md) | Que peut-on déduire des signaux des cubes, et les manipuler jusqu'à les empiler ? |
 | [`monde.md`](monde.md) | Comment savoir où sont les objets sans les voir, et avec quelle confiance ? |
 | [`personnage.md`](personnage.md) | Humeurs, tempérament, besoins, caprices, croissance : quels modèles, quels pièges ? |

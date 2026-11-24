@@ -103,6 +103,14 @@ s'appliquent partout : tout mouvement passe par la protection commune
 | M2 | Lui apprendre un signe | nouveau | 6 |
 | M3 | Il remarque qu'on lui signe | nouveau | 6 |
 | M4 | Épeler avec l'alphabet | nouveau | exploratoire |
+| **N** | **[Expression : animations et sons propres](n-expression.md)** | | |
+| N1 | Vivant dès la première connexion | partiel | 1–4 |
+| N2 | Jamais deux fois la même chose | nouveau | 4 |
+| N3 | L'expression suit l'humeur et l'âge | nouveau | 4 |
+| N4 | Sa voix sans mots | nouveau | 4 |
+| N5 | Des transitions sans à-coups | nouveau | 4 |
+| N6 | Il annonce ce qu'il va faire et réagit au résultat | nouveau | 4 |
+| N7 | Créer ou modifier une animation ou un son | partiel | 4 |
 
 ## Exigences et faisabilité
 
