@@ -61,6 +61,11 @@ coucher.
 Date, type (`naissance`, `premier_visage`, `premier_cube`, `anniversaire`, `stade`, `competence`, `personne`), sujet,
 texte court ; photo seulement si la personne l'a acceptée au moment de la prise (fichier local, chemin dans la ligne).
 
+### `signes` et `gestes` (étape 6)
+
+Pour chaque signe ou geste appris : nom, ce qu'il déclenche, personne qui l'a enregistré, et les **points** des mains, du
+corps et des lèvres de chaque démonstration (jamais la vidéo). Effacés avec la personne.
+
 ### `competences` (étape 7 et suivantes)
 
 Nom, nombre d'essais et de réussites, paramètres appris (JSON borné), date. Vide en v1.
