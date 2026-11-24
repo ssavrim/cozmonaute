@@ -273,10 +273,12 @@ dependencies = [
 requires-dist = [
     { name = "dpkt" },
     { name = "flatbuffers", specifier = ">=2.0" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.2" },
     { name = "numpy" },
     { name = "opencv-contrib-python-headless", specifier = ">=4.12,<6" },
     { name = "pillow", specifier = ">=9.1" },
 ]
+provides-extras = ["mcp"]
 
 [package.metadata.requires-dev]
 dev = [
