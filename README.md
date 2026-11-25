@@ -246,6 +246,7 @@ Tests :
 ```bash
 uv run python -m unittest discover -s tests
 node tests/test_interface.js
+npm run check:js
 ```
 
 Pour ajouter une dépendance : `uv add <paquet>` (met à jour `pyproject.toml` et `uv.lock`).
@@ -257,6 +258,18 @@ L'interface utilise Tailwind CSS et daisyUI, compilés dans
 ```bash
 npm ci --ignore-scripts
 npm run build:css
+```
+
+Les scripts de l'interface sont écrits en TypeScript dans `frontend/ts/` (types de
+l'API dans `frontend/ts/globals.d.ts`) et compilés dans `cozmonaute/static/*.js`,
+livrés avec l'application comme le CSS : Python et le navigateur n'ont besoin
+d'aucun outil Node. Ne pas modifier les `.js` de `cozmonaute/static/` à la main.
+Après une modification de `frontend/ts/` :
+
+```bash
+npm ci --ignore-scripts
+npm run build:js     # vérifie les types, puis régénère cozmonaute/static/*.js
+npm run check:js     # échoue si les .js livrés ne correspondent plus aux sources
 ```
 
 Les captures du README se régénèrent avec un robot simulé, sans robot ni caméra :
