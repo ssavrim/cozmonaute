@@ -126,7 +126,10 @@ du réseau nécessite d’en saisir un nouveau. Le profil Wi-Fi propre à Cozmon
 utilise une MTU de 1500 et ne se reconnecte pas automatiquement au niveau système.
 
 Les visages enregistrés et la progression du jeu restent sur l'ordinateur,
-dans `~/.local/share/cozmo-console/`.
+dans `~/.local/share/cozmo-console/`. La mémoire de chaque robot (ce qu'il a vécu,
+ses humeurs, sa vie) est un fichier SQLite par numéro de série, dans
+`~/.local/share/cozmo-console/memoire/` (ou sous `XDG_DATA_HOME`, ou
+`COZMO_MEMORY_DIR`), lisible seulement par le compte utilisateur.
 
 ## Séquences en langage naturel
 

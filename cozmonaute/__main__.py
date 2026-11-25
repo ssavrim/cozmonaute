@@ -291,11 +291,12 @@ def main():
     # Initialize PyCozmo before concurrent HTTP requests can import different
     # parts of its circular module graph at the same time.
     import pycozmo  # noqa: F401
+    from .memoire import Memoire, default_root
     from .progress import LocalProgress, default_path
     import os
     RobotSession.CARRIED_HOME_FILE = os.path.join(os.path.expanduser('~'), '.cache', 'cozmo-console',
                                                   'carried-home.json')
-    robot = RobotSession(progress=LocalProgress(default_path()))
+    robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()))
     robot.companion_wanted = args.companion
     loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
     allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}

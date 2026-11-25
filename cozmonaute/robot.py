@@ -11,6 +11,7 @@ from .edges import CliffRetreat, TableMemory
 from .cube_game import CubeReactionGame
 from .programs import ProgramRun, compile_program, MAX_SECONDS
 from .firmware import describe_firmware
+from .memoire import Memoire
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
 from .reactions import battery_percent
@@ -58,7 +59,7 @@ class RobotSession:
     MOTION_TELEMETRY_MAX_AGE = 1.5
     DOCK_EXTRA_MM = 40.0
     DOCK_CLIFF_IGNORE_MM = 40.0
-    def __init__(self, client_factory=None, progress=None):
+    def __init__(self, client_factory=None, progress=None, memoire=None):
         self.lock = threading.RLock()
         self.connection_lock = threading.RLock()
         self.connection_generation = 0
@@ -143,6 +144,8 @@ class RobotSession:
         self.cube_tap_timestamps = {}
         self.game = CubeReactionGame()
         self.progress = progress if progress is not None else LocalProgress()
+        # The robot's own memory (docs/specs/memoire.md): RAM only unless the app gives a folder.
+        self.memoire = memoire if memoire is not None else Memoire()
         self.game_light_error = None
         self.program = ProgramRun()
         self.navigation = NavigationRun()
@@ -295,6 +298,7 @@ class RobotSession:
                 self._event('Connexion établie ; protection de bord demandée')
                 self.saved_cubes, self.saved_cubes_state = {}, 'reading'
                 threading.Thread(target=self._read_saved_cubes, args=(client,), daemon=True).start()
+                threading.Thread(target=self._open_memory, args=(client, generation), daemon=True).start()
                 if client.robot_status & (0x8 | 0x20):
                     self.pending_wake_after_put_down = True
                     self._event('Réveil en attente : robot soulevé')
@@ -316,6 +320,21 @@ class RobotSession:
                 with self.lock:
                     if self.client is client:
                         self.client = None
+
+    def _open_memory(self, client, generation):
+        """Open this robot's memory outside the robot lock; a robot without a serial keeps none."""
+        serial = getattr(client, 'serial_number', None)
+        if type(serial) is not int or not 0 < serial < 2**32:
+            return
+        try:
+            token = self.memoire.open(serial)
+        except Exception as exc:
+            self._event('Mémoire indisponible : {}'.format(type(exc).__name__))
+            return
+        with self.lock:
+            current = self.client is client and self.connection_generation == generation
+        if not current:
+            self.memoire.close(wait=False, token=token)
 
     def _read_saved_cubes(self, client):
         """Read the saved cube IDs once per connection; failure only loses the preference."""
@@ -1778,6 +1797,7 @@ class RobotSession:
                       'volume_percent': self.volume_percent,
                       'game': {**self.game.snapshot(), 'light_error': self.game_light_error},
                       'progress': self.progress.snapshot(),
+                      'memory': self.memoire.snapshot(),
                       'program': self.program.snapshot(),
                       'firmware_details': self._firmware_details(),
                       'companion': {'enabled': self.brain.enabled, 'state': self.brain.state,
@@ -3548,6 +3568,7 @@ class RobotSession:
             self.connection_generation += 1
             self.connection_ip = None
             self.client = None
+            self.memoire.close(wait=False)
             self.pose_reference = secrets.token_hex(16)
             self._last_pose_origin = None
             self._pose_was_unsafe = False
@@ -3603,6 +3624,7 @@ class RobotSession:
         self.closed.set()
         self.watchdog.join(timeout=1)
         self.progress.close()
+        self.memoire.close()
         worker = self.navigation_worker
         if worker and worker is not threading.current_thread() and worker.is_alive():
             worker.join(timeout=1)
