@@ -10,9 +10,10 @@ décision du compagnon qui change grâce à un souvenir (voir [`boucle-continuit
 
 ## Principes
 
-- **Locale et par robot** : un fichier SQLite par robot, `~/.local/share/cozmo-console/memoire-<numéro de série>.sqlite`
-  (numéro reçu à la connexion par PyCozmo), à côté des visages et de la progression, en permissions utilisateur seules
-  (0600). Changer de robot change de mémoire ; un robot sans fichier vit sa naissance. Rien ne quitte la machine, sauf
+- **Locale et par robot** : un fichier SQLite par robot, `~/.local/share/cozmo-console/memoire/<numéro de série>.sqlite`
+  (numéro reçu à la connexion par PyCozmo, en hexadécimal), dans un dossier en permissions utilisateur seules (0700) qui
+  protège aussi les fichiers annexes de SQLite, et en permissions 0600. Les dates sont en UTC, ISO 8601 à largeur fixe
+  (l'ordre du texte est l'ordre du temps). Changer de robot change de mémoire ; un robot sans fichier vit sa naissance. Rien ne quitte la machine, sauf
   ce qu'un assistant lit par
   MCP.
 - **Un seul écrivain** : Cozmonaute. Le serveur MCP ouvre le fichier en lecture seule et ne se connecte jamais au robot.
