@@ -80,6 +80,8 @@ REACTIONS = {
     'too_close_scared': Reaction(('Shocked', 'ReactToPokeStartled', 'Surprise'), 'rea:curieux', 'Oh là !',
                                  speak=('Oh là !', 'Tu m’as fait peur !', 'Aaah !'), vary=True),
     'too_close_wary': Reaction(('Shiver', 'Surprise'), 'rea:curieux', 'Hum…', vary=True),
+    # Low confidence (humeurs.py) before a wheel activity: a doubtful pause.
+    'hesitate': Reaction(('Shiver',), 'rea:curieux', 'Hum…', speak=('Hum…', 'Je ne suis pas sûr…', 'J’hésite…')),
     'too_close_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry', 'CubeMovedUpset'), 'rea:curieux',
                                   'Pas si près !', speak=('Pas si près !', 'Hé, recule un peu !'), vary=True),
     # The app's IdleOnCharger is a sleep loop (snoring): awake on the charger, look around
