@@ -101,6 +101,8 @@ natifs, des libellés courts et une hiérarchie stable servent les tâches. Sur
 mobile, la navigation reste en bas de l'écran et l'arrêt devient un bouton rond
 rouge, toujours visible au même endroit au-dessus de la navigation.
 Le CSS compilé est livré avec l'application, sans CDN ni dépendance réseau.
+De même, les scripts sont écrits en TypeScript (`frontend/ts/`) et livrés compilés
+dans `static/`, sans module ni bibliothèque chargés depuis le réseau.
 
 Les erreurs de programme restent près de la création concernée. Une capacité
 optionnelle absente reçoit une explication ; ses commandes restent désactivées.
