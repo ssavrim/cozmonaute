@@ -87,8 +87,9 @@ modifie pas lui-même. Les événements sont appliqués par `RobotSession`.
    cette réaction et reportée de 60 s.
 5. **Calme.** Quand le calme est sous −0,5 : plus d'exploration ni de recherche de personne, les réactions au toucher
    prennent les variantes agacées, jusqu'à ce que le calme remonte au-dessus de −0,2.
-6. **Contact.** Quand la sociabilité dépasse 0,5 : `MAX_ATTENTION` passe de 3 à 5 et la recherche de personne revient
-   plus tôt (`FACE_LOST_DELAY` ×0,7).
+6. **Contact.** Quand la sociabilité dépasse 0,5 : `MAX_ATTENTION` passe de 3 à 5 (en pratique 4 appels, l'intervalle
+   de 35 s n'en laissant pas plus dans la fenêtre de 150 s) et la recherche de personne revient plus tôt
+   (`FACE_LOST_DELAY` ×0,7).
 
 Toutes ces valeurs sont des constantes de `brain.py`, réglables, et testées aux bornes.
 

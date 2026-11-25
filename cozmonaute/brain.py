@@ -16,8 +16,13 @@
     ('sleep',)             fall asleep on the charger while it charges (RobotSession wakes it)
     ('halt',)              stop everything (link lost)
 Being lifted, flipped or put down is something to react to, not a reason to stop.
+
+Moods (``Observation.mood``, docs/specs/etats-personnage.md) tilt the choices: weights of the
+variants, delays, hesitation before a wheel activity, calming down after being over-solicited.
+With every mood at 0 (or none given), every factor is exactly 1 and the decisions are unchanged.
 """
 from dataclasses import dataclass, field
+import math
 import random
 
 
@@ -50,6 +55,8 @@ class Observation:
     can_find_charger: bool = False     # camera and marker catalog available for a visual search
     wheels_allowed: bool = True        # companion may rotate or drive
     can_explore: bool = False          # companion may wander (setting, and wheels allowed)
+    mood: dict = field(default_factory=dict)        # humeurs.MOODS -> value in [-1, 1]
+    mood_cause: dict = field(default_factory=dict)  # mood -> short French explanation
 
 
 @dataclass
@@ -92,6 +99,21 @@ class CompanionBrain:
     CUBE_PLAY_COOLDOWN = 90.0
     # Between explorations: rest, look around, play an idle animation.
     EXPLORE_REST_MIN, EXPLORE_REST_MAX = 60.0, 150.0
+    # Moods: weight of a variant times (1 + MOOD_WEIGHT × mood), kept within these factors of its weight.
+    MOOD_WEIGHT = .5
+    MOOD_WEIGHT_MIN, MOOD_WEIGHT_MAX = .1, 2.0
+    CUBE_PLAY_COOLDOWN_MIN, CUBE_PLAY_COOLDOWN_MAX = 45.0, 180.0
+    EXPLORE_REST_MOOD = .3
+    EXPLORE_REST_FACTOR_MIN, EXPLORE_REST_FACTOR_MAX = .7, 1.5
+    # Low confidence: hesitate before a wheel activity; lower still, give it up for a while.
+    HESITATE_BELOW, GIVE_UP_BELOW = -.3, -.6
+    HESITATE_POSTPONE = 60.0
+    # Over-solicited: no wandering nor looking for people, annoyed by touches, until calmer.
+    AGITATED_BELOW, CALMED_ABOVE = -.5, -.2
+    # Wanting company: call people back more often and look for them sooner.
+    SOCIAL_ABOVE = .5
+    SOCIAL_MAX_ATTENTION = 5
+    SOCIAL_FACE_LOST_FACTOR = .7
     # Battery thresholds (V) off the charger; a full battery reads ~4.1–4.6 V.
     BATTERY_LOW = 3.7
     BATTERY_CRITICAL = 3.6
@@ -130,6 +152,7 @@ class CompanionBrain:
         self.last_close_mode = None
         self.find_attempts = 0
         self.attention_calls = 0
+        self.agitated = False
 
     def start(self, now):
         self.__init__(self.rng, self.battery_low, self.battery_critical)
@@ -157,6 +180,35 @@ class CompanionBrain:
     def _set(self, state, reason):
         self.state, self.reason = state, reason
 
+    @staticmethod
+    def _mood(obs, name):
+        value = obs.mood.get(name, 0.0)
+        return min(max(float(value), -1.0), 1.0) if type(value) in (int, float) and math.isfinite(value) else 0.0
+
+    @staticmethod
+    def _why(obs, name):
+        cause = obs.mood_cause.get(name)
+        return ' ({})'.format(cause) if cause else ''
+
+    def _choose(self, modes, last, factors):
+        """A weighted variant other than the last one; factors tilt the weights (1 when moods are neutral)."""
+        modes = [(m, min(max(w * factors.get(m, 1.0), w * self.MOOD_WEIGHT_MIN), w * self.MOOD_WEIGHT_MAX))
+                 for m, w in modes if m != last]
+        return self.rng.choices([m for m, _ in modes], [w for _, w in modes])[0]
+
+    def _hesitant(self, obs, lead, activity, postpone):
+        """A wheel activity chosen by the companion, after a hesitation when confidence is low."""
+        confidence = self._mood(obs, 'confiance')
+        if confidence >= self.HESITATE_BELOW:
+            return lead + [activity]
+        stops = [action for action in lead if action[0] != 'react']
+        if confidence < self.GIVE_UP_BELOW:
+            postpone()
+            self._set('hesitating', 'Je n’ose pas' + self._why(obs, 'confiance'))
+            return stops + [('react', 'hesitate')]
+        self._set('hesitating', 'J’hésite' + self._why(obs, 'confiance'))
+        return stops + [('react', 'hesitate'), activity]
+
     def _interactions(self, obs, now, stop_wheels):
         """Touch, cube, face and motion reactions; None when nothing happened."""
         if obs.busy:
@@ -166,6 +218,9 @@ class CompanionBrain:
             # Stay with whoever is there instead of wandering off right away.
             self.next_explore_at = max(self.next_explore_at, now + self.rng.uniform(20.0, 40.0))
         if obs.poked and self._ready('poke', now, self.POKE_COOLDOWN):
+            if self.agitated:
+                self._set('reacting', 'Touché, agacé' + self._why(obs, 'calme'))
+                return stop_wheels + [('react', 'too_close_annoyed')]
             self._set('reacting', 'Touché')
             return stop_wheels + [('react', 'poked')]
         if obs.cube_tapped and self._ready('cube', now, self.CUBE_COOLDOWN):
@@ -173,12 +228,13 @@ class CompanionBrain:
             if (obs.wheels_allowed and not obs.on_charger and not obs.cube_recently_seen and obs.camera_ok
                     and not obs.cube_playing):
                 # It moved but it is out of view: go and look for it.
-                return stop_wheels + [('react', 'cube'), ('look_for_cube',)]
+                return self._hesitant(obs, stop_wheels + [('react', 'cube')], ('look_for_cube',), lambda: None)
             return stop_wheels + [('react', 'cube')]
         if obs.face_close and self._ready('too_close', now, self.CLOSE_COOLDOWN):
             self.last_face_at = now
-            modes = [(m, w) for m, w in self.CLOSE_MODES if m != self.last_close_mode]
-            mode = self.rng.choices([m for m, _ in modes], [w for _, w in modes])[0]
+            mode = self._choose(self.CLOSE_MODES, self.last_close_mode,
+                                {'annoyed': 1 - self.MOOD_WEIGHT * self._mood(obs, 'calme'),
+                                 'wary': 1 - self.MOOD_WEIGHT * self._mood(obs, 'confiance')})
             self.last_close_mode = mode
             self.memory.last['greet'] = now           # no greeting on top of it
             self._set('reacting', 'Trop près !')
@@ -191,7 +247,7 @@ class CompanionBrain:
             self.search_attempts = self.attention_calls = 0
             self._set('interacting', 'Visage détecté')
             if self._ready('greet', now, self.GREETING_COOLDOWN):
-                mode = self._face_mode()
+                mode = self._face_mode(obs)
                 if mode == 'track':
                     return stop_wheels + [('react', 'face_track'),
                                           ('track_face', self.rng.uniform(self.TRACK_MIN, self.TRACK_MAX))]
@@ -199,11 +255,15 @@ class CompanionBrain:
                     return stop_wheels + [('turn_to_face',), ('react', 'face_play')]
                 return stop_wheels + [('turn_to_face',), ('react', 'face_greet')]
             # Already greeted: a cube in view can still be played with.
-        if obs.cube_seen and not obs.cube_playing and self._ready('cube_seen', now, self.CUBE_PLAY_COOLDOWN):
+        cooldown = min(max(self.CUBE_PLAY_COOLDOWN * (1 - self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer')),
+                           self.CUBE_PLAY_COOLDOWN_MIN), self.CUBE_PLAY_COOLDOWN_MAX)
+        if obs.cube_seen and not obs.cube_playing and self._ready('cube_seen', now, cooldown):
             self.next_explore_at = max(self.next_explore_at, now + 20.0)
             self._set('playing', 'Un cube !')
             if obs.wheels_allowed and not obs.on_charger:
-                return stop_wheels + [('react', 'cube_seen'), ('play_cube',)]
+                def postpone():
+                    self.memory.last['cube_seen'] = now - cooldown + self.HESITATE_POSTPONE
+                return self._hesitant(obs, stop_wheels + [('react', 'cube_seen')], ('play_cube',), postpone)
             return [('react', 'cube_seen')]
         if obs.face:
             return []
@@ -212,9 +272,10 @@ class CompanionBrain:
             return [('react', 'motion')]
         return None
 
-    def _face_mode(self):
-        modes = [(m, w) for m, w in self.FACE_MODES if m != self.last_face_mode]
-        mode = self.rng.choices([m for m, _ in modes], [w for _, w in modes])[0]
+    def _face_mode(self, obs):
+        mode = self._choose(self.FACE_MODES, self.last_face_mode,
+                            {'play': 1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'),
+                             'greet': 1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite')})
         self.last_face_mode = mode
         return mode
 
@@ -226,6 +287,12 @@ class CompanionBrain:
             return [('halt',)]
         mem, now, actions = self.memory, obs.now, []
         stop_wheels = [('stop_search',)] if obs.searching or obs.exploring else []
+        calm = self._mood(obs, 'calme')
+        if calm < self.AGITATED_BELOW:
+            self.agitated = True
+        elif calm > self.CALMED_ABOVE:
+            self.agitated = False
+        social = self._mood(obs, 'sociabilite') > self.SOCIAL_ABOVE
 
         # 1. Physical events, edge-triggered, highest priority (they interrupt anything).
         if obs.falling and not mem.falling:
@@ -335,7 +402,7 @@ class CompanionBrain:
         # 4. Calling back someone who just left, then wandering, then looking for people.
         if (obs.camera_ok and not obs.exploring and not obs.searching and self.last_face_at is not None
                 and self.ATTENTION_AFTER <= now - self.last_face_at <= self.ATTENTION_WINDOW
-                and self.attention_calls < self.MAX_ATTENTION
+                and self.attention_calls < (self.SOCIAL_MAX_ATTENTION if social else self.MAX_ATTENTION)
                 and self._ready('attention', now, self.ATTENTION_COOLDOWN)):
             self.attention_calls += 1
             self._set('calling', 'J’appelle quelqu’un')
@@ -343,10 +410,16 @@ class CompanionBrain:
         if obs.exploring:
             self._set('exploring', 'Exploration')
             return []
-        if obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at:
-            self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX)
+        if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at
+                and not self.agitated):
+            rest = min(max(1 - self.EXPLORE_REST_MOOD * self._mood(obs, 'confiance'), self.EXPLORE_REST_FACTOR_MIN),
+                       self.EXPLORE_REST_FACTOR_MAX)
+            self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX) * rest
             self._set('exploring', 'Exploration')
-            return [('explore',)]
+
+            def postpone():
+                self.next_explore_at = now + self.HESITATE_POSTPONE
+            return self._hesitant(obs, [], ('explore',), postpone)
         if obs.searching:
             self.was_searching = True
             self._set('searching', 'Recherche d’une personne')
@@ -354,9 +427,10 @@ class CompanionBrain:
         if self.was_searching:
             self.was_searching = False
             self.last_search_at = now
-        if obs.camera_ok and obs.wheels_allowed and not obs.on_charger:
+        if obs.camera_ok and obs.wheels_allowed and not obs.on_charger and not self.agitated:
             last_seen = self.last_face_at if self.last_face_at is not None else self.started_at
-            if (now - last_seen >= self.FACE_LOST_DELAY and self.search_attempts < self.MAX_SEARCH_ATTEMPTS
+            lost = self.FACE_LOST_DELAY * (self.SOCIAL_FACE_LOST_FACTOR if social else 1.0)
+            if (now - last_seen >= lost and self.search_attempts < self.MAX_SEARCH_ATTEMPTS
                     and (self.last_search_at is None or now - self.last_search_at >= self.SEARCH_COOLDOWN)):
                 self.search_attempts += 1
                 self.last_search_at = now
@@ -370,5 +444,8 @@ class CompanionBrain:
             if self.rng.random() < self.FUN_CHANCE:
                 return [('react', 'fun')]
             return [('react', 'idle_on_charger' if obs.on_charger else 'bored')]
+        if self.agitated:
+            self._set('observing', 'Je me calme' + self._why(obs, 'calme'))
+            return []
         self._set('observing', 'Sur le chargeur : je surveille' if obs.on_charger else 'Observation de l’environnement')
         return []
