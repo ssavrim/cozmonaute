@@ -24,6 +24,9 @@ interface CompanionStatus {
   low_battery_voltage?: number;
   battery_low_voltage?: number;
   battery_critical_voltage?: number;
+  // Moods from -1 to 1, and a short explanation of each (docs/specs/etats-personnage.md).
+  mood?: Partial<Record<string, number>>;
+  mood_cause?: Partial<Record<string, string | null>>;
 }
 
 interface VisionStatus {

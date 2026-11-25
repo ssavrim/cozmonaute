@@ -11,7 +11,8 @@ from .edges import CliffRetreat, TableMemory
 from .cube_game import CubeReactionGame
 from .programs import ProgramRun, compile_program, MAX_SECONDS
 from .firmware import describe_firmware
-from .memoire import Memoire
+from .humeurs import Humeurs, LABELS as MOOD_LABELS, MOODS
+from .memoire import Memoire, MemoryClosed
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
 from .reactions import battery_percent
@@ -146,6 +147,12 @@ class RobotSession:
         self.progress = progress if progress is not None else LocalProgress()
         # The robot's own memory (docs/specs/memoire.md): RAM only unless the app gives a folder.
         self.memoire = memoire if memoire is not None else Memoire()
+        # Character moods (docs/specs/etats-personnage.md), saved in the memory.
+        self.humeurs = Humeurs()
+        self.mood_saved_at = 0.0
+        self.mood_face_last = None          # last time a face was in view (moods)
+        self.mood_face_since = None         # start of the current continuous presence
+        self.mood_long_done = False
         self.game_light_error = None
         self.program = ProgramRun()
         self.navigation = NavigationRun()
@@ -331,8 +338,15 @@ class RobotSession:
         except Exception as exc:
             self._event('Mémoire indisponible : {}'.format(type(exc).__name__))
             return
+        try:
+            states = self.memoire.load_states()
+        except MemoryClosed:
+            states = None
         with self.lock:
             current = self.client is client and self.connection_generation == generation
+            if current and states is not None:
+                self.humeurs.restore(states)
+                self.mood_saved_at = time.monotonic()
         if not current:
             self.memoire.close(wait=False, token=token)
 
@@ -450,6 +464,45 @@ class RobotSession:
 
     def _event(self, message, *, category='console', level=Level.EVENT):
         self.event_journal.emit(category, level, message)
+
+    MOOD_SAVE_PERIOD = 60.0
+    # Companion reactions that are also mood events (each played once per occurrence by brain.py).
+    REACTION_MOODS = {'picked_up': 'souleve', 'falling': 'souleve', 'upside_down': 'retourne', 'on_back': 'retourne',
+                      'on_face': 'retourne', 'on_left': 'retourne', 'on_right': 'retourne',
+                      'cube': 'cube_manipule', 'cube_win': 'jeu_gagne', 'cube_sad': 'jeu_perdu'}
+    MOOD_FACE_AGAIN = 600.0             # a face after 10 min without any: sociability rises
+    MOOD_FACE_GAP = 5.0                 # shorter absences do not end a presence
+    MOOD_LONG_PRESENCE = 180.0          # a presence this long: sociability is satisfied
+
+    def _mood_event(self, event):
+        """Apply a mood event (humeurs.EVENTS) and note its effect in the journal."""
+        changes = self.humeurs.apply(event)
+        if changes:
+            self._event('Humeur : ' + ', '.join('{} {:+.2f}'.format(MOOD_LABELS[name], delta)
+                                                for name, delta in changes.items()), level=Level.INFO)
+
+    def _mood_presence(self, face, now):
+        if not face:
+            return
+        if self.mood_face_last is None or now - self.mood_face_last >= self.MOOD_FACE_AGAIN:
+            self._mood_event('visage_vu')
+        if self.mood_face_last is None or now - self.mood_face_last > self.MOOD_FACE_GAP:
+            self.mood_face_since, self.mood_long_done = now, False
+        elif not self.mood_long_done and now - self.mood_face_since >= self.MOOD_LONG_PRESENCE:
+            self.mood_long_done = True
+            self._mood_event('interaction_longue')
+        self.mood_face_last = now
+
+    def _save_moods(self, now=None, force=False):
+        now = time.monotonic() if now is None else now
+        if not force and now - self.mood_saved_at < self.MOOD_SAVE_PERIOD:
+            return
+        self.mood_saved_at = now
+        if self.memoire.is_open:
+            try:
+                self.memoire.save_states(self.humeurs.saved())
+            except MemoryClosed:
+                pass
 
     def _navigation_pose(self):
         c = self.client
@@ -1305,9 +1358,11 @@ class RobotSession:
             if self.navigation.state == 'completed':
                 self._begin_dock_reverse(now)
             elif not self.navigation.active:
+                self._mood_event('retour_chargeur_rate')
                 self._finish_docking('failed', 'Approche interrompue : ' + (reason_message(self.navigation.reason) or ''))
             return
         if c.robot_status & 0x1000:
+            self._mood_event('retour_chargeur_reussi')
             self._finish_docking('completed', 'Cozmo est sur son chargeur')
             return
         if self.state_at is None or now - self.state_at > self.MOTION_TELEMETRY_MAX_AGE:
@@ -1326,8 +1381,10 @@ class RobotSession:
             self._finish_docking('failed', 'Robot soulevé ou bord détecté')
             return
         if along < -self.DOCK_EXTRA_MM:
+            self._mood_event('retour_chargeur_rate')
             self._finish_docking('failed', 'Chargeur non détecté à la position prévue')
         elif now - run['reverse_started'] > self.DOCK_TIMEOUT:
+            self._mood_event('retour_chargeur_rate')
             self._finish_docking('failed', 'Délai dépassé')
         else:
             c.drive_wheels(*dock_reverse_command(pose, run['home']))
@@ -1544,6 +1601,7 @@ class RobotSession:
                 self._event('Feu vert terminé : ' + str(self.game.snapshot()['score']) + '/6')
                 if len(self.game.results) == self.game.ROUNDS:
                     self.progress.record(self.game.level, self.game.results, self.game.automatic)
+                    self._mood_event('jeu_gagne' if self.game.snapshot()['score'] >= 4 else 'jeu_perdu')
 
     def _program_problem(self, now, plan, cube, camera_start=False):
         c = self.client
@@ -1735,6 +1793,7 @@ class RobotSession:
                 else:
                     self.poked_at = now
                     self._event('Contact détecté')
+                    self._mood_event('touche')
 
     def _on_image(self, client, image):
         with self.lock:
@@ -1801,6 +1860,8 @@ class RobotSession:
                       'program': self.program.snapshot(),
                       'firmware_details': self._firmware_details(),
                       'companion': {'enabled': self.brain.enabled, 'state': self.brain.state,
+                                    'mood': {name: round(value, 3) for name, value in self.humeurs.values().items()},
+                                    'mood_cause': {name: self.humeurs.cause(name) for name in MOODS},
                                     'reason': self.brain.reason, 'low_battery_voltage': self.low_battery_voltage,
                                     'wheels': self.companion_wheels, 'orientation': self.companion_orientation,
                                     'reacting': now < self.companion_busy_until,
@@ -2194,6 +2255,7 @@ class RobotSession:
             self._stop_cube_search('Recherche du cube interrompue')
             return
         if self.cube_seen and now - self.cube_seen['at'] < 2:
+            self._mood_event('cube_retrouve')
             self._stop_cube_search('Cube trouvé')
             return
         pose = self._navigation_pose()
@@ -2204,6 +2266,7 @@ class RobotSession:
             self.cube_look_wanted = True
         elif run['phase'] == 'look' and (self.cube_looks > run['looked'] or now >= run['until']):
             if run['step'] + 1 >= self.CUBE_SEARCH_STEPS:
+                self._mood_event('cube_perdu')
                 self._stop_cube_search('Cube introuvable')
                 return
             run.update(phase='turn', step=run['step'] + 1, from_heading=pose.heading_rad, until=now + 4.0)
@@ -2770,6 +2833,7 @@ class RobotSession:
         if self.tap_detector.update(now, self._accel(client), self._gyro(client), still):
             self.poked_at = now
             self._event('Contact détecté')
+            self._mood_event('touche')
 
     def _trigger_lib(self):
         catalog = self.media.originals()
@@ -2816,13 +2880,15 @@ class RobotSession:
             docking=self.docking is not None or self.charger_search is not None,
             charging=bool(flags & 0x2000), wheels_allowed=self.companion_wheels,
             can_explore=self.companion_explore and self.companion_wheels,
-            can_find_charger=self.media.originals() is not None)
+            can_find_charger=self.media.originals() is not None,
+            mood=self.humeurs.values(), mood_cause={name: self.humeurs.cause(name) for name in MOODS})
 
     def _brain_tick(self, now):
         c = self.client
         if not self.brain.enabled or c is None or self.lifecycle != 'awake':
             return
         observation = self._brain_observation(c, now)
+        self._mood_presence(observation.face, now)
         actions = self.brain.step(observation)
         if self.brain.enabled and observation.link_ok and observation.orientation == 'upright' \
                 and not observation.picked_up:
@@ -2865,6 +2931,7 @@ class RobotSession:
                 except (ValueError, RobotError) as exc:
                     self._event('Recherche du chargeur impossible : ' + str(exc))
             elif kind == 'sleep':
+                self._mood_event('repos')
                 self._stop_search('Cozmo s’endort sur son chargeur')
                 self.companion_sleep_full_since = None
                 self.companion_slept_at = now
@@ -2889,6 +2956,8 @@ class RobotSession:
 
     def _companion_react(self, situation, client, now):
         from .reactions import choose
+        if situation in self.REACTION_MOODS:
+            self._mood_event(self.REACTION_MOODS[situation])
         flags = client.robot_status if type(client.robot_status) is int else 0
         if flags & 0x4000 and situation not in self.URGENT_REACTIONS and not flags & 0x1000:
             return
@@ -3047,6 +3116,7 @@ class RobotSession:
             self._stop_search('Recherche arrêtée : robot soulevé, sur chargeur ou bord détecté')
             return
         if now - self.search_started >= self.SEARCH_LIMIT:
+            self._mood_event('recherche_visage_vaine')
             self._stop_search('Recherche terminée sans visage')
             return
         if self.faces and now - self.face_time < 2:
@@ -3465,6 +3535,8 @@ class RobotSession:
                         except Exception:
                             pass
                     self.search_wheels_active = False
+                if self.phase == 'connected':
+                    self._save_moods()
                 try:
                     self._edge_tick(time.monotonic())
                     self._navigation_tick(time.monotonic())
@@ -3568,6 +3640,7 @@ class RobotSession:
             self.connection_generation += 1
             self.connection_ip = None
             self.client = None
+            self._save_moods(force=True)
             self.memoire.close(wait=False)
             self.pose_reference = secrets.token_hex(16)
             self._last_pose_origin = None

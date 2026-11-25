@@ -221,6 +221,8 @@ function renderBattery(t, connected) {
 }
 $input('companion-wheels').onchange = () => report(post('/api/command/companion_settings', { wheels: $input('companion-wheels').checked }));
 $input('companion-explore').onchange = () => report(post('/api/command/companion_settings', { explore: $input('companion-explore').checked }));
+const MOOD_WORDS = { confiance: ['basse', 'moyenne', 'haute'], envie_de_jouer: ['faible', 'moyenne', 'grande'],
+    sociabilite: ['faible', 'moyenne', 'forte'], calme: ['agité', 'normal', 'serein'] };
 function renderSenses(s) {
     const c = s.companion || {}, t = s.telemetry || {}, flags = t.status || 0;
     const posture = { upright: 'Sur ses chenilles', upside_down: 'À l’envers', on_back: 'Sur le dos', on_face: 'Sur le nez',
@@ -230,6 +232,13 @@ function renderSenses(s) {
     $('sense-battery').textContent = !(v !== undefined && v > 0) ? '—' : onCharger ? batteryLabel(t)
         : batteryLabel(t) + ' · ' + (v < (c.battery_critical_voltage ?? NaN) ? 'très basse' : v < (c.battery_low_voltage ?? NaN) ? 'basse' : 'correcte');
     $('sense-charger').textContent = !s.telemetry ? '—' : onCharger ? 'Dessus' : c.charger_known ? 'Position connue' : 'Position inconnue';
+    // Moods (docs/specs/etats-personnage.md): -1 to 1, a word, and what explains it.
+    for (const [name, words] of Object.entries(MOOD_WORDS)) {
+        const value = c.mood?.[name], known = !!s.telemetry && typeof value === 'number';
+        $('mood-' + name).value = known ? value : 0;
+        $('mood-' + name + '-text').textContent = !known ? '—' : value < -0.3 ? words[0] : value > 0.3 ? words[2] : words[1];
+        $('mood-' + name + '-cause').textContent = known && c.mood_cause?.[name] ? '(' + c.mood_cause[name] + ')' : '';
+    }
     $('companion-reacting').hidden = !c.reacting;
     if (document.activeElement !== $('companion-wheels') && typeof c.wheels === 'boolean')
         $input('companion-wheels').checked = c.wheels;
