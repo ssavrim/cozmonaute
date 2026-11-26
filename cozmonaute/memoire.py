@@ -161,6 +161,9 @@ class Memoire:
             elif db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                 raise sqlite3.DatabaseError('quick_check')
             db.execute('PRAGMA foreign_keys = ON')
+            # With the WAL journal, a sync at each write is not needed to keep the file sound: a power cut may lose
+            # the last events. A sync at each write took 50 ms on a slow disk.
+            db.execute('PRAGMA synchronous = NORMAL')
         except BaseException:
             db.close()
             raise
