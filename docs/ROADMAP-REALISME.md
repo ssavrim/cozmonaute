@@ -171,7 +171,7 @@ Dans les limites de ce qui a été cherché pour ce projet :
   possibilité de distinguer un cube soulevé d'un cube glissé.
 - Une réaction visuelle en moins de 300 ms suppose de changer la surveillance des cubes par la caméra (1,5 s
   aujourd'hui) ; une réaction à un signal radio peut suivre une autre voie.
-- Les yeux s'affichent aujourd'hui avec environ 0,47 s de retard, parce que PyCozmo garde 14 images d'avance pour que
+- Les yeux s'affichent aujourd'hui avec environ 0,23 s de retard, parce que PyCozmo garde 7 images d'avance pour que
   le son reste fluide ; un regard qui suit un doigt demande un mode « visage réactif » (voir
   [`faisabilite/latences.md`](faisabilite/latences.md)).
 - Les études qui montrent que la mémoire renforce la relation portent surtout sur des enfants ou sont des préprints

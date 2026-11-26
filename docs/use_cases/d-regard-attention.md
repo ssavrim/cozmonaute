@@ -13,7 +13,7 @@
   partir de la position dans l'image, lissage ; latence mesurée (voie caméra,
   [`protocoles-evaluation.md`](../specs/protocoles-evaluation.md)).
 - **Étape** : 4 (après les mesures de latence de l'étape 0).
-- **Faisabilité** : C — les images du visage partent aujourd'hui avec environ 0,47 s d'avance (flux partagé avec le son)
+- **Faisabilité** : C — les images du visage partent aujourd'hui avec environ 0,23 s d'avance (flux partagé avec le son)
   ; il faut un mode « visage réactif » dans PyCozmo, sinon les yeux ne suivent que les mouvements lents
   ([`regard.md`](../faisabilite/regard.md), [`latences.md`](../faisabilite/latences.md)).
 
