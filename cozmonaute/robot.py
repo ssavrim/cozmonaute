@@ -2801,6 +2801,10 @@ class RobotSession:
             reason = 'Réveillé : plus sur le chargeur'
         elif self.poked_at and now - self.poked_at < 1.0:
             reason = 'Réveillé : touché'
+            self.brain.called(now)
+        elif self.cube_signal_at and now - self.cube_signal_at < 1.0:
+            reason = 'Réveillé : cube manipulé'
+            self.brain.called(now)
         elif self.companion_sleep_full_since is not None and now - self.companion_sleep_full_since >= self.COMPANION_WAKE_FULL_FOR:
             reason = 'Réveillé : batterie chargée'
         elif self.companion_slept_at is not None and now - self.companion_slept_at >= self.COMPANION_MAX_SLEEP:

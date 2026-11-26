@@ -139,6 +139,34 @@ class ChargerDecisionTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(3700, on_charger=True, charging=True, wheels_allowed=False)), [])
         self.assertEqual(self.brain.step(obs(3701, on_charger=True, charging=True)), [('leave_charger',)])
 
+    def test_leaves_the_charger_when_called_after_a_minimum_charge(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.step(obs(1, **on))
+        # Called too early: no exit, and the call is forgotten.
+        self.assertNotIn(('leave_charger',), self.brain.step(obs(60, poked=True, **on)))
+        self.assertNotIn(('leave_charger',), self.brain.step(obs(122, **on)))
+        self.assertEqual(self.brain.step(obs(130, poked=True, **on)), [('leave_charger',)])
+        self.assertIn('appelle', self.brain.reason)
+
+    def test_a_cube_handled_calls_the_robot_off_its_charger(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.step(obs(1, **on))
+        self.assertEqual(self.brain.step(obs(200, cube_tapped=True, **on)), [('leave_charger',)])
+
+    def test_a_call_waits_for_the_end_of_a_reaction_then_expires(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.step(obs(1, **on))
+        self.assertEqual(self.brain.step(obs(200, poked=True, busy=True, **on)), [])
+        self.assertEqual(self.brain.step(obs(210, **on)), [('leave_charger',)])
+        self.assertEqual(self.brain.step(obs(400, poked=True, busy=True, **on)), [])
+        self.assertNotIn(('leave_charger',), self.brain.step(obs(431, **on)))
+
+    def test_a_call_needs_the_wheels_but_is_answered_even_when_annoyed(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.step(obs(1, **on))
+        self.assertNotIn(('leave_charger',), self.brain.step(obs(200, poked=True, wheels_allowed=False, **on)))
+        self.assertEqual(self.brain.step(obs(300, poked=True, mood={'calme': -.8}, **on)), [('leave_charger',)])
+
     def test_failed_visual_searches_are_spaced_out(self):
         self.brain.step(obs(1))
         starts = [t for t in range(2, 1500) if ('find_charger',) in self.brain.step(
