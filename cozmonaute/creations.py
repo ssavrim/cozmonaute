@@ -239,7 +239,9 @@ def compose(recipe, load_clip, sound_id):
                 elif item['track'] == 'lift':
                     frame = anim.AnimLiftHeight(*args, item['height_mm'], 0)
                 else:
-                    lights = [anim.AnimLight(*item['color'], 0) for _ in range(5)]
+                    # The recipe gives components of 0 to 255; a clip holds fractions of the full intensity.
+                    color = [value / 255 for value in item['color']]
+                    lights = [anim.AnimLight(*color, 0) for _ in range(5)]
                     frame = anim.AnimBackpackLights(*args, *lights)
                 append(frame)
         else:

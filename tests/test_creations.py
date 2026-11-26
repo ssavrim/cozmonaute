@@ -9,7 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from pycozmo import anim as pycozmo_anim
 from pycozmo import anim_encoder as anim
+from pycozmo.lights import Color
 
 from cozmonaute.creations import (
     AnimationRecipe, CreationError, CreationStore, MAX_DURATION_MS,
@@ -235,7 +237,11 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(lift.height_mm, 92)
         self.assertEqual(lift.variability_mm, 0)
         for light in (lights.left, lights.front, lights.middle, lights.back, lights.right):
-            self.assertEqual((light.red, light.green, light.blue, light.ir), (1, 2, 255, 0))
+            self.assertEqual((light.red, light.green, light.blue, light.ir), (1 / 255, 2 / 255, 1, 0))
+        # The packet that the robot receives holds the colour of the recipe, in 5 bits per component.
+        clip = pycozmo_anim.PreprocessedClip.from_anim_clip(compose(parse_a(animation([{'keyframes': [
+            {'track': 'lights', 'at_ms': 0, 'duration_ms': 30, 'color': [255, 128, 0]}]}])), None, None))
+        self.assertEqual(clip.keyframes[0][0].colors[0], Color(rgb=(255, 128, 0)).to_int16())
 
     def test_limits_and_open_ended_cut(self):
         recipe = parse_a(animation())
