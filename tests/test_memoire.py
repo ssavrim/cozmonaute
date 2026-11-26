@@ -159,8 +159,9 @@ class MemoireTests(unittest.TestCase):
             t.start()
         for t in threads:
             t.join()
-        memory.flush()
+        self.assertTrue(memory.flush())
         self.assertEqual(memory.count('touche'), 400)
+        self.assertEqual(memory.db.execute('PRAGMA synchronous').fetchone()[0], 1)     # NORMAL
 
     # Facts
 
