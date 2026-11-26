@@ -9,7 +9,7 @@ prendre le relais (D2) ? Plus largement, comment rendre le regard vivant (B1, B2
   saccades générés ; 30 images/s (vérifié dans le code).
 - Écran 128×64 dont une ligne sur deux est allumée à la fois : 128×32 effectifs. Un déplacement d'un pixel se voit mal ;
   la plage utile du regard est de quelques dizaines de pixels horizontalement.
-- Retard d'affichage d'environ 470 ms dû à l'avance du flux d'animation ([`latences.md`](latences.md)).
+- Retard d'affichage d'environ 230 ms dû à l'avance du flux d'animation ([`latences.md`](latences.md)).
 
 ## Ce que dit la recherche
 
