@@ -387,9 +387,11 @@ class SessionTests(unittest.TestCase):
             self.session.brain.start(now)
             for flags, setup, expected in [
                     (0x3000, lambda: setattr(self.session, 'poked_at', now), 'touché'),
+                    (0x3000, lambda: setattr(self.session, 'cube_signal_at', now), 'cube manipulé'),
                     (0x3008, lambda: None, 'soulevé'),
                     (0x0000, lambda: None, 'plus sur le chargeur')]:
                 self.session.lifecycle, self.session.poked_at = 'asleep', None
+                self.session.cube_signal_at = None
                 self.session.companion_sleep_full_since = None
                 self.session.companion_slept_at = now
                 self.client.robot_status = flags
