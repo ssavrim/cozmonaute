@@ -3,6 +3,7 @@ import html
 import json
 import mimetypes
 import re
+import signal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -266,6 +267,21 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
     return Handler
 
 
+def interrupt_on_signals():
+    """Make SIGINT and SIGTERM raise KeyboardInterrupt, so that the console puts the robot to sleep and closes.
+
+    Python leaves SIGINT ignored in a process started in the background by a shell, and does not handle SIGTERM.
+    Further signals are ignored while the console closes.
+    """
+    def interrupt(*_):
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, interrupt)
+    signal.signal(signal.SIGTERM, interrupt)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Console locale de contrôle Cozmo')
     parser.add_argument('--port', type=int, default=8766)
@@ -313,6 +329,7 @@ def main():
             print(f'          http://{name}:{args.port}', flush=True)
         print('Attention : console ouverte au réseau, sans authentification.', flush=True)
     try:
+        interrupt_on_signals()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
