@@ -68,6 +68,7 @@ class _Memory:
     charger_since: float | None = None
     full_since: float | None = None
     disturbed: bool = False            # was held or flipped: react when put back
+    called_at: float | None = None     # last tap or cube handling while on the charger
     last: dict = field(default_factory=dict)
 
 
@@ -128,6 +129,10 @@ class CompanionBrain:
     MIN_CHARGE = 900.0
     # A visual search that fails costs battery: wait longer after each failure.
     SEARCH_RETRY_DELAYS = (90.0, 150.0, 240.0, 360.0)
+    # Called (a tap, a cube handled) while on the charger: leave it, after this minimum charge. The call counts for
+    # a while, so that a robot that it wakes has the time to wake up.
+    CALL_MIN_CHARGE = 120.0
+    CALL_VALID = 30.0
     # Charging: fall asleep after this long without anything happening (as the app does).
     SLEEP_AFTER = 45.0
 
@@ -165,6 +170,11 @@ class CompanionBrain:
     def woke(self, now):
         """The robot woke up (touched, lifted, charged): stay awake a while before sleeping again."""
         self.sleep_ready_at = now + self.SLEEP_AFTER
+
+    def called(self, now):
+        """Someone called the robot (the tap or the cube that woke it on its charger)."""
+        if self.memory.charger_since is not None and now - self.memory.charger_since >= self.CALL_MIN_CHARGE:
+            self.memory.called_at = now
 
     def stop(self, reason='Mode compagnon arrêté'):
         self.enabled = False
@@ -350,8 +360,14 @@ class CompanionBrain:
                         and now - mem.charger_since >= self.MIN_CHARGE)
                        or now - mem.charger_since >= self.MAX_CHARGE)
             self.find_attempts = 0
-            if charged and obs.wheels_allowed and not obs.busy and self._ready('leave', now, self.RECHARGE_RETRY):
-                self._set('leaving', 'Batterie chargée : je descends du chargeur')
+            if obs.poked or obs.cube_tapped:
+                self.called(now)
+            called = mem.called_at is not None and now - mem.called_at <= self.CALL_VALID
+            if (charged or called) and obs.wheels_allowed and not obs.busy \
+                    and self._ready('leave', now, self.RECHARGE_RETRY):
+                mem.called_at = None
+                self._set('leaving', 'Batterie chargée : je descends du chargeur' if charged
+                          else 'On m’appelle : je descends du chargeur')
                 return [('leave_charger',)]
             if self.sleep_ready_at is None:
                 self.sleep_ready_at = now + self.SLEEP_AFTER
@@ -360,7 +376,7 @@ class CompanionBrain:
                 self._set('sleeping', 'Je dors pendant la charge')
                 return [('sleep',)]
         else:
-            mem.charger_since = mem.full_since = None
+            mem.charger_since = mem.full_since = mem.called_at = None
             self.sleep_ready_at = None
         if obs.docking:
             self._set('recharging', 'Retour au chargeur')
