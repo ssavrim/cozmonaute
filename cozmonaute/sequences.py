@@ -8,7 +8,7 @@ look around, a stretch) with our own timings, angles and eye shapes, drawn by
 PyCozmo's independent procedural-face renderer, and synthesized sounds.
 They may move the head and lift; no sequence ever sends a tread command.
 
-The birth (``rea:naissance``) and the slow wake of a reunion (``rea:reveil_lent``) are lifecycle
+The birth stories (``rea:naissance_*``) and the slow wake of a reunion (``rea:reveil_lent``) are lifecycle
 transitions only: they are not listed among the animations a program or the studio can play.
 """
 import math
@@ -27,9 +27,17 @@ ANIMATIONS = {'rea:bonjour': 'Bonjour · yeux et lumières',
               'rea:ravi': 'Ravi de te voir · visage, bras et son',
               'rea:timide': 'Regard timide · visage et son',
               'rea:etude': 'Regard attentif · visage et son'}
+# Stable story IDs, also kept in the completed birth event. They are not studio animations.
+BIRTH_VARIANTS = {
+    'yeux': ('rea:naissance_yeux', 'Un œil réveille l’autre'),
+    'etincelle': ('rea:naissance_etincelle', 'La petite étincelle'),
+    'voix': ('rea:naissance_voix', 'Il découvre sa voix'),
+    'explorateur': ('rea:naissance_explorateur', 'Le petit explorateur prudent'),
+}
 # Lifecycle transitions built the same way, played only by RobotSession.
 LIFECYCLE = {'rea:naissance': 'Naissance · visage, tête, bras et son',
-             'rea:reveil_lent': 'Réveil lent · visage, tête et son'}
+             'rea:reveil_lent': 'Réveil lent · visage, tête et son',
+             **{name: label for name, label in BIRTH_VARIANTS.values()}}
 SOUNDS = {'rea:bonjour': 'Signal · Bonjour', 'rea:reveil': 'Signal · Réveil',
           'rea:sommeil': 'Signal · Sommeil'}
 
@@ -107,20 +115,41 @@ def eye(lid=0.0, lower=0.0, droop=0.0, look=0.0, height=1.0, width=1.0, side=1):
             lid, droop * side, .2 * lid, lower, 0.0, .3 * lower]
 
 
-def face_params(shift_x=0.0, shift_y=0.0, **kwargs):
+def face_params(shift_x=0.0, shift_y=0.0, left=None, right=None, **kwargs):
     """Both eyes; shift_x/shift_y move the whole face right/down (PyCozmo face units) to glance away."""
-    return [shift_x, shift_y, 1.0, 1.0, 0.0] + eye(side=1, **kwargs) + eye(side=-1, **kwargs)
+    return [shift_x, shift_y, 1.0, 1.0, 0.0] + eye(side=1, **(kwargs | (left or {}))) \
+        + eye(side=-1, **(kwargs | (right or {})))
 
 
-def procedural_image(**kwargs):
+def procedural_image(dark=False, sparks=None, offset_y=0, hide_left=False, hide_right=False, **kwargs):
     import numpy as np
-    from PIL import Image
+    from PIL import Image, ImageDraw
     from pycozmo.procedural_face import ProceduralFace
-    if kwargs.get('dark'):
+    if dark:
         return Image.new('1', (128, 32))                                 # screen off
+    if sparks is not None:
+        image = Image.new('1', (128, 32))
+        draw = ImageDraw.Draw(image)
+        for x, y, radius in sparks:
+            if radius == 0:
+                draw.point((x, y), fill=1)
+            else:
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=1)
+        return image
     rendered = np.array(ProceduralFace(face_params(**kwargs)).render())
     # The display takes 128x32: keep even lines as PyCozmo's clip renderer does.
-    return Image.fromarray(rendered[::2])
+    image = Image.fromarray(rendered[::2])
+    if hide_left or hide_right:
+        draw = ImageDraw.Draw(image)
+        if hide_left:
+            draw.rectangle((0, 0, 63, 31), fill=0)
+        if hide_right:
+            draw.rectangle((64, 0, 127, 31), fill=0)
+    if offset_y:
+        shifted = Image.new(image.mode, image.size)
+        shifted.paste(image, (0, offset_y))
+        image = shifted
+    return image
 
 
 def tone(start_hz, end_hz, ms, *, level=2600, vibrato=0.0, noise=0.0, seed=1):
@@ -195,28 +224,105 @@ def _slow_wake_script():
 
 
 def _birth_script():
-    """First awakening (docs/use_cases/a-naissance-quotidien.md, A1): a dark screen, eyes that open slowly,
-    blink, close and open again; the head, then the lift, tried carefully as if discovered; a look around.
-    Head and lift only: never the treads."""
+    """One eye wakes the other, then they discover the lift together. Also the legacy birth alias."""
     closed = {'lid': .97, 'lower': .05, 'height': .8}
-    faces = [(0, {'dark': True}),
-             (1200, {'lid': .92, 'height': .8}), (1700, {'lid': .8}), (2200, closed),             # a first glimmer
-             (2900, {'lid': .65}), (3300, {'lid': .5}), (3600, closed),                           # tries again
-             (3900, {'lid': .35}), (4400, {'lid': .15}), (4900, {}),                              # open
-             (5400, closed), (5550, {}), (6000, closed), (6150, {}),                              # two blinks
-             (6600, {'height': .95}), (7500, {'height': 1.2}), (8300, {}),                        # the head moves!
-             (9000, {'lower': .3}), (9600, {'height': .9, 'lower': .1}),
-             (10500, {'height': 1.15}), (11300, {}), (12200, {'lower': .3}),                      # and the lift
-             (12900, {'look': -.8}), (13700, {'look': .8}), (14500, {}),                          # looks around
-             (14900, closed), (15050, {}), (15500, {'lower': .45}), (16300, {})]
-    head = [(6600, 900, -12), (7600, 1200, 18), (9000, 900, 8),                                   # down, up, settle
-            (12900, 700, 12), (14500, 700, 8)]
-    lift = [(9700, 1100, 48), (11000, 1000, 32), (11900, 500, 40), (12500, 500, 32)]
-    sounds = [(4900, tone(280, 470, 520, level=2000, vibrato=.02, seed=7)),                      # a soft "oh"
-              (7600, tone(480, 780, 300, seed=8)), (10500, tone(420, 640, 280, seed=9)),
-              (13700, tone(600, 720, 160, level=2000, seed=10)),
-              (15500, tone(700, 1000, 180, seed=11)), (15750, tone(820, 1150, 160, seed=12))]
-    lights = [(0, 0), (4900, 1), (9000, 2), (15500, 3), (16300, 0)]
+    alone = lambda **shape: dict(shape, hide_right=True)
+    faces = [(0, {'dark': True}), (600, alone(lid=.8)), (1200, alone(lid=.35)), (1900, alone()),
+             (2600, alone(look=.75)), (3400, alone(**closed)), (3600, alone(look=.75)),
+             (4700, {'look': .7, 'right': closed}),
+             (5300, {'look': .7, 'right': {'lid': .7, 'height': .65}}),
+             (5900, {'look': .7, 'right': closed}), (6500, {'look': .85, 'height': 1.2, 'right': closed}),
+             (7500, {'left': closed, 'right': closed}),
+             (7700, {'look': .8, 'right': closed}), (8100, {'left': closed, 'right': closed}),
+             (8300, {'look': .8, 'right': closed}),
+             (8700, {'left': {'height': .7}, 'right': {'height': 1.4, 'width': 1.1}}),
+             (9400, {'height': 1.15}), (10400, {'left': closed}), (10600, {'right': closed}),
+             (10800, {}), (11800, {'look': -.3}), (12500, {'look': .3}),
+             (13400, {'lower': .4}), (14400, {'height': .9}), (15200, {'height': 1.25}),
+             (16400, {}), (17500, {'lower': .45}), (18000, {'left': closed}), (18200, {}), (19000, {})]
+    head = [(2600, 600, 6), (8700, 450, 18), (9800, 700, 8),
+            (14400, 900, -10), (16400, 900, 8)]
+    lift = [(14600, 900, 48), (15800, 900, 32)]
+    sounds = [(2600, tone(360, 490, 180, level=1800, seed=31)),
+              (6500, tone(460, 640, 240, seed=32)), (8700, tone(1050, 720, 150, seed=33)),
+              (15200, tone(480, 760, 260, level=2000, seed=34)),
+              (17500, tone(720, 980, 180, seed=35)), (17800, tone(850, 1120, 160, seed=36))]
+    lights = [(0, 0), (2600, 1), (8700, 3), (14400, 1), (17500, 3), (19000, 0)]
+    return faces, head, lift, sounds, lights
+
+
+def _birth_spark_script():
+    """A wandering spark becomes two points, then two eyes; they discover their body."""
+    dot = lambda x, y, r=1: {'sparks': ((x, y, r),)}
+    pair = lambda r: {'sparks': ((43, 16, r), (85, 16, r))}
+    faces = [(0, {'dark': True}), (650, dot(60, 18, 0)), (1000, {'dark': True}),
+             (1500, dot(60, 18)), (2100, dot(48, 12)), (2650, dot(77, 20)),
+             (3200, dot(92, 10)), (3800, dot(68, 16)), (4300, dot(64, 16, 2)),
+             (4900, {'sparks': ((57, 16, 1), (71, 16, 1))}),
+             (5500, pair(1)), (6100, pair(2)), (6700, pair(3)),
+             (7300, {'height': .2, 'width': .3}), (8000, {'height': .45, 'width': .6}),
+             (8800, {'height': .8, 'width': .85}), (9600, {}),
+             (10600, {'height': 1.2}), (11700, {'look': -.7}), (12500, {'look': .7}),
+             (13300, {}), (14100, {'height': .9}), (15100, {'height': 1.2}),
+             (16600, {}), (17800, {'lower': .4}), (18800, {'lid': .9}),
+             (19000, {'lower': .45}), (20500, {})]
+    head = [(9800, 1200, 15), (11700, 650, 10), (14100, 900, -10), (16600, 1100, 8)]
+    lift = [(14300, 1000, 46), (15700, 900, 32)]
+    sounds = [(1500, tone(680, 700, 100, level=1100, seed=41)),
+              (3200, tone(820, 760, 140, level=1300, seed=42)),
+              (5500, tone(400, 620, 350, level=1800, seed=43)),
+              (8000, tone(380, 750, 600, level=2000, vibrato=.025, seed=44)),
+              (15100, tone(520, 760, 260, seed=45)),
+              (19000, tone(780, 1040, 250, vibrato=.025, seed=46))]
+    lights = [(0, 0), (5500, 1), (9600, 2), (19000, 3), (20500, 0)]
+    return faces, head, lift, sounds, lights
+
+
+def _birth_voice_script():
+    """An accidental chirp, a surprised silence, experiments, then a proud three-note signature."""
+    closed = {'lid': .97, 'lower': .05, 'height': .8}
+    faces = [(0, {'dark': True}), (700, closed), (1400, {'lid': .4}), (2200, {}),
+             (3000, {'height': 1.35}), (4100, {'look': -.65}), (4900, {'look': .65}),
+             (5700, {}), (6500, {'height': 1.2}), (7200, {'height': .75, 'width': 1.05}),
+             (8200, {'height': 1.25, 'width': .9}), (9300, {'height': .8, 'droop': -10}),
+             (10400, {'lower': .3}), (11200, {'height': 1.1}), (11500, {'lower': .45}),
+             (11800, {'height': 1.15}), (13000, {'lower': .45}), (14500, {'height': 1.35}),
+             (15200, {'look': -.25, 'droop': 8}), (16200, {'look': .25}),
+             (17400, {'lower': .45}), (19000, {})]
+    head = [(2800, 400, 15), (4100, 600, 10), (7200, 700, 2), (8200, 650, 14),
+            (10400, 800, 8), (14500, 450, 16), (16000, 750, 8)]
+    lift = [(13700, 600, 48), (14600, 650, 32)]
+    sounds = [(2800, tone(640, 660, 85, level=1800, seed=51)),
+              (6400, tone(640, 680, 140, level=2000, seed=52)),
+              (7200, tone(360, 270, 380, vibrato=.03, seed=53)),
+              (8200, tone(900, 1200, 240, seed=54)), (9300, tone(410, 300, 280, noise=.08, seed=55)),
+              (11200, tone(660, 660, 150, seed=56)), (11500, tone(830, 830, 150, seed=57)),
+              (11800, tone(990, 1100, 280, seed=58)),
+              (14500, tone(1150, 780, 120, level=2000, seed=59)),
+              (17400, tone(660, 660, 130, seed=60)), (17700, tone(830, 830, 130, seed=61)),
+              (18000, tone(990, 1100, 260, seed=62))]
+    lights = [(0, 0), (2800, 1), (6400, 2), (11200, 3), (14500, 1), (17400, 3), (19000, 0)]
+    return faces, head, lift, sounds, lights
+
+
+def _birth_explorer_script():
+    """Eyes peek over the bottom of the screen, retreat, dare to look, then lose and find the lift."""
+    peek = lambda y, **shape: dict(shape, offset_y=y)
+    faces = [(0, {'dark': True}), (800, peek(15, height=.65)), (1400, peek(12, height=.7, look=-.4)),
+             (2100, peek(12, height=.7, look=.4)), (2700, {'dark': True}),
+             (3600, peek(14, height=.7)), (4300, peek(8, height=.85)), (5200, peek(3)),
+             (6000, {}), (6900, {'look': -.8}), (8000, {'look': .8}), (9100, {}),
+             (10100, {'height': 1.15}), (11200, {'height': .85}), (12200, {'height': 1.3}),
+             (13200, {'look': -.8}), (14100, {'look': .8}), (15100, {'height': 1.15}),
+             (16400, {'lower': .45}), (17300, {'lid': .9}), (17500, {'lower': .4}), (19000, {})]
+    head = [(4300, 1000, -10), (5400, 1100, 12), (9100, 650, -12),
+            (12200, 600, 6), (15100, 700, -8), (16400, 900, 8)]
+    lift = [(10300, 900, 43), (11600, 800, 32), (14300, 700, 48), (15400, 850, 32)]
+    sounds = [(3600, tone(330, 460, 200, level=1600, seed=71)),
+              (6900, tone(520, 650, 160, level=1700, seed=72)),
+              (10300, tone(430, 650, 240, seed=73)), (12200, tone(850, 1100, 160, seed=74)),
+              (15100, tone(560, 820, 220, seed=75)), (16400, tone(760, 1050, 240, seed=76))]
+    lights = [(0, 0), (3600, 1), (6000, 2), (12200, 3), (13200, 1), (16400, 3), (19000, 0)]
     return faces, head, lift, sounds, lights
 
 
@@ -293,7 +399,9 @@ def _study_script():
 EXPRESSIVE = {'rea:reveil': _wake_script, 'rea:sommeil': _sleep_script, 'rea:sursaut': _startle_script,
               'rea:joie': _joy_script, 'rea:joie_forte': lambda: _joy_script(strong=True),
               'rea:naissance': _birth_script, 'rea:reveil_lent': _slow_wake_script,
-              'rea:ravi': _delighted_script, 'rea:timide': _shy_script, 'rea:etude': _study_script}
+              'rea:ravi': _delighted_script, 'rea:timide': _shy_script, 'rea:etude': _study_script,
+              'rea:naissance_yeux': _birth_script, 'rea:naissance_etincelle': _birth_spark_script,
+              'rea:naissance_voix': _birth_voice_script, 'rea:naissance_explorateur': _birth_explorer_script}
 
 
 def expressive(name, still=False):
