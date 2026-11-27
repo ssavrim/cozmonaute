@@ -19,7 +19,18 @@ VIEW_HALF_ANGLE = math.radians(25)
 VIEW_NEAR_MM = 90.0
 VIEW_FAR_MM = 400.0
 VIEW_HEAD_DEG = (-25.0, 8.0)    # head angles at which a cube on the table is in view
-MISSES_TO_MOVE = 2              # looks at the known place without seeing the cube
+# The marker detection flickers at a distance and near the edges of the image: on 2026-11-27 a cube seen a moment
+# before was told absent every 12 s or so. A look counts as a miss only when the known place is well inside the view
+# (MISS_MARGIN from the edges, between MISS_NEAR_MM and MISS_FAR_MM); the cube is displaced after MISSES_TO_MOVE misses
+# that each come less than MISSES_WITHIN after the previous one, and not before ABSENT_AFTER since it was last seen.
+# Provisional values, to be measured.
+MISS_MARGIN = math.radians(8)
+MISS_NEAR_MM = VIEW_NEAR_MM + 30
+MISS_FAR_MM = VIEW_FAR_MM - 100
+MISSES_TO_MOVE = 4
+MISSES_WITHIN = 30.0
+ABSENT_AFTER = 10.0
+SAME_PLACE_MM = 50.0            # absent again where it was found absent: no new report
 # Provisional uncertainty, until measured: 10 mm and 5 % of the distance measured and driven since.
 UNCERTAINTY_MM = 10.0
 UNCERTAINTY_RATE = .05
@@ -40,6 +51,8 @@ class Cube:
     reason: str = ''
     distance_mm: float = 0.0
     misses: int = 0
+    missed_at: float | None = None
+    absent_at: tuple | None = None      # (xy, origin) of the last place where it was found absent, reported once
     connected: bool = False
     radio_moved_at: float | None = None # latest movement reported by radio, seen or not
     rest_at: float | None = None        # latest "stopped moving" reported by radio
@@ -78,9 +91,11 @@ class CubeWorld:
     def seen(self, name, xy, origin, distance_mm, now, home=None):
         """The camera saw the cube at `xy`; `home` is the charger pose in the same frame, if known."""
         cube = self.cubes[name]
+        if cube.absent_at is not None and not self._same_place(cube.absent_at, xy, origin):
+            cube.absent_at = None
         cube.xy, cube.origin, cube.valid = (float(xy[0]), float(xy[1])), origin, True
         cube.rel = to_relative(cube.xy, home) if home is not None else None
-        cube.seen_at, cube.moved_at, cube.displaced, cube.misses = now, None, False, 0
+        cube.seen_at, cube.moved_at, cube.displaced, cube.misses, cube.missed_at = now, None, False, 0, None
         cube.flipped_at = None
         cube.distance_mm, cube.reason = float(distance_mm), 'vu par la caméra'
 
@@ -91,6 +106,7 @@ class CubeWorld:
         cube.radio_moved_at = now
         if cube.seen_at is None:
             return False
+        cube.absent_at = None               # it really moved: an absence later is news again
         if own:
             cube.displaced, cube.moved_at, cube.reason = True, now, 'je l’ai bougé'
             return False
@@ -114,9 +130,13 @@ class CubeWorld:
             cube.flipped_at = now
         cube.up_axis = axis
 
+    @staticmethod
+    def _same_place(place, xy, origin):
+        return place[1] == origin and math.hypot(xy[0] - place[0][0], xy[1] - place[0][1]) < SAME_PLACE_MM
+
     def looked(self, seen, pose, origin, head_deg, now):
         """A camera look that saw the cubes named in `seen`, from `pose` = (x, y, heading). Returns the cubes
-        that should have been in view and are now known to have moved."""
+        that should have been in view and are now known to have moved, once per place."""
         gone = []
         if not VIEW_HEAD_DEG[0] <= head_deg <= VIEW_HEAD_DEG[1]:
             return gone
@@ -126,12 +146,18 @@ class CubeWorld:
             dx, dy = cube.xy[0] - pose[0], cube.xy[1] - pose[1]
             bearing = math.atan2(dy, dx) - pose[2]
             bearing = math.atan2(math.sin(bearing), math.cos(bearing))
-            if not VIEW_NEAR_MM <= math.hypot(dx, dy) <= VIEW_FAR_MM or abs(bearing) > VIEW_HALF_ANGLE:
+            # Near the edges of the view or far away, not seeing the marker proves nothing.
+            if not MISS_NEAR_MM <= math.hypot(dx, dy) <= MISS_FAR_MM or abs(bearing) > VIEW_HALF_ANGLE - MISS_MARGIN:
                 continue
-            cube.misses += 1
-            if cube.misses >= MISSES_TO_MOVE:
+            if cube.missed_at is not None and now - cube.missed_at > MISSES_WITHIN:
+                cube.misses = 0                 # an old miss and a new one are not a series
+            cube.misses, cube.missed_at = cube.misses + 1, now
+            if cube.misses >= MISSES_TO_MOVE and now - cube.seen_at >= ABSENT_AFTER:
                 cube.displaced, cube.reason = True, 'pas là où je l’avais vu'
-                gone.append(name)
+                again = cube.absent_at is not None and self._same_place(cube.absent_at, cube.xy, origin)
+                cube.absent_at = (cube.xy, origin)
+                if not again:
+                    gone.append(name)
         return gone
 
     def connection(self, name, connected):
@@ -143,7 +169,7 @@ class CubeWorld:
     def frame_lost(self):
         """The robot was lifted or its odometry frame changed: no position can be driven to."""
         for cube in self.cubes.values():
-            cube.valid, cube.misses = False, 0
+            cube.valid, cube.misses, cube.missed_at = False, 0, None
 
     def charger(self, home, origin):
         """The charger pose is known in the frame `origin`: place the positions that are relative to it."""
