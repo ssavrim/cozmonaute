@@ -1,8 +1,12 @@
 # Feuille de route : un Cozmo plus réaliste
 
-*Document de planification, état au 24 novembre 2026. Rien ici n'est implémenté. Les spécifications détaillées sont
-dans [`docs/specs/`](specs/) ; les gestes, les couleurs, l'apprentissage moteur et l'empilement auront la leur après
-les mesures de l'étape 0.*
+*Document de planification, écrit le 24 novembre 2026. Les spécifications détaillées sont dans [`docs/specs/`](specs/) ;
+les gestes, les couleurs, l'apprentissage moteur et l'empilement auront la leur après les mesures de l'étape 0.*
+
+*Avancement au 27 novembre 2026 : étape 1 dans le code (humeurs, mémoire par robot, modèle du monde des cubes, réaction
+« encore ! » après un redémarrage), à valider sur le robot ; étape 3 dans le code (événements mémorisés, serveur MCP en
+lecture seule `cozmonaute-memoire`, onglet Mémoire des Réglages). Les sections « Ce qui existe déjà » et « Ce que l'on
+ne sait pas » décrivent l'état du 24 novembre.*
 
 ## Idée directrice
 

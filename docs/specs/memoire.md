@@ -1,6 +1,10 @@
 # Mémoire
 
-*Spécification, non implémentée. Étapes 1 (minimale) et 3 de la [feuille de route](../ROADMAP-REALISME.md).*
+*Spécification. Étapes 1 (minimale) et 3 de la [feuille de route](../ROADMAP-REALISME.md). Implémenté :
+`cozmonaute/memoire.py` (tables, oubli, effacement), les événements écrits par la session, et le serveur MCP
+`cozmonaute/memoire_mcp.py`, avec un outil `memory_robots` en plus pour choisir le robot. L'onglet
+« Mémoire » des Réglages montre les derniers souvenirs, règle le partage des noms et efface. Reste à faire : les
+déductions et les propositions de l'étape 9.*
 
 ## But
 
@@ -122,9 +126,11 @@ Un serveur MCP séparé (`cozmonaute-memoire`, transport stdio), en lecture seul
 | `memory_search(query, since=None, limit=20)` | recherche plein texte (SQLite FTS5) sur les événements et les faits |
 | `memory_facts(sujet)` | faits d'un sujet |
 
-Chaque résultat porte `source`, `nature`, `confiance` et date. Les étiquettes de personnes ne sont transmises que si le
-réglage « Partager les noms avec l'assistant » est activé (désactivé par défaut) ; sinon elles sont remplacées par
-`personne:1`, `personne:2`, stables dans une session.
+Chaque résultat porte `source`, `nature`, `confiance` et date. Les étiquettes de personnes (sujets `personne:<étiquette>`) ne sont transmises que si le
+réglage « Partager les noms avec l'assistant » est activé (désactivé par défaut, fichier `partage.json` du dossier de la
+mémoire) ; sinon elles sont remplacées par `personne:1`, `personne:2`, stables tant que le serveur tourne, et un nom
+masqué ne peut être ni cherché ni demandé. La recherche utilise un index FTS5 construit en mémoire vive à chaque appel :
+rien n'en reste sur le disque après un effacement.
 
 ## Usage par le compagnon
 

@@ -1,4 +1,5 @@
 """Robot session and command boundary, independent of the web transport."""
+import datetime
 import io
 import math
 import os
@@ -155,6 +156,7 @@ class RobotSession:
         self.humeurs = Humeurs()
         self.mood_saved_at = 0.0
         self.mood_face_last = None          # last time a face was in view (moods)
+        self.presence = None                # {'since', 'last', 'names'}: people in view, for the memory
         self.mood_face_since = None         # start of the current continuous presence
         self.mood_long_done = False
         self.game_light_error = None
@@ -502,6 +504,8 @@ class RobotSession:
 
     def _mood_event(self, event):
         """Apply a mood event (humeurs.EVENTS) and note its effect in the journal."""
+        if event in self.MOOD_MEMORIES:
+            self._remember(self.MOOD_MEMORIES[event])
         changes = self.humeurs.apply(event)
         if changes:
             self._event('Humeur : ' + ', '.join('{} {:+.2f}'.format(MOOD_LABELS[name], delta)
@@ -518,6 +522,117 @@ class RobotSession:
             self.mood_long_done = True
             self._mood_event('interaction_longue')
         self.mood_face_last = now
+
+    # --- What Cozmo remembers (memoire.py) -----------------------------------
+
+    # Mood events that are also worth remembering (memoire.EVENT_TYPES).
+    MOOD_MEMORIES = {'touche': 'touche', 'souleve': 'souleve', 'retourne': 'retourne',
+                     'retour_chargeur_reussi': 'retour_chargeur'}
+    PRESENCE_GAP = 60.0                 # no face this long: the people have left
+
+    def _remember(self, kind, subject=None, data=None):
+        if self.memoire.is_open:
+            try:
+                self.memoire.record(kind, subject=subject, data=data)
+            except MemoryClosed:
+                pass
+
+    @staticmethod
+    def _person(name):
+        """The memory subject of a face label (memoire.person_subject), None when unknown or not storable."""
+        from .memoire import person_subject
+        try:
+            return person_subject(name) if name else None
+        except ValueError:
+            return None
+
+    def _memory_presence(self, face, now):
+        """A face after a while without any is a visit (visage_vu, once per person recognized during it); the visit
+        ends after PRESENCE_GAP without a face (personne_partie)."""
+        p, name = self.presence, self._person(self.face_name) if face else None
+        if p is not None and now - p['last'] > self.PRESENCE_GAP:
+            self._remember('personne_partie', subject=next(iter(p['names'])) if len(p['names']) == 1 else None,
+                           data={'duree_s': round(p['last'] - p['since']), 'personnes_reconnues': len(p['names'])})
+            p = self.presence = None
+        if not face:
+            return
+        if p is None:
+            p = self.presence = {'since': now, 'last': now, 'names': set()}
+            self._remember('visage_vu', subject=name)
+            if name:
+                p['names'].add(name)
+        p['last'] = now
+        if name and name not in p['names']:
+            p['names'].add(name)
+            self._remember('visage_vu', subject=name)
+
+    MEMORY_VIEW_LIMIT = 30
+
+    def memory_view(self):
+        """For the settings: the latest memories, the people remembered and whether their names are shared."""
+        from .memoire import EVENT_LABELS, PERSON_PREFIX, is_person, names_shared
+        m = self.memoire
+        view = {**m.snapshot(), 'souvenirs': [], 'personnes': [], 'partage_noms': False,
+                'partage_possible': m.root is not None}
+        if m.root is not None:
+            view['partage_noms'] = names_shared(m.root)
+        if not m.is_open:
+            return view
+        try:
+            events, people = m.events(limit=self.MEMORY_VIEW_LIMIT), m.people()
+        except MemoryClosed:
+            return view
+        name = lambda subject: subject[len(PERSON_PREFIX):] if is_person(subject) else None
+        view['souvenirs'] = [{'date': e['a'], 'type': e['type'], 'libelle': EVENT_LABELS.get(e['type'], e['type']),
+                              'sujet': e['sujet'], 'personne': name(e['sujet']), 'donnees': e['donnees']}
+                             for e in events]
+        view['personnes'] = [{'sujet': subject, 'nom': name(subject)} for subject in people]
+        return view
+
+    def memory_erase(self, data):
+        """Erase everything, one person or what is older than a date (settings, with confirmation)."""
+        scope = data.get('portee')
+        m = self.memoire
+        if not m.is_open:
+            raise ValueError('Connecte Cozmo pour effacer sa mémoire.')
+        subject = before = None
+        if scope == 'personne':
+            subject = data.get('sujet')
+            if subject not in m.people():
+                raise ValueError('Personne inconnue de la mémoire.')
+        elif scope == 'avant':
+            try:
+                day = datetime.date.fromisoformat(str(data.get('avant')))
+            except ValueError as exc:
+                raise ValueError('Date invalide.') from exc
+            before = datetime.datetime.combine(day, datetime.time()).timestamp()
+        elif scope != 'tout':
+            raise ValueError('Portée inconnue.')
+        try:
+            m.erase(scope, subject=subject, before=before)
+        except MemoryClosed as exc:
+            raise ValueError('Mémoire fermée : reconnecte Cozmo.') from exc
+        if scope == 'tout':
+            # Nothing of the erased life may be written back from RAM.
+            with self.lock:
+                self.humeurs.reset()
+                self._reset_world()
+                self.presence = None
+            self._event('Mémoire effacée : Cozmo repartira de sa naissance')
+        else:
+            self._event('Mémoire : ' + ('souvenirs d’une personne effacés' if scope == 'personne'
+                                        else 'souvenirs d’avant le ' + day.strftime('%d/%m/%Y') + ' effacés'))
+        return self.memory_view()
+
+    def memory_share(self, data):
+        from .memoire import set_names_shared
+        shared = data.get('noms')
+        if type(shared) is not bool:
+            raise ValueError('Réglage invalide.')
+        if self.memoire.root is None:
+            raise ValueError('Cette mémoire ne garde rien sur le disque.')
+        set_names_shared(shared, self.memoire.root)
+        return self.memory_view()
 
     def _save_moods(self, now=None, force=False):
         now = time.monotonic() if now is None else now
@@ -579,11 +694,7 @@ class RobotSession:
 
     def _world_record(self, kind):
         taken = self.world_taken
-        if self.memoire.is_open:
-            try:
-                self.memoire.record(kind, subject=taken['name'][-5:].lower() if taken else None)
-            except MemoryClosed:
-                pass
+        self._remember(kind, subject=taken['name'][-5:].lower() if taken else None)
 
     def _save_world(self, now=None, force=False):
         now = time.monotonic() if now is None else now
@@ -1711,7 +1822,10 @@ class RobotSession:
                 self._event('Feu vert terminé : ' + str(self.game.snapshot()['score']) + '/6')
                 if len(self.game.results) == self.game.ROUNDS:
                     self.progress.record(self.game.level, self.game.results, self.game.automatic)
-                    self._mood_event('jeu_gagne' if self.game.snapshot()['score'] >= 4 else 'jeu_perdu')
+                    score = self.game.snapshot()['score']
+                    self._mood_event('jeu_gagne' if score >= 4 else 'jeu_perdu')
+                    self._remember('jeu_fini', data={'jeu': 'feu_vert', 'score': score, 'manches': self.game.ROUNDS,
+                                                     'niveau': self.game.level})
 
     def _program_problem(self, now, plan, cube, camera_start=False):
         c = self.client
@@ -3062,6 +3176,7 @@ class RobotSession:
             return
         observation = self._brain_observation(c, now)
         self._mood_presence(observation.face, now)
+        self._memory_presence(observation.face, now)
         actions = self.brain.step(observation)
         if self.brain.enabled and observation.link_ok and observation.orientation == 'upright' \
                 and not observation.picked_up:
@@ -3529,6 +3644,12 @@ class RobotSession:
                     raise ValueError('Activez la détection de visage.')
                 self.vision.registry.clear()
                 self.face_name = None
+                # Deleting the faces deletes what the memory knows of these people (docs/specs/memoire.md).
+                if self.memoire.is_open:
+                    try:
+                        self.memoire.erase('personnes', wait=False)
+                    except MemoryClosed:
+                        pass
             elif action in ('voice', 'speech'):
                 c.enable_animations(True)
                 c.anim_controller.play_audio(audio)
@@ -3842,6 +3963,7 @@ class RobotSession:
             self.objects.clear()
             self.cube_connections.clear()
             self.cube_moved_at.clear()
+            self.presence = None
             self._reset_world()
             self.cube_blinks.clear()
             self.cube_slot_colors.clear()
