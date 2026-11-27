@@ -8,7 +8,10 @@ les gestes, les couleurs, l'apprentissage moteur et l'empilement auront la leur 
 lecture seule `cozmonaute-memoire`, onglet Mémoire des Réglages, retrouvailles après plus de 2 jours d'absence) ;
 de l'étape 4, la naissance (une fois par robot, en mode compagnon), le premier visage et le nom de Cozmo, puis les
 visages connus (salut par le prénom, dernier jeu proposé) et inconnus (timidité puis confiance pendant la visite, rien
-d'enregistré), la mise en scène de « faire connaissance » et le salut de plusieurs personnes, à valider sur le robot. Les sections « Ce qui existe déjà » et « Ce que l'on
+d'enregistré), la mise en scène de « faire connaissance » et le salut de plusieurs personnes, à valider sur le robot ;
+de l’étape 0, le banc des signaux du cube (enregistrement par essai dans la vue Cubes, export, analyse hors ligne avec le
+critère du protocole), prêt pour les mesures sur le robot, et le modèle du monde garde déjà, sans réaction, qu’un cube
+s’est arrêté et quelle face est en haut. Les sections « Ce qui existe déjà » et « Ce que l'on
 ne sait pas » décrivent l'état du 24 novembre.*
 
 ## Idée directrice
