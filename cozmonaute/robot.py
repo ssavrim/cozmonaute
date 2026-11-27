@@ -27,6 +27,14 @@ class RobotError(Exception):
     pass
 
 
+def volts(value):
+    return '{:.2f} V'.format(value).replace('.', ',')
+
+
+def duration(seconds):
+    return '{:.0f} s'.format(seconds) if seconds < 120 else '{:.0f} min'.format(seconds / 60)
+
+
 SITUATION_LABELS = {
     'falling': 'chute', 'picked_up': 'soulevé', 'held': 'tenu dans les bras', 'put_down': 'reposé',
     'upside_down': 'à l’envers', 'on_back': 'sur le dos', 'on_face': 'sur le nez', 'on_left': 'sur le côté',
@@ -94,6 +102,16 @@ class RobotSession:
         # Since when the robot is on its charger, whatever companion mode does; brief contact losses do not count.
         self.charger_since = None
         self.charger_off_at = None
+        # During this stay: the charging flag was seen on, and since when it is off again (see _track_charge_time).
+        self.charge_seen = False
+        self.charge_ended_at = None
+        # The last departure from the charger, for the diagnostics and the anti-loop; kept across reconnections.
+        self.departure = None
+        self.weak_return_pending = False   # went back for a low battery shortly after leaving: the next stay is longer
+        self.weak_stay = False             # this stay follows such a return
+        # Off the charger: (time, volts) samples for a filtered voltage; on it the robot reads the charger's voltage.
+        self.battery_samples = deque()
+        self.battery_sampled_at = None
         self.pending_wake_after_put_down = False
         self.pending_sleep_after_put_down = False
         self.vision = None
@@ -610,7 +628,8 @@ class RobotSession:
                     self._game_tick(self.state_at, advance=False)
                     self._navigation_tick(self.state_at, advance=False)
                     on_charger = bool(client.robot_status & (0x1000 | 0x2000))
-                    self._track_charge_time(on_charger, self.state_at)
+                    self._track_charge_time(on_charger, self.state_at, charging=bool(client.robot_status & 0x2000))
+                    self._track_battery(on_charger, getattr(client, 'battery_voltage', None), self.state_at)
                     if self.charger_present is None:
                         self.charger_present = self.charger_candidate = on_charger
                     elif on_charger != self.charger_candidate:
@@ -633,15 +652,127 @@ class RobotSession:
 
     CHARGER_OFF_FOR = 1.5               # the charger contact flickers: only a lasting absence ends a charge
 
-    def _track_charge_time(self, on_charger, now):
+    # Gone back for a low battery this soon after leaving the charger: the next stay is longer (brain.WEAK_*).
+    QUICK_RETURN = 600.0
+    SHORT_STAY = 30.0
+    # Off the charger, the voltage the companion decides on is the median of the last samples: an animation or the
+    # wheels make it dip for a few seconds (3.73 V at rest, 3.70 V during an animation on 2026-11-27, lower while
+    # driving). Provisional values, to be measured during the validation.
+    BATTERY_FILTER_WINDOW = 15.0
+    BATTERY_SAMPLE_PERIOD = .25
+    # Seconds after leaving the charger at which the filtered voltage is written to the journal (diagnostics).
+    DEPARTURE_REPORTS = (10.0, 60.0)
+
+    def _track_charge_time(self, on_charger, now, charging=False):
         if on_charger:
             self.charger_off_at = None
             if self.charger_since is None:
                 self.charger_since = now
+                self.charge_seen, self.charge_ended_at = False, None
+                if self.weak_return_pending:
+                    self.weak_return_pending, self.weak_stay = False, True
+                    self._event('Retour rapide pour batterie faible : je charge plus longtemps cette fois')
+            if charging:
+                self.charge_seen, self.charge_ended_at = True, None
+            elif self.charge_seen and self.charge_ended_at is None:
+                self.charge_ended_at = now
         elif self.charger_off_at is None:
             self.charger_off_at = now
-        elif now - self.charger_off_at >= self.CHARGER_OFF_FOR:
-            self.charger_since = None
+        elif self.charger_since is not None and now - self.charger_off_at >= self.CHARGER_OFF_FOR:
+            self._left_charger(self.charger_off_at)
+
+    def _left_charger(self, at):
+        """The stay on the charger is over: keep what the diagnostics and the anti-loop need."""
+        stay = at - self.charger_since
+        finished = self.charge_ended_at is not None
+        self.departure = {'at': at, 'stay_s': stay, 'seen': self.charge_seen, 'finished': finished,
+                          'weak': self.weak_stay, 'voltages': {}, 'low_return': None}
+        self.charger_since = None
+        # A brief contact (the charger touched while docking) is not the longer charge that was due.
+        self.weak_return_pending = self.weak_stay and stay < self.SHORT_STAY
+        self.charge_seen, self.charge_ended_at, self.weak_stay = False, None, False
+        self._event('Chargeur quitté après {} sur le chargeur ({})'.format(
+            duration(stay), 'charge terminée' if finished else 'encore en charge' if self.departure['seen']
+            else 'aucune charge signalée'))
+
+    def _track_battery(self, on_charger, voltage, now):
+        samples = self.battery_samples
+        if on_charger:
+            samples.clear()
+            self.battery_sampled_at = None
+            return
+        if (type(voltage) in (int, float) and 0 < voltage < 10
+                and (self.battery_sampled_at is None or now - self.battery_sampled_at >= self.BATTERY_SAMPLE_PERIOD)):
+            self.battery_sampled_at = now
+            samples.append((now, float(voltage)))
+        while samples and now - samples[0][0] > self.BATTERY_FILTER_WINDOW:
+            samples.popleft()
+        self._departure_report(now)
+
+    def _filtered_battery(self):
+        """The median of the recent off-charger samples, or None."""
+        values = sorted(v for _, v in self.battery_samples)
+        if not values:
+            return None
+        middle = len(values) // 2
+        return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+
+    def _off_charger_for(self, now):
+        """Seconds since the robot left its charger, None while on it or when unknown."""
+        if self.charger_since is not None:
+            return now - self.charger_off_at if self.charger_off_at is not None else None
+        return now - self.departure['at'] if self.departure is not None else None
+
+    def _departure_report(self, now):
+        d = self.departure
+        if d is None or self.charger_since is not None:
+            return
+        for after in self.DEPARTURE_REPORTS:
+            key = 'tension_{:.0f}s_v'.format(after)
+            if key in d['voltages'] or now - d['at'] < after:
+                continue
+            voltage = self._filtered_battery() if now - d['at'] < after + 5 else None
+            d['voltages'][key] = round(voltage, 3) if voltage is not None else None
+            if voltage is not None:
+                self._event('Batterie {:.0f} s après la descente du chargeur : {} (tension filtrée)'.format(
+                    after, volts(voltage)))
+
+    def _battery_status(self, now):
+        """What the companion decides on, for the validation: filtered voltage, this stay, the last departure."""
+        filtered = self._filtered_battery()
+        d = self.departure
+        return {'filtered_voltage': round(filtered, 3) if filtered is not None else None,
+                'on_charger_s': round(now - self.charger_since) if self.charger_since is not None else None,
+                'charge_seen': self.charge_seen, 'longer_charge': self.weak_stay or self.weak_return_pending,
+                'charge_ended_s': round(now - self.charge_ended_at) if self.charge_ended_at is not None else None,
+                'off_charger_s': round(now - d['at']) if d is not None and self.charger_since is None else None,
+                'last_stay_s': round(d['stay_s']) if d is not None else None,
+                'departure_voltages': dict(d['voltages']) if d is not None else {}}
+
+    def _low_battery_return(self, now):
+        """The companion goes back to its charger for a low battery: soon after leaving it, charge longer next time."""
+        off = self._off_charger_for(now)
+        d = self.departure
+        if d is not None and self.charger_since is None and d['low_return'] is None:
+            d['low_return'] = {'after_s': off, 'voltage': self._filtered_battery()}
+        if off is not None and off <= self.QUICK_RETURN and not self.weak_return_pending:
+            self.weak_return_pending = True
+            self._event('Batterie faible {} après la descente du chargeur : la prochaine charge sera plus '
+                        'longue'.format(duration(off)))
+
+    def _return_data(self, now):
+        """What the memory keeps of a return to the charger: the stay and the departure before it (diagnostics)."""
+        d = self.departure
+        if d is None:
+            return None
+        data = {'hors_chargeur_s': round(now - d['at']), 'charge_precedente_s': round(d['stay_s']),
+                'charge_terminee': d['finished'], 'charge_longue': d['weak'],
+                **{key: value for key, value in d['voltages'].items() if value is not None}}
+        low = d['low_return']
+        data['batterie_faible'] = low is not None
+        if low is not None and low['voltage'] is not None:
+            data['tension_retour_v'] = round(low['voltage'], 3)
+        return data
 
     def _event(self, message, *, category='console', level=Level.EVENT):
         self.event_journal.emit(category, level, message)
@@ -655,10 +786,10 @@ class RobotSession:
     MOOD_FACE_GAP = 5.0                 # shorter absences do not end a presence
     MOOD_LONG_PRESENCE = 180.0          # a presence this long: sociability is satisfied
 
-    def _mood_event(self, event):
-        """Apply a mood event (humeurs.EVENTS) and note its effect in the journal."""
+    def _mood_event(self, event, data=None):
+        """Apply a mood event (humeurs.EVENTS) and note its effect in the journal; `data` goes with its memory."""
         if event in self.MOOD_MEMORIES:
-            self._remember(self.MOOD_MEMORIES[event])
+            self._remember(self.MOOD_MEMORIES[event], data=data)
         changes = self.humeurs.apply(event)
         if changes:
             self._event('Humeur : ' + ', '.join('{} {:+.2f}'.format(MOOD_LABELS[name], delta)
@@ -1829,7 +1960,7 @@ class RobotSession:
                 self._finish_docking('failed', 'Approche interrompue : ' + (reason_message(self.navigation.reason) or ''))
             return
         if c.robot_status & 0x1000:
-            self._mood_event('retour_chargeur_reussi')
+            self._mood_event('retour_chargeur_reussi', data=self._return_data(now))
             self._finish_docking('completed', 'Cozmo est sur son chargeur')
             return
         if self.state_at is None or now - self.state_at > self.MOTION_TELEMETRY_MAX_AGE:
@@ -2464,7 +2595,8 @@ class RobotSession:
                                                    'distance_mm': round(self.cube_seen['distance']) if self.cube_seen else None},
                                     'charger_known': self._valid_home() is not None,
                                     'battery_low_voltage': self.brain.battery_low,
-                                    'battery_critical_voltage': self.brain.battery_critical},
+                                    'battery_critical_voltage': self.brain.battery_critical,
+                                    'battery': self._battery_status(now)},
                       'fw_dock': {'active': self.fw_dock is not None, 'log': self.fw_dock_log[-25:]},
                       'link_gaps': self.link_gaps[-10:],
                       'events': self.event_journal.records()[-10:],
@@ -3468,7 +3600,7 @@ class RobotSession:
             reason = 'Réveillé : cube manipulé'
             self.brain.called(now)
         elif self.companion_sleep_full_since is not None and now - self.companion_sleep_full_since >= self.COMPANION_WAKE_FULL_FOR:
-            reason = 'Réveillé : batterie chargée'
+            reason = 'Réveillé : charge terminée'
         elif self.companion_slept_at is not None and now - self.companion_slept_at >= self.COMPANION_MAX_SLEEP:
             reason = 'Réveillé : longue charge terminée'
         if reason:
@@ -3549,6 +3681,12 @@ class RobotSession:
             docking=self.docking is not None or self.charger_search is not None,
             charging=bool(flags & 0x2000), wheels_allowed=self.companion_wheels,
             charger_for=now - self.charger_since if self.charger_since is not None else None,
+            charge_seen=self.charge_seen and self.charger_since is not None,
+            charge_ended_for=(now - self.charge_ended_at if self.charge_ended_at is not None
+                              and self.charger_since is not None else None),
+            weak_stay=self.weak_stay,
+            battery_filtered=None if on_charger else self._filtered_battery(),
+            off_charger_for=None if on_charger else self._off_charger_for(now),
             can_explore=self.companion_explore and self.companion_wheels,
             can_find_charger=self.media.originals() is not None,
             mood=self.humeurs.values(), mood_cause={name: self.humeurs.cause(name) for name in MOODS},
@@ -3607,6 +3745,7 @@ class RobotSession:
                 except (ValueError, RobotError) as exc:
                     self._event(str(exc))
             elif kind == 'find_charger':
+                self._low_battery_return(now)
                 try:
                     self._go_home(c, now, keep_companion=True)
                 except (ValueError, RobotError) as exc:
@@ -3624,6 +3763,7 @@ class RobotSession:
                 except (ValueError, RobotError) as exc:
                     self._event('Descente du chargeur impossible : ' + str(exc))
             elif kind == 'recharge':
+                self._low_battery_return(now)
                 try:
                     self._go_home(c, now, keep_companion=True)
                     self._event('Batterie basse : retour au chargeur')
@@ -4466,6 +4606,9 @@ class RobotSession:
             self.lifecycle = 'awake'
             self.charger_present = self.charger_candidate = None
             self.charger_since = self.charger_off_at = None
+            self.charge_seen, self.charge_ended_at = False, None
+            self.battery_samples.clear()
+            self.battery_sampled_at = None
             self.pending_wake_after_put_down = False
             self.pending_sleep_after_put_down = False
             self.drive_deadline = 0

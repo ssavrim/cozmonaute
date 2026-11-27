@@ -46,31 +46,35 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(4, on_charger=True)), [('react', 'placed_on_charger')])
         self.assertEqual(self.brain.step(obs(5, on_charger=True)), [])
 
+    # A low voltage counts once it lasted BATTERY_LOW_FOR (10 s): the first low reading only starts the count.
     def test_critical_battery_goes_home_when_possible(self):
         self.brain.step(obs(1))
-        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5, charger_known=True)),
+        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5, charger_known=True)), [])
+        self.assertEqual(self.brain.step(obs(12, battery_voltage=3.5, charger_known=True)),
                          [('react', 'battery_critical'), ('recharge',)])
-        self.assertEqual(self.brain.step(obs(3, battery_voltage=3.5, charger_known=True, docking=True)), [])
+        self.assertEqual(self.brain.step(obs(13, battery_voltage=3.5, charger_known=True, docking=True)), [])
         self.assertEqual(self.brain.state, 'recharging')
         # Failed return: retried only after the cooldown.
-        self.assertEqual(self.brain.step(obs(10, battery_voltage=3.5, charger_known=True)), [('react', 'battery_critical')])
-        self.assertEqual(self.brain.step(obs(93, battery_voltage=3.5, charger_known=True)),
+        self.assertEqual(self.brain.step(obs(20, battery_voltage=3.5, charger_known=True)), [('react', 'battery_critical')])
+        self.assertEqual(self.brain.step(obs(103, battery_voltage=3.5, charger_known=True)),
                          [('react', 'battery_critical'), ('recharge',)])
 
     def test_critical_battery_without_known_charger_asks_for_help(self):
         self.brain.step(obs(1))
-        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5)), [('react', 'battery_critical')])
+        self.brain.step(obs(2, battery_voltage=3.5))
+        self.assertEqual(self.brain.step(obs(12, battery_voltage=3.5)), [('react', 'battery_critical')])
         self.assertIn('chargeur', self.brain.reason)
-        self.assertEqual(self.brain.step(obs(3, battery_voltage=3.5)), [])
+        self.assertEqual(self.brain.step(obs(13, battery_voltage=3.5)), [])
         # Tired, but still answers a touch.
-        self.assertEqual(self.brain.step(obs(4, battery_voltage=3.5, poked=True)), [('react', 'poked')])
-        self.assertEqual(self.brain.step(obs(63, battery_voltage=3.5)), [('react', 'battery_critical')])
-        self.assertEqual(self.brain.step(obs(64, battery_voltage=3.5, on_charger=True))[0], ('react', 'placed_on_charger'))
+        self.assertEqual(self.brain.step(obs(14, battery_voltage=3.5, poked=True)), [('react', 'poked')])
+        self.assertEqual(self.brain.step(obs(73, battery_voltage=3.5)), [('react', 'battery_critical')])
+        self.assertEqual(self.brain.step(obs(74, battery_voltage=3.5, on_charger=True))[0], ('react', 'placed_on_charger'))
 
     def test_low_battery_is_mentioned_now_and_then(self):
         self.brain.step(obs(1))
-        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.65)), [('react', 'battery_low')])
-        self.assertEqual(self.brain.step(obs(30, battery_voltage=3.65)), [])
+        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.65)), [])
+        self.assertEqual(self.brain.step(obs(12, battery_voltage=3.65)), [('react', 'battery_low')])
+        self.assertEqual(self.brain.step(obs(40, battery_voltage=3.65)), [])
 
     def test_interactions_are_debounced(self):
         self.brain.step(obs(0.5))
@@ -161,9 +165,29 @@ class ChargerDecisionTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(400, poked=True, busy=True, **on)), [])
         self.assertNotIn(('leave_charger',), self.brain.step(obs(431, **on)))
 
-    def test_a_call_is_answered_at_once_when_the_battery_is_full(self):
+    # Not charging alone no longer means full (2026-11-27: not charging, and 3.73 V once off the charger): a call is
+    # answered at once only once the robot charged during this stay and then stopped.
+    def test_a_call_is_answered_at_once_when_the_charge_is_over(self):
+        self.brain.step(obs(1, on_charger=True, charging=True))
+        self.brain.step(obs(20, on_charger=True))
+        self.assertEqual(self.brain.step(obs(51, cube_tapped=True, on_charger=True)), [('leave_charger',)])
+
+    def test_not_charging_without_a_charge_seen_is_not_full(self):
         self.brain.step(obs(1, on_charger=True))
-        self.assertEqual(self.brain.step(obs(5, cube_tapped=True, on_charger=True)), [('leave_charger',)])
+        self.assertEqual(self.brain.step(obs(60, cube_tapped=True, on_charger=True)), [('react', 'cube')])
+        self.assertIn('charger un peu', self.brain.reason)
+        self.assertEqual(self.brain.step(obs(130, poked=True, on_charger=True)), [('leave_charger',)])
+
+    def test_the_end_of_a_charge_measured_by_the_session_survives_a_restart(self):
+        on = dict(on_charger=True, charge_seen=True)
+        self.assertEqual(self.brain.step(obs(5, poked=True, charger_for=40, charge_ended_for=31, **on)),
+                         [('leave_charger',)])
+
+    def test_a_charge_that_never_started_ends_after_the_long_charge(self):
+        self.assertEqual(self.brain.step(obs(1, on_charger=True)), [])
+        self.assertEqual(self.brain.step(obs(1000, on_charger=True)), [])
+        self.assertEqual(self.brain.step(obs(1802, on_charger=True)), [('leave_charger',)])
+        self.assertIn('Longue charge', self.brain.reason)
 
     def test_a_call_too_early_in_a_charge_says_why(self):
         on = dict(on_charger=True, charging=True)
@@ -198,9 +222,96 @@ class ChargerDecisionTests(unittest.TestCase):
 
     def test_unknown_charger_position_triggers_a_visual_search(self):
         self.brain.step(obs(1))
-        self.assertEqual(self.brain.step(obs(2, battery_voltage=3.5, can_find_charger=True)),
+        self.brain.step(obs(2, battery_voltage=3.5, can_find_charger=True))
+        self.assertEqual(self.brain.step(obs(12, battery_voltage=3.5, can_find_charger=True)),
                          [('react', 'battery_critical'), ('find_charger',)])
         self.assertIn('cherche', self.brain.reason)
+
+
+class BatteryDecisionTests(unittest.TestCase):
+    """2026-11-27: Cozmo left its charger and backed straight onto it again, on a single dip under load."""
+    def setUp(self):
+        self.brain = CompanionBrain(random.Random(1))
+        self.brain.start(0)
+        self.brain.next_idle_at = 1e9
+        self.home = dict(charger_known=True)
+
+    def recharges(self, t, **kw):
+        return ('recharge',) in self.brain.step(obs(t, **self.home, **kw))
+
+    def test_the_filtered_voltage_decides_not_the_raw_one(self):
+        self.brain.step(obs(1))
+        for t in range(2, 40):
+            self.assertFalse(self.recharges(t, battery_voltage=3.5, battery_filtered=3.72))
+        self.brain.step(obs(40, battery_filtered=3.5, battery_voltage=3.72, **self.home))
+        self.assertTrue(self.recharges(50, battery_filtered=3.5, battery_voltage=3.72))
+
+    def test_a_single_low_reading_does_not_send_it_back(self):
+        self.brain.step(obs(1))
+        self.assertFalse(self.recharges(2, battery_voltage=3.5))
+        self.assertFalse(self.recharges(3, battery_voltage=3.73))
+        self.assertFalse(self.recharges(12, battery_voltage=3.5))       # the count started over
+        self.assertFalse(self.recharges(21, battery_voltage=3.5))
+
+    def test_a_persistent_critical_voltage_still_sends_it_back(self):
+        self.brain.step(obs(1))
+        actions = [self.brain.step(obs(t, battery_filtered=3.55, **self.home)) for t in range(2, 20)]
+        self.assertIn([('react', 'battery_critical'), ('recharge',)], actions)
+        self.assertEqual(actions.index([('react', 'battery_critical'), ('recharge',)]), 10)
+
+    def test_just_after_leaving_only_a_clearly_empty_battery_brings_it_back(self):
+        self.brain.step(obs(1))
+        for t in range(2, 100):
+            self.assertFalse(self.recharges(t, battery_filtered=3.55, off_charger_for=t))
+        # Settled: the same voltage is now a real low battery.
+        self.assertFalse(self.recharges(130, battery_filtered=3.55, off_charger_for=130))
+        self.assertTrue(self.recharges(140, battery_filtered=3.55, off_charger_for=140))
+
+    def test_a_really_empty_battery_brings_it_back_even_just_after_leaving(self):
+        self.brain.step(obs(1))
+        self.assertFalse(self.recharges(2, battery_filtered=3.45, off_charger_for=2))
+        self.assertTrue(self.recharges(12, battery_filtered=3.45, off_charger_for=12))
+
+    def test_stop_and_the_wheels_still_win(self):
+        self.brain.step(obs(1))
+        self.brain.step(obs(2, battery_filtered=3.45))
+        self.assertFalse(self.recharges(12, battery_filtered=3.45, wheels_allowed=False))
+        self.brain.stop()
+        self.assertEqual(self.brain.step(obs(20, battery_filtered=3.45, **self.home)), [])
+
+    def test_no_tired_talk_on_a_dip_just_after_leaving(self):
+        self.brain.step(obs(1))
+        for t in range(2, 60):
+            self.assertNotIn(('react', 'battery_low'), self.brain.step(obs(t, battery_filtered=3.66, off_charger_for=t)))
+
+
+class WeakStayTests(unittest.TestCase):
+    """Back on the charger for a low battery soon after leaving it: a longer charge, said honestly."""
+    def setUp(self):
+        self.brain = CompanionBrain(random.Random(1))
+        self.brain.start(0)
+        self.brain.next_idle_at = 1e9
+        self.on = dict(on_charger=True, weak_stay=True)
+
+    def test_a_weak_stay_charges_longer_before_leaving(self):
+        self.brain.step(obs(1, charging=True, **self.on))
+        self.assertEqual(self.brain.step(obs(100, **self.on)), [])
+        self.assertNotIn(('leave_charger',), self.brain.step(obs(1000, **self.on)))
+        self.assertEqual(self.brain.step(obs(2702, **self.on)), [('leave_charger',)])
+
+    def test_a_weak_stay_without_end_of_charge_waits_the_longer_timeout(self):
+        self.brain.step(obs(1, charging=True, **self.on))
+        self.assertNotIn(('leave_charger',), self.brain.step(obs(1900, charging=True, **self.on)))
+        self.assertEqual(self.brain.step(obs(5402, charging=True, **self.on)), [('leave_charger',)])
+
+    def test_a_call_during_a_weak_stay_gets_an_honest_reason(self):
+        self.brain.step(obs(1, charging=True, **self.on))
+        self.brain.step(obs(20, **self.on))
+        self.assertEqual(self.brain.step(obs(300, poked=True, **self.on)), [('react', 'poked')])
+        self.assertEqual(self.brain.reason, 'Touché ; ma batterie est encore faible : je recharge')
+        self.assertNotIn('charger un peu', self.brain.reason)
+        self.assertEqual(self.brain.step(obs(905, cube_tapped=True, **self.on)), [('leave_charger',)])
+        self.assertIn('appelle', self.brain.reason)
 
 
 class ExploreAndSleepTests(unittest.TestCase):

@@ -393,6 +393,137 @@ class SessionTests(unittest.TestCase):
         s._track_charge_time(False, 501.6)
         self.assertIsNone(s.charger_since)
 
+    def messages(self):
+        return [r['message'] for r in self.session.event_journal.records()]
+
+    def test_the_battery_voltage_off_the_charger_is_a_median(self):
+        s = self.session
+        for i in range(40):                       # 10 s at 3.73 V, with dips during an animation and the wheels
+            s._track_battery(False, 3.55 if i % 4 == 0 else 3.728, 100.0 + i * .25)
+        self.assertAlmostEqual(s._filtered_battery(), 3.728)
+        for i in range(80):                       # 20 s really low: the old samples leave the window
+            s._track_battery(False, 3.5, 110.0 + i * .25)
+        self.assertAlmostEqual(s._filtered_battery(), 3.5)
+        self.assertLessEqual(len(s.battery_samples), 61)
+        s._track_battery(True, 4.6, 131.0)        # on the charger it reads the charger's voltage
+        self.assertIsNone(s._filtered_battery())
+        with s.lock:
+            s.brain.start(131.0)
+            self.client.robot_status = 0x1000
+            self.assertIsNone(s._brain_observation(self.client, 131.0).battery_filtered)
+
+    def test_a_charge_seen_then_over_and_the_departure_are_told(self):
+        s = self.session
+        s._track_charge_time(True, 100.0)
+        s._track_charge_time(True, 110.0, charging=True)
+        self.assertTrue(s.charge_seen)
+        s._track_charge_time(True, 1300.0)
+        s._track_charge_time(True, 1340.0)
+        self.assertEqual(s.charge_ended_at, 1300.0)
+        with s.lock:
+            s.brain.start(1340.0)
+            self.client.robot_status = 0x1000
+            o = s._brain_observation(self.client, 1340.0)
+        self.assertEqual((o.charge_seen, o.charge_ended_for, o.weak_stay), (True, 40.0, False))
+        s._track_charge_time(False, 1400.0)
+        s._track_charge_time(False, 1401.6)
+        self.assertEqual(s.departure['stay_s'], 1300.0)
+        self.assertIn('Chargeur quitté après 22 min sur le chargeur (charge terminée)', self.messages())
+        for i in range(300):
+            s._track_battery(False, 3.72, 1401.6 + i * .25)
+        self.assertEqual(s.departure['voltages'], {'tension_10s_v': 3.72, 'tension_60s_v': 3.72})
+        self.assertIn('Batterie 10 s après la descente du chargeur : 3,72 V (tension filtrée)', self.messages())
+        self.assertIn('Batterie 60 s après la descente du chargeur : 3,72 V (tension filtrée)', self.messages())
+        with s.lock:
+            self.client.robot_status = 0
+            o = s._brain_observation(self.client, 1430.0)
+        self.assertAlmostEqual(o.off_charger_for, 30.0)
+        self.assertAlmostEqual(o.battery_filtered, 3.72)
+        self.assertIsNone(o.charge_ended_for)
+
+    def test_leaving_the_charger_with_a_weak_battery_does_not_send_it_straight_back(self):
+        """2026-11-27: 3.73 V at rest after leaving, dips under load; it went straight back onto its charger."""
+        from dataclasses import replace
+        s = self.session
+        s._track_charge_time(True, 0.0, charging=True)
+        s._track_charge_time(True, 1000.0)
+        actions = []
+
+        def tick(t, voltage, status=0):
+            self.client.robot_status = status
+            s._track_charge_time(bool(status), t, charging=bool(status & 0x2000))
+            s._track_battery(bool(status), voltage, t)
+            o = replace(s._brain_observation(self.client, t), charger_known=not status)
+            actions.extend(s.brain.step(o))
+        with s.lock:
+            s.brain.start(1000.0)
+            s.brain.next_idle_at = 1e9
+            for i in range(40):
+                tick(1000.0 + i * .25, 4.6, 0x1000)
+            for i in range(800):                      # 200 s: driving off, animations, a little wandering
+                t = 1010.0 + i * .25
+                tick(t, 3.45 if t < 1013 else 3.55 if i % 12 < 4 else 3.728)
+        self.assertNotIn(('recharge',), actions)
+        self.assertEqual(s.departure['voltages']['tension_60s_v'], 3.728)
+        with s.lock:                                  # a really empty battery still brings it back
+            for i in range(120):
+                tick(1210.0 + i * .25, 3.5)
+        self.assertIn(('recharge',), actions)
+
+    def test_a_quick_return_for_a_low_battery_makes_the_next_stay_longer(self):
+        s = self.session
+        s._track_charge_time(True, 0.0, charging=True)
+        s._track_charge_time(False, 1800.0)
+        s._track_charge_time(False, 1802.0)
+        s._track_battery(False, 3.55, 1900.0)
+        s._low_battery_return(1900.0)
+        self.assertTrue(s.weak_return_pending)
+        self.assertEqual(s.departure['low_return'], {'after_s': 100.0, 'voltage': 3.55})
+        self.assertEqual(s._return_data(1950.0), {
+            'hors_chargeur_s': 150, 'charge_precedente_s': 1800, 'charge_terminee': False, 'charge_longue': False,
+            'batterie_faible': True, 'tension_retour_v': 3.55})
+        s._track_charge_time(True, 1950.0, charging=True)
+        self.assertTrue(s.weak_stay)
+        self.assertFalse(s.weak_return_pending)
+        with s.lock:
+            s.brain.start(1950.0)
+            self.client.robot_status = 0x3000
+            self.assertTrue(s._brain_observation(self.client, 1960.0).weak_stay)
+        # Neither a brief contact nor a reconnection shortens it; leaving the charger ends it.
+        s._track_charge_time(False, 1960.0)
+        s._track_charge_time(False, 1962.0)
+        s._track_charge_time(True, 1970.0)
+        self.assertTrue(s.weak_stay)
+        s.charger_since = s.charger_off_at = None
+        s._track_charge_time(True, 2000.0)
+        self.assertTrue(s.weak_stay)
+        s._track_charge_time(False, 5000.0)
+        s._track_charge_time(False, 5002.0)
+        self.assertFalse(s.weak_stay)
+        self.assertTrue(s.departure['weak'])
+
+    def test_a_late_return_for_a_low_battery_is_an_ordinary_one(self):
+        s = self.session
+        s._track_charge_time(True, 0.0)
+        s._track_charge_time(False, 1800.0)
+        s._track_charge_time(False, 1802.0)
+        s._low_battery_return(1800.0 + s.QUICK_RETURN + 1)
+        self.assertFalse(s.weak_return_pending)
+
+    def test_a_return_to_the_charger_remembers_the_departure_before_it(self):
+        from cozmonaute.memoire import Memoire
+        s = self.session
+        s.memoire = Memoire()
+        s.memoire.open(0x1234)
+        s._track_charge_time(True, 0.0)
+        s._track_charge_time(False, 600.0)
+        s._track_charge_time(False, 602.0)
+        s._mood_event('retour_chargeur_reussi', data=s._return_data(900.0))
+        s.memoire.flush()
+        event = s.memoire.events(kind='retour_chargeur')[0]
+        self.assertEqual(event['donnees']['charge_precedente_s'], 600)
+        self.assertFalse(event['donnees']['batterie_faible'])
+
     def test_companion_sleeps_on_the_charger_and_wakes_when_touched_lifted_or_charged(self):
         wakes = []
         self.session._start_lifecycle = lambda kind, client, disconnect_after=False: wakes.append(kind)
@@ -430,7 +561,7 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(len(wakes), count)
             self.session._companion_sleep_tick(now + 31)
             self.assertEqual(len(wakes), count + 1)
-            self.assertIn('chargée', self.session.event_journal.records()[-1]['message'])
+            self.assertIn('charge terminée', self.session.event_journal.records()[-1]['message'])
 
     def test_face_follow_turns_the_body_toward_the_face_only_when_asked(self):
         with self.session.lock:
