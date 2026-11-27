@@ -39,6 +39,17 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   suivante, proteste et le surveille de plus près. Le panneau « Ce que Cozmo
   ressent » dit ce qu'il sait de chaque cube, sans jamais affirmer une position
   qu'il n'a pas vue.
+- **Naissance et retrouvailles** : la première fois que le mode compagnon
+  s'active avec un robot (mémoire neuve), Cozmo naît au lieu de se réveiller :
+  écran noir, yeux qui s'ouvrent lentement et clignent, tête puis bras essayés
+  prudemment, regard autour de lui, sans jamais rouler. Arrêt, un soulèvement
+  ou une déconnexion l'interrompent ; il la revit alors la fois suivante. Le
+  premier visage qu'il voit le fait sursauter, puis il le fixe avec curiosité.
+  L'interface propose ensuite de lui donner un nom (affiché partout à la place
+  de « Cozmo ») et de faire connaissance en enregistrant son visage. Après plus
+  de deux jours sans connexion, il se réveille plus lentement, accueille le
+  premier visage avec une joie marquée (plus forte pour quelqu'un dont il se
+  souvient) et propose de jouer ; jamais de reproche pour l'absence.
 - **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,
   descente du chargeur et retour au chargeur.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
@@ -143,9 +154,10 @@ ce qui compte : contacts, soulèvements, retournements, retours au chargeur,
 visites (un visage, puis le départ après une minute sans visage), parties et
 cubes pris hors de sa vue. Effacer les visages enregistrés efface aussi ce que
 sa mémoire sait de ces personnes. Dans **Réglages › Mémoire** : les derniers
-souvenirs, le partage des noms avec un assistant, et l'effacement d'une
-personne, de ce qui précède une date ou de tout (Cozmo repart alors de sa
-naissance).
+souvenirs, son nom, son journal de vie (naissance, premier visage, personnes
+rencontrées), le partage des noms avec un assistant, et l'effacement d'une
+personne, de ce qui précède une date ou de tout (Cozmo renaît alors à la
+connexion suivante).
 
 ## Mémoire et assistant
 

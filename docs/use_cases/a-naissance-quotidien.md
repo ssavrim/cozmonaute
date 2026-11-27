@@ -10,8 +10,10 @@
   visage qu'il voit le fait sursauter, puis il le fixe avec curiosité. L'interface propose alors de faire connaissance
   (B3) et de donner un nom à Cozmo.
 - **Selon l'état** : tous les états partent de zéro ; la naissance ne se joue qu'une fois par robot.
-- **Existe** : réveil à la connexion (animation de réveil), visage procédural. **À faire** : séquence de naissance (sans
-  roues tant que les bords ne sont pas connus), marqueur « déjà né » en mémoire, découverte du corps (H1).
+- **Existe** (dans le code, à valider sur le robot) : séquence de naissance sans roues, jouée la première fois que le
+  mode compagnon tourne avec un robot sans naissance en mémoire, rejouée si elle est interrompue ; sursaut puis regard
+  curieux au premier visage ; invitation à donner un nom et à faire connaissance
+  ([`memoire.md`](../specs/memoire.md#vie--naissance-retrouvailles-nom)). **À faire** : découverte du corps (H1).
 - **Étape** : 4 (elle s'appuie sur la mémoire des étapes 1 et 3).
 - **Faisabilité** : F — mémoire par robot par son numéro de série (MEM-01).
 
@@ -30,7 +32,9 @@
 - **Situation** : pas de connexion depuis plusieurs jours.
 - **Ce qu'on voit** : un réveil plus lent, puis une joie marquée en reconnaissant la personne, et une envie de jouer.
 - **Selon la mémoire** : durée de l'absence, dernière personne vue, dernier jeu.
-- **À faire** : lecture de la mémoire au réveil, réaction de retrouvailles.
+- **Existe** (dans le code, à valider sur le robot) : au-delà de 2 jours sans connexion, réveil lent, joie marquée au
+  premier visage (plus forte pour une personne connue), puis envie de jouer ; jamais de reproche. **À faire** : tenir
+  compte du dernier jeu.
 - **Étape** : 3.
 
 ## A4. Fatigue et sommeil

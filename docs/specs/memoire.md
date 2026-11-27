@@ -3,8 +3,9 @@
 *Spécification. Étapes 1 (minimale) et 3 de la [feuille de route](../ROADMAP-REALISME.md). Implémenté :
 `cozmonaute/memoire.py` (tables, oubli, effacement), les événements écrits par la session, et le serveur MCP
 `cozmonaute/memoire_mcp.py`, avec un outil `memory_robots` en plus pour choisir le robot. L'onglet
-« Mémoire » des Réglages montre les derniers souvenirs, règle le partage des noms et efface. Reste à faire : les
-déductions et les propositions de l'étape 9.*
+« Mémoire » des Réglages montre les derniers souvenirs, le nom et le journal de vie, règle le partage des noms et
+efface. La naissance, les retrouvailles et le nom (section « Vie ») sont dans le code, à valider sur le robot. Reste à
+faire : stade, vacances et heure de coucher de la table `vie`, les déductions et les propositions de l'étape 9.*
 
 ## But
 
@@ -137,6 +138,38 @@ rien n'en reste sur le disque après un effacement.
 Des lectures courtes et synchrones, faites par `RobotSession` et passées à `brain.py` dans `Observation` : par exemple
 le dernier endroit vu d'un cube (relatif au chargeur), le nombre de `objet_deplace_hors_vue` sur 7 jours, les échecs
 récents. `brain.py` ne lit pas la base.
+
+## Vie : naissance, retrouvailles, nom
+
+Cas A1, A3 et I3 ; exigences VIE-01, VIE-02, VIE-10, MEM-07, IHM-03. Code : `RobotSession` (`robot.py`) lit la
+mémoire à son ouverture, `brain.py` reçoit dans `Observation` `first_face`, `reunion_days` et `reunion_known`.
+
+- **Naissance** : un robot dont la table `vie` n'a pas de date de naissance naît la première fois que le **mode
+  compagnon** tourne avec lui. Le réveil de la connexion attend la lecture de la mémoire (3 s au plus) : si le mode
+  compagnon est voulu, il joue la naissance ; sinon le réveil ordinaire, et la naissance se joue quand on active le
+  mode compagnon. La séquence (`rea:naissance`, 16 s) est la nôtre, faite du visage procédural, de la tête et du bras,
+  jamais des roues ni d'un clip d'origine. Jouée jusqu'au bout, elle écrit `vie.naissance_a`, un événement
+  `naissance` et un jalon `naissance` ; interrompue (Arrêt, soulèvement, déconnexion), rien n'est écrit et elle se
+  rejoue la fois suivante. Le premier visage vu ensuite déclenche `first_face` (sursaut puis regard curieux,
+  `rea:sursaut`) et le jalon `premier_visage` ; tant que ce jalon manque, le prochain visage le déclenche.
+- **Retrouvailles** : à l'ouverture, `Memoire.last_activity` est la date la plus récente écrite dans la mémoire
+  (événements, états, jalons), lue avant toute écriture de la connexion et avant l'oubli. Si elle date de plus de
+  **2 jours** (`RobotSession.REUNION_AFTER`), le premier réveil est lent (`rea:reveil_lent`), puis le premier visage
+  rencontré reçoit une joie marquée (`reunion`, `rea:joie`), plus forte pour une personne reconnue que la mémoire
+  connaissait déjà (`reunion_known`, `rea:joie_forte`, avec son prénom). Un visage inconnu laisse 1,5 s à la
+  reconnaissance. Ensuite : humeur `retrouvailles` (envie de jouer +0,5, sociabilité +0,3), événement
+  `retrouvailles` (jours, reconnu ou non), invitation à jouer à la rencontre suivante, jeu immédiat si un cube est en
+  vue. Aucune réaction triste ni reproche.
+- **Nom** : `vie.nom`, 24 caractères au plus, donné depuis la carte « Cozmo vient de naître » (affichée 7 jours
+  après la naissance tant qu'il n'a pas de nom ou qu'aucun visage n'est enregistré) ou Réglages › Mémoire ;
+  l'interface l'emploie à la place de « Cozmo ». Enregistrer un visage note `personne_connue` et le jalon `personne`.
+- **Renaître** : « Tout effacer » vide aussi `vie` et `jalons` ; la naissance se rejoue à la **connexion suivante**,
+  pas au milieu de celle en cours.
+
+Écarts assumés : la naissance attend le mode compagnon (le cas A1 dit « première connexion ») pour ne pas se jouer
+pendant un pilotage ; aucun changement de schéma (la date de dernière connexion se déduit des écritures, à 60 s près
+puisque les humeurs sont enregistrées chaque minute) ; l'invitation à nommer apparaît dès la naissance, sans attendre
+le premier visage ; ces séquences restent les nôtres même quand un catalogue d'origine est choisi.
 
 ## Tests hors robot
 
