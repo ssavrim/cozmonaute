@@ -84,6 +84,9 @@ class RobotSession:
         self.charger_present = None
         self.charger_candidate = None
         self.charger_changed_at = 0.0
+        # Since when the robot is on its charger, whatever companion mode does; brief contact losses do not count.
+        self.charger_since = None
+        self.charger_off_at = None
         self.pending_wake_after_put_down = False
         self.pending_sleep_after_put_down = False
         self.vision = None
@@ -442,6 +445,7 @@ class RobotSession:
                     self._game_tick(self.state_at, advance=False)
                     self._navigation_tick(self.state_at, advance=False)
                     on_charger = bool(client.robot_status & (0x1000 | 0x2000))
+                    self._track_charge_time(on_charger, self.state_at)
                     if self.charger_present is None:
                         self.charger_present = self.charger_candidate = on_charger
                     elif on_charger != self.charger_candidate:
@@ -461,6 +465,18 @@ class RobotSession:
                           and self.charger_present is True):
                         self.pending_sleep_after_put_down = False
                         self._start_lifecycle('sleep', client)
+
+    CHARGER_OFF_FOR = 1.5               # the charger contact flickers: only a lasting absence ends a charge
+
+    def _track_charge_time(self, on_charger, now):
+        if on_charger:
+            self.charger_off_at = None
+            if self.charger_since is None:
+                self.charger_since = now
+        elif self.charger_off_at is None:
+            self.charger_off_at = now
+        elif now - self.charger_off_at >= self.CHARGER_OFF_FOR:
+            self.charger_since = None
 
     def _event(self, message, *, category='console', level=Level.EVENT):
         self.event_journal.emit(category, level, message)
@@ -2883,6 +2899,7 @@ class RobotSession:
             busy=now < self.companion_busy_until, charger_known=charger_known,
             docking=self.docking is not None or self.charger_search is not None,
             charging=bool(flags & 0x2000), wheels_allowed=self.companion_wheels,
+            charger_for=now - self.charger_since if self.charger_since is not None else None,
             can_explore=self.companion_explore and self.companion_wheels,
             can_find_charger=self.media.originals() is not None,
             mood=self.humeurs.values(), mood_cause={name: self.humeurs.cause(name) for name in MOODS})
@@ -3652,6 +3669,7 @@ class RobotSession:
             self.phase = 'disconnected'
             self.lifecycle = 'awake'
             self.charger_present = self.charger_candidate = None
+            self.charger_since = self.charger_off_at = None
             self.pending_wake_after_put_down = False
             self.pending_sleep_after_put_down = False
             self.drive_deadline = 0
