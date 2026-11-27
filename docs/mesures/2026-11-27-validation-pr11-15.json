@@ -1,0 +1,1596 @@
+{
+  "date": "2026-11-27",
+  "recorded_at": "2026-11-27T17:51:54.080024+00:00",
+  "tested_revision": "32dca31a8a0b2f220688d33135ebf46d851c403b",
+  "hardware": {
+    "robot_serial": "4322cf6f",
+    "firmware": 2381,
+    "location": "Bureau dégagé, près du chargeur ; 40 cm libres devant confirmés par la personne",
+    "network": "Wi-Fi direct du robot",
+    "mcp_sdk": "2.3.0"
+  },
+  "data_isolation": {
+    "production_memory_used": false,
+    "production_face_registry_used": false,
+    "test_face_images_retained": false
+  },
+  "service_restored": true,
+  "service_after_validation": {
+    "phase": "connected",
+    "companion_enabled": false,
+    "telemetry": {
+      "battery_voltage": 4.03594970703125,
+      "head_deg": -4.556207459451236,
+      "lift_mm": 32.588991444877394,
+      "left_mmps": 0.0,
+      "right_mmps": 0.0,
+      "x_mm": 72.79496002197266,
+      "y_mm": -0.6867977380752563,
+      "heading_rad": 0.22985079884529114,
+      "origin_id": 1,
+      "pose_frame_id": 0,
+      "pose_reference": "6c9e187bf6f377f500e76a90b484bf48",
+      "status": 784,
+      "age_s": 0.0,
+      "accel_mmps2": [
+        -1005,
+        248,
+        10367
+      ],
+      "gyro": [
+        -0.0,
+        0.001,
+        0.002
+      ],
+      "battery_percent": 91,
+      "charging": false,
+      "touch_raw": 0,
+      "pitch_rad": -0.01896730065345764
+    }
+  },
+  "summary": {
+    "passed": 27,
+    "failed": 1
+  },
+  "checks": [
+    {
+      "name": "birth_interrupted_by_stop",
+      "passed": true,
+      "evidence": {
+        "birth_events": 0,
+        "born_at": null
+      },
+      "at": 1795800761.0112722
+    },
+    {
+      "name": "erase_during_real_birth",
+      "passed": true,
+      "evidence": {
+        "birth_events_after_erase": 0,
+        "born_at_after_erase": null,
+        "newborn_after_reconnection": true
+      },
+      "at": 1795800778.5658944
+    },
+    {
+      "name": "birth_completed_on_real_robot",
+      "passed": true,
+      "evidence": {
+        "elapsed_s": 17.41,
+        "birth_events": 1,
+        "milestones": [
+          {
+            "date": "2026-11-27T17:33:15.990Z",
+            "type": "naissance",
+            "texte": "Premier éveil"
+          }
+        ],
+        "telemetry": {
+          "samples": 173,
+          "first": {
+            "t": 1795800778.610207,
+            "age_s": 0.007384195923805237,
+            "left_mmps": 0.0,
+            "right_mmps": 0.0,
+            "head_deg": -7.661592239185261,
+            "lift_mm": 32.58899047894568,
+            "voltage": 3.89599609375,
+            "flags": 784,
+            "x_mm": 0.0,
+            "y_mm": 0.0
+          },
+          "last": {
+            "t": 1795800795.94375,
+            "age_s": 0.012289541773498058,
+            "left_mmps": 0.0,
+            "right_mmps": 0.0,
+            "head_deg": 9.159251233588542,
+            "lift_mm": 32.58899047894568,
+            "voltage": 3.89599609375,
+            "flags": 784,
+            "x_mm": 0.0,
+            "y_mm": 0.0
+          },
+          "max_wheel_mmps": 0.0,
+          "max_age_s": 0.040530973114073277,
+          "head_min_deg": -11.02576093374002,
+          "head_max_deg": 17.699064073612163,
+          "lift_min_mm": 32.58899047894568,
+          "lift_max_mm": 48.71861921243213,
+          "voltage_min": 3.86798095703125,
+          "voltage_max": 3.9119873046875
+        }
+      },
+      "at": 1795800796.0281599
+    },
+    {
+      "name": "birth_not_repeated_after_reconnection",
+      "passed": true,
+      "evidence": {
+        "birth_events": 1,
+        "lifecycle": "awake",
+        "newborn": false
+      },
+      "at": 1795800812.778979
+    },
+    {
+      "name": "name_persisted_after_reconnection",
+      "passed": true,
+      "evidence": {
+        "name": "Validation"
+      },
+      "at": 1795800827.8898954
+    },
+    {
+      "name": "birth_visual_and_audio_observation",
+      "passed": true,
+      "evidence": {
+        "observer": "user",
+        "feedback": "Séquence vue et entendue, prêt pour la suite"
+      },
+      "at": 1795800844.56153
+    },
+    {
+      "name": "cube_raw_accelerometer_smoke",
+      "passed": true,
+      "evidence": {
+        "cubes": [
+          {
+            "object_id": 1,
+            "factory_id": 3093208804,
+            "type": "Block_LIGHTCUBE1",
+            "battery_raw": 128,
+            "color": "off"
+          }
+        ],
+        "duration_s": 12.003,
+        "counts": {
+          "ObjectMoved": 1,
+          "ObjectStoppedMoving": 1,
+          "ObjectUpAxisChanged": 1,
+          "ObjectAccel": 328,
+          "ObjectTapped": 0,
+          "ObjectTapFiltered": 0,
+          "ObjectConnectionState": 0
+        },
+        "raw_rate_per_s": 27.33,
+        "first_samples": [
+          {
+            "t": 0.0437,
+            "type": "ObjectAccel",
+            "timestamp": 26320,
+            "object_id": 1,
+            "accel_x": -1.0,
+            "accel_y": 1.0,
+            "accel_z": 32.0
+          },
+          {
+            "t": 0.076,
+            "type": "ObjectAccel",
+            "timestamp": 26355,
+            "object_id": 1,
+            "accel_x": -1.0,
+            "accel_y": 1.0,
+            "accel_z": 31.0
+          },
+          {
+            "t": 0.0761,
+            "type": "ObjectMoved",
+            "timestamp": 26355,
+            "object_id": 1,
+            "active_accel_x": -1.0,
+            "active_accel_y": 1.0,
+            "active_accel_z": 31.0,
+            "axis_of_accel": "ZPositive"
+          }
+        ],
+        "end": "termine",
+        "warning": null
+      },
+      "at": 1795800858.438967
+    },
+    {
+      "name": "cube_bench_global_stop",
+      "passed": true,
+      "evidence": {
+        "end": "arret",
+        "counts": {
+          "ObjectMoved": 0,
+          "ObjectStoppedMoving": 0,
+          "ObjectUpAxisChanged": 0,
+          "ObjectAccel": 53,
+          "ObjectTapped": 0,
+          "ObjectTapFiltered": 0,
+          "ObjectConnectionState": 0
+        },
+        "recording": false
+      },
+      "at": 1795800860.4546242
+    },
+    {
+      "name": "cube_trial_rejection_export",
+      "passed": true,
+      "evidence": {
+        "rejected": true
+      },
+      "at": 1795800860.4666274
+    },
+    {
+      "name": "cube_bench_disconnect",
+      "passed": true,
+      "evidence": {
+        "end": "deconnexion",
+        "counts": {
+          "ObjectMoved": 0,
+          "ObjectStoppedMoving": 0,
+          "ObjectUpAxisChanged": 0,
+          "ObjectAccel": 231,
+          "ObjectTapped": 0,
+          "ObjectTapFiltered": 0,
+          "ObjectConnectionState": 0
+        }
+      },
+      "at": 1795800869.1074579
+    },
+    {
+      "name": "face_erase_during_acquisition",
+      "passed": true,
+      "evidence": {
+        "response": {
+          "code": 400,
+          "body": {
+            "error": "Apprentissage du visage annulé : les visages ou la connexion ont changé."
+          }
+        },
+        "known_faces": 0,
+        "person_events": 0
+      },
+      "at": 1795800974.8942382
+    },
+    {
+      "name": "face_vision_replaced_during_acquisition",
+      "passed": true,
+      "evidence": {
+        "response": {
+          "code": 400,
+          "body": {
+            "error": "Apprentissage du visage annulé : les visages ou la connexion ont changé."
+          }
+        },
+        "known_faces": 0,
+        "person_events": 0
+      },
+      "at": 1795800983.5182307
+    },
+    {
+      "name": "face_disconnect_during_acquisition",
+      "passed": true,
+      "evidence": {
+        "response": {
+          "code": 400,
+          "body": {
+            "error": "Apprentissage du visage annulé : les visages ou la connexion ont changé."
+          }
+        },
+        "known_faces": 0,
+        "person_events": 0
+      },
+      "at": 1795800984.0424016
+    },
+    {
+      "name": "face_enrollment_capture_count",
+      "passed": false,
+      "evidence": {
+        "face_samples": 1,
+        "recognition_after_reframing": {
+          "enabled": true,
+          "faces": 0,
+          "name": null,
+          "autonomy": false,
+          "searching": false,
+          "search_reason": "Pilotage manuel"
+        },
+        "reaction_events": [
+          {
+            "message": "Réaction : petite vie",
+            "at": 1795801022.1388652,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Visage détecté",
+            "at": 1795801023.8699582,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "J’appelle quelqu’un",
+            "at": 1795801033.4981434,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Observation de l’environnement",
+            "at": 1795801034.5482647,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Réaction : appel",
+            "at": 1795801034.9097404,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Visage détecté",
+            "at": 1795801036.0199192,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          }
+        ]
+      },
+      "at": 1795801038.6910894
+    },
+    {
+      "name": "face_static_enrollment_and_recognition",
+      "passed": true,
+      "evidence": {
+        "face_samples": 3,
+        "vision": {
+          "enabled": true,
+          "faces": 1,
+          "name": "Essai",
+          "autonomy": false,
+          "searching": false,
+          "search_reason": "Pilotage manuel"
+        },
+        "head_deg": 29.603043900643254,
+        "staged": false
+      },
+      "at": 1795801100.2486613
+    },
+    {
+      "name": "mcp_roundtrip_on_real_robot_memory",
+      "passed": true,
+      "evidence": {
+        "tools": [
+          "memory_robots",
+          "memory_recent",
+          "memory_search",
+          "memory_facts"
+        ],
+        "calls": [
+          "memory_robots",
+          "memory_recent",
+          "memory_search",
+          "memory_facts",
+          "memory_search_masked_name"
+        ],
+        "person_subject_masked": true
+      },
+      "at": 1795801134.6641815
+    },
+    {
+      "name": "mcp_person_names_masked",
+      "passed": true,
+      "evidence": {
+        "person_subject_masked": true,
+        "name_search": {
+          "meta": null,
+          "content": [],
+          "structured_content": {
+            "result": []
+          },
+          "is_error": false,
+          "result_type": "complete"
+        }
+      },
+      "at": 1795801134.6686912
+    },
+    {
+      "name": "reconnection_after_idle_link_loss",
+      "passed": true,
+      "evidence": {
+        "phase": "connected",
+        "voltage": 3.81195068359375,
+        "flags": 784,
+        "age_s": 0.0
+      },
+      "at": 1795801261.2596037
+    },
+    {
+      "name": "charger_voltage_excluded_from_battery_filter",
+      "passed": true,
+      "evidence": {
+        "battery": {
+          "filtered_voltage": null,
+          "on_charger_s": 72,
+          "charge_seen": true,
+          "longer_charge": false,
+          "charge_ended_s": null,
+          "off_charger_s": null,
+          "last_stay_s": null,
+          "departure_voltages": {}
+        },
+        "raw_voltage": 4.40399169921875
+      },
+      "at": 1795801350.6107962
+    },
+    {
+      "name": "charger_stays_still_with_wheels_disabled",
+      "passed": true,
+      "evidence": {
+        "phase_summary": {
+          "samples": 432,
+          "first": {
+            "t": 1795801306.9501646,
+            "age_s": 0.012573758140206337,
+            "left_mmps": 0.0,
+            "right_mmps": 0.0,
+            "head_deg": -16.460187286482327,
+            "lift_mm": 32.58899047894568,
+            "voltage": 4.387939453125,
+            "flags": 13072,
+            "x_mm": 0.0,
+            "y_mm": 0.0
+          },
+          "last": {
+            "t": 1795801350.5528457,
+            "age_s": 0.02048965636640787,
+            "left_mmps": 0.0,
+            "right_mmps": 0.0,
+            "head_deg": -0.41569043552885354,
+            "lift_mm": 31.412084366049363,
+            "voltage": 4.40399169921875,
+            "flags": 13072,
+            "x_mm": 0.0,
+            "y_mm": 0.0
+          },
+          "max_wheel_mmps": 0.0,
+          "max_age_s": 0.0628805747255683,
+          "head_min_deg": -16.460187286482327,
+          "head_max_deg": 15.111242000877734,
+          "lift_min_mm": 31.412084366049363,
+          "lift_max_mm": 47.51953767337143,
+          "voltage_min": 4.2919921875,
+          "voltage_max": 4.41595458984375
+        },
+        "companion": {
+          "state": "observing",
+          "reason": "Sur le chargeur : je surveille",
+          "wheels": false
+        }
+      },
+      "at": 1795801350.6167338
+    },
+    {
+      "name": "erase_one_person_from_real_memory",
+      "passed": true,
+      "evidence": {
+        "remaining_people": 0,
+        "birth_retained": true
+      },
+      "at": 1795801495.306744
+    },
+    {
+      "name": "validation_face_images_removed",
+      "passed": true,
+      "evidence": {
+        "known_faces": 0,
+        "remaining_face_images": 0
+      },
+      "at": 1795801495.4562593
+    },
+    {
+      "name": "real_charger_exit",
+      "passed": true,
+      "evidence": {
+        "exit": {
+          "state": "completed",
+          "reason": "Chargeur quitté",
+          "distance_mm": 66.6,
+          "active": false
+        },
+        "pose": {
+          "x_mm": 66.07380676269531,
+          "y_mm": 14.105645179748535
+        },
+        "battery": {
+          "filtered_voltage": 4.08,
+          "on_charger_s": null,
+          "charge_seen": false,
+          "longer_charge": false,
+          "charge_ended_s": null,
+          "off_charger_s": 2,
+          "last_stay_s": 418,
+          "departure_voltages": {}
+        }
+      },
+      "at": 1795801698.526858
+    },
+    {
+      "name": "departure_voltage_diagnostics_10s_60s",
+      "passed": true,
+      "evidence": {
+        "battery": {
+          "filtered_voltage": 4.024,
+          "on_charger_s": null,
+          "charge_seen": false,
+          "longer_charge": false,
+          "charge_ended_s": null,
+          "off_charger_s": 67,
+          "last_stay_s": 418,
+          "departure_voltages": {
+            "tension_10s_v": 4.068,
+            "tension_60s_v": 4.036
+          }
+        },
+        "stationary_max_wheel_mmps": 33.0,
+        "companion_enabled": false,
+        "events": [
+          {
+            "message": "Batterie 10 s après la descente du chargeur : 4,07 V (tension filtrée)",
+            "at": 1795801706.40332,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Visage détecté",
+            "at": 1795801725.3114543,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Visage détecté",
+            "at": 1795801737.5436885,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Visage détecté",
+            "at": 1795801753.6030817,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Batterie 60 s après la descente du chargeur : 4,04 V (tension filtrée)",
+            "at": 1795801756.4036286,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          },
+          {
+            "message": "Visage détecté",
+            "at": 1795801759.2486627,
+            "category": "console",
+            "level": 2,
+            "globals": {}
+          }
+        ]
+      },
+      "at": 1795801763.718841
+    },
+    {
+      "name": "real_known_charger_return",
+      "passed": true,
+      "evidence": {
+        "docking": {
+          "state": "completed",
+          "phase": "reverse",
+          "reason": "Cozmo est sur son chargeur",
+          "active": false,
+          "home_known": true
+        },
+        "navigation": {
+          "state": "idle",
+          "reason": null,
+          "run_id": 0,
+          "message": null,
+          "origin_id": null,
+          "goal": null,
+          "path_mm": [],
+          "path_length_mm": null,
+          "waypoint": null,
+          "observed_settle_samples": 0,
+          "hardware_validated": false
+        },
+        "abort": null,
+        "flags": 45841
+      },
+      "at": 1795801767.2624524
+    },
+    {
+      "name": "real_return_memory_diagnostics",
+      "passed": true,
+      "evidence": {
+        "date": "2026-11-27T17:49:27.209Z",
+        "type": "retour_chargeur",
+        "libelle": "retour au chargeur",
+        "sujet": null,
+        "personne": null,
+        "donnees": {
+          "hors_chargeur_s": 71,
+          "charge_precedente_s": 418,
+          "charge_terminee": false,
+          "charge_longue": false,
+          "tension_10s_v": 4.068,
+          "tension_60s_v": 4.036,
+          "batterie_faible": false
+        }
+      },
+      "at": 1795801806.8354712
+    },
+    {
+      "name": "post_exit_stationary_after_settling",
+      "passed": true,
+      "evidence": {
+        "maximum_wheel_mmps_after_one_second": 0.0,
+        "companion_enabled": false
+      },
+      "at": 1795801806.8408186
+    },
+    {
+      "name": "cube_five_minute_rate_measurement",
+      "passed": true,
+      "evidence": {
+        "duration_s": 300.026,
+        "counts": {
+          "ObjectMoved": 0,
+          "ObjectStoppedMoving": 0,
+          "ObjectUpAxisChanged": 0,
+          "ObjectAccel": 7957,
+          "ObjectTapped": 0,
+          "ObjectTapFiltered": 0,
+          "ObjectConnectionState": 0
+        },
+        "rates": {
+          "ObjectMoved": 0.0,
+          "ObjectStoppedMoving": 0.0,
+          "ObjectUpAxisChanged": 0.0,
+          "ObjectAccel": 26.52,
+          "ObjectTapped": 0.0,
+          "ObjectTapFiltered": 0.0,
+          "ObjectConnectionState": 0.0
+        },
+        "dropped": 0,
+        "end": "termine"
+      },
+      "at": 1795801828.5679712
+    }
+  ],
+  "telemetry_by_phase": {
+    "connection": {
+      "samples": 1100,
+      "first": {
+        "t": 1795800648.358972,
+        "age_s": 0.015112408436834812,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -23.706089090138732,
+        "lift_mm": 31.999999842591627,
+        "voltage": 3.9239501953125,
+        "flags": 785,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800758.8456316,
+        "age_s": 0.007791602052748203,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -1.4508192646226261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.9119873046875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.047753043472766876,
+      "head_min_deg": -23.706089090138732,
+      "head_max_deg": 10.711944477229201,
+      "lift_min_mm": 31.999999842591627,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.88397216796875,
+      "voltage_max": 3.93994140625
+    },
+    "birth_stop": {
+      "samples": 21,
+      "first": {
+        "t": 1795800758.9871938,
+        "age_s": 0.00965098850429058,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -1.4508192646226261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.9119873046875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800760.998498,
+        "age_s": 0.01122093666344881,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -1.4508192646226261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.9119873046875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.016525322571396828,
+      "head_min_deg": -1.4508192646226261,
+      "head_max_deg": -1.4508192646226261,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.88397216796875,
+      "voltage_max": 3.9119873046875
+    },
+    "birth_erase": {
+      "samples": 158,
+      "first": {
+        "t": 1795800761.0988643,
+        "age_s": 0.011846835725009441,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -1.4508192646226261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.9119873046875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800778.509038,
+        "age_s": 0.007510525174438953,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.661592239185261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.89599609375,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.1362030953168869,
+      "head_min_deg": -23.964871297412177,
+      "head_max_deg": 10.453162269955756,
+      "lift_min_mm": 31.999999842591627,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.86798095703125,
+      "voltage_max": 3.9119873046875
+    },
+    "birth_complete": {
+      "samples": 173,
+      "first": {
+        "t": 1795800778.610207,
+        "age_s": 0.007384195923805237,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.661592239185261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.89599609375,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800795.94375,
+        "age_s": 0.012289541773498058,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 9.159251233588542,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.89599609375,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.040530973114073277,
+      "head_min_deg": -11.02576093374002,
+      "head_max_deg": 17.699064073612163,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 48.71861921243213,
+      "voltage_min": 3.86798095703125,
+      "voltage_max": 3.9119873046875
+    },
+    "birth_no_repeat": {
+      "samples": 450,
+      "first": {
+        "t": 1795800796.0500755,
+        "age_s": 0.0066572390496730804,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 9.159251233588542,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.89599609375,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800844.6742082,
+        "age_s": 0.024320784024894238,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.402810031911818,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.4498017327859998,
+      "head_min_deg": -23.964871297412177,
+      "head_max_deg": 10.711944477229201,
+      "lift_min_mm": 31.999999842591627,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.85595703125,
+      "voltage_max": 3.89599609375
+    },
+    "cube_bench_immobile": {
+      "samples": 136,
+      "first": {
+        "t": 1795800844.7746398,
+        "age_s": 0.024754416197538376,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.402810031911818,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.89599609375,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800858.3481088,
+        "age_s": 0.03285436425358057,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.402810031911818,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.03321651741862297,
+      "head_min_deg": -7.402810031911818,
+      "head_max_deg": -7.402810031911818,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.85595703125,
+      "voltage_max": 3.89599609375
+    },
+    "cube_bench_stop": {
+      "samples": 21,
+      "first": {
+        "t": 1795800858.44871,
+        "age_s": 0.001385875977575779,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.402810031911818,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800860.4619665,
+        "age_s": 0.00027525145560503006,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.402810031911818,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.03140785824507475,
+      "head_min_deg": -7.402810031911818,
+      "head_max_deg": -7.402810031911818,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.88397216796875,
+      "voltage_max": 3.88397216796875
+    },
+    "cube_bench_disconnect": {
+      "samples": 225,
+      "first": {
+        "t": 1795800860.562378,
+        "age_s": 0.002553733065724373,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.402810031911818,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800884.6307476,
+        "age_s": 0.014091656543314457,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.661592239185261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.03989733848720789,
+      "head_min_deg": -25.000000126505945,
+      "head_max_deg": 10.711944477229201,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.8399658203125,
+      "voltage_max": 3.88397216796875
+    },
+    "face_camera": {
+      "samples": 889,
+      "first": {
+        "t": 1795800884.7311926,
+        "age_s": 0.02569942083209753,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -7.661592239185261,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.88397216796875,
+        "flags": 272,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800974.282155,
+        "age_s": 0.0015498409047722816,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.085479486096368,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.85595703125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.0511555140838027,
+      "head_min_deg": -7.661592239185261,
+      "head_max_deg": 29.085479486096368,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.82794189453125,
+      "voltage_max": 3.88397216796875
+    },
+    "face_erase_during_acquisition": {
+      "samples": 6,
+      "first": {
+        "t": 1795800974.3825765,
+        "age_s": 0.023548184894025326,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.085479486096368,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.82794189453125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800974.890512,
+        "age_s": 0.003270466811954975,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.085479486096368,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.86798095703125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.03830840438604355,
+      "head_min_deg": 29.085479486096368,
+      "head_max_deg": 29.085479486096368,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.82794189453125,
+      "voltage_max": 3.86798095703125
+    },
+    "face_vision_replaced_during_acquisition": {
+      "samples": 85,
+      "first": {
+        "t": 1795800974.9908948,
+        "age_s": 0.03924165852367878,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.085479486096368,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.86798095703125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800983.5043857,
+        "age_s": 0.00118351262062788,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.085479486096368,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.85595703125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.03998881112784147,
+      "head_min_deg": 29.085479486096368,
+      "head_max_deg": 29.085479486096368,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.82794189453125,
+      "voltage_max": 3.86798095703125
+    },
+    "face_disconnect_during_acquisition": {
+      "samples": 147,
+      "first": {
+        "t": 1795800983.6047418,
+        "age_s": 0.006150440312922001,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.085479486096368,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.85595703125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795800999.7817695,
+        "age_s": 0.02826566342264414,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.861826107916695,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.85595703125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.052401899360120296,
+      "head_min_deg": -23.706089090138732,
+      "head_max_deg": 29.861826107916695,
+      "lift_min_mm": 31.999999842591627,
+      "lift_max_mm": 32.58899047894568,
+      "voltage_min": 3.82794189453125,
+      "voltage_max": 3.85595703125
+    },
+    "face_enrollment_complete": {
+      "samples": 965,
+      "first": {
+        "t": 1795800999.8838968,
+        "age_s": 0.019024993292987347,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.861826107916695,
+        "lift_mm": 32.58899047894568,
+        "voltage": 3.85595703125,
+        "flags": 528,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801097.417774,
+        "age_s": 0.010104666464030743,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -1.9683853867168046,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.8399658203125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.2080456605181098,
+      "head_min_deg": -21.63583313949848,
+      "head_max_deg": 44.8711941297764,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 55.280967881586676,
+      "voltage_min": 3.78399658203125,
+      "voltage_max": 3.85595703125
+    },
+    "face_stable_retry": {
+      "samples": 289,
+      "first": {
+        "t": 1795801097.5191517,
+        "age_s": 0.011451654136180878,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -1.9683853867168046,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.8399658203125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801126.5577302,
+        "age_s": 0.016569641418755054,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.603043900643257,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.82794189453125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.0378306033089757,
+      "head_min_deg": -1.9683853867168046,
+      "head_max_deg": 29.861826107916695,
+      "lift_min_mm": 33.1790075628766,
+      "lift_max_mm": 33.1790075628766,
+      "voltage_min": 3.79998779296875,
+      "voltage_max": 3.8399658203125
+    },
+    "waiting_for_charger": {
+      "samples": 1009,
+      "first": {
+        "t": 1795801126.658761,
+        "age_s": 0.03025535400956869,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.603043900643257,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.81195068359375,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801229.550359,
+        "age_s": 22.464334645308554,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.603043900643257,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.82794189453125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 22.464334645308554,
+      "head_min_deg": 29.603043900643257,
+      "head_max_deg": 29.603043900643257,
+      "lift_min_mm": 33.1790075628766,
+      "lift_max_mm": 33.1790075628766,
+      "voltage_min": 3.79998779296875,
+      "voltage_max": 3.8399658203125
+    },
+    "battery_filter_off_charger": {
+      "samples": 404,
+      "first": {
+        "t": 1795801229.6558077,
+        "age_s": 22.56978348363191,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.603043900643257,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.82794189453125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801306.8417566,
+        "age_s": 0.012850495055317879,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.460187286482327,
+        "lift_mm": 32.58899047894568,
+        "voltage": 4.387939453125,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 45.1170071773231,
+      "head_min_deg": -16.460187286482327,
+      "head_max_deg": 29.603043900643257,
+      "lift_min_mm": 32.58899047894568,
+      "lift_max_mm": 33.1790075628766,
+      "voltage_min": 3.82794189453125,
+      "voltage_max": 4.40399169921875
+    },
+    "reconnect_after_idle_link_loss": {
+      "samples": 333,
+      "first": {
+        "t": 1795801252.3105052,
+        "age_s": 45.22448108717799,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": 29.603043900643257,
+        "lift_mm": 33.1790075628766,
+        "voltage": 3.82794189453125,
+        "flags": 784,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801287.841415,
+        "age_s": 0.024263878352940083,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.460187286482327,
+        "lift_mm": 32.58899047894568,
+        "voltage": 4.387939453125,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 45.22448108717799,
+      "head_min_deg": -23.706089090138732,
+      "head_max_deg": 29.603043900643257,
+      "lift_min_mm": 31.999999842591627,
+      "lift_max_mm": 33.1790075628766,
+      "voltage_min": 3.78399658203125,
+      "voltage_max": 4.615966796875
+    },
+    "charge_observation_wheels_disabled": {
+      "samples": 1864,
+      "first": {
+        "t": 1795801306.9501646,
+        "age_s": 0.012573758140206337,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.460187286482327,
+        "lift_mm": 32.58899047894568,
+        "voltage": 4.387939453125,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801495.04153,
+        "age_s": 0.02623606938868761,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.5159912109375,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.0628805747255683,
+      "head_min_deg": -16.977751701029213,
+      "head_max_deg": 15.111242000877734,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 47.51953767337143,
+      "voltage_min": 4.2919921875,
+      "voltage_max": 4.531982421875
+    },
+    "memory_privacy_cleanup": {
+      "samples": 327,
+      "first": {
+        "t": 1795801495.142793,
+        "age_s": 0.027237629517912865,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.531982421875,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801528.131616,
+        "age_s": 0.017308510839939117,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.531982421875,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.04680559877306223,
+      "head_min_deg": -16.977751701029213,
+      "head_max_deg": -16.977751701029213,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 31.412084366049363,
+      "voltage_min": 4.447998046875,
+      "voltage_max": 4.5439453125
+    },
+    "cube_rate_five_minutes": {
+      "samples": 1666,
+      "first": {
+        "t": 1795801528.2326944,
+        "age_s": 0.01669759303331375,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.531982421875,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801696.0727518,
+        "age_s": 0.017510964535176754,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.57196044921875,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "max_wheel_mmps": 0.0,
+      "max_age_s": 0.05642862990498543,
+      "head_min_deg": -16.977751701029213,
+      "head_max_deg": -16.977751701029213,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 31.412084366049363,
+      "voltage_min": 4.4599609375,
+      "voltage_max": 4.57196044921875
+    },
+    "charger_exit": {
+      "samples": 24,
+      "first": {
+        "t": 1795801696.1731515,
+        "age_s": 0.0158148230984807,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.57196044921875,
+        "flags": 13072,
+        "x_mm": 0.0,
+        "y_mm": 0.0
+      },
+      "last": {
+        "t": 1795801698.490835,
+        "age_s": 0.016119305044412613,
+        "left_mmps": 32.0,
+        "right_mmps": 32.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.0679931640625,
+        "flags": 33553,
+        "x_mm": 65.08170318603516,
+        "y_mm": 13.932601928710938
+      },
+      "max_wheel_mmps": 35.0,
+      "max_age_s": 0.01782726589590311,
+      "head_min_deg": -16.977751701029213,
+      "head_max_deg": -16.977751701029213,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 31.412084366049363,
+      "voltage_min": 4.0679931640625,
+      "voltage_max": 4.57196044921875
+    },
+    "battery_after_exit": {
+      "samples": 647,
+      "first": {
+        "t": 1795801698.5911932,
+        "age_s": 0.01646657194942236,
+        "left_mmps": -5.0,
+        "right_mmps": 13.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.0799560546875,
+        "flags": 33553,
+        "x_mm": 67.30677032470703,
+        "y_mm": 14.318628311157227
+      },
+      "last": {
+        "t": 1795801763.7118943,
+        "age_s": 0.017033065669238567,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.02398681640625,
+        "flags": 784,
+        "x_mm": 67.30677032470703,
+        "y_mm": 14.318628311157227
+      },
+      "max_wheel_mmps": 13.0,
+      "max_age_s": 0.0541324969381094,
+      "head_min_deg": -16.977751701029213,
+      "head_max_deg": -16.977751701029213,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 31.412084366049363,
+      "voltage_min": 3.9959716796875,
+      "voltage_max": 4.0799560546875
+    },
+    "known_charger_return": {
+      "samples": 645,
+      "first": {
+        "t": 1795801763.812749,
+        "age_s": 0.01783664245158434,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.412084366049363,
+        "voltage": 4.02398681640625,
+        "flags": 784,
+        "x_mm": 67.30677032470703,
+        "y_mm": 14.318628311157227
+      },
+      "last": {
+        "t": 1795801828.7266002,
+        "age_s": 0.011773296631872654,
+        "left_mmps": 0.0,
+        "right_mmps": 0.0,
+        "head_deg": -16.977751701029213,
+        "lift_mm": 31.999999842591627,
+        "voltage": 4.5159912109375,
+        "flags": 13072,
+        "x_mm": -14.329294204711914,
+        "y_mm": -4.2772321701049805
+      },
+      "max_wheel_mmps": 33.0,
+      "max_age_s": 0.07695728540420532,
+      "head_min_deg": -16.977751701029213,
+      "head_max_deg": 2.1721316372055774,
+      "lift_min_mm": 31.412084366049363,
+      "lift_max_mm": 31.999999842591627,
+      "voltage_min": 3.9959716796875,
+      "voltage_max": 4.5999755859375
+    }
+  },
+  "bench_reports": {
+    "bench-analysis.json": {
+      "essais": 1,
+      "exclus": 2,
+      "gravite": 32.0312,
+      "unite_probable": null,
+      "par_geste": {
+        "immobile": {
+          "essais": 1,
+          "duree_moyenne_s": 12.0,
+          "personnes": [
+            "validation"
+          ],
+          "debits_par_s": {
+            "ObjectMoved": 0.08,
+            "ObjectStoppedMoving": 0.08,
+            "ObjectUpAxisChanged": 0.08,
+            "ObjectAccel": 27.33,
+            "ObjectTapped": 0.0,
+            "ObjectTapFiltered": 0.0,
+            "ObjectConnectionState": 0.0
+          },
+          "accel_intervalle_ms": {
+            "mediane": 33.1,
+            "p95": 65.9
+          },
+          "accel_pas_horodatage_robot": 35,
+          "accel_max_g": {
+            "mediane": 1.0,
+            "max": 1.0
+          },
+          "changements_face_moyen": 1,
+          "tapes_moyen": 0,
+          "mouvement_vers_arret_s": 1.09
+        }
+      }
+    },
+    "bench-rate-analysis.json": {
+      "essais": 1,
+      "exclus": 0,
+      "gravite": 32.0156,
+      "unite_probable": null,
+      "par_geste": {
+        "immobile": {
+          "essais": 1,
+          "duree_moyenne_s": 300.03,
+          "personnes": [
+            "validation"
+          ],
+          "debits_par_s": {
+            "ObjectMoved": 0.0,
+            "ObjectStoppedMoving": 0.0,
+            "ObjectUpAxisChanged": 0.0,
+            "ObjectAccel": 26.52,
+            "ObjectTapped": 0.0,
+            "ObjectTapFiltered": 0.0,
+            "ObjectConnectionState": 0.0
+          },
+          "accel_intervalle_ms": {
+            "mediane": 33.8,
+            "p95": 67.4
+          },
+          "accel_pas_horodatage_robot": 35,
+          "accel_max_g": {
+            "mediane": 1.0,
+            "max": 1.0
+          },
+          "changements_face_moyen": 0,
+          "tapes_moyen": 0,
+          "mouvement_vers_arret_s": null
+        }
+      }
+    }
+  },
+  "measurement_conditions": "Le cube est resté immobile pendant les cinq minutes, compagnon arrêté. Une descente et un retour manuels du robot ont eu lieu pendant cet enregistrement de débit ; aucun événement de mouvement du cube n’a été reçu.",
+  "findings": [
+    {
+      "pr": 13,
+      "priority": "P2",
+      "title": "Apprentissage annoncé réussi avec un seul échantillon en mode compagnon",
+      "observed": "Le parcours avec mise en scène a annoncé « Enchanté » mais n’a sauvegardé qu’une image ; le visage a ensuite été perdu du champ. Après Arrêt et recadrage fixe, un nouvel apprentissage sans mode compagnon a sauvegardé trois images et reconnu la personne.",
+      "code": [
+        "cozmonaute/robot.py:_finish_enrollment",
+        "cozmonaute/robot.py:_cube_watch_tick"
+      ],
+      "analysis": "La sauvegarde accepte un nombre d’échantillons inférieur à ENROLL_SAMPLES. La surveillance des cubes peut également abaisser la tête à -5 degrés sans exclure un apprentissage en cours ; son rôle dans cette perte de cadrage reste à confirmer.",
+      "acceptance": "Préserver le cadrage pendant la prise des échantillons et refuser explicitement un apprentissage incomplet au lieu d’annoncer une réussite."
+    }
+  ],
+  "remaining_validation": [
+    "Corriger et retester l’apprentissage avec mise en scène en mode compagnon.",
+    "Reconnaissance et salut de plusieurs personnes, timidité puis apprivoisement, retrouvailles après absence.",
+    "Naissance interrompue par soulèvement, et rendus sur le chargeur dans les conditions prévues.",
+    "Batterie réellement faible après la descente, appels sur le chargeur, fin de charge, charge prolongée après retour rapide et absence de retour immédiat en mode autonome.",
+    "Disparition et réapparition d’un cube à plusieurs positions dans le champ.",
+    "Réglage puis test des six gestes de cube sur deux jours, deux personnes avec vingt essais chacune par geste, et dix minutes de manipulation ordinaire."
+  ],
+  "scope": "Essais matériels ciblés et mesures réelles. Les 688 tests automatisés avaient été exécutés avant cette séance. Ces essais ne constituent pas une validation complète des cinq PR."
+}
