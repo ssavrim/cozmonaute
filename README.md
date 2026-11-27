@@ -41,9 +41,11 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   qu'il n'a pas vue.
 - **Naissance et retrouvailles** : la première fois que le mode compagnon
   s'active avec un robot (mémoire neuve), Cozmo naît au lieu de se réveiller :
-  écran noir, yeux qui s'ouvrent lentement et clignent, tête puis bras essayés
-  prudemment, regard autour de lui, sans jamais rouler. Arrêt, un soulèvement
-  ou une déconnexion l'interrompent ; il la revit alors la fois suivante. Le
+  une histoire est tirée au hasard parmi quatre : un œil réveille l'autre,
+  une petite étincelle devient ses yeux, il découvre sa voix, ou il explore
+  prudemment son corps. Chacune a ses expressions, ses gestes de tête et de bras
+  et ses sons, sans jamais rouler. Arrêt, un soulèvement ou une déconnexion
+  l'interrompent ; il rejoue la même histoire tant que l'application reste ouverte. Le
   premier visage qu'il voit le fait sursauter, puis il le fixe avec curiosité.
   L'interface propose ensuite de lui donner un nom (affiché partout à la place
   de « Cozmo ») et de faire connaissance en enregistrant son visage. Après plus
