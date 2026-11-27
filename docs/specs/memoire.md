@@ -139,6 +139,13 @@ Des lectures courtes et synchrones, faites par `RobotSession` et passées à `br
 le dernier endroit vu d'un cube (relatif au chargeur), le nombre de `objet_deplace_hors_vue` sur 7 jours, les échecs
 récents. `brain.py` ne lit pas la base.
 
+Personnes (B1, B6) : quand une personne est reconnue pour la première fois d'une visite, la session lit le nombre de
+ses `visage_vu` (avant d'écrire celui de cette visite) et sa dernière partie (`jeu_fini` de ce sujet), puis les garde
+jusqu'à la fin de la visite. Une partie de Feu vert terminée prend pour sujet la personne reconnue pendant la visite
+(au début ou à la fin de la partie) quand elle est seule, et note `personnes_reconnues` (leur nombre) quand il y en a :
+jamais de prénom dans `donnees`. Effacer une personne efface donc aussi ses parties. Un visage inconnu ne laisse que
+le `visage_vu` sans sujet de la visite.
+
 ## Vie : naissance, retrouvailles, nom
 
 Cas A1, A3 et I3 ; exigences VIE-01, VIE-02, VIE-10, MEM-07, IHM-03. Code : `RobotSession` (`robot.py`) lit la

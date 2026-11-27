@@ -6,8 +6,9 @@ les gestes, les couleurs, l'apprentissage moteur et l'empilement auront la leur 
 *Avancement au 27 novembre 2026 : étape 1 dans le code (humeurs, mémoire par robot, modèle du monde des cubes, réaction
 « encore ! » après un redémarrage), à valider sur le robot ; étape 3 dans le code (événements mémorisés, serveur MCP en
 lecture seule `cozmonaute-memoire`, onglet Mémoire des Réglages, retrouvailles après plus de 2 jours d'absence) ;
-de l'étape 4, la naissance (une fois par robot, en mode compagnon), le premier visage et le nom de Cozmo, à valider sur
-le robot. Les sections « Ce qui existe déjà » et « Ce que l'on
+de l'étape 4, la naissance (une fois par robot, en mode compagnon), le premier visage et le nom de Cozmo, puis les
+visages connus (salut par le prénom, dernier jeu proposé) et inconnus (timidité puis confiance pendant la visite, rien
+d'enregistré), la mise en scène de « faire connaissance » et le salut de plusieurs personnes, à valider sur le robot. Les sections « Ce qui existe déjà » et « Ce que l'on
 ne sait pas » décrivent l'état du 24 novembre.*
 
 ## Idée directrice

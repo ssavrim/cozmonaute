@@ -50,6 +50,18 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   de deux jours sans connexion, il se réveille plus lentement, accueille le
   premier visage avec une joie marquée (plus forte pour quelqu'un dont il se
   souvient) et propose de jouer ; jamais de reproche pour l'absence.
+- **Personnes** : quelqu'un dont le visage est enregistré est salué par son
+  prénom une fois par visite, les yeux qui s'agrandissent de joie, souvent avec
+  une invitation à jouer, au dernier jeu fait ensemble s'il y en a un (« On
+  rejoue au Feu vert, Léa ? ») ; plus tranquille quand Cozmo a besoin de calme.
+  Un visage inconnu le rend timide : il garde ses distances et le regarde par
+  en dessous, puis, après quelques rencontres calmes, lui fait confiance et le
+  traite en ami jusqu'à son départ ; rien de ce visage n'est enregistré et la
+  confiance s'oublie avec la visite. Pour faire connaissance, Cozmo étudie le
+  visage quelques secondes (petits mouvements de tête), puis montre sa joie et
+  dit le prénom. Avec plusieurs personnes, il salue chacune et suit surtout
+  celle qu'il connaît le mieux. Le mode compagnon explique toujours son choix
+  (« Je connais Léa : on joue ? », « Je ne te connais pas encore… »).
 - **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,
   descente du chargeur et retour au chargeur.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
@@ -151,8 +163,9 @@ ses humeurs, sa vie) est un fichier SQLite par numéro de série, dans
 `~/.local/share/cozmo-console/memoire/` (ou sous `XDG_DATA_HOME`, ou
 `COZMO_MEMORY_DIR`), lisible seulement par le compte utilisateur. Cozmo y note
 ce qui compte : contacts, soulèvements, retournements, retours au chargeur,
-visites (un visage, puis le départ après une minute sans visage), parties et
-cubes pris hors de sa vue. Effacer les visages enregistrés efface aussi ce que
+visites (un visage, puis le départ après une minute sans visage), parties
+(avec la personne reconnue qui jouait, le cas échéant) et cubes pris hors de sa
+vue. Effacer les visages enregistrés efface aussi ce que
 sa mémoire sait de ces personnes. Dans **Réglages › Mémoire** : les derniers
 souvenirs, son nom, son journal de vie (naissance, premier visage, personnes
 rencontrées), le partage des noms avec un assistant, et l'effacement d'une
