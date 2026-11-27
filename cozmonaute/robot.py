@@ -18,6 +18,7 @@ from .progress import LocalProgress
 from .event_journal import EventJournal, Level
 from .reactions import REACTIONS, battery_percent
 from .monde import CUBES, CubeWorld
+from .banc_cubes import BenchError, CubeBench
 from .navigation import (NavigationRequest, NavigationRun, PoseSample, angle, charger_frame,
                          dock_reverse_command, plan_navigation, predock_goal, reason_message)
 
@@ -184,6 +185,7 @@ class RobotSession:
         self._last_pose_origin = None
         self._pose_was_unsafe = False
         self.cube_diagnostics = deque(maxlen=12)
+        self.bench = CubeBench()          # measurement bench of the cube signals, idle unless a trial runs
         self.cube_attempts = {}
         self.cube_signal_at = 0.0
         self.poked_at = 0.0
@@ -293,6 +295,9 @@ class RobotSession:
             client.add_handler(protocol_encoder.ObjectTapped, self._on_cube_signal)
             client.add_handler(protocol_encoder.ObjectMoved, self._on_cube_signal)
             client.add_handler(protocol_encoder.ObjectPowerLevel, self._on_cube_power)
+            for name in self.BENCH_SIGNALS:
+                if hasattr(protocol_encoder, name):
+                    client.add_handler(getattr(protocol_encoder, name), self._on_bench_signal)
             client.add_handler(protocol_encoder.RobotState, self._on_robot_state_packet)
             for docking_event in ('PickAndPlaceResult', 'DockingStatus', 'MovingLiftPostDock', 'LiftLoad'):
                 if hasattr(protocol_encoder, docking_event):
@@ -1961,6 +1966,104 @@ class RobotSession:
                             self._complete_program_step('tap_received')
             if self.brain.enabled and self.searching:
                 self._stop_search('Cube manipulé')
+
+    # --- Measurement bench of the cube signals (banc_cubes.py) ---------------
+
+    BENCH_SIGNALS = ('ObjectMoved', 'ObjectStoppedMoving', 'ObjectUpAxisChanged', 'ObjectAccel', 'ObjectTapped',
+                     'ObjectTapFiltered', 'ObjectConnectionState')
+
+    def _on_bench_signal(self, client, packet):
+        if not self.bench.recording:
+            return
+        now = time.monotonic()
+        with self.lock:
+            if not self._owns_packet_source(client):
+                return
+            if (type(packet).__name__ == 'ObjectConnectionState' and packet.connected
+                    and getattr(packet.object_type, 'value', None) in (1, 2, 3)):
+                self._bench_stream(self.client, int(packet.object_id), True)
+        self.bench.record(packet, now)
+
+    def _bench_stream(self, c, object_id, enable):
+        """Ask a cube to start or stop streaming its raw accelerometer (ObjectAccel, every 30 ms)."""
+        if enable and not self.bench.streaming(object_id):
+            return
+        from pycozmo.protocol_encoder import StreamObjectAccel
+        try:
+            c.conn.send(StreamObjectAccel(object_id=object_id, enable=enable))
+        except Exception:
+            pass
+
+    def bench_view(self):
+        with self.lock:
+            c = self.client
+            ready = bool(self.phase == 'connected' and c and c.conn.state == c.conn.CONNECTED and self.cube_connections)
+        return {**self.bench.snapshot(), 'pret': ready}
+
+    def bench_start(self, data):
+        code = self._bench_code
+        with self.lock:
+            c = self.client
+            if self.phase != 'connected' or not c or c.conn.state != c.conn.CONNECTED:
+                raise RobotError('Robot non connecté.')
+            if not self.cube_connections:
+                raise RobotError('Connecte un cube avant de mesurer.')
+            cubes = {object_id: {'type': cube['type'], 'factory_id': cube['factory_id']}
+                     for object_id, cube in self.cube_connections.items()}
+            firmware = self._firmware_details()
+            context = {'code': code,
+                       'firmware': {'version': firmware.get('version'), 'build': firmware.get('build')}}
+            try:
+                number = self.bench.start(data.get('geste'), data.get('personne'), data.get('note'),
+                                          data.get('accel', True), cubes, context)
+            except BenchError as exc:
+                raise RobotError(str(exc)) from None
+            for object_id in cubes:
+                self._bench_stream(c, object_id, True)
+        return {'numero': number}
+
+    def bench_stop(self, reason='termine'):
+        with self.lock:
+            self._bench_end(reason)
+        self.bench.save()
+        return self.bench_view()
+
+    def _bench_end(self, reason):
+        """End the running trial (quick; the file is written by bench.save)."""
+        streamed = self.bench.end(reason)
+        c = self.client
+        if streamed and c is not None and c.conn.state == c.conn.CONNECTED:
+            for object_id in streamed:
+                self._bench_stream(c, object_id, False)
+        return streamed is not None
+
+    def bench_reject(self):
+        try:
+            number = self.bench.reject_last()
+        except BenchError as exc:
+            raise RobotError(str(exc)) from None
+        self.bench.save()
+        return {'numero': number}
+
+    def bench_new_session(self):
+        try:
+            self.bench.new_session()
+        except BenchError as exc:
+            raise RobotError(str(exc)) from None
+        return self.bench_view()
+
+    def bench_export(self):
+        try:
+            return self.bench.export()
+        except BenchError as exc:
+            raise RobotError(str(exc)) from None
+
+    @property
+    def _bench_code(self):
+        if not hasattr(self, '_bench_code_value'):
+            from .banc_cubes import code_version
+            self._bench_code_value = code_version()
+        return self._bench_code_value
 
     def _cube_light(self, object_id, color):
         from .cube_lights import cube_light_state
@@ -3792,6 +3895,8 @@ class RobotSession:
                     c.cancel_anim()
                 c.stop_all_motors()
                 self.drive_deadline = 0
+                if self._bench_end('arret'):
+                    threading.Thread(target=self.bench.save, daemon=True).start()
             elif action == 'head':
                 self._stop_search('Pilotage manuel')
                 self._stop_companion('Mode compagnon interrompu par le pilotage')
@@ -4164,6 +4269,8 @@ class RobotSession:
 
     def _watchdog(self):
         while not self.closed.wait(.1):
+            if self.bench.recording and self.bench.overdue(time.monotonic()):
+                self.bench_stop('duree_max')
             with self.lock:
                 if (self.phase == 'connected' and self.client and self.state_at is not None
                         and time.monotonic() - self.state_at > self.TELEMETRY_TIMEOUT
@@ -4296,6 +4403,7 @@ class RobotSession:
             self._stop_navigation('disconnected')
             self._stop_program('Robot déconnecté.')
             self._stop_game('Robot déconnecté.')
+            bench_ended = self.bench.end('deconnexion') is not None
             self.lifecycle_generation += 1
             self.connection_generation += 1
             self.connection_ip = None
@@ -4347,6 +4455,8 @@ class RobotSession:
             self.memory_opening = False
             self.life, self.newborn, self.first_face_pending, self.reunion = None, False, False, None
             self.lifecycle_variant = None
+        if bench_ended:
+            self.bench.save()
         if c:
             try:
                 if c.conn.state == c.conn.CONNECTED:
@@ -4366,6 +4476,7 @@ class RobotSession:
             self._disconnect_now()
         self.closed.set()
         self.watchdog.join(timeout=1)
+        self.bench.save()
         self.progress.close()
         self.memoire.close()
         worker = self.navigation_worker
