@@ -30,15 +30,20 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
 - **Compagnon** : Cozmo réagit quand on le touche, le soulève ou le retourne,
   détecte et reconnaît les visages, explore autour du chargeur et y retourne
   seul quand sa batterie baisse. Sur le chargeur, il en descend une fois chargé,
-  ou quand on l'appelle (une tape, un cube manipulé) : tout de suite si sa
-  batterie est pleine, sinon après au moins 2 minutes de charge (il dit alors
-  qu'il doit encore charger) ; poser le chargeur au sol, la protection de bord
-  étant suspendue pendant la descente. Il retient où il a vu chaque cube
-  (relativement au chargeur, même après un redémarrage), remarque qu'on le lui
-  déplace hors de sa vue, le cherche d'abord là où il l'a vu et, la fois
-  suivante, proteste et le surveille de plus près. Le panneau « Ce que Cozmo
-  ressent » dit ce qu'il sait de chaque cube, sans jamais affirmer une position
-  qu'il n'a pas vue.
+  ou quand on l'appelle (une tape, un cube manipulé) : tout de suite s'il a
+  chargé puis cessé de charger pendant ce séjour, sinon après au moins 2 minutes
+  sur le chargeur (il dit alors qu'il doit encore charger) ; poser le chargeur
+  au sol, la protection de bord étant suspendue pendant la descente. Il juge sa
+  batterie sur une tension filtrée (médiane de quelques secondes), ignore la
+  baisse due aux roues juste après la descente et, s'il doit revenir pour
+  batterie faible peu après être descendu, charge plus longtemps la fois
+  suivante (« Ma batterie est encore faible : je recharge »). Le journal note la
+  durée de chaque charge et la tension 10 s et 60 s après la descente. Il
+  retient où il a vu chaque cube (relativement au chargeur, même après un
+  redémarrage), remarque qu'on le lui déplace hors de sa vue, le cherche
+  d'abord là où il l'a vu et, la fois suivante, proteste et le surveille de plus
+  près. Le panneau « Ce que Cozmo ressent » dit ce qu'il sait de chaque cube,
+  sans jamais affirmer une position qu'il n'a pas vue.
 - **Naissance et retrouvailles** : la première fois que le mode compagnon
   s'active avec un robot (mémoire neuve), Cozmo naît au lieu de se réveiller :
   écran noir, yeux qui s'ouvrent lentement et clignent, tête puis bras essayés

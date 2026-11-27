@@ -17,6 +17,11 @@
     ('halt',)              stop everything (link lost)
 Being lifted, flipped or put down is something to react to, not a reason to stop.
 
+Energy: off the charger, the battery decisions use the voltage filtered by RobotSession (a median of the last seconds)
+once it stayed under a threshold for a while; just after leaving the charger, only a clearly empty battery brings Cozmo
+back. It leaves the charger once it charged during the stay and stopped, after a minimum stay, or after a long one;
+back soon for a low battery, it charges longer the next time and says so when called.
+
 Life (docs/use_cases/a-naissance-quotidien.md): just after its birth, the first face Cozmo sees makes it start,
 then stare (``first_face``); after days without the robot, the first face is met with marked joy, stronger for
 someone it remembers, followed by a wish to play (``reunion``). Never a reproach for the absence.
@@ -65,6 +70,11 @@ class Observation:
     docking: bool = False              # a return to the charger (or a search for it) is running
     charging: bool = False             # the robot reports charging current
     charger_for: float | None = None   # seconds on the charger as the session measured it (survives restarts)
+    charge_seen: bool = False          # the charging flag was on during this stay on the charger (session)
+    charge_ended_for: float | None = None  # seconds since the charging flag went off after being on in this stay
+    weak_stay: bool = False            # back on the charger for a low battery soon after leaving it: charge longer
+    battery_filtered: float | None = None  # off the charger: median voltage of the last seconds; None: battery_voltage
+    off_charger_for: float | None = None   # seconds since the robot left its charger, None when unknown
     can_find_charger: bool = False     # camera and marker catalog available for a visual search
     wheels_allowed: bool = True        # companion may rotate or drive
     can_explore: bool = False          # companion may wander (setting, and wheels allowed)
@@ -86,6 +96,9 @@ class _Memory:
     on_charger: bool | None = None
     charger_since: float | None = None
     full_since: float | None = None
+    charge_seen: bool = False          # the charging flag was on during this stay
+    low_since: float | None = None     # the voltage is under the low threshold since then
+    critical_since: float | None = None
     disturbed: bool = False            # was held or flipped: react when put back
     called_at: float | None = None     # last tap or cube handling while on the charger
     last: dict = field(default_factory=dict)
@@ -134,25 +147,42 @@ class CompanionBrain:
     SOCIAL_ABOVE = .5
     SOCIAL_MAX_ATTENTION = 5
     SOCIAL_FACE_LOST_FACTOR = .7
-    # Battery thresholds (V) off the charger; a full battery reads ~4.1–4.6 V.
+    # Battery thresholds (V) off the charger, on the filtered voltage (Observation.battery_filtered); a full battery
+    # reads ~4.1–4.6 V on the charger, 3.73 V at rest after a charge that was not full (2026-11-27).
     BATTERY_LOW = 3.7
     BATTERY_CRITICAL = 3.6
     LOW_REPEAT = 120.0
     CRITICAL_REPEAT = 60.0
     RECHARGE_RETRY = 90.0
-    # Leave the charger once charging stopped for a while, or after a long charge.
+    # A dip under load (wheels, an animation) is not an empty battery: the filtered voltage must stay under a threshold
+    # this long before it counts. Provisional, to be measured during the validation.
+    BATTERY_LOW_FOR = 10.0
+    # Just after leaving the charger the voltage sags under the load of the wheels (left at 3.73 V at rest and went
+    # straight back on 2026-11-27): for this long, only a voltage this far under the critical threshold brings it back.
+    # Provisional, to be measured during the validation (journal: voltage 10 s and 60 s after leaving).
+    SETTLE_AFTER_LEAVE = 120.0
+    SETTLE_MARGIN = .1
+    # Leave the charger once charging was seen, then stopped for a while, after a minimum charge; or after a long charge.
+    # "Not charging" alone does not mean full: this robot also stops charging with a weak battery.
     FULL_FOR = 30.0
-    # The charging flag can stay on (top-up charging) for long: leave after this much anyway.
+    # The charging flag can stay on (top-up charging), or never show: leave after this much anyway.
     MAX_CHARGE = 1800.0
     # The charging flag sometimes drops early (left at 3.97 V on 2026-11-14): stay at least this long.
     MIN_CHARGE = 900.0
+    # Back on the charger for a low battery soon after leaving it (RobotSession.QUICK_RETURN): this stay is longer, and
+    # a call waits for WEAK_CALL_CHARGE. Provisional: to be compared with the time on the charger in the journal.
+    WEAK_MIN_CHARGE = 2700.0
+    WEAK_MAX_CHARGE = 5400.0
+    WEAK_CALL_CHARGE = 900.0
     # A visual search that fails costs battery: wait longer after each failure.
     SEARCH_RETRY_DELAYS = (90.0, 150.0, 240.0, 360.0)
-    # Called (a tap, a cube handled) while on the charger: leave it, at once when the battery is full, after this
-    # minimum charge while charging. The call counts for a while, so that a robot that it wakes has the time to wake up.
+    # Called (a tap, a cube handled) while on the charger: leave it at once when it charged during this stay and then
+    # stopped charging (FULL_FOR), otherwise after this minimum charge. The call counts for a while, so that a robot
+    # that it wakes has the time to wake up.
     CALL_MIN_CHARGE = 120.0
     CALL_VALID = 30.0
     CALL_REFUSED = 'On m’appelle, mais je dois encore charger un peu'
+    CALL_WEAK = 'Ma batterie est encore faible : je recharge'
     # Charging: fall asleep after this long without anything happening (as the app does).
     SLEEP_AFTER = 45.0
     # Reunion: a moment for the face to be recognized, then the invitation to play comes this long after the joy.
@@ -500,6 +530,23 @@ class CompanionBrain:
             return [('react', 'motion')]
         return None
 
+    def _battery(self, obs, now):
+        """(low, critical) off the charger, on the filtered voltage once it stayed under a threshold BATTERY_LOW_FOR;
+        just after leaving the charger, the thresholds are SETTLE_MARGIN lower (sag under the load of the wheels)."""
+        mem = self.memory
+        voltage = obs.battery_filtered if obs.battery_filtered is not None else obs.battery_voltage
+        if obs.on_charger or not 0 < voltage:
+            mem.low_since = mem.critical_since = None
+            return False, False
+        margin = self.SETTLE_MARGIN if obs.off_charger_for is not None and obs.off_charger_for < self.SETTLE_AFTER_LEAVE \
+            else 0.0
+        mem.low_since = (mem.low_since if mem.low_since is not None else now) \
+            if voltage < self.battery_low - margin else None
+        mem.critical_since = (mem.critical_since if mem.critical_since is not None else now) \
+            if voltage < self.battery_critical - margin else None
+        return (mem.low_since is not None and now - mem.low_since >= self.BATTERY_LOW_FOR,
+                mem.critical_since is not None and now - mem.critical_since >= self.BATTERY_LOW_FOR)
+
     def _face_mode(self, obs):
         if self.play_wish:
             self.play_wish = False
@@ -518,7 +565,7 @@ class CompanionBrain:
         if not obs.link_ok:
             self.stop('Liaison perdue : mode compagnon arrêté')
             return [('halt',)]
-        mem, now, actions, refused = self.memory, obs.now, [], False
+        mem, now, actions, refused = self.memory, obs.now, [], None
         self._track_visit(obs, now)
         stop_wheels = [('stop_search',)] if obs.searching or obs.exploring else []
         calm = self._mood(obs, 'calme')
@@ -580,38 +627,49 @@ class CompanionBrain:
         if obs.on_charger:
             since = now - obs.charger_for if obs.charger_for is not None else now
             mem.charger_since = since if mem.charger_since is None else min(mem.charger_since, since)
-            mem.full_since = None if obs.charging else (mem.full_since if mem.full_since is not None else now)
-            charged = ((mem.full_since is not None and now - mem.full_since >= self.FULL_FOR
-                        and now - mem.charger_since >= self.MIN_CHARGE)
-                       or now - mem.charger_since >= self.MAX_CHARGE)
+            stay = now - mem.charger_since
+            mem.charge_seen = mem.charge_seen or obs.charging or obs.charge_seen
+            if obs.charging:
+                mem.full_since = None
+            else:
+                ended = now - obs.charge_ended_for if obs.charge_ended_for is not None else now
+                mem.full_since = ended if mem.full_since is None else min(mem.full_since, ended)
+            # It charged during this stay, then stopped: the charge is over (not necessarily full).
+            finished = mem.charge_seen and mem.full_since is not None and now - mem.full_since >= self.FULL_FOR
+            charged = finished and stay >= (self.WEAK_MIN_CHARGE if obs.weak_stay else self.MIN_CHARGE)
+            long_charge = stay >= (self.WEAK_MAX_CHARGE if obs.weak_stay else self.MAX_CHARGE)
             self.find_attempts = 0
             if obs.poked or obs.cube_tapped:
                 self.called(now)
             called = mem.called_at is not None and now - mem.called_at <= self.CALL_VALID
-            if called and obs.charging and now - mem.charger_since < self.CALL_MIN_CHARGE:
+            if called and (stay < self.WEAK_CALL_CHARGE if obs.weak_stay
+                           else not finished and stay < self.CALL_MIN_CHARGE):
                 # Too early in a charge: the call is answered by its reaction only, and forgotten.
-                mem.called_at, called, refused = None, False, True
-                self._set('charging', self.CALL_REFUSED)
-            if (charged or called) and obs.wheels_allowed and not obs.busy \
+                refused = self.CALL_WEAK if obs.weak_stay else self.CALL_REFUSED
+                mem.called_at, called = None, False
+                self._set('charging', refused)
+            if (charged or long_charge or called) and obs.wheels_allowed and not obs.busy \
                     and self._ready('leave', now, self.RECHARGE_RETRY):
                 mem.called_at = None
                 self._set('leaving', 'Batterie chargée : je descends du chargeur' if charged
-                          else 'On m’appelle : je descends du chargeur')
+                          else 'On m’appelle : je descends du chargeur' if called
+                          else 'Longue charge terminée : je descends du chargeur')
                 return [('leave_charger',)]
             if self.sleep_ready_at is None:
                 self.sleep_ready_at = now + self.SLEEP_AFTER
-            if obs.charging and not charged and not obs.busy and now >= self.sleep_ready_at:
+            if obs.charging and not charged and not long_charge and not obs.busy and now >= self.sleep_ready_at:
                 self.sleep_ready_at = now + self.SLEEP_AFTER
                 self._set('sleeping', 'Je dors pendant la charge')
                 return [('sleep',)]
         else:
             mem.charger_since = mem.full_since = mem.called_at = None
+            mem.charge_seen = False
             self.sleep_ready_at = None
         if obs.docking:
             self._set('recharging', 'Retour au chargeur')
             return []
-        voltage = obs.battery_voltage
-        if not obs.on_charger and 0 < voltage < self.battery_critical:
+        low, critical = self._battery(obs, now)
+        if critical:
             if obs.charger_known and obs.wheels_allowed and self._ready('recharge', now, self.RECHARGE_RETRY):
                 self._set('recharging', 'Batterie très basse : retour au chargeur')
                 return stop_wheels + [('react', 'battery_critical'), ('recharge',)]
@@ -628,8 +686,7 @@ class CompanionBrain:
             # Still answers touches, cubes and faces, but no longer looks around or idles.
             interaction = self._interactions(obs, now, stop_wheels)
             return interaction if interaction is not None else stop_wheels
-        if not obs.on_charger and 0 < voltage < self.battery_low and not obs.busy \
-                and self._ready('low', now, self.LOW_REPEAT):
+        if low and not obs.busy and self._ready('low', now, self.LOW_REPEAT):
             actions.append(('react', 'battery_low'))
 
         if obs.cube_playing:
@@ -640,7 +697,7 @@ class CompanionBrain:
         # 3. Interactions.
         interaction = self._interactions(obs, now, stop_wheels)
         if interaction is not None and refused:
-            self.reason += ' ; ' + self.CALL_REFUSED[0].lower() + self.CALL_REFUSED[1:]
+            self.reason += ' ; ' + refused[0].lower() + refused[1:]
         if interaction is not None:
             return interaction or actions
         if actions:
