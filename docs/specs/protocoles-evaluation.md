@@ -89,8 +89,10 @@ et « arrêté ».
 
 **En cas d’échec** : une situation non retenue n’a pas de réaction propre (le cube reste « manipulé », comme
 aujourd’hui). Un seul nouveau réglage est permis, suivi d’une nouvelle séance de test ; la variante *événements*
-suffit si elle passe le critère. Résultat « non conclu » (moins de 40 essais, de 2 personnes ou de 10 minutes de
-manipulation) : compléter la séance de test, sans régler.
+suffit si elle passe le critère. Résultat « non conclu » (moins de 2 personnes ayant chacune réalisé au moins
+20 essais utilisables par situation, ou moins de 10 minutes de manipulation) : compléter la séance de test, sans
+régler. Le rapport détaille le nombre d’essais par personne et par situation ; les essais écartés ou interrompus ne
+complètent pas ce minimum.
 
 ## Gestes de la main (étapes 0 et 6)
 
