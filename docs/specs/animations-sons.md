@@ -1,9 +1,15 @@
 # Animations et sons propres
 
-*Spécification, non implémentée. Cas N1–N7 ([`../use_cases/n-expression.md`](../use_cases/n-expression.md)) ; étude
+*Spécification du moteur d’expression à venir. Cas N1–N7 ([`../use_cases/n-expression.md`](../use_cases/n-expression.md)) ; étude
 [`../faisabilite/animations-sons.md`](../faisabilite/animations-sons.md). Le moteur générique ira dans PyCozmo (avec
 sa spec en anglais au moment de l'implémenter) ; la bibliothèque, la modulation et l'éditeur restent dans
 Cozmonaute.*
+
+Le [catalogue embarqué](../../cozmonaute/resources/sequences/README.md) est implémenté : les séquences propres,
+les quatre naissances et les signaux sont des fichiers JSON, indexés dans `catalogue.json` et compilés par un
+lecteur commun. Leur modèle de pistes horodatées s’inspire des clips FlatBuffers des `.bin` Anki, avec des sources
+éditables pour nos visages et nos sons synthétisés. Cette extraction conserve les trames existantes. Le format
+enrichi ci-dessous (courbes, couches, variation et modulation) reste à implémenter.
 
 ## But
 

@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "id": "rea:timide",
+  "label": "Regard timide · visage et son",
+  "kind": "animation",
+  "face_renderer": "procedural",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {}
+      },
+      {
+        "at_ms": 200,
+        "params": {
+          "lid": 0.4,
+          "height": 0.9,
+          "width": 0.9
+        }
+      },
+      {
+        "at_ms": 450,
+        "params": {
+          "lid": 0.5,
+          "height": 0.9,
+          "width": 0.9,
+          "shift_x": -36,
+          "shift_y": 24
+        }
+      },
+      {
+        "at_ms": 1000,
+        "params": {
+          "lid": 0.5,
+          "height": 0.9,
+          "width": 0.9,
+          "shift_x": -36,
+          "shift_y": 24
+        }
+      },
+      {
+        "at_ms": 1300,
+        "params": {
+          "lid": 0.4,
+          "height": 0.9,
+          "width": 0.9,
+          "shift_y": -8
+        }
+      },
+      {
+        "at_ms": 1800,
+        "params": {
+          "lid": 0.4,
+          "height": 0.9,
+          "width": 0.9,
+          "shift_y": -8
+        }
+      },
+      {
+        "at_ms": 2050,
+        "params": {
+          "lid": 0.5,
+          "height": 0.9,
+          "width": 0.9,
+          "shift_x": 36,
+          "shift_y": 24
+        }
+      },
+      {
+        "at_ms": 2550,
+        "params": {
+          "lid": 0.5,
+          "height": 0.9,
+          "width": 0.9,
+          "shift_x": 36,
+          "shift_y": 24
+        }
+      },
+      {
+        "at_ms": 2850,
+        "params": {
+          "lid": 0.3,
+          "height": 0.9,
+          "width": 0.9
+        }
+      },
+      {
+        "at_ms": 3300,
+        "params": {
+          "lid": 0.25,
+          "height": 0.95
+        }
+      },
+      {
+        "at_ms": 3600,
+        "params": {}
+      }
+    ],
+    "head": [],
+    "lift": [],
+    "sound": [
+      {
+        "at_ms": 450,
+        "tone": {
+          "start_hz": 420,
+          "end_hz": 330,
+          "ms": 260,
+          "level": 1500,
+          "vibrato": 0.03,
+          "seed": 23
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 1
+      },
+      {
+        "at_ms": 3600,
+        "level": 0
+      }
+    ]
+  }
+}
