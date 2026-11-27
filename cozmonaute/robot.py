@@ -807,6 +807,14 @@ class RobotSession:
             before = datetime.datetime.combine(day, datetime.time()).timestamp()
         elif scope != 'tout':
             raise ValueError('Portée inconnue.')
+        if scope == 'tout':
+            with self.lock:
+                # Cancel the old birth before queuing the erase. Its worker must not write a new birth afterwards,
+                # and another wake during the erase must remain ordinary until the next connection.
+                self.newborn = self.first_face_pending = False
+                self.reunion = None
+                if self.lifecycle == 'waking':
+                    self._cancel_lifecycle()
         try:
             m.erase(scope, subject=subject, before=before)
         except MemoryClosed as exc:
