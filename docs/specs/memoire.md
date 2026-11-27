@@ -154,10 +154,16 @@ mémoire à son ouverture, `brain.py` reçoit dans `Observation` `first_face`, `
 - **Naissance** : un robot dont la table `vie` n'a pas de date de naissance naît la première fois que le **mode
   compagnon** tourne avec lui. Le réveil de la connexion attend la lecture de la mémoire (3 s au plus) : si le mode
   compagnon est voulu, il joue la naissance ; sinon le réveil ordinaire, et la naissance se joue quand on active le
-  mode compagnon. La séquence (`rea:naissance`, 16 s) est la nôtre, faite du visage procédural, de la tête et du bras,
-  jamais des roues ni d'un clip d'origine. Jouée jusqu'au bout, elle écrit `vie.naissance_a`, un événement
-  `naissance` et un jalon `naissance` ; interrompue (Arrêt, soulèvement, déconnexion), rien n'est écrit et elle se
-  rejoue la fois suivante. Le premier visage vu ensuite déclenche `first_face` (sursaut puis regard curieux,
+  mode compagnon. Un tirage uniforme choisit une de nos quatre histoires (19 à 21 s environ) :
+  « Un œil réveille l'autre », « La petite étincelle », « Il découvre sa voix » ou « Le petit explorateur prudent ».
+  Elles utilisent le visage procédural, la tête, le bras et des sons synthétisés, jamais les roues ni un clip
+  d'origine. Le choix reste en RAM après Arrêt, soulèvement ou reconnexion du même robot ; une nouvelle tentative
+  après redémarrage complet de l'application peut choisir une autre histoire. « Tout effacer » annule le choix et
+  permet un nouveau tirage à la naissance suivante. Aucun réveil ordinaire ne refait ce tirage.
+  Jouée jusqu'au bout, l'histoire écrit `vie.naissance_a`, un événement `naissance` dont `donnees.sequence` donne
+  son identifiant (`yeux`, `etincelle`, `voix`, `explorateur`) et un jalon `naissance` ; interrompue, aucune naissance
+  n'est écrite et elle se rejoue la fois suivante. Le schéma SQLite reste en version 1. Le premier visage vu ensuite
+  déclenche `first_face` (sursaut puis regard curieux,
   `rea:sursaut`) et le jalon `premier_visage` ; tant que ce jalon manque, le prochain visage le déclenche.
 - **Retrouvailles** : à l'ouverture, `Memoire.last_activity` est la date la plus récente écrite dans la mémoire
   (événements, états, jalons), lue avant toute écriture de la connexion et avant l'oubli. Si elle date de plus de

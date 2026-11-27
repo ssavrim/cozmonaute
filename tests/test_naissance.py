@@ -6,6 +6,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.memoire import Memoire, iso
@@ -81,9 +82,12 @@ class LifeSessionTests(unittest.TestCase):
         session.LIFECYCLE_DEFAULT_MAX, session.LIFECYCLE_MAX = .05, {'birth': .05}     # quick transitions
         session.media.lifecycle_audio = lambda _kind: []
         session.clips = []
+        session.birth_clips = []
 
         def clip(kind):
-            session.clips.append(kind)
+            session.clips.append('birth' if kind.startswith('birth:') else kind)
+            if kind.startswith('birth:'):
+                session.birth_clips.append(kind)
             return SimpleNamespace(keyframes={0: [], session.clip_ms: []})
         session.clip_ms = 0
         session.media.lifecycle_clip = clip
@@ -151,6 +155,79 @@ class LifeSessionTests(unittest.TestCase):
         s.lifecycle_worker.join(timeout=5)
         self.assertEqual(s.clips, ['wake', 'birth'])
         self.assertFalse(s.newborn)
+
+    def test_the_chosen_birth_story_is_played_and_remembered_once(self):
+        with patch('cozmonaute.robot.secrets.choice', return_value='etincelle') as choice:
+            self.born()
+            s = self.session
+            self.assertEqual(s.birth_clips, ['birth:etincelle'])
+            self.assertEqual(s.memoire.events(kind='naissance')[0]['donnees'], {'sequence': 'etincelle'})
+            self.wake()
+            choice.assert_called_once()
+            self.assertEqual(s.birth_clips, ['birth:etincelle'], 'an ordinary wake does not play another birth')
+
+    def test_an_ordinary_wake_does_not_choose_a_birth_story(self):
+        with patch('cozmonaute.robot.secrets.choice', side_effect=AssertionError('no birth draw')):
+            self.connect(companion=False)
+            self.wake()
+        self.assertIsNone(self.session.birth_sequence)
+
+    def test_stop_replays_the_same_birth_story(self):
+        with patch('cozmonaute.robot.secrets.choice', side_effect=['voix', 'explorateur']) as choice:
+            self.interrupted(lambda: self.session.command('stop', {}))
+            self.session.companion_wanted = True
+            self.wake()
+            self.assertEqual(self.session.birth_clips, ['birth:voix', 'birth:voix'])
+            choice.assert_called_once()
+
+    def test_reconnecting_the_same_session_keeps_its_pending_story(self):
+        with patch('cozmonaute.robot.secrets.choice', side_effect=['yeux', 'voix']) as choice:
+            self.interrupted(self.session._disconnect_now)
+            s = self.session
+            self.robot = Robot()
+            self.robot.serial_number = 0x2468
+            s.client, s.phase, s.state_at = self.robot, 'connected', time.monotonic()
+            self.connect()
+            self.wake()
+            self.assertEqual(s.birth_clips, ['birth:yeux', 'birth:yeux'])
+            choice.assert_called_once()
+
+    def test_erasing_everything_draws_again_at_the_next_birth_only(self):
+        with patch('cozmonaute.robot.secrets.choice', side_effect=['yeux', 'voix']) as choice:
+            self.born()
+            self.session.memory_erase({'portee': 'tout'})
+            self.assertIsNone(self.session.birth_sequence)
+            self.wake()
+            self.assertEqual(choice.call_count, 1)
+            self.reconnect()
+            self.wake()
+            self.assertEqual(self.session.birth_clips, ['birth:voix'])
+            self.assertEqual(choice.call_count, 2)
+
+    def test_another_robot_gets_its_own_story(self):
+        with patch('cozmonaute.robot.secrets.choice', side_effect=['yeux', 'voix']) as choice:
+            self.born()
+            self.robot.serial_number = 0x2469
+            self.connect()
+            self.wake()
+            self.assertEqual(self.session.birth_clips, ['birth:yeux', 'birth:voix'])
+            self.assertEqual(choice.call_count, 2)
+
+    def test_switching_robots_keeps_each_unfinished_birth_story(self):
+        self.connect()
+        s = self.session
+        with patch('cozmonaute.robot.secrets.choice', side_effect=['yeux', 'voix']) as choice:
+            self.assertEqual(s._wake_variant(), 'birth')
+            self.assertEqual(s.birth_sequence, 'yeux')
+            self.robot.serial_number = 0x2469
+            self.connect()
+            self.assertEqual(s._wake_variant(), 'birth')
+            self.assertEqual(s.birth_sequence, 'voix')
+            self.robot.serial_number = 0x2468
+            self.connect()
+            self.assertEqual(s._wake_variant(), 'birth')
+            self.assertEqual(s.birth_sequence, 'yeux')
+            self.assertEqual(choice.call_count, 2)
 
     def test_the_wake_waits_for_the_memory_to_decide(self):
         s = self.session
@@ -391,6 +468,42 @@ class LifeSessionTests(unittest.TestCase):
 
 
 class BirthClipTests(unittest.TestCase):
+    def test_each_birth_story_is_distinct_bounded_and_has_no_treads(self):
+        from pycozmo import protocol_encoder as p
+        from pycozmo.image_encoder import ImageDecoder
+        from cozmonaute.media import MediaLibrary
+        from cozmonaute.sequences import BIRTH_VARIANTS
+        library, signatures = MediaLibrary(), set()
+        allowed = (p.DisplayImage, p.AnimHead, p.AnimLift, p.AnimBackpackLights, p.OutputAudio)
+        for ident, (name, _label) in BIRTH_VARIANTS.items():
+            with self.subTest(story=ident):
+                kind = 'birth:' + ident
+                clip = library.lifecycle_clip(kind)
+                packets = [packet for frame in clip.keyframes.values() for packet in frame]
+                self.assertTrue(all(isinstance(packet, allowed) for packet in packets))
+                self.assertTrue(all(-12 <= packet.angle_deg <= 18 for packet in packets if isinstance(packet, p.AnimHead)))
+                self.assertTrue(all(32 <= packet.height_mm <= 48 for packet in packets if isinstance(packet, p.AnimLift)))
+                self.assertTrue(any(isinstance(packet, p.OutputAudio) for packet in packets))
+                self.assertTrue(18000 <= max(clip.keyframes) < RobotSession.LIFECYCLE_MAX['birth'] * 1000 - 1000)
+                self.assertTrue(all(at % 33 == 0 for at in clip.keyframes))
+                frames = tuple(packet.image for packet in packets if isinstance(packet, p.DisplayImage))
+                self.assertEqual(sum(ImageDecoder(frames[0]).decode()), 0)
+                signatures.add(frames)
+                self.assertIs(library.lifecycle_clip(kind), clip, 'cache each story separately')
+                self.assertEqual(library.lifecycle_audio(kind), [])
+                self.assertNotIn(name, library.animation_names(), 'births belong to the lifecycle')
+        self.assertEqual(len(signatures), 4)
+
+    def test_the_lone_eye_and_the_spark_are_visible(self):
+        from cozmonaute.sequences import procedural_image
+        image = procedural_image(hide_right=True)
+        self.assertIsNotNone(image.crop((0, 0, 64, 32)).getbbox())
+        self.assertIsNone(image.crop((64, 0, 128, 32)).getbbox())
+        self.assertIsNotNone(procedural_image(sparks=((60, 18, 0),)).getbbox())
+        image = procedural_image(left={'height': 1.2}, right={'height': .3})
+        self.assertGreater(sum(image.crop((0, 0, 64, 32)).convert('L').tobytes()),
+                           sum(image.crop((64, 0, 128, 32)).convert('L').tobytes()))
+
     def test_the_birth_opens_from_a_dark_screen_then_tries_the_head_then_the_lift(self):
         from pycozmo import protocol_encoder as p
         from pycozmo.image_encoder import ImageDecoder

@@ -11,7 +11,9 @@
   (B3) et de donner un nom à Cozmo.
 - **Selon l'état** : tous les états partent de zéro ; la naissance ne se joue qu'une fois par robot.
 - **Existe** (dans le code, à valider sur le robot) : séquence de naissance sans roues, jouée la première fois que le
-  mode compagnon tourne avec un robot sans naissance en mémoire, rejouée si elle est interrompue ; sursaut puis regard
+  mode compagnon tourne avec un robot sans naissance en mémoire : quatre histoires choisies au hasard (l'œil qui
+  réveille l'autre, l'étincelle, la voix et l'explorateur), avec tête, bras et sons. Le choix est conservé en RAM si
+  elle est interrompue ; sursaut puis regard
   curieux au premier visage ; invitation à donner un nom et à faire connaissance
   ([`memoire.md`](../specs/memoire.md#vie--naissance-retrouvailles-nom)). **À faire** : découverte du corps (H1).
 - **Étape** : 4 (elle s'appuie sur la mémoire des étapes 1 et 3).
