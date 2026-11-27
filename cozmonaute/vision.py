@@ -1,4 +1,9 @@
-"""In-memory face detection with a bounded one-frame queue."""
+"""In-memory face detection with a bounded one-frame queue.
+
+Every face in view is compared with the recorded ones; the comparison of a face it does not know is dropped at once,
+never written (docs/exigences/ethique-vie-privee.md, ETH-05). Only the largest face of the latest frame stays in RAM,
+for an enrollment the person asks for.
+"""
 import queue
 import threading
 import time
@@ -52,25 +57,39 @@ class FaceVision:
                 now = time.monotonic()
                 crop = None
                 identity = None
+                names = []
                 if result:
-                    x, y, w, h = max(result, key=lambda face: face[2] * face[3])
-                    crop = self.cv2.resize(gray[y:y+h, x:x+w], (128, 128))
-                    identity = self.registry.identify(crop)
+                    largest = max(range(len(result)), key=lambda i: result[i][2] * result[i][3])
+                    for i, (x, y, w, h) in enumerate(result):
+                        face = self.cv2.resize(gray[y:y+h, x:x+w], (128, 128))
+                        names.append(self.registry.identify(face))
+                        if i == largest:
+                            crop = face
+                    identity = names[largest]
                 with self.latest_lock:
                     self.latest_crop, self.latest_at = crop, now
-                self.on_detection(result, im.width, im.height, now, identity, motion)
+                self.on_detection(result, im.width, im.height, now, identity, motion, names)
             except Exception:
                 # Do not refresh observation timestamps after a failed frame.
                 # The supervisor will stop once the last valid frame is stale.
                 with self.latest_lock:
                     self.latest_crop = None
 
-    def enroll(self, name):
+    def latest_face(self, max_age=2.0):
+        """(copy of the largest face of the latest frame, its time), or None when no face is recent."""
         with self.latest_lock:
-            if self.latest_crop is None or time.monotonic() - self.latest_at > 2:
+            if self.latest_crop is None or time.monotonic() - self.latest_at > max_age:
+                return None
+            return self.latest_crop.copy(), self.latest_at
+
+    def enroll(self, name, crops=None):
+        """Record a face under a name: the given samples, or the latest face."""
+        if not crops:
+            latest = self.latest_face()
+            if latest is None:
                 raise ValueError('Aucun visage récent dans la caméra.')
-            crop = self.latest_crop.copy()
-        self.registry.enroll(name, crop)
+            crops = [latest[0]]
+        self.registry.enroll(name, crops)
 
     def close(self):
         self.closed.set()
