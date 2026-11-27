@@ -157,6 +157,9 @@ class RobotSession:
         self.memory_opening = False         # the memory of this connection is being opened and read
         self.life = None                    # {'naissance_a', 'nom'}, None until the memory was read
         self.newborn = False                # no birth in the memory: companion mode starts with the birth
+        self.birth_sequence = None          # chosen once for this pending birth; kept through Stop/disconnection
+        self.birth_sequence_robot = None    # a different robot must get its own choice
+        self.pending_birth_sequences = {}   # robot serial -> story, until its birth completes or is erased
         self.first_face_pending = False     # born, and no face seen yet
         self.reunion = None                 # {'days', 'people', 'slow_wake'}: a long absence, until a face is met
         self.lifecycle_variant = None       # what the current wake plays: 'wake', 'reunion' or 'birth'
@@ -379,6 +382,8 @@ class RobotSession:
             if current:
                 self._restore_world(places)
             if current and life is not None:
+                self.birth_sequence_robot = serial
+                self.birth_sequence = self.pending_birth_sequences.get(serial)
                 self._restore_life(life, milestones, people)
         if not current:
             self.memoire.close(wait=False, token=token)
@@ -390,7 +395,7 @@ class RobotSession:
     # How long a wake waits for the memory of the connection before it plays the ordinary wake.
     MEMORY_WAIT = 3.0
     # The longest transition (the birth) and the cap on the others.
-    LIFECYCLE_MAX = {'birth': 20.0}
+    LIFECYCLE_MAX = {'birth': 24.0}
     LIFECYCLE_DEFAULT_MAX = 10.0
     NAME_MAX = 24
 
@@ -411,6 +416,10 @@ class RobotSession:
         """What a wake plays: the birth (once per robot, in companion mode), a slow wake after a long absence,
         or the ordinary wake."""
         if self.newborn and self.companion_wanted and self.memoire.is_open:
+            if self.birth_sequence is None:
+                from .sequences import BIRTH_VARIANTS
+                self.birth_sequence = secrets.choice(tuple(BIRTH_VARIANTS))
+                self.pending_birth_sequences[self.birth_sequence_robot] = self.birth_sequence
             return 'birth'
         if self.reunion and not self.reunion['slow_wake']:
             self.reunion['slow_wake'] = True
@@ -426,11 +435,12 @@ class RobotSession:
         self.life = dict(self.life or {'nom': None}, naissance_a=born)
         try:
             self.memoire.set_life(naissance_a=born)
-            self.memoire.record('naissance')
+            self.memoire.record('naissance', data={'sequence': self.birth_sequence})
             self.memoire.add_milestone('naissance', 'Premier éveil')
         except MemoryClosed:
             pass
         self._event('Cozmo est né : donne-lui un nom et fais connaissance')
+        self.pending_birth_sequences.pop(self.birth_sequence_robot, None)
 
     def _life_met(self, situation):
         """A life reaction is played: the first face of its life, or a reunion."""
@@ -746,6 +756,8 @@ class RobotSession:
                 # Cancel the old birth before queuing the erase. Its worker must not write a new birth afterwards,
                 # and another wake during the erase must remain ordinary until the next connection.
                 self.newborn = self.first_face_pending = False
+                self.birth_sequence = None
+                self.pending_birth_sequences.pop(self.birth_sequence_robot, None)
                 self.reunion = None
                 if self.lifecycle == 'waking':
                     self._cancel_lifecycle()
@@ -1040,7 +1052,7 @@ class RobotSession:
         worker.start()
 
     def _run_lifecycle(self, kind, client, generation, disconnect_after):
-        variant = kind
+        variant = clip_kind = kind
         try:
             start = time.monotonic()
             deadline, memory_deadline = start + 3.0, start + self.MEMORY_WAIT
@@ -1055,18 +1067,20 @@ class RobotSession:
                         if kind == 'wake':
                             variant = self._wake_variant()
                             if variant == 'birth':
-                                self._event('Naissance : Cozmo ouvre les yeux pour la première fois')
+                                from .sequences import BIRTH_VARIANTS
+                                self._event('Naissance : ' + BIRTH_VARIANTS[self.birth_sequence][1])
                             elif variant == 'reunion':
                                 self._event('Réveil lent après une longue absence')
+                        clip_kind = 'birth:' + self.birth_sequence if variant == 'birth' else variant
                         self.lifecycle_variant = variant
                         break
                     if not fresh and (client.conn.state != client.conn.CONNECTED or time.monotonic() >= deadline):
                         raise RobotError('Télémétrie indisponible pendant la transition.')
                 if self.closed.wait(.05):
                     return
-            clip = self.media.lifecycle_clip(variant)
+            clip = self.media.lifecycle_clip(clip_kind)
             try:
-                voice = self.media.lifecycle_audio(variant)
+                voice = self.media.lifecycle_audio(clip_kind)
             except (ValueError, OSError):
                 voice = []
             with self.lock:
