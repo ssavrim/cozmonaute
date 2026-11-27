@@ -60,6 +60,24 @@ REACTIONS = {
     'reunion_known': Reaction((), 'rea:joie_forte', 'Te revoilà !',
                               speak=('{nom} ! Te revoilà ! On joue ?', 'Youpi, {nom} est là ! On joue ?',
                                      'Coucou {nom} ! On joue ensemble ?')),
+    # People (docs/use_cases/b-personnes.md); {nom} and {jeu} are filled in by the session.
+    # Someone it knows (B1): eyes that widen, the name, an invitation to play, the last game played together.
+    'face_known': Reaction(('AcknowledgeFaceNamed', 'NamedFaceInitialGreeting'), 'rea:ravi', 'Coucou !',
+                           speak=('Coucou {nom} !', 'Salut {nom} !', 'Oh, {nom} !'), vary=True),
+    'face_known_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?',
+                                speak=('{nom} ! On joue ?', 'On joue, {nom} ?', 'Tape-m’en cinq, {nom} !'), vary=True),
+    'face_known_replay': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?',
+                                  speak=('{nom}, on rejoue au {jeu} ?', 'On rejoue au {jeu}, {nom} ?'), vary=True),
+    # Calm is low: a quiet greeting, no invitation.
+    'face_known_calm': Reaction(('AcknowledgeFaceNamed',), 'rea:bonjour', 'Bonjour.',
+                                speak=('Ah, {nom}.', 'Bonjour {nom}.')),
+    # A face it does not know yet (B2): a shy glance from where it stands, our own sequence, eyes only.
+    'stranger_shy': Reaction((), 'rea:timide', None),
+    # Making acquaintance (B3): an attentive look while the face is learned, then joy and the name.
+    'acquaintance_study': Reaction((), 'rea:etude', None),
+    'acquainted': Reaction((), 'rea:joie', 'Enchanté !',
+                           speak=('Enchanté, {nom} !', '{nom} ! Je m’en souviendrai.',
+                                  'Coucou {nom}, maintenant je te connais !')),
     # Someone was here a moment ago and left: ask for attention.
     'attention': Reaction(('NothingToDoBoredEvent', 'ComeHere_SearchForFace', 'LookInPlaceForFacesBodyPause'),
                           'rea:curieux', 'Hé ho !', speak=('Hé ho !', 'Tu es où ?', 'Coucou, tu reviens jouer ?'),
