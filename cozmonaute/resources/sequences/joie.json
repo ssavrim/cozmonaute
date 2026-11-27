@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "id": "rea:joie",
+  "label": "Joie · visage, bras et son",
+  "kind": "animation",
+  "face_renderer": "procedural",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "lower": 0.45,
+          "height": 1.1
+        }
+      },
+      {
+        "at_ms": 150,
+        "params": {
+          "lower": 0.45,
+          "height": 1.1,
+          "look": 0.25
+        }
+      },
+      {
+        "at_ms": 410,
+        "params": {
+          "lower": 0.45,
+          "height": 1.1
+        }
+      },
+      {
+        "at_ms": 670,
+        "params": {
+          "lower": 0.45,
+          "height": 1.1,
+          "look": -0.25
+        }
+      },
+      {
+        "at_ms": 930,
+        "params": {
+          "lower": 0.45,
+          "height": 1.1
+        }
+      },
+      {
+        "at_ms": 1490,
+        "params": {
+          "lower": 0.35
+        }
+      },
+      {
+        "at_ms": 2090,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 2690,
+        "params": {}
+      }
+    ],
+    "head": [],
+    "lift": [
+      {
+        "at_ms": 150,
+        "duration_ms": 220,
+        "height_mm": 55
+      },
+      {
+        "at_ms": 410,
+        "duration_ms": 220,
+        "height_mm": 34
+      },
+      {
+        "at_ms": 670,
+        "duration_ms": 220,
+        "height_mm": 55
+      },
+      {
+        "at_ms": 930,
+        "duration_ms": 220,
+        "height_mm": 34
+      }
+    ],
+    "sound": [
+      {
+        "at_ms": 150,
+        "tone": {
+          "start_hz": 620,
+          "end_hz": 900,
+          "ms": 150,
+          "seed": 15
+        }
+      },
+      {
+        "at_ms": 670,
+        "tone": {
+          "start_hz": 740,
+          "end_hz": 1050,
+          "ms": 150,
+          "seed": 16
+        }
+      },
+      {
+        "at_ms": 1390,
+        "tone": {
+          "start_hz": 800,
+          "end_hz": 1150,
+          "ms": 240,
+          "vibrato": 0.03,
+          "seed": 20
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 3
+      },
+      {
+        "at_ms": 2690,
+        "level": 0
+      }
+    ]
+  }
+}
