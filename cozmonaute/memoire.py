@@ -31,12 +31,22 @@ EVENT_TYPES = {
     'retour_chargeur': .3, 'humeur': .2, 'naissance': 1., 'anniversaire': .9, 'stade': .9,
     'competence': .8, 'personne_connue': .8,
 }
+# How each event reads, for the interface and the assistant.
+EVENT_LABELS = {
+    'objet_deplace_hors_vue': 'cube déplacé hors de ma vue', 'cube_retrouve': 'cube retrouvé',
+    'cube_perdu': 'cube introuvable', 'jeu_fini': 'partie terminée', 'visage_vu': 'visage vu',
+    'personne_partie': 'personne partie', 'touche': 'touché', 'souleve': 'soulevé', 'retourne': 'retourné',
+    'retour_chargeur': 'retour au chargeur', 'humeur': 'humeur', 'naissance': 'naissance',
+    'anniversaire': 'anniversaire', 'stade': 'nouveau stade', 'competence': 'nouvelle compétence',
+    'personne_connue': 'nouvelle personne connue',
+}
 EVENT_SOURCES = ('robot', 'interface')
+PERSON_PREFIX = 'personne:'
 FACT_NATURES = ('observation', 'deduction', 'interpretation')
 FACT_SOURCES = ('robot', 'cozmonaute', 'personne', 'assistant')
 MILESTONE_TYPES = ('naissance', 'premier_visage', 'premier_cube', 'anniversaire', 'stade', 'competence', 'personne')
 LIFE_FIELDS = ('naissance_a', 'nom', 'stade', 'stade_depuis', 'vacances_depuis', 'heure_coucher')
-ERASE_SCOPES = ('tout', 'personne', 'avant')
+ERASE_SCOPES = ('tout', 'personne', 'personnes', 'avant')
 
 _SCHEMA = """
 CREATE TABLE evenements (
@@ -79,6 +89,17 @@ def _subject(value):
     if not isinstance(value, str) or not value or len(value) > MAX_SUBJECT:
         raise ValueError('Sujet invalide')
     return value
+
+
+def person_subject(label):
+    """The subject under which a person (a face label) is remembered."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError('Personne invalide')
+    return _subject(PERSON_PREFIX + label.strip())
+
+
+def is_person(subject):
+    return isinstance(subject, str) and subject.startswith(PERSON_PREFIX)
 
 
 def _json(value, limit=MAX_DATA_BYTES):
@@ -406,9 +427,9 @@ class Memoire:
                     db.execute('UPDATE faits SET preuves = ? WHERE id = ?', (json.dumps(kept), fact_id))
         db.execute('COMMIT')
 
-    def erase(self, scope, subject=None, before=None, timeout=10):
-        """Erase everything, one person, or what is older than `before`; waits until done.
-        Erasing everything makes the next connection a birth."""
+    def erase(self, scope, subject=None, before=None, timeout=10, wait=True):
+        """Erase everything, one person, every person, or what is older than `before`; waits until done unless
+        `wait` is false. Erasing everything makes the next connection a birth."""
         if scope not in ERASE_SCOPES:
             raise ValueError('Portée inconnue')
         if scope == 'personne':
@@ -428,6 +449,10 @@ class Memoire:
                 elif scope == 'personne':
                     for table in ('evenements', 'faits', 'jalons'):
                         db.execute('DELETE FROM ' + table + ' WHERE sujet = ?', (subject,))
+                elif scope == 'personnes':
+                    for table in ('evenements', 'faits', 'jalons'):
+                        db.execute('DELETE FROM ' + table + " WHERE substr(sujet, 1, ?) = ?",
+                                   (len(PERSON_PREFIX), PERSON_PREFIX))
                 else:
                     limit = iso(before)
                     db.execute('DELETE FROM evenements WHERE a < ?', (limit,))
@@ -440,7 +465,7 @@ class Memoire:
             finally:
                 done.set()
         self._submit(write)
-        if not done.wait(timeout):
+        if wait and not done.wait(timeout):
             raise TimeoutError('Effacement trop long')
 
 
