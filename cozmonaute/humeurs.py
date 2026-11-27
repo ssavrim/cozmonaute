@@ -46,6 +46,8 @@ EVENTS = {
     'visage_vu': ({'sociabilite': .2}, True, ('visage retrouvé', 'visages retrouvés')),
     'interaction_longue': ({'sociabilite': -.2}, True, ('longue rencontre', 'longues rencontres')),
     'repos': ({'calme': .3}, True, ('sieste', 'siestes')),
+    # Someone again after days without the robot: glad, and keen to play (never a reproach).
+    'retrouvailles': ({'envie_de_jouer': .5, 'sociabilite': .3}, True, ('retrouvailles', 'retrouvailles')),
 }
 # After this long without the robot, moods start again from neutral.
 NEUTRAL_AFTER = 24 * 3600.0
