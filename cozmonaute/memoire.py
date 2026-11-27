@@ -29,7 +29,7 @@ EVENT_TYPES = {
     'objet_deplace_hors_vue': .5, 'cube_retrouve': .4, 'cube_perdu': .5, 'jeu_fini': .6,
     'visage_vu': .3, 'personne_partie': .2, 'touche': .2, 'souleve': .3, 'retourne': .4,
     'retour_chargeur': .3, 'humeur': .2, 'naissance': 1., 'anniversaire': .9, 'stade': .9,
-    'competence': .8, 'personne_connue': .8,
+    'competence': .8, 'personne_connue': .8, 'retrouvailles': .7,
 }
 # How each event reads, for the interface and the assistant.
 EVENT_LABELS = {
@@ -38,7 +38,7 @@ EVENT_LABELS = {
     'personne_partie': 'personne partie', 'touche': 'touché', 'souleve': 'soulevé', 'retourne': 'retourné',
     'retour_chargeur': 'retour au chargeur', 'humeur': 'humeur', 'naissance': 'naissance',
     'anniversaire': 'anniversaire', 'stade': 'nouveau stade', 'competence': 'nouvelle compétence',
-    'personne_connue': 'nouvelle personne connue',
+    'personne_connue': 'nouvelle personne connue', 'retrouvailles': 'retrouvailles',
 }
 EVENT_SOURCES = ('robot', 'interface')
 PERSON_PREFIX = 'personne:'
@@ -107,6 +107,14 @@ def iso(timestamp):
     return datetime.fromtimestamp(timestamp, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
 
 
+def from_iso(text):
+    """Seconds since the epoch of a memory timestamp, or None when it cannot be read."""
+    try:
+        return datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
 def _subject(value):
     if value is None:
         return None
@@ -144,6 +152,8 @@ class Memoire:
         self.robot = None
         self.state = 'closed'
         self.message = None
+        # When the robot was last alive in this memory before it was opened (seconds since the epoch), or None.
+        self.last_activity = None
         self._queue = None
         self._worker = None
         self._opening = 0
@@ -180,6 +190,8 @@ class Memoire:
             self.db, self.path, self.robot = db, path, robot
             self.state = 'open' if path is not None else 'memory'
             self.message = message
+            # Read before anything of this connection is written, and before old events are forgotten.
+            self.last_activity = self._latest(db)
             self._queue = queue.Queue()
             self._worker = threading.Thread(target=self._write_loop, args=(self._queue, db), daemon=True,
                                             name='memoire')
@@ -187,6 +199,13 @@ class Memoire:
             self._forget_locked(self.clock())
             self._opening += 1
             return self._opening
+
+    @staticmethod
+    def _latest(db):
+        """The latest date written in the memory: an event, the saved states or a milestone."""
+        row = db.execute('SELECT max(a) FROM (SELECT max(a) AS a FROM evenements UNION ALL'
+                         ' SELECT max(enregistre_a) FROM etats UNION ALL SELECT max(a) FROM jalons)').fetchone()
+        return from_iso(row[0]) if row and row[0] else None
 
     def _connect(self, path):
         if path != ':memory:':
