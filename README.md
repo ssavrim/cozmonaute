@@ -36,7 +36,9 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   étant suspendue pendant la descente. Il retient où il a vu chaque cube
   (relativement au chargeur, même après un redémarrage), remarque qu'on le lui
   déplace hors de sa vue, le cherche d'abord là où il l'a vu et, la fois
-  suivante, proteste et le surveille de plus près.
+  suivante, proteste et le surveille de plus près. Le panneau « Ce que Cozmo
+  ressent » dit ce qu'il sait de chaque cube, sans jamais affirmer une position
+  qu'il n'a pas vue.
 - **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,
   descente du chargeur et retour au chargeur.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
