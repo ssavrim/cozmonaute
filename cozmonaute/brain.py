@@ -52,6 +52,7 @@ class Observation:
     charger_known: bool = False        # return_to_charger is possible from here
     docking: bool = False              # a return to the charger (or a search for it) is running
     charging: bool = False             # the robot reports charging current
+    charger_for: float | None = None   # seconds on the charger as the session measured it (survives restarts)
     can_find_charger: bool = False     # camera and marker catalog available for a visual search
     wheels_allowed: bool = True        # companion may rotate or drive
     can_explore: bool = False          # companion may wander (setting, and wheels allowed)
@@ -129,10 +130,11 @@ class CompanionBrain:
     MIN_CHARGE = 900.0
     # A visual search that fails costs battery: wait longer after each failure.
     SEARCH_RETRY_DELAYS = (90.0, 150.0, 240.0, 360.0)
-    # Called (a tap, a cube handled) while on the charger: leave it, after this minimum charge. The call counts for
-    # a while, so that a robot that it wakes has the time to wake up.
+    # Called (a tap, a cube handled) while on the charger: leave it, at once when the battery is full, after this
+    # minimum charge while charging. The call counts for a while, so that a robot that it wakes has the time to wake up.
     CALL_MIN_CHARGE = 120.0
     CALL_VALID = 30.0
+    CALL_REFUSED = 'On m’appelle, mais je dois encore charger un peu'
     # Charging: fall asleep after this long without anything happening (as the app does).
     SLEEP_AFTER = 45.0
 
@@ -172,9 +174,8 @@ class CompanionBrain:
         self.sleep_ready_at = now + self.SLEEP_AFTER
 
     def called(self, now):
-        """Someone called the robot (the tap or the cube that woke it on its charger)."""
-        if self.memory.charger_since is not None and now - self.memory.charger_since >= self.CALL_MIN_CHARGE:
-            self.memory.called_at = now
+        """Someone called the robot (the tap or the cube that woke it on its charger); step() decides."""
+        self.memory.called_at = now
 
     def stop(self, reason='Mode compagnon arrêté'):
         self.enabled = False
@@ -295,7 +296,7 @@ class CompanionBrain:
         if not obs.link_ok:
             self.stop('Liaison perdue : mode compagnon arrêté')
             return [('halt',)]
-        mem, now, actions = self.memory, obs.now, []
+        mem, now, actions, refused = self.memory, obs.now, [], False
         stop_wheels = [('stop_search',)] if obs.searching or obs.exploring else []
         calm = self._mood(obs, 'calme')
         if calm < self.AGITATED_BELOW:
@@ -354,7 +355,8 @@ class CompanionBrain:
 
         # 2. Energy: leave the charger once charged; ask, then go back when low.
         if obs.on_charger:
-            mem.charger_since = mem.charger_since if mem.charger_since is not None else now
+            since = now - obs.charger_for if obs.charger_for is not None else now
+            mem.charger_since = since if mem.charger_since is None else min(mem.charger_since, since)
             mem.full_since = None if obs.charging else (mem.full_since if mem.full_since is not None else now)
             charged = ((mem.full_since is not None and now - mem.full_since >= self.FULL_FOR
                         and now - mem.charger_since >= self.MIN_CHARGE)
@@ -363,6 +365,10 @@ class CompanionBrain:
             if obs.poked or obs.cube_tapped:
                 self.called(now)
             called = mem.called_at is not None and now - mem.called_at <= self.CALL_VALID
+            if called and obs.charging and now - mem.charger_since < self.CALL_MIN_CHARGE:
+                # Too early in a charge: the call is answered by its reaction only, and forgotten.
+                mem.called_at, called, refused = None, False, True
+                self._set('charging', self.CALL_REFUSED)
             if (charged or called) and obs.wheels_allowed and not obs.busy \
                     and self._ready('leave', now, self.RECHARGE_RETRY):
                 mem.called_at = None
@@ -410,6 +416,8 @@ class CompanionBrain:
             return actions
         # 3. Interactions.
         interaction = self._interactions(obs, now, stop_wheels)
+        if interaction is not None and refused:
+            self.reason += ' ; ' + self.CALL_REFUSED[0].lower() + self.CALL_REFUSED[1:]
         if interaction is not None:
             return interaction or actions
         if actions:

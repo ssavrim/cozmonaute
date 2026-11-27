@@ -379,6 +379,20 @@ class SessionTests(unittest.TestCase):
             self.assertFalse(self.session.brain.enabled)
             self.assertIsNone(self.session.explore)
 
+    def test_the_time_on_the_charger_ignores_contact_flicker_and_companion_restarts(self):
+        s = self.session
+        s._track_charge_time(True, 100.0)
+        s._track_charge_time(False, 200.0)
+        s._track_charge_time(True, 201.0)
+        self.assertEqual(s.charger_since, 100.0)
+        with s.lock:
+            s.brain.start(250.0)
+            self.client.robot_status = 0x3000
+            self.assertAlmostEqual(s._brain_observation(self.client, 400.0).charger_for, 300.0)
+        s._track_charge_time(False, 500.0)
+        s._track_charge_time(False, 501.6)
+        self.assertIsNone(s.charger_since)
+
     def test_companion_sleeps_on_the_charger_and_wakes_when_touched_lifted_or_charged(self):
         wakes = []
         self.session._start_lifecycle = lambda kind, client, disconnect_after=False: wakes.append(kind)

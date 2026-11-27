@@ -161,6 +161,28 @@ class ChargerDecisionTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(400, poked=True, busy=True, **on)), [])
         self.assertNotIn(('leave_charger',), self.brain.step(obs(431, **on)))
 
+    def test_a_call_is_answered_at_once_when_the_battery_is_full(self):
+        self.brain.step(obs(1, on_charger=True))
+        self.assertEqual(self.brain.step(obs(5, cube_tapped=True, on_charger=True)), [('leave_charger',)])
+
+    def test_a_call_too_early_in_a_charge_says_why(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.step(obs(1, **on))
+        self.assertEqual(self.brain.step(obs(30, cube_tapped=True, **on)), [('react', 'cube')])
+        self.assertIn('charger un peu', self.brain.reason)
+        self.assertIn('Cube manipulé', self.brain.reason)
+
+    def test_the_charge_measured_by_the_session_survives_a_restart(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.start(1000)
+        self.brain.next_idle_at = 1e9
+        self.assertEqual(self.brain.step(obs(1001, cube_tapped=True, charger_for=600, **on)), [('leave_charger',)])
+
+    def test_a_call_that_woke_the_robot_counts_once_it_is_awake(self):
+        on = dict(on_charger=True, charging=True)
+        self.brain.called(500)
+        self.assertEqual(self.brain.step(obs(510, charger_for=480, **on)), [('leave_charger',)])
+
     def test_a_call_needs_the_wheels_but_is_answered_even_when_annoyed(self):
         on = dict(on_charger=True, charging=True)
         self.brain.step(obs(1, **on))
