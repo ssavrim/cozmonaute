@@ -91,10 +91,15 @@
 </div>
         </div>
         <div class="companion-controls">
+        <section id="life-invite" class="panel inner-panel card bg-base-100 life-invite" aria-labelledby="life-invite-title" data-needs-robot hidden><h2 id="life-invite-title">Cozmo vient de naître</h2>
+<p class="description">Il découvre le monde, sa tête, son bras, les visages. Donne-lui un nom, puis fais connaissance : enregistre ton visage pour qu’il te reconnaisse.</p>
+<div id="life-invite-name" class="life-invite-row"><label class="field">Son nom<input id="life-name" maxlength="24" placeholder="Pixel, Bip, Nougat…" class="input" autocomplete="off"></label><button id="life-name-save" type="button" class="btn btn-primary">Donner ce nom</button></div>
+<div id="life-invite-meet" class="feature-actions flex flex-wrap gap-2"><button id="life-meet" type="button" class="btn">Faire connaissance</button></div>
+<p id="life-invite-status" class="inline-status" role="status" aria-live="polite"></p></section>
         <section class="offline-card" data-offline-only><h2>Ton compagnon t’attend</h2><p>Une fois connecté, Cozmo réagit quand tu le touches ou le soulèves, reconnaît ton visage et retourne seul à son chargeur.</p></section>
         <section class="panel inner-panel card bg-base-100 companion-senses" aria-labelledby="senses-title" data-needs-robot><div class="section-head flex gap-4"><div><h2 id="senses-title">Ce que Cozmo ressent</h2></div>
 <span id="companion-reacting" class="badge badge-warning" hidden>Réagit</span></div>
-<dl class="senses"><div><dt>Posture</dt><dd id="sense-posture">—</dd></div><div><dt>Batterie</dt><dd id="sense-battery">—</dd></div><div><dt>Chargeur</dt><dd id="sense-charger">—</dd></div><div><dt>Cube 1</dt><dd><span id="world-cube1">—</span> <small id="world-cube1-why"></small></dd></div><div><dt>Cube 2</dt><dd><span id="world-cube2">—</span> <small id="world-cube2-why"></small></dd></div><div><dt>Cube 3</dt><dd><span id="world-cube3">—</span> <small id="world-cube3-why"></small></dd></div><div><dt>Confiance</dt><dd><meter id="mood-confiance" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Confiance"></meter> <span id="mood-confiance-text">—</span> <small id="mood-confiance-cause"></small></dd></div><div><dt>Envie de jouer</dt><dd><meter id="mood-envie_de_jouer" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Envie de jouer"></meter> <span id="mood-envie_de_jouer-text">—</span> <small id="mood-envie_de_jouer-cause"></small></dd></div><div><dt>Sociabilité</dt><dd><meter id="mood-sociabilite" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Sociabilité"></meter> <span id="mood-sociabilite-text">—</span> <small id="mood-sociabilite-cause"></small></dd></div><div><dt>Calme</dt><dd><meter id="mood-calme" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Calme"></meter> <span id="mood-calme-text">—</span> <small id="mood-calme-cause"></small></dd></div></dl>
+<dl class="senses"><div><dt>Naissance</dt><dd id="sense-birth">—</dd></div><div><dt>Posture</dt><dd id="sense-posture">—</dd></div><div><dt>Batterie</dt><dd id="sense-battery">—</dd></div><div><dt>Chargeur</dt><dd id="sense-charger">—</dd></div><div><dt>Cube 1</dt><dd><span id="world-cube1">—</span> <small id="world-cube1-why"></small></dd></div><div><dt>Cube 2</dt><dd><span id="world-cube2">—</span> <small id="world-cube2-why"></small></dd></div><div><dt>Cube 3</dt><dd><span id="world-cube3">—</span> <small id="world-cube3-why"></small></dd></div><div><dt>Confiance</dt><dd><meter id="mood-confiance" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Confiance"></meter> <span id="mood-confiance-text">—</span> <small id="mood-confiance-cause"></small></dd></div><div><dt>Envie de jouer</dt><dd><meter id="mood-envie_de_jouer" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Envie de jouer"></meter> <span id="mood-envie_de_jouer-text">—</span> <small id="mood-envie_de_jouer-cause"></small></dd></div><div><dt>Sociabilité</dt><dd><meter id="mood-sociabilite" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Sociabilité"></meter> <span id="mood-sociabilite-text">—</span> <small id="mood-sociabilite-cause"></small></dd></div><div><dt>Calme</dt><dd><meter id="mood-calme" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Calme"></meter> <span id="mood-calme-text">—</span> <small id="mood-calme-cause"></small></dd></div></dl>
 <label class="media-toggle"><input id="companion-wheels" type="checkbox" class="checkbox checkbox-sm" checked data-command disabled> Peut se déplacer seul <small>(chercher autour de lui, retourner au chargeur)</small></label>
 <label class="media-toggle"><input id="companion-explore" type="checkbox" class="checkbox checkbox-sm" checked data-command disabled> Peut explorer <small>(se promener autour du chargeur, jouer avec les cubes)</small></label>
 <p class="note" data-advanced>Cozmo réagit quand on le soulève, le retourne, le pose sur le côté ou sur son chargeur, quand on le touche ou qu’on manipule un cube. Batterie basse : il le dit, puis retourne seul au chargeur s’il en connaît la position (il doit en être parti sans être soulevé). Les animations jouées n’utilisent pas les roues ; la protection de bord reste active, mais aucune carte des obstacles n’existe.</p></section>
@@ -108,7 +113,7 @@
 </div>
 <p id="tracking-status" class="inline-status" role="status">Active d’abord la détection.</p>
 <p class="note">Pour la recherche, pose Cozmo au sol, dans un espace dégagé et loin des escaliers. Durée maximale : 45 secondes.</p>
-<details class="disclosure collapse collapse-arrow"><summary class="collapse-title">Enregistrer un visage</summary><div class="collapse-content">
+<details id="face-enroll" class="disclosure collapse collapse-arrow"><summary class="collapse-title">Enregistrer un visage</summary><div class="collapse-content">
 <label class="field">Nom<input id="face-name" maxlength="40" placeholder="Prénom" class="input"></label><div class="feature-actions flex flex-wrap gap-2">
 <button id="enroll" data-command disabled class="btn">Enregistrer le visage</button><button id="clear-faces" data-command disabled class="btn">Effacer les visages</button>
 </div>
@@ -321,6 +326,13 @@
   <p id="memory-status" class="note" role="status"></p>
   <h3>Souvenirs récents</h3>
   <ul id="memory-list" class="memory-list" hidden></ul>
+  <h3 class="memory-section">Son nom</h3>
+  <p id="memory-born" class="note"></p>
+  <div class="life-invite-row"><label class="field">Nom de Cozmo<input id="memory-name" maxlength="24" placeholder="Pixel, Bip, Nougat…" class="input" autocomplete="off" disabled></label><button id="memory-name-save" type="button" class="btn" disabled>Enregistrer le nom</button></div>
+  <p id="memory-name-status" class="inline-status" role="status" aria-live="polite"></p>
+  <h3 class="memory-section">Journal de vie</h3>
+  <p id="memory-milestones-empty" class="note">Sa naissance, son premier visage, les personnes rencontrées s’inscrivent ici.</p>
+  <ul id="memory-milestones" class="memory-list" hidden></ul>
   <h3 class="memory-section">Assistant</h3>
   <label class="media-toggle"><input id="memory-share-names" type="checkbox" class="checkbox checkbox-sm" disabled> Partager les noms avec l’assistant <small>(sinon il ne voit que « personne 1 », « personne 2 »…)</small></label>
   <h3 class="memory-section">Effacer</h3>
