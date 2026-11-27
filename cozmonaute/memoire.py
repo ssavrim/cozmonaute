@@ -78,6 +78,30 @@ def default_root():
     return data_home / 'cozmo-console' / 'memoire'
 
 
+SHARING_FILE = 'partage.json'
+
+
+def names_shared(root=None):
+    """Whether the person chose to share the names with an assistant (off when unset or unreadable)."""
+    try:
+        return json.loads((Path(root if root is not None else default_root()) / SHARING_FILE).read_text()) \
+            .get('noms') is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def set_names_shared(shared, root=None):
+    """Write the sharing setting, private to the user (the console does it from its settings)."""
+    root = Path(root if root is not None else default_root())
+    root.mkdir(parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    tmp = root / (SHARING_FILE + '.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(json.dumps({'noms': bool(shared)}))
+    tmp.replace(root / SHARING_FILE)
+
+
 def iso(timestamp):
     """A fixed-width UTC timestamp, so that text order is time order."""
     return datetime.fromtimestamp(timestamp, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
@@ -300,6 +324,13 @@ class Memoire:
         return (' WHERE ' + ' AND '.join(clauses) if clauses else ''), args
 
     # Facts
+
+    def people(self):
+        """The person subjects that the memory holds, in label order."""
+        rows = self._read(' UNION '.join('SELECT DISTINCT sujet FROM ' + table + ' WHERE substr(sujet, 1, ?) = ?'
+                                         for table in ('evenements', 'faits', 'jalons')) + ' ORDER BY sujet',
+                          (len(PERSON_PREFIX), PERSON_PREFIX) * 3)
+        return [row['sujet'] for row in rows]
 
     def set_fact(self, subject, predicate, value, nature, source, confidence, evidence=(), expires=None):
         """Create or update the fact (subject, predicate). An interpretation never replaces

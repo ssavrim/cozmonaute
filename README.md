@@ -142,7 +142,10 @@ ses humeurs, sa vie) est un fichier SQLite par numéro de série, dans
 ce qui compte : contacts, soulèvements, retournements, retours au chargeur,
 visites (un visage, puis le départ après une minute sans visage), parties et
 cubes pris hors de sa vue. Effacer les visages enregistrés efface aussi ce que
-sa mémoire sait de ces personnes.
+sa mémoire sait de ces personnes. Dans **Réglages › Mémoire** : les derniers
+souvenirs, le partage des noms avec un assistant, et l'effacement d'une
+personne, de ce qui précède une date ou de tout (Cozmo repart alors de sa
+naissance).
 
 ## Mémoire et assistant
 
@@ -153,8 +156,8 @@ fichier en lecture seule, ne se connecte pas au robot et n'écoute pas le résea
 `memory_search` (recherche plein texte, accents ignorés) et `memory_facts`.
 Chaque résultat donne sa source, sa nature (observation, déduction,
 interprétation), sa confiance et sa date. Les personnes y sont `personne:1`,
-`personne:2`… : leurs noms ne sont transmis que si `partage.json`, dans le
-dossier de la mémoire, contient `{"noms": true}`.
+`personne:2`… : leurs noms ne sont transmis que si « Partager les noms avec
+l'assistant » est coché dans Réglages › Mémoire.
 
 ```bash
 claude mcp add cozmonaute-memoire -- uv run --directory "$PWD" --extra mcp cozmonaute-memoire

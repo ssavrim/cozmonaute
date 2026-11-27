@@ -1,9 +1,13 @@
 """What the session writes into the memory of the robot (docs/specs/memoire.md)."""
+from pathlib import Path
+import stat
+import tempfile
 import threading
 import time
 from types import SimpleNamespace
 import unittest
 
+from cozmonaute.memoire import Memoire, names_shared
 from cozmonaute.robot import RobotSession
 from test_robot import FakeRobot, place
 
@@ -79,6 +83,72 @@ class SessionMemoryTests(unittest.TestCase):
         s.vision = SimpleNamespace(registry=SimpleNamespace(clear=lambda: None), closed=threading.Event())
         s.command('clear_faces', {})
         self.assertEqual(self.events(), [('objet_deplace_hors_vue', 'cube1')])
+
+
+class MemorySettingsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / 'memoire'
+        self.session = RobotSession(memoire=Memoire(self.root))
+        self.addCleanup(self.session.close)
+
+    def open(self):
+        self.session.memoire.open(0x1234)
+        s = self.session
+        s._remember('visage_vu', subject='personne:Alice')
+        s._remember('jeu_fini', data={'jeu': 'feu_vert', 'score': 4, 'manches': 6, 'niveau': 0})
+        s._remember('visage_vu', subject='personne:Bob')
+        s.memoire.flush()
+
+    def test_closed_memory_shows_nothing_and_refuses_to_erase(self):
+        view = self.session.memory_view()
+        self.assertEqual((view['state'], view['souvenirs'], view['partage_noms']), ('closed', [], False))
+        with self.assertRaises(ValueError):
+            self.session.memory_erase({'portee': 'tout'})
+
+    def test_view_lists_memories_newest_first_and_people(self):
+        self.open()
+        view = self.session.memory_view()
+        self.assertEqual([(m['type'], m['personne']) for m in view['souvenirs']],
+                         [('visage_vu', 'Bob'), ('jeu_fini', None), ('visage_vu', 'Alice')])
+        self.assertEqual(view['souvenirs'][1]['libelle'], 'partie terminée')
+        self.assertEqual(view['personnes'], [{'sujet': 'personne:Alice', 'nom': 'Alice'},
+                                             {'sujet': 'personne:Bob', 'nom': 'Bob'}])
+
+    def test_erase_one_person_then_everything(self):
+        self.open()
+        with self.assertRaises(ValueError):
+            self.session.memory_erase({'portee': 'personne', 'sujet': 'personne:Carole'})
+        with self.assertRaises(ValueError):
+            self.session.memory_erase({'portee': 'nimporte'})
+        view = self.session.memory_erase({'portee': 'personne', 'sujet': 'personne:Alice'})
+        self.assertEqual([m['personne'] for m in view['souvenirs']], ['Bob', None])
+        self.session.humeurs.apply('souleve')
+        view = self.session.memory_erase({'portee': 'tout'})
+        self.assertEqual(view['souvenirs'], [])
+        self.assertTrue(all(v == 0 for v in self.session.humeurs.values().values()), 'nothing written back from RAM')
+        self.assertTrue(self.session.memoire.is_newborn)
+
+    def test_erase_before_a_day(self):
+        self.open()
+        with self.assertRaises(ValueError):
+            self.session.memory_erase({'portee': 'avant', 'avant': 'hier'})
+        self.assertEqual(len(self.session.memory_erase({'portee': 'avant', 'avant': '2000-01-01'})['souvenirs']), 3)
+        self.assertEqual(self.session.memory_erase({'portee': 'avant', 'avant': '2999-01-01'})['souvenirs'], [])
+
+    def test_sharing_the_names_is_a_private_file_read_by_the_assistant_server(self):
+        with self.assertRaises(ValueError):
+            self.session.memory_share({'noms': 'oui'})
+        self.assertTrue(self.session.memory_share({'noms': True})['partage_noms'])
+        self.assertTrue(names_shared(self.root))
+        self.assertEqual(stat.S_IMODE((self.root / 'partage.json').stat().st_mode), 0o600)
+        self.assertFalse(self.session.memory_share({'noms': False})['partage_noms'])
+        ram = RobotSession()
+        self.addCleanup(ram.close)
+        self.assertFalse(ram.memory_view()['partage_possible'])
+        with self.assertRaises(ValueError):
+            ram.memory_share({'noms': True})
 
 
 if __name__ == '__main__':
