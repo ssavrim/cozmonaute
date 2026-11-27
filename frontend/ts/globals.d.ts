@@ -141,7 +141,17 @@ interface Status {
   volume_percent?: number | null;
   objects?: RobotObject[];
   cubes?: CubeLink[];
+  world?: Partial<Record<'cube1' | 'cube2' | 'cube3', CubeKnowledge>>;
   events?: {message: string}[];
+}
+
+/** What Cozmo knows about one cube (cozmonaute/monde.py, `where`). */
+interface CubeKnowledge {
+  etat: 'observe' | 'connu' | 'deplace' | 'inconnu';
+  repere_valide: boolean;
+  depuis_s: number | null;
+  raison: string;
+  phrase: string;
 }
 
 interface MediaItem {

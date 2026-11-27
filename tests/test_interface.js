@@ -73,6 +73,15 @@ setImmediate(async () => {
   listeners.keydown({key:'ArrowUp',preventDefault(){}});
   listeners.keyup({key:'ArrowUp',preventDefault(){}});
   assert.equal(calls.filter(([url]) => url === '/api/command/drive').length, drivesBefore + 1);
+  vm.runInContext(`renderSenses({phase:'connected', telemetry:{status:0}, companion:{}, world:{
+    cube1:{etat:'deplace', repere_valide:true, depuis_s:120, raison:'il a bougé depuis',
+           phrase:'Je l’ai vu là il y a 2 min ; il a bougé depuis ; je dois le chercher.'},
+    cube2:{etat:'inconnu', repere_valide:false, depuis_s:null, raison:'', phrase:'Je ne l’ai pas vu.'}}})`, context);
+  assert.equal(element('world-cube1').textContent, 'Il a bougé');
+  assert.equal(element('world-cube1-why').textContent, 'Je l’ai vu là il y a 2 min ; il a bougé depuis ; je dois le chercher.');
+  assert.equal(element('world-cube2').textContent, 'Pas encore vu');
+  assert.equal(element('world-cube2-why').textContent, '', 'rien à expliquer pour un cube jamais vu');
+  assert.equal(element('world-cube3').textContent, '—', 'un cube absent de l’état reste sans réponse');
   vm.runInContext("renderHero({phase:'lost'})", context);
   const beforeConnect = calls.filter(([url]) => url === '/api/connect').length;
   const firstConnect = element('hero-action').onclick();

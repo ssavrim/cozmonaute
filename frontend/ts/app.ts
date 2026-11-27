@@ -159,6 +159,8 @@ $input('companion-explore').onchange = () => report(post('/api/command/companion
 type Mood = 'confiance' | 'envie_de_jouer' | 'sociabilite' | 'calme';
 const MOOD_WORDS: Record<Mood, [string, string, string]> = {confiance: ['basse', 'moyenne', 'haute'], envie_de_jouer: ['faible', 'moyenne', 'grande'],
   sociabilite: ['faible', 'moyenne', 'forte'], calme: ['agité', 'normal', 'serein']};
+const CUBE_KNOWLEDGE: Record<CubeKnowledge['etat'], string> = {observe: 'Devant moi', connu: 'Là où je l’ai vu',
+  deplace: 'Il a bougé', inconnu: 'Pas encore vu'};
 function renderSenses(s: Status) {
   const c: CompanionStatus = s.companion || {}, t: Partial<Telemetry> = s.telemetry || {}, flags = t.status || 0;
   const posture = ({upright:'Sur ses chenilles', upside_down:'À l’envers', on_back:'Sur le dos', on_face:'Sur le nez',
@@ -174,6 +176,12 @@ function renderSenses(s: Status) {
     $<HTMLMeterElement>('mood-' + name).value = known ? value : 0;
     $('mood-' + name + '-text').textContent = !known ? '—' : value < -0.3 ? words[0] : value > 0.3 ? words[2] : words[1];
     $('mood-' + name + '-cause').textContent = known && c.mood_cause?.[name] ? '(' + c.mood_cause[name] + ')' : '';
+  }
+  // Cubes (docs/specs/modele-monde.md): what Cozmo really knows, never a place it has not seen.
+  for (const name of ['cube1', 'cube2', 'cube3'] as const) {
+    const k = s.telemetry ? s.world?.[name] : undefined;
+    $('world-' + name).textContent = !k ? '—' : CUBE_KNOWLEDGE[k.etat] ?? '—';
+    $('world-' + name + '-why').textContent = k && k.etat !== 'inconnu' ? k.phrase : '';
   }
   $('companion-reacting').hidden = !c.reacting;
   if (document.activeElement !== $('companion-wheels') && typeof c.wheels === 'boolean') $input('companion-wheels').checked = c.wheels;
