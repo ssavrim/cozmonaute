@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 from cozmonaute.brain import CompanionBrain, Observation
-from cozmonaute.robot import RobotSession
+from cozmonaute.robot import RobotError, RobotSession
 from test_robot import FakeRobot, place
 
 LEA = ('Léa', 3, None)
@@ -369,6 +369,69 @@ class PeopleSessionTests(unittest.TestCase):
         self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
         self.assertEqual([p[0] for p in self.played], ['acquaintance_study'])
         self.assertFalse(s.brain.enabled)
+
+    def test_clearing_faces_during_enrollment_does_not_restore_them(self):
+        s = self.session
+        s.ENROLL_SPACING = 0.0
+        for sample in (0, 2):
+            with self.subTest(sample=sample):
+                vision = s.vision = Vision()
+                vision.registry.clear = lambda: vision.registry.labels.clear()
+                latest = vision.latest_face
+
+                def clear_then_look(max_age=2.0):
+                    if vision.count == sample:
+                        s.command('clear_faces', {})
+                    return latest(max_age)
+
+                vision.latest_face = clear_then_look
+                with self.assertRaisesRegex(RobotError, 'annulé'):
+                    s.command('enroll_face', {'name': 'Léa'})
+                self.assertEqual(vision.enrolled, [])
+                self.assertEqual(vision.registry.labels, {})
+                self.assertEqual(self.events(), [])
+                self.assertEqual(s.memoire.milestones(), [])
+                self.assertFalse(s.enrolling)
+
+    def test_replacing_vision_during_enrollment_does_not_save_old_samples(self):
+        s = self.session
+        old = s.vision = Vision()
+        replacement = Vision()
+        s.ENROLL_SPACING = 0.0
+        latest = old.latest_face
+
+        def replace_then_look(max_age=2.0):
+            s.vision = replacement
+            return latest(max_age)
+
+        old.latest_face = replace_then_look
+        with self.assertRaisesRegex(RobotError, 'annulé'):
+            s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(old.enrolled, [])
+        self.assertEqual(replacement.enrolled, [])
+        self.assertEqual(self.events(), [])
+        self.assertFalse(s.enrolling)
+
+    def test_reconnecting_during_enrollment_does_not_write_to_the_new_memory(self):
+        s = self.session
+        vision = s.vision = Vision()
+        s.ENROLL_SPACING = 0.0
+        latest = vision.latest_face
+
+        def reconnect_then_look(max_age=2.0):
+            if vision.count == 0:
+                s.memoire.close()
+                s.memoire.open(0x5678)
+                s.connection_generation += 1
+            return latest(max_age)
+
+        vision.latest_face = reconnect_then_look
+        with self.assertRaisesRegex(RobotError, 'annulé'):
+            s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(vision.enrolled, [])
+        self.assertEqual(self.events(), [])
+        self.assertEqual(s.memoire.milestones(), [])
+        self.assertFalse(s.enrolling)
 
     def test_no_head_movement_while_held(self):
         s = self.session
