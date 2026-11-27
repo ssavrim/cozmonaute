@@ -489,7 +489,11 @@ class SessionTests(unittest.TestCase):
             s.brain.start(1950.0)
             self.client.robot_status = 0x3000
             self.assertTrue(s._brain_observation(self.client, 1960.0).weak_stay)
-        # A reconnection does not shorten it; leaving the charger ends it.
+        # Neither a brief contact nor a reconnection shortens it; leaving the charger ends it.
+        s._track_charge_time(False, 1960.0)
+        s._track_charge_time(False, 1962.0)
+        s._track_charge_time(True, 1970.0)
+        self.assertTrue(s.weak_stay)
         s.charger_since = s.charger_off_at = None
         s._track_charge_time(True, 2000.0)
         self.assertTrue(s.weak_stay)
