@@ -215,6 +215,8 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     return self.reply(200, robot.memory_erase(data))
                 elif path == '/api/memory/sharing':
                     return self.reply(200, robot.memory_share(data))
+                elif path == '/api/memory/name':
+                    return self.reply(200, robot.memory_name(data))
                 elif path == '/api/settings/wifi/connect':
                     if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
                         raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')

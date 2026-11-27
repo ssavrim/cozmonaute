@@ -161,6 +161,38 @@ const MOOD_WORDS: Record<Mood, [string, string, string]> = {confiance: ['basse',
   sociabilite: ['faible', 'moyenne', 'forte'], calme: ['agité', 'normal', 'serein']};
 const CUBE_KNOWLEDGE: Record<CubeKnowledge['etat'], string> = {observe: 'Devant moi', connu: 'Là où je l’ai vu',
   deplace: 'Il a bougé', inconnu: 'Pas encore vu'};
+// Sa vie (docs/use_cases/a-naissance-quotidien.md) : son nom, sa naissance, l'invitation à faire connaissance.
+function cozmoName(s: Status) { return s.life?.name || 'Cozmo'; }
+function birthDay(iso: string) { return new Date(iso).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}); }
+function openAcquaintance() {
+  const details = $('face-enroll') as HTMLDetailsElement;
+  details.open = true;
+  $input('face-name').focus();
+  $('life-invite-status').textContent = vision ? 'Regarde Cozmo bien en face, écris ton prénom, puis « Enregistrer le visage ».'
+    : 'Active le mode compagnon ou la détection de visage, puis regarde Cozmo bien en face.';
+}
+function renderLife(s: Status) {
+  const life = s.life, invite = !!(connected && life?.invite);
+  $('life-invite').hidden = !invite;
+  $('senses-title').textContent = `Ce que ${cozmoName(s)} ressent`;
+  $('sense-birth').textContent = !life ? '—' : life.born_at ? 'Le ' + birthDay(life.born_at) : 'Pas encore né';
+  if (!invite || !life) return;
+  $('life-invite-title').textContent = life.name ? `${life.name} vient de naître` : 'Cozmo vient de naître';
+  $('life-invite-name').hidden = !!life.name;
+  $('life-invite-meet').hidden = !!life.known_faces;
+}
+$button('life-name-save').onclick = async () => {
+  const name = $input('life-name').value.trim();
+  if (!name) { $('life-invite-status').textContent = 'Écris d’abord son nom.'; $input('life-name').focus(); return; }
+  $button('life-name-save').disabled = true;
+  try {
+    await post('/api/memory/name', {nom: name}, {localError: true});
+    $('life-invite-status').textContent = `Il s’appelle maintenant ${name}. Fais connaissance : enregistre ton visage.`;
+    await poll();
+  } catch (error) { $('life-invite-status').textContent = (error as Error).message; }
+  finally { $button('life-name-save').disabled = false; }
+};
+$button('life-meet').onclick = openAcquaintance;
 function renderSenses(s: Status) {
   const c: CompanionStatus = s.companion || {}, t: Partial<Telemetry> = s.telemetry || {}, flags = t.status || 0;
   const posture = ({upright:'Sur ses chenilles', upside_down:'À l’envers', on_back:'Sur le dos', on_face:'Sur le nez',
@@ -477,11 +509,14 @@ function heroState(s: Status): Hero {
         : 'Connecte ce PC au Wi-Fi de Cozmo, puis lance la connexion.',
       label: 'Connecter Cozmo', run: connectRobot};
   }
-  if (s.lifecycle === 'waking') return {title: 'Cozmo se réveille…', sub: 'Il sera prêt dans un instant.', label: 'Réveil…'};
-  if (s.lifecycle === 'sleeping') return {title: 'Cozmo s’endort…', sub: 'Il ferme les yeux.', label: 'Endormissement…'};
+  const who = cozmoName(s), life = s.life;
+  if (s.lifecycle === 'waking' && s.lifecycle_variant === 'birth') return {title: `${who} vient au monde…`, sub: 'Il ouvre les yeux pour la première fois et découvre sa tête, puis son bras, sans rouler. Arrêt l’interrompt : il la revivra plus tard.', label: 'Naissance…'};
+  if (s.lifecycle === 'waking' && s.lifecycle_variant === 'reunion') return {title: `${who} se réveille doucement…`, sub: life?.reunion_days ? `Après ${Math.floor(life.reunion_days)} jours de repos, il prend son temps.` : 'Il prend son temps.', label: 'Réveil…'};
+  if (s.lifecycle === 'waking') return {title: `${who} se réveille…`, sub: 'Il sera prêt dans un instant.', label: 'Réveil…'};
+  if (s.lifecycle === 'sleeping') return {title: `${who} s’endort…`, sub: 'Il ferme les yeux.', label: 'Endormissement…'};
   if (s.lifecycle === 'asleep') {
     const charging = !!((s.telemetry?.status || 0) & 0x1000);
-    return {title: 'Cozmo dort', sub: charging ? 'Il se recharge et se réveillera batterie pleine, ou si tu le soulèves.' : 'Il se réveille si tu le soulèves.',
+    return {title: `${who} dort`, sub: charging ? 'Il se recharge et se réveillera batterie pleine, ou si tu le soulèves.' : 'Il se réveille si tu le soulèves.',
       label: 'Le réveiller', run: () => report(post('/api/command/companion', {enabled: true}))};
   }
   const toCubes = () => showView('cubes');
@@ -490,16 +525,19 @@ function heroState(s: Status): Hero {
   const onCharger = !!(flags & 0x1000), dock: MoveStatus = s.docking || {};
   const voltage = t.battery_voltage ?? 0;
   const low = voltage > 0 && voltage < (c.low_battery_voltage || 3.5);
-  const title = (flags & 0x8) ? 'Cozmo est dans tes bras'
-    : v.enabled && v.name ? `Cozmo a reconnu ${v.name} !`
-    : v.enabled && (v.faces ?? 0) > 0 ? 'Cozmo t’a vu !'
-    : onCharger ? (t.charging ? 'Cozmo se recharge' : 'Cozmo est sur son chargeur')
-    : low ? 'Cozmo est fatigué'
-    : c.enabled ? 'Cozmo est en mode compagnon' : 'Cozmo est prêt';
+  const title = (flags & 0x8) ? `${who} est dans tes bras`
+    : v.enabled && v.name ? `${who} a reconnu ${v.name} !`
+    : v.enabled && (v.faces ?? 0) > 0 ? `${who} t’a vu !`
+    : onCharger ? (t.charging ? `${who} se recharge` : `${who} est sur son chargeur`)
+    : low ? `${who} est fatigué`
+    : c.enabled ? `${who} est en mode compagnon` : `${who} est prêt`;
   const sub = c.enabled && c.reason ? c.reason
+    : !c.enabled && life?.newborn ? 'Active le mode compagnon : il vivra sa naissance.'
     : low && !onCharger ? 'Sa batterie est basse : ramène-le à son chargeur.'
     : voltage > 0 ? 'Batterie : ' + batteryLabel(t as Telemetry) + '.' : 'Choisis une activité.';
   if (!c.enabled) return {title, sub, label: 'Activer le mode compagnon', run: () => report(post('/api/command/companion', {enabled: true}))};
+  if (life?.invite && !life.name) return {title, sub, label: 'Lui donner un nom', run: () => $input('life-name').focus()};
+  if (life?.invite && !life.known_faces) return {title, sub, label: 'Faire connaissance', run: openAcquaintance};
   if (low && !onCharger && dock.home_known && !dock.active) return {title, sub, label: 'Retour au chargeur', run: () => report(post('/api/command/return_to_charger'))};
   return {title, sub, label: 'Jouer avec lui', run: toCubes};
 }
@@ -557,6 +595,7 @@ async function poll() {
     if (!recognizer) $('listen-status').textContent = 'Reconnaissance vocale indisponible dans ce navigateur.';
     $('companion-state').textContent = s.companion?.reason || 'Mode compagnon désactivé';
     renderSenses(s);
+    renderLife(s);
     $('objects').textContent = s.objects?.length ? s.objects.map(o => `${o.type} · ${o.rssi} dBm`).join(' ; ') : 'Aucun objet détecté.';
     const detectedCubes = (s.objects || []).filter(item => [1,2,3].includes(item.type_value)).length;
     $('cube-summary').textContent = s.cubes?.length ? `${s.cubes.length} cube${s.cubes.length > 1 ? 's' : ''} connecté${s.cubes.length > 1 ? 's' : ''}.`
