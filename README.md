@@ -30,9 +30,10 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
 - **Compagnon** : Cozmo réagit quand on le touche, le soulève ou le retourne,
   détecte et reconnaît les visages, explore autour du chargeur et y retourne
   seul quand sa batterie baisse. Sur le chargeur, il en descend une fois chargé,
-  ou quand on l'appelle (une tape, un cube manipulé) après au moins 2 minutes de
-  charge ; poser le chargeur au sol, la protection de bord étant suspendue pendant
-  la descente.
+  ou quand on l'appelle (une tape, un cube manipulé) : tout de suite si sa
+  batterie est pleine, sinon après au moins 2 minutes de charge (il dit alors
+  qu'il doit encore charger) ; poser le chargeur au sol, la protection de bord
+  étant suspendue pendant la descente.
 - **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,
   descente du chargeur et retour au chargeur.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
