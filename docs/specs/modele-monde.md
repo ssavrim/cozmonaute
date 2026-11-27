@@ -63,10 +63,17 @@ La confiance ne décroît pas avec le temps selon une loi supposée : elle chang
 | `ObjectMoved` pendant qu'il est vu | `observe` | `observe` (on le voit bouger) |
 | `ObjectMoved` sans être vu | `connu` | `deplace` (« il a bougé depuis ») |
 | `ObjectStoppedMoving`, si le robot l'envoie | `deplace` | `deplace`, `bouge_a` mis à jour |
-| endroit connu dans le champ de la caméra, à moins de 400 mm, marqueur absent pendant 2 surveillances | `connu` | `deplace` (« pas là où je l'avais vu ») |
+| endroit connu bien dans le champ de la caméra (à plus de 8° de ses bords, entre 120 et 300 mm), marqueur absent pendant 4 surveillances espacées de moins de 30 s chacune, cube plus vu depuis au moins 10 s | `connu` | `deplace` (« pas là où je l'avais vu »), signalé une seule fois pour cet endroit |
 | cube déconnecté par radio | `connu` | `connu`, avec la raison « je ne saurais pas s'il bouge » |
 | robot soulevé, retourné, ou repère d'odométrie changé | tout état | même état, `repere_valide = faux` |
 | chargeur revu après une perte de repère | `repere_valide = faux` | positions relatives au chargeur revalidées dans le nouveau repère |
+
+La détection des marqueurs clignote de loin et près des bords de l'image : le 27 novembre 2026, un cube vu quelques
+secondes plus tôt était dit absent toutes les 12 s environ (« Je l'ai vu là à l'instant ; il n'y est plus »). D'où les
+marges, le nombre de surveillances et le délai depuis la dernière observation (jamais « à l'instant » pour un cube
+absent) ; un échec isolé loin des autres ne compte pas. Un cube revu puis de nouveau absent au même endroit (à moins de
+50 mm) n'est pas signalé une deuxième fois ; il l'est de nouveau s'il est revu ailleurs ou s'il signale un mouvement.
+Ces valeurs sont provisoires, à mesurer (distance et angle auxquels le marqueur est encore détecté de façon fiable).
 
 ## Repère et incertitude
 
