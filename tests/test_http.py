@@ -149,7 +149,7 @@ class HttpTests(unittest.TestCase):
 
     def test_self_contained_interface_assets_are_served(self):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
-        for path in ('/', '/settings', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/style.css', '/console-mark.svg',
+        for path in ('/', '/settings', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/bench.js', '/style.css', '/console-mark.svg',
                      '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                      '/icons/maskable-512.png', '/icons/apple-touch-icon.png'):
             c.request('GET', path)
