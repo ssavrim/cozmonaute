@@ -1,9 +1,14 @@
 """People: someone known, a stranger tamed within the visit, making acquaintance, several people
 (docs/use_cases/b-personnes.md, B1, B2, B3, B6)."""
 import random
+import threading
+import time
+from types import SimpleNamespace
 import unittest
 
 from cozmonaute.brain import CompanionBrain, Observation
+from cozmonaute.robot import RobotSession
+from test_robot import FakeRobot, place
 
 LEA = ('Léa', 3, None)
 
@@ -185,6 +190,227 @@ class StrangerBrainTests(unittest.TestCase):
         for t in (4, 8, 20):
             self.assertNotIn(('react', 'stranger_shy'), self.meet(t))
         self.assertIn(('react', 'stranger_shy'), self.meet(40))
+
+
+class Vision:
+    """A camera with a face in view; samples come a little apart."""
+    def __init__(self, labels=None):
+        self.registry = SimpleNamespace(labels=labels if labels is not None else {0: 'Tom'})
+        self.closed = threading.Event()
+        self.enrolled = []
+        self.count = 0
+
+    def latest_face(self, max_age=2.0):
+        self.count += 1
+        return 'crop{}'.format(self.count), time.monotonic() + self.count
+
+    def enroll(self, name, crops=None):
+        self.enrolled.append((name, crops))
+        self.registry.labels[len(self.registry.labels)] = name
+
+
+class PeopleSessionTests(unittest.TestCase):
+    def setUp(self):
+        self.session = RobotSession()
+        self.client = FakeRobot()
+        self.client.serial_number = 0x1234
+        self.client.head_angle = SimpleNamespace(radians=.2)
+        s = self.session
+        s.client, s.phase, s.state_at = self.client, 'connected', time.monotonic()
+        s.memoire.open(0x1234)
+        place(self.client)
+        self.played = []
+        s._play_companion_clip = lambda *args: self.played.append((args[5], args[1]))
+        self.addCleanup(s.close)
+
+    def events(self):
+        self.session.memoire.flush()
+        return [(e['type'], e['sujet'], e['donnees']) for e in reversed(self.session.memoire.events(limit=50))]
+
+    def see(self, name, now):
+        s = self.session
+        s.face_name, s.face_time, s.last_face_seen_at = name, now, now
+
+    def test_what_it_remembers_of_someone_is_read_once_per_visit_before_the_visit_is_written(self):
+        s, m = self.session, self.session.memoire
+        for _ in range(3):
+            m.record('visage_vu', subject='personne:Léa')
+        m.record('jeu_fini', subject='personne:Léa', data={'jeu': 'feu_vert', 'score': 5})
+        m.record('jeu_fini', subject='personne:Tom', data={'jeu': 'feu_vert', 'score': 2})
+        m.flush()
+        s.vision = Vision()
+        now = time.monotonic()
+        self.see('Léa', now)
+        s._memory_presence(True, now)
+        observation = s._brain_observation(self.client, now)
+        self.assertEqual(observation.people, (('Léa', 3, 'Feu vert'),))
+        self.assertEqual(observation.known_people, 1)
+        self.assertEqual(self.events()[-1][:2], ('visage_vu', 'personne:Léa'))
+        s._memory_presence(True, now + 1)
+        self.assertEqual(m.count('visage_vu', subject='personne:Léa'), 4, 'one visit')
+
+    def test_a_stranger_leaves_only_an_event_without_subject(self):
+        s = self.session
+        s.vision = Vision()
+        now = time.monotonic()
+        self.see(None, now)
+        s._memory_presence(True, now)
+        observation = s._brain_observation(self.client, now)
+        self.assertEqual((observation.people, observation.known_people), ((), 1))
+        s._memory_presence(False, now + 100)
+        self.assertEqual([e[:2] for e in self.events()], [('visage_vu', None), ('personne_partie', None)])
+
+    def test_every_face_is_recognized_and_the_best_known_is_followed(self):
+        s = self.session
+        s.vision = Vision()
+        now = time.monotonic()
+        faces = [[10, 10, 40, 40], [60, 10, 20, 20]]
+        s._on_detection(faces, 100, 100, now, 'Léa', 0.0, ['Léa', 'Tom'])
+        s._memory_presence(True, now)
+        s.presence['familiar']['Tom']['visits'] = 8
+        observation = s._brain_observation(self.client, now)
+        self.assertEqual(observation.faces, 2)
+        self.assertEqual([p[0] for p in observation.people], ['Tom', 'Léa'])
+        self.assertEqual(s._focus_face(faces, ['Léa', 'Tom']), faces[1])
+        self.assertEqual(s._focus_face(faces, [None, None]), faces[0])
+        self.assertEqual({e[1] for e in self.events()}, {'personne:Léa', 'personne:Tom'})
+
+    def test_the_game_played_is_remembered_with_who_played(self):
+        s = self.session
+        game = SimpleNamespace(active=True, state='waiting', ROUNDS=6, results=[{}] * 6, level=1, automatic=False,
+                               snapshot=lambda: {'score': 5})
+        game.tick = lambda now: setattr(game, 'state', 'finished')
+        real_game = s.game
+        self.addCleanup(setattr, s, 'game', real_game)
+        s.game, s._game_problem, s._apply_game_light = game, lambda now: None, lambda: None
+        s.progress = SimpleNamespace(record=lambda *args: None, close=lambda: None)
+        now = time.monotonic()
+        self.see('Léa', now)
+        s._memory_presence(True, now)
+        with s.lock:
+            s._game_tick(now)
+        self.assertEqual(self.events()[-1], ('jeu_fini', 'personne:Léa', {'jeu': 'feu_vert', 'score': 5,
+                                                                           'manches': 6, 'niveau': 1,
+                                                                           'personnes_reconnues': 1}))
+        game.state = 'waiting'
+        s.game_people = {'personne:Tom'}
+        with s.lock:
+            s._game_tick(now)
+        self.assertEqual(self.events()[-1][1:], (None, {'jeu': 'feu_vert', 'score': 5, 'manches': 6, 'niveau': 1,
+                                                        'personnes_reconnues': 2}))
+
+    def test_the_greeting_says_the_name_and_the_game(self):
+        s = self.session
+        s.brain.start(time.monotonic())
+        s._companion_react('face_known_replay', self.client, time.monotonic(), {'nom': 'Léa', 'jeu': 'Feu vert'})
+        self.assertIn(self.played[-1], [('face_known_replay', 'Léa, on rejoue au Feu vert ?'),
+                                         ('face_known_replay', 'On rejoue au Feu vert, Léa ?')])
+        s._companion_react('face_known', self.client, time.monotonic())
+        self.assertEqual(self.played[-1], ('face_known', 'Coucou !'), 'no name: the plain phrase')
+
+    def test_making_acquaintance_is_staged_in_companion_mode(self):
+        s = self.session
+        s.vision = Vision()
+        s.ENROLL_SPACING, s.ENROLL_STUDY = 0.0, .2
+        s.brain.start(time.monotonic())
+        s.command('enroll_face', {'name': ' Léa '})
+        self.assertEqual(s.vision.enrolled, [('Léa', ['crop1', 'crop2', 'crop3'])])
+        self.assertEqual([p[0] for p in self.played], ['acquaintance_study', 'acquainted'])
+        self.assertIn('Léa', self.played[-1][1])
+        heads = [c for c in self.client.commands if c[0] == 'head']
+        self.assertEqual(len(heads), 2)
+        self.assertTrue(all(abs(angle - .2) < .06 for _, angle in heads), 'small movements around its gaze')
+        self.assertIn('Enchanté, Léa', s.brain.reason)
+        self.assertFalse(s.enrolling)
+        self.assertEqual(self.events()[-1][:2], ('personne_connue', 'personne:Léa'))
+        # Then she is greeted as a friend, not by name a second time.
+        now = time.monotonic()
+        self.see('Léa', now)
+        s.companion_busy_until = 0
+        observation = s._brain_observation(self.client, now)
+        self.assertFalse(any(a[1].startswith('face_known') for a in s.brain.step(observation) if a[0] == 'react'))
+
+    def test_making_acquaintance_without_companion_mode_only_learns(self):
+        s = self.session
+        s.vision = Vision()
+        s.ENROLL_SPACING, s.ENROLL_STUDY = 0.0, .2
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(len(s.vision.enrolled[0][1]), 3)
+        self.assertEqual(self.played, [])
+        self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
+        for bad in ('', 'x' * 41, None):
+            with self.assertRaises(ValueError):
+                s.command('enroll_face', {'name': bad})
+
+    def test_no_head_movement_near_an_edge(self):
+        s = self.session
+        s.vision = Vision()
+        s.ENROLL_SPACING, s.ENROLL_STUDY = 0.0, .2
+        s.brain.start(time.monotonic())
+        s._turn_safe = lambda now: False
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
+        self.assertEqual([p[0] for p in self.played], ['acquaintance_study', 'acquainted'])
+
+    def test_stop_during_the_study_wins(self):
+        s = self.session
+        s.vision = Vision()
+        s.ENROLL_SPACING, s.ENROLL_STUDY = 0.0, .2
+        s.brain.start(time.monotonic())
+        latest = s.vision.latest_face
+
+        def stop_then_look(max_age=2.0):
+            if s.vision.count == 0:
+                s.command('stop', {})
+            return latest(max_age)
+        s.vision.latest_face = stop_then_look
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(len(s.vision.enrolled), 1, 'the face asked for is still learned')
+        self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
+        self.assertEqual([p[0] for p in self.played], ['acquaintance_study'])
+        self.assertFalse(s.brain.enabled)
+
+    def test_no_head_movement_while_held(self):
+        s = self.session
+        s.vision = Vision()
+        s.ENROLL_SPACING, s.ENROLL_STUDY = 0.0, .2
+        s.brain.start(time.monotonic())
+        self.client.robot_status = 0x8
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
+
+    def test_clearing_the_faces_forgets_who_was_seen(self):
+        s = self.session
+        s.vision = Vision()
+        s.vision.registry.clear = lambda: s.vision.registry.labels.clear()
+        now = time.monotonic()
+        s._on_detection([[1, 1, 20, 20]], 100, 100, now, 'Léa', 0.0, ['Léa'])
+        s.command('clear_faces', {})
+        self.assertEqual(s.people_seen, {})
+        self.assertEqual(s._known_people(), 0)
+
+
+class RegistryTests(unittest.TestCase):
+    def test_several_samples_are_one_person(self):
+        import os
+        import tempfile
+        from unittest.mock import patch
+        import numpy as np
+        try:
+            import cv2
+            cv2.face
+        except (ImportError, AttributeError):
+            self.skipTest('OpenCV face module unavailable')
+        from cozmonaute.face_registry import FaceRegistry
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'COZMO_FACE_DIR': tmp}):
+            registry = FaceRegistry(cv2)
+            rng = np.random.default_rng(1)
+            crops = [rng.integers(0, 255, (128, 128), dtype=np.uint8) for _ in range(3)]
+            registry.enroll('Léa', crops)
+            folder = os.path.join(tmp, os.listdir(tmp)[0])
+            self.assertEqual(sorted(os.listdir(folder)), ['face-1.png', 'face-2.png', 'face.png', 'name.txt'])
+            self.assertEqual(FaceRegistry(cv2).labels, {0: 'Léa'})
+            self.assertEqual(registry.identify(crops[1]), 'Léa')
 
 
 if __name__ == '__main__':
