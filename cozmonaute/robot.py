@@ -295,6 +295,8 @@ class RobotSession:
             client.add_handler(protocol_encoder.ObjectTapped, self._on_cube_signal)
             client.add_handler(protocol_encoder.ObjectMoved, self._on_cube_signal)
             client.add_handler(protocol_encoder.ObjectPowerLevel, self._on_cube_power)
+            client.add_handler(protocol_encoder.ObjectStoppedMoving, self._on_cube_radio_fact)
+            client.add_handler(protocol_encoder.ObjectUpAxisChanged, self._on_cube_radio_fact)
             for name in self.BENCH_SIGNALS:
                 if hasattr(protocol_encoder, name):
                     client.add_handler(getattr(protocol_encoder, name), self._on_bench_signal)
@@ -1966,6 +1968,19 @@ class RobotSession:
                             self._complete_program_step('tap_received')
             if self.brain.enabled and self.searching:
                 self._stop_search('Cube manipulé')
+
+    def _on_cube_radio_fact(self, client, packet):
+        """A cube at rest or with another face up: kept in the world model only, no reaction (see monde.py)."""
+        with self.lock:
+            if not self._owns_packet_source(client):
+                return
+            name = self._cube_name(self.cube_connections.get(int(packet.object_id), {}).get('type'))
+            if name is None:
+                return
+            if hasattr(packet, 'axis'):
+                self.world.up_axis(name, getattr(packet.axis, 'name', None), time.monotonic())
+            else:
+                self.world.stopped(name, time.monotonic())
 
     # --- Measurement bench of the cube signals (banc_cubes.py) ---------------
 

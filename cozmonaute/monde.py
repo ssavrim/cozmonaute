@@ -4,6 +4,10 @@ A position seen by the camera stays the last known one until something says othe
 or Cozmo looks at the place and does not find it. Nothing here decays with time. Positions are in the odometry frame
 where they were seen; relative to the charger, they survive a lost frame and a restart. No threads and no I/O: the
 caller gives the time of each event (monotonic seconds).
+
+The cube also reports, by radio, that it stopped moving and which face is up. These are facts computed by the robot,
+kept as they come (no threshold here) and shown, but no reaction uses them before the cube bench has measured them
+(docs/specs/protocoles-evaluation.md, « Banc des cubes »).
 """
 from dataclasses import dataclass
 import math
@@ -21,6 +25,7 @@ UNCERTAINTY_MM = 10.0
 UNCERTAINTY_RATE = .05
 
 REMEMBERED = 'souvenir d’avant le redémarrage'
+UP_AXES = ('XNegative', 'XPositive', 'YNegative', 'YPositive', 'ZNegative', 'ZPositive')
 
 
 @dataclass
@@ -36,6 +41,10 @@ class Cube:
     distance_mm: float = 0.0
     misses: int = 0
     connected: bool = False
+    radio_moved_at: float | None = None # latest movement reported by radio, seen or not
+    rest_at: float | None = None        # latest "stopped moving" reported by radio
+    up_axis: str | None = None          # face up reported by radio (PyCozmo UpAxis name)
+    flipped_at: float | None = None     # the face up changed after the cube was seen
 
 
 def to_relative(xy, home):
@@ -72,12 +81,14 @@ class CubeWorld:
         cube.xy, cube.origin, cube.valid = (float(xy[0]), float(xy[1])), origin, True
         cube.rel = to_relative(cube.xy, home) if home is not None else None
         cube.seen_at, cube.moved_at, cube.displaced, cube.misses = now, None, False, 0
+        cube.flipped_at = None
         cube.distance_mm, cube.reason = float(distance_mm), 'vu par la caméra'
 
     def moved(self, name, now, own=False):
         """The cube reports a movement. True when someone takes it from a known place, out of view; `own` tells
         that Cozmo is moving it."""
         cube = self.cubes[name]
+        cube.radio_moved_at = now
         if cube.seen_at is None:
             return False
         if own:
@@ -88,6 +99,20 @@ class CubeWorld:
         taken = not cube.displaced
         cube.displaced, cube.moved_at, cube.reason = True, now, 'il a bougé depuis'
         return taken
+
+    def stopped(self, name, now):
+        """The cube reports that it stopped moving."""
+        self.cubes[name].rest_at = now
+
+    def up_axis(self, name, axis, now):
+        """The cube reports the face that is up; an unknown axis is ignored. A change from a known face after the
+        cube was seen marks it turned over since."""
+        if axis not in UP_AXES:
+            return
+        cube = self.cubes[name]
+        if cube.up_axis is not None and axis != cube.up_axis and cube.seen_at is not None:
+            cube.flipped_at = now
+        cube.up_axis = axis
 
     def looked(self, seen, pose, origin, head_deg, now):
         """A camera look that saw the cubes named in `seen`, from `pose` = (x, y, heading). Returns the cubes
@@ -140,12 +165,22 @@ class CubeWorld:
             return 'deplace'
         return 'observe' if cube.valid and now - cube.seen_at < OBSERVED_FOR else 'connu'
 
+    def radio(self, name):
+        """What the cube says by radio: at rest (None when it never said), face up, turned over since seen."""
+        cube = self.cubes[name]
+        rest = None
+        if cube.rest_at is not None:
+            rest = cube.radio_moved_at is None or cube.rest_at >= cube.radio_moved_at
+        elif cube.radio_moved_at is not None:
+            rest = False
+        return {'au_repos': rest, 'face_haut': cube.up_axis, 'retourne': cube.flipped_at is not None}
+
     def where(self, name, now):
         """What is known about the cube, with a sentence built only from these fields."""
         cube, state = self.cubes[name], self.state(name, now)
         if state == 'inconnu':
             return {'etat': state, 'position': None, 'repere_valide': False, 'depuis_s': None, 'raison': '',
-                    'incertitude_mm': None, 'phrase': 'Je ne l’ai pas vu.'}
+                    'incertitude_mm': None, 'phrase': 'Je ne l’ai pas vu.', **self.radio(name)}
         age = max(0.0, now - cube.seen_at)
         if state == 'observe':
             phrase = 'Il est devant moi, à {:.0f} cm.'.format(cube.distance_mm / 10)
@@ -159,7 +194,7 @@ class CubeWorld:
             phrase = phrase[:-1] + ', mais on m’a déplacé depuis.'
         return {'etat': state, 'position': cube.xy, 'repere_valide': cube.valid, 'depuis_s': round(age, 1),
                 'raison': cube.reason, 'phrase': phrase,
-                'incertitude_mm': round(UNCERTAINTY_MM + UNCERTAINTY_RATE * cube.distance_mm)}
+                'incertitude_mm': round(UNCERTAINTY_MM + UNCERTAINTY_RATE * cube.distance_mm), **self.radio(name)}
 
     # Memory
 
