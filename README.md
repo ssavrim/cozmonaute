@@ -33,7 +33,10 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   ou quand on l'appelle (une tape, un cube manipulé) : tout de suite si sa
   batterie est pleine, sinon après au moins 2 minutes de charge (il dit alors
   qu'il doit encore charger) ; poser le chargeur au sol, la protection de bord
-  étant suspendue pendant la descente.
+  étant suspendue pendant la descente. Il retient où il a vu chaque cube
+  (relativement au chargeur, même après un redémarrage), remarque qu'on le lui
+  déplace hors de sa vue, le cherche d'abord là où il l'a vu et, la fois
+  suivante, proteste et le surveille de plus près.
 - **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,
   descente du chargeur et retour au chargeur.
 - **Cubes** : connexion des cubes, couleurs, et le jeu *Feu vert* (attends le
