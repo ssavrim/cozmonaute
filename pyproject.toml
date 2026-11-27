@@ -11,8 +11,13 @@ dependencies = [
     "pillow",
 ]
 
+[project.optional-dependencies]
+# Read-only MCP server on the memory (cozmonaute-memoire).
+mcp = ["mcp>=2,<3"]
+
 [project.scripts]
 cozmonaute = "cozmonaute.__main__:main"
+cozmonaute-memoire = "cozmonaute.memoire_mcp:main"
 
 [build-system]
 requires = ["setuptools>=77"]
