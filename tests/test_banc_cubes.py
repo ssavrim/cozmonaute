@@ -135,7 +135,8 @@ class BenchTests(unittest.TestCase):
     def test_files_are_private_appended_and_exported_with_rejections(self):
         for gesture in ('tape', 'lache'):
             self.bench.start(gesture, cubes=CUBE)
-            self.bench.record(packets()[1], now=100.1)
+            self.bench.record(packets()[1], now=self.clock.now + .1)
+            self.clock.now += 1
             self.bench.end('termine')
             self.bench.save()
         self.assertEqual(self.bench.reject_last(), 2)
@@ -150,6 +151,10 @@ class BenchTests(unittest.TestCase):
         self.assertEqual([t.get('rejete', False) for t in document['essais']], [False, True])
         self.assertTrue(self.bench.snapshot()['seance']['essais'][0]['rejete'])
         self.assertEqual(self.bench.snapshot()['seance']['par_geste'], {'tape': 1})
+        from cozmonaute.banc_analyse import analyse
+        report = analyse(document)                       # the export is what the analysis reads
+        self.assertEqual((report['essais'], report['exclus']), (1, 1))
+        self.assertEqual(report['par_geste']['tape']['debits_par_s']['ObjectAccel'], 1.0)
 
     def test_data_folder_follows_xdg(self):
         with patch.dict(os.environ, {'XDG_DATA_HOME': self.folder.name}):
@@ -166,6 +171,9 @@ class BenchTests(unittest.TestCase):
         self.assertIn('non enregistrés', bench.snapshot()['message'])
         with self.assertRaises(BenchError):
             bench.export()
+        with self.assertRaises(BenchError):
+            bench.new_session()                          # the trials would be lost
+        self.assertEqual(bench.snapshot()['seance']['total_essais'], 1)
 
 
 class SessionBenchTests(unittest.TestCase):

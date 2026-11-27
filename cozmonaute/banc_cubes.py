@@ -301,6 +301,8 @@ class CubeBench:
                 raise BenchError('Arrête l’essai en cours avant une nouvelle séance.')
         self.save()
         with self.lock:
+            if self.pending:
+                raise BenchError('Les essais de cette séance n’ont pas pu être enregistrés sur le disque.')
             self._new_session()
             self.message = None
 
