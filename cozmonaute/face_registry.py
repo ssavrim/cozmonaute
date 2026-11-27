@@ -22,9 +22,14 @@ class FaceRegistry:
                 if not folder.is_dir(): continue
                 try:
                     name = (folder / 'name.txt').read_text(encoding='utf-8').strip()
-                    sample = self.cv2.imread(str(folder / 'face.png'), self.cv2.IMREAD_GRAYSCALE)
-                    if not name or sample is None: continue
-                    faces.append(sample); labels.append(num); names[num] = name
+                    # face.png, then the other samples of the same enrollment (face-1.png, …).
+                    samples = [self.cv2.imread(str(path), self.cv2.IMREAD_GRAYSCALE)
+                               for path in sorted(folder.glob('face*.png'))]
+                    samples = [sample for sample in samples if sample is not None]
+                    if not name or not samples: continue
+                    for sample in samples:
+                        faces.append(sample); labels.append(num)
+                    names[num] = name
                 except OSError:
                     continue
         model = None
@@ -34,18 +39,30 @@ class FaceRegistry:
         with self.lock:
             self.labels, self.model = names, model
 
-    def enroll(self, name, crop):
+    MAX_SAMPLES = 8
+
+    @staticmethod
+    def check_name(name):
         if not isinstance(name, str) or not name.strip() or len(name) > 40:
             raise ValueError('Nom de 1 à 40 caractères requis.')
+
+    def enroll(self, name, crops):
+        """One person: a name and one or a few face samples (a single crop is accepted too)."""
+        self.check_name(name)
+        crops = [crops] if not isinstance(crops, (list, tuple)) else list(crops)[:self.MAX_SAMPLES]
+        if not crops:
+            raise ValueError('Aucun visage récent dans la caméra.')
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         folder = self.root / uuid.uuid4().hex
         folder.mkdir(mode=0o700)
         try:
             (folder / 'name.txt').write_text(name.strip(), encoding='utf-8')
             os.chmod(folder / 'name.txt', 0o600)
-            if not self.cv2.imwrite(str(folder / 'face.png'), crop):
-                raise OSError('Échec de sauvegarde du visage.')
-            os.chmod(folder / 'face.png', 0o600)
+            for i, crop in enumerate(crops):
+                path = folder / ('face.png' if i == 0 else 'face-{}.png'.format(i))
+                if not self.cv2.imwrite(str(path), crop):
+                    raise OSError('Échec de sauvegarde du visage.')
+                os.chmod(path, 0o600)
             self._train()
         except Exception:
             import shutil

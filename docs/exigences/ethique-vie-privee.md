@@ -30,7 +30,7 @@ s'agit d'un robot.
 Seules les personnes enregistrées avec leur accord ont une empreinte stockée, localement ; l'empreinte d'un visage
 inconnu n'est jamais écrite sur disque et est jetée après comparaison.
 - Cas : B1, B2, B3 · Priorité : P1 · Vérification : T, I
-- Faisabilité : F ([vie-privee](../faisabilite/vie-privee.md)) · Spec : —
+- Faisabilité : F ([vie-privee](../faisabilite/vie-privee.md)) · Spec : [etats-personnage](../specs/etats-personnage.md#personnes)
 
 ### ETH-06 — Audio local
 L'écoute du nom doit être activée explicitement, signalée tant qu'elle dure, et traitée sur la machine ; aucun audio

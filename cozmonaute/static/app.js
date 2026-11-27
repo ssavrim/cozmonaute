@@ -361,7 +361,32 @@ $('listen').onclick = () => {
         $('listen-status').textContent = 'Impossible de démarrer le micro.';
     }
 };
-$('enroll').onclick = () => report(post('/api/command/enroll_face', { name: $input('face-name').value }));
+// Faire connaissance (B3) : Cozmo étudie le visage quelques secondes, puis montre qu’il a retenu.
+let enrollPending = false;
+$('enroll').onclick = async () => {
+    const name = $input('face-name').value.trim();
+    if (!name) {
+        $('enroll-status').textContent = 'Écris d’abord ton prénom.';
+        $input('face-name').focus();
+        return;
+    }
+    if (enrollPending)
+        return;
+    enrollPending = true;
+    $button('enroll').disabled = true;
+    $('enroll-status').textContent = companion ? 'Regarde Cozmo bien en face : il étudie ton visage…' : 'Regarde Cozmo bien en face…';
+    try {
+        await post('/api/command/enroll_face', { name }, { localError: true });
+        $('enroll-status').textContent = `${name} : visage retenu. Cozmo te reconnaîtra quand il te verra.`;
+    }
+    catch (error) {
+        $('enroll-status').textContent = error.message;
+    }
+    finally {
+        enrollPending = false;
+        await poll();
+    }
+};
 $('clear-faces').onclick = () => { if (confirm('Effacer tous les visages enregistrés localement ?'))
     report(post('/api/command/clear_faces')); };
 $('speak').onclick = () => report(post('/api/command/speech', { text: $input('speech-text').value }));
@@ -852,6 +877,8 @@ async function poll() {
         $button('search').textContent = searching ? 'Arrêter la recherche' : 'Rechercher un visage';
         $button('search').disabled = !connected || gameActive || programActive || !vision || !autonomy;
         $button('enroll').disabled = $button('clear-faces').disabled = !connected || gameActive || programActive || !vision;
+        if (enrollPending)
+            $button('enroll').disabled = true;
         const faces = s.vision?.faces ?? 0, faceName = s.vision?.name, visionError = s.vision?.error;
         $('face-count').textContent = vision ? (faces + (faces === 1 ? ' visage détecté' : ' visages détectés')) : 'Détection inactive';
         if (vision && faceName)

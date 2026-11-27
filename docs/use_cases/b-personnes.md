@@ -9,8 +9,18 @@
   disponible), l'invite à jouer.
 - **Selon l'état et la mémoire** : plus enjoué si l'envie de jouer est haute ; rappelle le dernier jeu fait ensemble
   (I1) ; plus réservé si le calme est bas.
-- **Existe** : reconnaissance locale des visages enregistrés, salut, suivi, invitation (variantes, jamais deux fois la
-  même). **À faire** : réaction différente pour un visage connu et un inconnu, mémoire par personne.
+- **Existe** (dans le code, à valider sur le robot) : une personne reconnue est saluée par son prénom une fois par
+  visite, avec des yeux qui s'agrandissent puis plissent de joie (`rea:ravi`), en se tournant vers elle : « Coucou
+  Léa ! » ou une invitation, « Léa ! On joue ? ». Le dernier jeu fait ensemble est proposé à nouveau (« On rejoue au
+  Feu vert, Léa ? ») ; une personne vue au moins 5 fois est invitée plus souvent, l'envie de jouer aussi ; calme bas :
+  un simple « Bonjour Léa. », sans invitation. Ensuite, dans la même visite, les variantes habituelles, l'invitation un
+  peu plus probable. L'interface explique : « Je connais Léa : on joue ? », « Je connais bien Léa : on rejoue au Feu
+  vert ? ». Les retrouvailles (A3) et le premier visage (A1) tiennent lieu de salut.
+- **Mémoire** : nombre de visites (`visage_vu` de la personne) et dernière partie jouée avec elle, lus une fois par
+  visite. Une partie de Feu vert terminée garde comme sujet la personne reconnue pendant la visite quand elle était
+  seule, et le nombre de personnes reconnues, jamais de prénom dans les données
+  ([`memoire.md`](../specs/memoire.md#usage-par-le-compagnon)).
+- **Écart** : seul Feu vert compte comme jeu partagé ; les jeux de cube du compagnon se jouent sans la personne.
 - **Étape** : 4.
 - **Faisabilité** : M — reconnaissance fiable jusqu'à 1 m à mesurer (protocole « Visages ») ; LBPH actuel à comparer à
   un descripteur appris ([`vision.md`](../faisabilite/vision.md)).
@@ -24,7 +34,21 @@
 - **Selon l'état** : plus méfiant si la confiance ou le calme sont bas.
 - **Vie privée** : un visage inconnu n'est pas enregistré ; la mémoire garde seulement « une personne inconnue, à telle
   heure », sans image ni signature du visage.
-- **À faire** : variantes timides, apprivoisement dans la séance. **Étape** : 4.
+- **Existe** (dans le code, à valider sur le robot) : une fois au moins un visage enregistré, un visage non reconnu
+  après 1,5 s rend Cozmo timide : il reste où il est (pas de salut, pas d'approche, pas de jeu de cube, pas
+  d'exploration) et, toutes les 15 s, regarde par en dessous, détourne les yeux puis revient (`rea:timide`, yeux
+  seulement). Après **3 regards calmes** (`TAME_AFTER`, un de plus si la confiance est basse, un de plus si le calme est
+  bas) il s'enhardit : il se tourne vers la personne et la salue, puis la traite comme un visage ami. Un visage qui
+  s'approche trop près ou trop vite reprend la réaction existante (peur avec un petit recul par la protection commune
+  si les roues sont permises, ou méfiance ; rarement agacé devant un inconnu) et retire un regard calme. Après son
+  départ, il ne l'appelle pas. L'interface explique : « Je ne te connais pas encore… », « Je m'habitue à toi… »,
+  « Je commence à te faire confiance ».
+- **Vie privée** (code) : la confiance n'existe qu'en mémoire vive dans le compagnon et s'oublie après une minute sans
+  visage ou à l'arrêt du mode compagnon ; la mémoire ne reçoit que la visite (`visage_vu` sans sujet).
+- **Écarts** : tant qu'aucun visage n'est enregistré, Cozmo n'a personne à reconnaître et accueille tout visage comme
+  avant. Si une personne connue a été reconnue dans les 30 dernières secondes, un visage non reconnu est pris pour elle
+  (la reconnaissance vacille) : un nouveau venu avec quelqu'un qu'il connaît ne l'intimide pas.
+- **Étape** : 4.
 - **Faisabilité** : M pour la reconnaissance, F pour la vie privée : l'empreinte d'un inconnu est jetée aussitôt,
   l'apprivoisement ne vaut que pendant sa présence ([`vie-privee.md`](../faisabilite/vie-privee.md)).
 
@@ -33,8 +57,13 @@
 - **Situation** : la personne demande, dans l'interface, que Cozmo apprenne son visage.
 - **Ce qu'on voit** : Cozmo la regarde attentivement, fait quelques petits mouvements de tête, puis montre qu'il a
   retenu (joie, nom prononcé).
-- **Existe** : enregistrement local d'un visage avec un nom, à la demande. **À faire** : mise en scène, lien avec la
-  naissance (A1). **Étape** : 4.
+- **Existe** (dans le code, à valider sur le robot) : enregistrement local d'un visage avec un nom, à la demande,
+  proposé après la naissance (A1). En mode compagnon : regard attentif (`rea:etude`), petits mouvements de tête de 3°
+  autour de son regard entre trois prises du visage (jamais près d'un bord ni tenu en l'air), puis joie et prénom
+  (« Enchanté, Léa ! ») ; ce salut compte pour la visite. L'interface dit « Regarde Cozmo bien en face : il étudie ton
+  visage… ». Le visage enregistré garde ces trois images.
+- **Écart** : hors mode compagnon, Cozmo apprend le visage (trois prises) sans mise en scène.
+- **Étape** : 4.
 
 ## B4. Quelqu'un de trop près
 
@@ -51,7 +80,10 @@
 - **Situation** : deux visages ou plus dans le champ.
 - **Ce qu'on voit** : il regarde l'un puis l'autre, s'attarde sur la personne qu'il connaît le mieux, salue chacun une
   fois.
-- **À faire** : attention répartie entre plusieurs visages. **Étape** : 4.
+- **Existe** (dans le code, à valider sur le robot) : chaque visage du champ est comparé aux visages enregistrés ;
+  chaque personne reconnue est saluée une fois par visite, la mieux connue (le plus de visites) d'abord ; la tête et le
+  corps suivent la personne la mieux connue plutôt que le plus grand visage, et l'interface dit « Je regarde surtout
+  Léa ». **À faire** : regarder l'un puis l'autre. **Étape** : 4.
 
 ## B7. Faire un cadeau
 

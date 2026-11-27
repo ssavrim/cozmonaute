@@ -23,7 +23,10 @@ ANIMATIONS = {'rea:bonjour': 'Bonjour · yeux et lumières',
               'rea:sommeil': 'Endormissement · visage, tête et son',
               'rea:sursaut': 'Sursaut puis regard curieux · visage, bras et son',
               'rea:joie': 'Joie · visage, bras et son',
-              'rea:joie_forte': 'Grande joie · visage, bras et son'}
+              'rea:joie_forte': 'Grande joie · visage, bras et son',
+              'rea:ravi': 'Ravi de te voir · visage, bras et son',
+              'rea:timide': 'Regard timide · visage et son',
+              'rea:etude': 'Regard attentif · visage et son'}
 # Stable story IDs, also kept in the completed birth event. They are not studio animations.
 BIRTH_VARIANTS = {
     'yeux': ('rea:naissance_yeux', 'Un œil réveille l’autre'),
@@ -112,8 +115,9 @@ def eye(lid=0.0, lower=0.0, droop=0.0, look=0.0, height=1.0, width=1.0, side=1):
             lid, droop * side, .2 * lid, lower, 0.0, .3 * lower]
 
 
-def face_params(left=None, right=None, **kwargs):
-    return [0.0, 0.0, 1.0, 1.0, 0.0] + eye(side=1, **(kwargs | (left or {}))) \
+def face_params(shift_x=0.0, shift_y=0.0, left=None, right=None, **kwargs):
+    """Both eyes; shift_x/shift_y move the whole face right/down (PyCozmo face units) to glance away."""
+    return [shift_x, shift_y, 1.0, 1.0, 0.0] + eye(side=1, **(kwargs | (left or {}))) \
         + eye(side=-1, **(kwargs | (right or {})))
 
 
@@ -353,9 +357,49 @@ def _joy_script(strong=False):
     return faces, [], lift, sounds, lights
 
 
+def _delighted_script():
+    """Someone it knows (B1): the eyes widen, then a happy squint, one small bounce of the lift and a chirp."""
+    wide = {'height': 1.3, 'width': 1.05}
+    happy = {'lower': .45, 'height': 1.1}
+    faces = [(0, {}), (120, wide), (600, wide), (750, happy), (1100, dict(happy, look=.2)),
+             (1450, dict(happy, look=-.2)), (1800, happy), (2300, {})]
+    lift = [(750, 220, 48), (1000, 260, 32)]
+    sounds = [(120, tone(560, 980, 180, seed=21)), (750, tone(760, 1150, 200, vibrato=.03, seed=22))]
+    lights = [(0, 2), (750, 3), (2300, 0)]
+    return faces, [], lift, sounds, lights
+
+
+def _shy_script():
+    """A face it does not know (B2): it looks from under heavy lids, glances down and away, then back, twice.
+    Eyes only: the head and the body stay where they are."""
+    shy = {'lid': .4, 'height': .9, 'width': .9}
+    away = lambda side: dict(shy, shift_x=36 * side, shift_y=24, lid=.5)
+    faces = [(0, {}), (200, shy), (450, away(-1)), (1000, away(-1)),
+             (1300, dict(shy, shift_y=-8)), (1800, dict(shy, shift_y=-8)),                  # a peek at the person
+             (2050, away(1)), (2550, away(1)),
+             (2850, dict(shy, lid=.3)), (3300, {'lid': .25, 'height': .95}), (3600, {})]
+    sounds = [(450, tone(420, 330, 260, level=1500, vibrato=.03, seed=23))]
+    lights = [(0, 1), (3600, 0)]
+    return faces, [], [], sounds, lights
+
+
+def _study_script():
+    """Learning a face (B3): wide, attentive eyes that scan the face, a blink, a little thinking tone.
+    RobotSession adds small head movements around the current angle while it takes the samples."""
+    keen = {'height': 1.2, 'width': 1.05, 'lower': .15}
+    faces = [(0, {}), (150, keen), (600, dict(keen, shift_x=10, shift_y=-6)),
+             (1000, dict(keen, shift_x=-10, shift_y=-6)),
+             (1400, dict(keen, shift_y=6)), (1700, dict(keen, lid=.9)), (1820, keen),
+             (2200, dict(keen, look=.1)), (2600, dict(keen, look=-.1)), (3000, keen)]
+    sounds = [(150, tone(380, 520, 260, level=1600, seed=24)), (2200, tone(460, 560, 200, level=1400, seed=25))]
+    lights = [(0, 2), (3000, 0)]
+    return faces, [], [], sounds, lights
+
+
 EXPRESSIVE = {'rea:reveil': _wake_script, 'rea:sommeil': _sleep_script, 'rea:sursaut': _startle_script,
               'rea:joie': _joy_script, 'rea:joie_forte': lambda: _joy_script(strong=True),
               'rea:naissance': _birth_script, 'rea:reveil_lent': _slow_wake_script,
+              'rea:ravi': _delighted_script, 'rea:timide': _shy_script, 'rea:etude': _study_script,
               'rea:naissance_yeux': _birth_script, 'rea:naissance_etincelle': _birth_spark_script,
               'rea:naissance_voix': _birth_voice_script, 'rea:naissance_explorateur': _birth_explorer_script}
 
