@@ -7,25 +7,25 @@
 Devant un visage reconnu, Cozmo doit réagir avec curiosité et enjouement (variantes pondérées par les humeurs), le
 saluer par son prénom s'il sait le dire, et pouvoir proposer le dernier jeu partagé.
 - Cas : B1, A2, I1 · Priorité : P1 · Vérification : T, R
-- Faisabilité : M ([vision](../faisabilite/vision.md)) · Spec : —
+- Faisabilité : M ([vision](../faisabilite/vision.md)) · Spec : [etats-personnage](../specs/etats-personnage.md#personnes)
 
 ### INT-02 — Visage inconnu
 Devant un visage inconnu, Cozmo doit être méfiant ou timide (distance, regard fuyant, petit recul si le visage approche
 vite), d'autant plus que sa confiance ou son calme sont bas.
 - Cas : B2 · Priorité : P2 · Vérification : T, R
-- Faisabilité : M ([vision](../faisabilite/vision.md)) · Spec : —
+- Faisabilité : M ([vision](../faisabilite/vision.md)) · Spec : [etats-personnage](../specs/etats-personnage.md#personnes)
 
 ### INT-03 — Apprivoisement
 Pendant la présence continue d'un même inconnu, des rencontres calmes doivent rendre Cozmo progressivement plus
 confiant ; rien n'en est gardé ensuite.
 - Cas : B2 · Priorité : P3 · Vérification : T
-- Faisabilité : F ([vie-privee](../faisabilite/vie-privee.md)) · Spec : —
+- Faisabilité : F ([vie-privee](../faisabilite/vie-privee.md)) · Spec : [etats-personnage](../specs/etats-personnage.md#personnes)
 
 ### INT-04 — Faire connaissance
 Sur demande dans l'interface, Cozmo doit étudier le visage (regard attentif, petits mouvements de tête), l'enregistrer
 avec le prénom donné, puis montrer qu'il l'a retenu (existe pour l'enregistrement).
 - Cas : B3, A1 · Priorité : P2 · Vérification : R
-- Faisabilité : F ([vision](../faisabilite/vision.md)) · Spec : —
+- Faisabilité : F ([vision](../faisabilite/vision.md)) · Spec : [etats-personnage](../specs/etats-personnage.md#personnes)
 
 ### INT-05 — Trop près, départ
 Les réactions existantes à un visage trop proche et à un départ doivent rester, pondérées par les humeurs.
@@ -36,7 +36,7 @@ Les réactions existantes à un visage trop proche et à un départ doivent rest
 Avec plusieurs visages, Cozmo doit répartir son regard, s'attarder sur la personne la plus familière et saluer chacun
 au plus une fois par présence.
 - Cas : B6 · Priorité : P3 · Vérification : T, R
-- Faisabilité : F ([vision](../faisabilite/vision.md)) · Spec : —
+- Faisabilité : F ([vision](../faisabilite/vision.md)) · Spec : [etats-personnage](../specs/etats-personnage.md#personnes)
 
 ### INT-07 — Main tendue
 Devant une main tendue, Cozmo doit avoir peur (recul court) ou être curieux (approche bornée, bras levé vers la main)

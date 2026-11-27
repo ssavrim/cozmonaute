@@ -34,12 +34,12 @@ s'appliquent partout : tout mouvement passe par la protection commune
 | A3 | Retrouvailles après une longue absence | partiel | 3 |
 | A4 | Fatigue et sommeil | existe | 1 |
 | **B** | **[Personnes](b-personnes.md)** | | |
-| B1 | Un visage connu : curieux et enjoué | partiel | 4 |
-| B2 | Un visage inconnu : méfiant et timide, puis apprivoisé | nouveau | 4 |
-| B3 | Faire connaissance | partiel | 4 |
+| B1 | Un visage connu : curieux et enjoué | existe | 4 |
+| B2 | Un visage inconnu : méfiant et timide, puis apprivoisé | existe | 4 |
+| B3 | Faire connaissance | existe | 4 |
 | B4 | Quelqu'un de trop près | existe | 1 |
 | B5 | Quelqu'un qui s'en va | existe | 1 |
-| B6 | Plusieurs personnes | nouveau | 4 |
+| B6 | Plusieurs personnes | partiel | 4 |
 | B7 | Faire un cadeau | nouveau | 4 / 7 |
 | B8 | L'appeler par son nom | partiel | 4 |
 | **C** | **[Mains et toucher](c-mains-toucher.md)** | | |
