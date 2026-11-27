@@ -146,6 +146,12 @@ jusqu'à la fin de la visite. Une partie de Feu vert terminée prend pour sujet 
 jamais de prénom dans `donnees`. Effacer une personne efface donc aussi ses parties. Un visage inconnu ne laisse que
 le `visage_vu` sans sujet de la visite.
 
+Chargeur (J3) : un `retour_chargeur` réussi garde dans `donnees` ce qui l'a précédé, pour mesurer ce que « chargé » veut
+dire sur ce robot : `charge_precedente_s` (durée du séjour sur le chargeur avant la dernière descente),
+`charge_terminee` (le robot a chargé puis cessé de charger pendant ce séjour), `charge_longue` (séjour allongé après un
+retour rapide), `hors_chargeur_s`, `tension_10s_v` et `tension_60s_v` (tension filtrée après la descente),
+`batterie_faible` (retour décidé pour batterie faible) et `tension_retour_v`.
+
 ## Vie : naissance, retrouvailles, nom
 
 Cas A1, A3 et I3 ; exigences VIE-01, VIE-02, VIE-10, MEM-07, IHM-03. Code : `RobotSession` (`robot.py`) lit la

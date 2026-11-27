@@ -53,9 +53,64 @@ class CubeWorldTests(unittest.TestCase):
 
     def test_absent_at_the_known_place(self):
         seen(self.world)
-        self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 10), [])
-        self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 12), [CUBE])
-        self.assertIn('il n’y est plus', self.world.where(CUBE, 12)['phrase'])
+        for t in (10, 12, 14):
+            self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, t), [])
+        self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 16), [CUBE])
+        self.assertEqual(self.world.where(CUBE, 16)['phrase'], 'Je l’ai vu là il y a 16 s ; il n’y est plus ; je dois le chercher.')
+
+    def look_every(self, start, end, period=1.5, sees=lambda i: False, pose=AHEAD):
+        """Camera looks every `period` s as the cube watch does; `sees(i)` tells whether look i finds the marker."""
+        gone, t, i = [], start, 0
+        while t < end:
+            if sees(i):
+                seen(self.world, t)
+            else:
+                gone += [(t, name) for name in self.world.looked(set(), pose, 1, -5, t)]
+            t, i = t + period, i + 1
+        return gone
+
+    def test_a_flickering_marker_does_not_make_the_cube_absent(self):
+        # 2026-11-27: « Cube absent : Je l’ai vu là à l’instant ; il n’y est plus » every 12 s or so.
+        seen(self.world)
+        self.assertEqual(self.look_every(1.5, 600, sees=lambda i: i % 6 == 5), [])
+        self.assertNotEqual(self.state(600), 'deplace')
+
+    def test_near_the_edge_of_the_view_or_far_away_a_miss_proves_nothing(self):
+        seen(self.world, xy=(200, 85))                                   # 23° to the left: at the edge of the view
+        self.assertEqual(self.look_every(1.5, 120), [])
+        world = self.world = CubeWorld()
+        seen(world, xy=(380, 0))                                         # in view, but far for its marker
+        self.assertEqual(self.look_every(1.5, 120), [])
+        self.assertEqual(world.state(CUBE, 120), 'connu')
+
+    def test_a_cube_really_gone_is_reported_once_and_never_seen_just_now(self):
+        seen(self.world)
+        gone = self.look_every(1.5, 600)
+        self.assertEqual(len(gone), 1)
+        self.assertGreaterEqual(gone[0][0], 10)
+        phrase = self.world.where(CUBE, gone[0][0])['phrase']
+        self.assertNotIn('à l’instant', phrase)
+        self.assertIn('il n’y est plus', phrase)
+
+    def test_seen_again_then_absent_again_at_the_same_place_is_not_news(self):
+        seen(self.world)
+        self.assertEqual(len(self.look_every(1.5, 30)), 1)
+        seen(self.world, 31, (205, 0))                                   # the marker shows up once more
+        self.assertEqual(self.look_every(32, 120), [])
+        self.assertEqual(self.state(120), 'deplace')
+        # Put somewhere else, or moved for real: a new absence is told again.
+        seen(self.world, 121, (220, 60))
+        self.assertEqual(len(self.look_every(122, 200, pose=(0.0, 0.0, math.atan2(60, 220)))), 1)
+        seen(self.world, 201, (220, 60))
+        self.world.moved(CUBE, 202)
+        seen(self.world, 210, (220, 60))
+        self.assertEqual(len(self.look_every(211, 300, pose=(0.0, 0.0, math.atan2(60, 220)))), 1)
+
+    def test_misses_far_apart_are_not_a_series(self):
+        seen(self.world)
+        for t in (20, 60, 100, 140):
+            self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, t), [])
+        self.assertEqual(self.state(140), 'connu')
 
     def test_a_look_that_cannot_see_the_place_proves_nothing(self):
         seen(self.world)
@@ -201,9 +256,12 @@ class SessionWorldTests(unittest.TestCase):
         s = self.session
         self.see()
         with s.lock:
-            for _ in range(2):
+            for _ in range(6):
                 s._world_look([], [], (0.0, 0.0, 0.0), 1, -5.0, True, time.monotonic())
         self.assertEqual(s.world.state(CUBE, time.monotonic()), 'deplace')
+        absent = [r['message'] for r in s.event_journal.records() if r['message'].startswith('Cube absent')]
+        self.assertEqual(len(absent), 1)                        # told once, not at each look
+        self.assertRegex(absent[0], r'^Cube absent : Je l’ai vu là il y a 1\d s ; il n’y est plus ;')
         side = SimpleNamespace(name='MARKER_LIGHTCUBEI_FRONT', x_mm=172.0, y_mm=0.0, normals=(math.pi,),
                                distance_mm=172.0)
         with s.lock:
