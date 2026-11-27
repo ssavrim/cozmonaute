@@ -14,7 +14,7 @@ from .llm import SequencePlanner
 from .settings import ConnectionSettings
 
 STATIC = Path(__file__).parent / 'static'
-STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
+STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/bench.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
 
