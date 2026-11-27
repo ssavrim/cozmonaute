@@ -14,7 +14,7 @@ from .llm import SequencePlanner
 from .settings import ConnectionSettings
 
 STATIC = Path(__file__).parent / 'static'
-STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
+STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
 
@@ -119,6 +119,8 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 self.reply(200, planner.snapshot())
             elif path == '/api/settings':
                 self.reply(200, settings.snapshot())
+            elif path == '/api/memory':
+                self.reply(200, robot.memory_view())
             elif path == '/api/settings/wifi/networks':
                 self.reply(200, settings.wifi_networks())
             elif path == '/api/voices':
@@ -209,6 +211,10 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     if auto:
                         auto.set_ip(settings.robot_ip)
                     return self.reply(200, result)
+                elif path == '/api/memory/erase':
+                    return self.reply(200, robot.memory_erase(data))
+                elif path == '/api/memory/sharing':
+                    return self.reply(200, robot.memory_share(data))
                 elif path == '/api/settings/wifi/connect':
                     if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
                         raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')

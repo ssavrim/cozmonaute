@@ -20,6 +20,7 @@
   <script defer src="/studio.js"></script>
   <script defer src="/settings.js"></script>
   <script defer src="/voices.js"></script>
+  <script defer src="/memory.js"></script>
   <script defer src="/media.js"></script>
 </head>
 <body>
@@ -240,11 +241,12 @@
 </section>
         </section>
       <section class="view settings-view" id="view-settings" data-view-panel="settings" hidden>
-        <div class="view-heading"><div><h1>Les réglages<span>.</span></h1><p>Connexion, voix, moteur LLM et informations techniques de Cozmo.</p></div></div>
+        <div class="view-heading"><div><h1>Les réglages<span>.</span></h1><p>Connexion, voix, moteur LLM, mémoire et informations techniques de Cozmo.</p></div></div>
         <div class="settings-tabs" role="tablist" aria-label="Sections des réglages">
           <button id="settings-tab-connection" type="button" class="btn settings-tab" role="tab" aria-selected="true" aria-controls="settings-panel-connection" tabindex="0" data-settings-tab="connection">Connexion</button>
           <button id="settings-tab-voice" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-voice" tabindex="-1" data-settings-tab="voice">Voix</button>
           <button id="settings-tab-llm" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-llm" tabindex="-1" data-settings-tab="llm">Moteur LLM</button>
+          <button id="settings-tab-memory" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-memory" tabindex="-1" data-settings-tab="memory">Mémoire</button>
           <button id="settings-tab-robot" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-robot" tabindex="-1" data-settings-tab="robot">Informations</button>
         </div>
         <div id="settings-panel-connection" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-connection" data-settings-panel="connection">
@@ -311,6 +313,26 @@
       <button id="llm-save" type="submit" class="btn">Enregistrer les réglages</button>
     </form>
     <p id="llm-config-status" class="inline-status" role="status" aria-live="polite"></p>
+</section>
+        </div>
+        <div id="settings-panel-memory" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-memory" data-settings-panel="memory" hidden>
+<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-memory-title"><h2 id="settings-memory-title">Mémoire de Cozmo</h2>
+<p class="description">Ce que Cozmo vit reste sur cet ordinateur, dans un fichier par robot : contacts, visites, parties, cubes pris hors de sa vue. Un assistant branché sur le serveur MCP <code>cozmonaute-memoire</code> peut la lire, jamais l’écrire.</p>
+  <p id="memory-status" class="note" role="status"></p>
+  <h3>Souvenirs récents</h3>
+  <ul id="memory-list" class="memory-list" hidden></ul>
+  <h3 class="memory-section">Assistant</h3>
+  <label class="media-toggle"><input id="memory-share-names" type="checkbox" class="checkbox checkbox-sm" disabled> Partager les noms avec l’assistant <small>(sinon il ne voit que « personne 1 », « personne 2 »…)</small></label>
+  <h3 class="memory-section">Effacer</h3>
+  <p class="note">Effacer les visages enregistrés efface aussi tout ce que Cozmo sait de ces personnes.</p>
+  <div class="memory-erase">
+    <label class="field">Une personne<select id="memory-person" class="select" disabled></select></label>
+    <button id="memory-erase-person" type="button" class="btn" disabled>Oublier cette personne</button>
+    <label class="field">Souvenirs d’avant le<input id="memory-before" type="date" class="input" disabled></label>
+    <button id="memory-erase-before" type="button" class="btn" disabled>Oublier ce qui précède</button>
+  </div>
+  <div class="feature-actions flex flex-wrap gap-2"><button id="memory-erase-all" type="button" class="btn btn-error btn-outline" disabled>Tout effacer</button></div>
+  <p id="memory-erase-status" class="inline-status" role="status" aria-live="polite"></p>
 </section>
         </div>
         <div id="settings-panel-robot" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-robot" data-settings-panel="robot" hidden>

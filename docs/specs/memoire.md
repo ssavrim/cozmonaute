@@ -2,8 +2,9 @@
 
 *Spécification. Étapes 1 (minimale) et 3 de la [feuille de route](../ROADMAP-REALISME.md). Implémenté :
 `cozmonaute/memoire.py` (tables, oubli, effacement), les événements écrits par la session, et le serveur MCP
-`cozmonaute/memoire_mcp.py`, avec un outil `memory_robots` en plus pour choisir le robot. Reste à faire :
-l'interface (souvenirs, effacement, partage des noms), les déductions et les propositions de l'étape 9.*
+`cozmonaute/memoire_mcp.py`, avec un outil `memory_robots` en plus pour choisir le robot. L'onglet
+« Mémoire » des Réglages montre les derniers souvenirs, règle le partage des noms et efface. Reste à faire : les
+déductions et les propositions de l'étape 9.*
 
 ## But
 

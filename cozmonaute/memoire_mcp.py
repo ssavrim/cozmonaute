@@ -20,40 +20,17 @@ import sqlite3
 import time
 from urllib.parse import quote
 
-from .memoire import EVENT_LABELS, PERSON_PREFIX, SCHEMA_VERSION, default_root, is_person, iso
+from .memoire import EVENT_LABELS, PERSON_PREFIX, SCHEMA_VERSION, default_root, is_person, iso, names_shared
 
 
 MAX_LIMIT = 100
 MAX_QUERY = 200
-SHARING_FILE = 'partage.json'
 _ROBOT = re.compile(r'[0-9a-f]{8}')
 _WORD = re.compile(r'\w+')
 
 
 class ToolError(Exception):
     """A tool cannot answer; the message is for the assistant."""
-
-
-def sharing_path(root=None):
-    return Path(root if root is not None else default_root()) / SHARING_FILE
-
-
-def names_shared(root=None):
-    """Whether the person chose to share the names with an assistant (off when unset or unreadable)."""
-    try:
-        return json.loads(sharing_path(root).read_text()).get('noms') is True
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
-def set_names_shared(shared, root=None):
-    """Write the sharing setting (the console does it from its settings)."""
-    path = sharing_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps({'noms': bool(shared)}))
-    tmp.chmod(0o600)
-    tmp.replace(path)
 
 
 def _limit(value, default=20):

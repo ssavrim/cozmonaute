@@ -1,4 +1,5 @@
 """Robot session and command boundary, independent of the web transport."""
+import datetime
 import io
 import math
 import os
@@ -564,6 +565,74 @@ class RobotSession:
         if name and name not in p['names']:
             p['names'].add(name)
             self._remember('visage_vu', subject=name)
+
+    MEMORY_VIEW_LIMIT = 30
+
+    def memory_view(self):
+        """For the settings: the latest memories, the people remembered and whether their names are shared."""
+        from .memoire import EVENT_LABELS, PERSON_PREFIX, is_person, names_shared
+        m = self.memoire
+        view = {**m.snapshot(), 'souvenirs': [], 'personnes': [], 'partage_noms': False,
+                'partage_possible': m.root is not None}
+        if m.root is not None:
+            view['partage_noms'] = names_shared(m.root)
+        if not m.is_open:
+            return view
+        try:
+            events, people = m.events(limit=self.MEMORY_VIEW_LIMIT), m.people()
+        except MemoryClosed:
+            return view
+        name = lambda subject: subject[len(PERSON_PREFIX):] if is_person(subject) else None
+        view['souvenirs'] = [{'date': e['a'], 'type': e['type'], 'libelle': EVENT_LABELS.get(e['type'], e['type']),
+                              'sujet': e['sujet'], 'personne': name(e['sujet']), 'donnees': e['donnees']}
+                             for e in events]
+        view['personnes'] = [{'sujet': subject, 'nom': name(subject)} for subject in people]
+        return view
+
+    def memory_erase(self, data):
+        """Erase everything, one person or what is older than a date (settings, with confirmation)."""
+        scope = data.get('portee')
+        m = self.memoire
+        if not m.is_open:
+            raise ValueError('Connecte Cozmo pour effacer sa mémoire.')
+        subject = before = None
+        if scope == 'personne':
+            subject = data.get('sujet')
+            if subject not in m.people():
+                raise ValueError('Personne inconnue de la mémoire.')
+        elif scope == 'avant':
+            try:
+                day = datetime.date.fromisoformat(str(data.get('avant')))
+            except ValueError as exc:
+                raise ValueError('Date invalide.') from exc
+            before = datetime.datetime.combine(day, datetime.time()).timestamp()
+        elif scope != 'tout':
+            raise ValueError('Portée inconnue.')
+        try:
+            m.erase(scope, subject=subject, before=before)
+        except MemoryClosed as exc:
+            raise ValueError('Mémoire fermée : reconnecte Cozmo.') from exc
+        if scope == 'tout':
+            # Nothing of the erased life may be written back from RAM.
+            with self.lock:
+                self.humeurs.reset()
+                self._reset_world()
+                self.presence = None
+            self._event('Mémoire effacée : Cozmo repartira de sa naissance')
+        else:
+            self._event('Mémoire : ' + ('souvenirs d’une personne effacés' if scope == 'personne'
+                                        else 'souvenirs d’avant le ' + day.strftime('%d/%m/%Y') + ' effacés'))
+        return self.memory_view()
+
+    def memory_share(self, data):
+        from .memoire import set_names_shared
+        shared = data.get('noms')
+        if type(shared) is not bool:
+            raise ValueError('Réglage invalide.')
+        if self.memoire.root is None:
+            raise ValueError('Cette mémoire ne garde rien sur le disque.')
+        set_names_shared(shared, self.memoire.root)
+        return self.memory_view()
 
     def _save_moods(self, now=None, force=False):
         now = time.monotonic() if now is None else now

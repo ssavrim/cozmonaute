@@ -4,8 +4,8 @@ import sqlite3
 import tempfile
 import unittest
 
-from cozmonaute.memoire import Memoire, person_subject
-from cozmonaute.memoire_mcp import MemoryReader, ToolError, build_server, names_shared, set_names_shared
+from cozmonaute.memoire import Memoire, names_shared, person_subject, set_names_shared
+from cozmonaute.memoire_mcp import MemoryReader, ToolError, build_server
 
 SERIAL = 0x4322cf6f
 ROBOT = '4322cf6f'
