@@ -18,7 +18,7 @@ pesé.
 Au premier visage de la naissance, l'interface doit proposer de faire connaissance et de donner un nom à Cozmo ; le nom
 est gardé dans la mémoire du robot.
 - Cas : A1, B3 · Priorité : P2 · Vérification : T
-- Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : —
+- Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : [memoire](../specs/memoire.md#vie--naissance-retrouvailles-nom)
 
 ### IHM-04 — Bouton « Bravo »
 L'interface doit offrir un bouton « Bravo » qui félicite la dernière action.

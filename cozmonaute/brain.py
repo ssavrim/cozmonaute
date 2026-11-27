@@ -17,6 +17,10 @@
     ('halt',)              stop everything (link lost)
 Being lifted, flipped or put down is something to react to, not a reason to stop.
 
+Life (docs/use_cases/a-naissance-quotidien.md): just after its birth, the first face Cozmo sees makes it start,
+then stare (``first_face``); after days without the robot, the first face is met with marked joy, stronger for
+someone it remembers, followed by a wish to play (``reunion``). Never a reproach for the absence.
+
 Moods (``Observation.mood``, docs/specs/etats-personnage.md) tilt the choices: weights of the
 variants, delays, hesitation before a wheel activity, calming down after being over-solicited.
 With every mood at 0 (or none given), every factor is exactly 1 and the decisions are unchanged.
@@ -59,6 +63,9 @@ class Observation:
     can_explore: bool = False          # companion may wander (setting, and wheels allowed)
     mood: dict = field(default_factory=dict)        # humeurs.MOODS -> value in [-1, 1]
     mood_cause: dict = field(default_factory=dict)  # mood -> short French explanation
+    first_face: bool = False           # born, and no face seen yet
+    reunion_days: float = 0.0          # days without the robot before this connection, until someone is met
+    reunion_known: bool = False        # the face in view is someone remembered from before the absence
 
 
 @dataclass
@@ -138,6 +145,9 @@ class CompanionBrain:
     CALL_REFUSED = 'On m’appelle, mais je dois encore charger un peu'
     # Charging: fall asleep after this long without anything happening (as the app does).
     SLEEP_AFTER = 45.0
+    # Reunion: a moment for the face to be recognized, then the invitation to play comes this long after the joy.
+    REUNION_NAME_WAIT = 1.5
+    REUNION_PLAY_AFTER = 12.0
 
     def __init__(self, rng=None, battery_low=None, battery_critical=None):
         self.rng = rng or random.Random()
@@ -161,6 +171,8 @@ class CompanionBrain:
         self.find_attempts = 0
         self.attention_calls = 0
         self.agitated = False
+        self.reunion_face_since = None     # a face in view during a pending reunion, since then
+        self.play_wish = False             # after a reunion: the next face meeting is an invitation to play
 
     def start(self, now):
         self.__init__(self.rng, self.battery_low, self.battery_critical)
@@ -221,10 +233,45 @@ class CompanionBrain:
         self._set('hesitating', 'J’hésite' + self._why(obs, 'confiance'))
         return stops + [('react', 'hesitate'), activity]
 
+    def _life_meeting(self, obs, now, stop_wheels):
+        """The first face of its life, or the first face after a long absence; None otherwise."""
+        if not obs.face:
+            self.reunion_face_since = None
+            return None
+        if obs.first_face:
+            self._met(now)
+            self.memory.last['too_close'] = now       # the start is the reaction to this face
+            self._set('reacting', 'Mon tout premier visage !')
+            return stop_wheels + [('react', 'first_face'), ('track_face', self.TRACK_MAX)]
+        if obs.reunion_days <= 0:
+            return None
+        if self.reunion_face_since is None:
+            self.reunion_face_since = now
+        if not obs.reunion_known and now - self.reunion_face_since < self.REUNION_NAME_WAIT:
+            self._set('interacting', 'Visage détecté')
+            return stop_wheels                        # a moment to recognize who it is
+        self._met(now)
+        self.memory.last['greet'] = now - self.GREETING_COOLDOWN + self.REUNION_PLAY_AFTER
+        self.memory.last.pop('cube_seen', None)       # a cube in view: play at once
+        self.play_wish = True
+        days = int(obs.reunion_days)
+        self._set('reacting', 'Te revoilà ! {} jours sans se voir'.format(days) if days >= 2 else 'Te revoilà !')
+        return stop_wheels + [('turn_to_face',), ('react', 'reunion_known' if obs.reunion_known else 'reunion')]
+
+    def _met(self, now):
+        self.last_face_at = now
+        self.search_attempts = self.attention_calls = 0
+        self.reunion_face_since = None
+        self.sleep_ready_at = now + self.SLEEP_AFTER
+        self.next_explore_at = max(self.next_explore_at, now + self.rng.uniform(20.0, 40.0))
+
     def _interactions(self, obs, now, stop_wheels):
         """Touch, cube, face and motion reactions; None when nothing happened."""
         if obs.busy:
             return None
+        meeting = self._life_meeting(obs, now, stop_wheels)
+        if meeting is not None:
+            return meeting
         if obs.poked or obs.cube_tapped or obs.face:
             self.sleep_ready_at = now + self.SLEEP_AFTER
             # Stay with whoever is there instead of wandering off right away.
@@ -290,6 +337,10 @@ class CompanionBrain:
         return None
 
     def _face_mode(self, obs):
+        if self.play_wish:
+            self.play_wish = False
+            self.last_face_mode = 'play'
+            return 'play'
         mode = self._choose(self.FACE_MODES, self.last_face_mode,
                             {'play': 1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'),
                              'greet': 1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite')})

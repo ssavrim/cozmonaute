@@ -26,7 +26,7 @@ class IndependentMediaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, {'COZMO_CREATIONS': empty}, clear=True), patch.object(Path, 'open', side_effect=AssertionError('No asset reads')):
             library = MediaLibrary()
             self.assertFalse(library.external_enabled)
-            self.assertEqual(len(library.animation_names()), 4)
+            self.assertEqual(len(library.animation_names()), 7)
             self.assertEqual(len(library.voices()), 3)
             self.assertTrue(library.lifecycle_clip('sleep').keyframes)
 
@@ -37,11 +37,12 @@ class IndependentMediaTests(unittest.TestCase):
             library = MediaLibrary(root)
             client = Mock()
             from pycozmo.protocol_encoder import AnimHead, AnimLift
+            from cozmonaute.sequences import EXPRESSIVE
             for name in library.animation_names():
                 library.play_animation(client, name)
                 clip = client.play_anim_ppclip.call_args.args[0]
                 allowed = (DisplayImage, AnimBackpackLights) + (
-                    (AnimHead, AnimLift, OutputAudio) if name in ('rea:reveil', 'rea:sommeil') else ())
+                    (AnimHead, AnimLift, OutputAudio) if name in EXPRESSIVE else ())
                 self.assertTrue(all(isinstance(packet, allowed)
                                     for frame in clip.keyframes.values() for packet in frame))
                 self.assertLessEqual(max(clip.keyframes), 5000)

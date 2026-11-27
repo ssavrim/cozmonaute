@@ -490,6 +490,11 @@ footer span:last-child { text-align: right; }
 .memory-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--soft); }
 .memory-list small { color: var(--muted); text-align: right; }
 .memory-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+/* After the birth: name Cozmo and make acquaintance (docs/use_cases/a-naissance-quotidien.md, A1). */
+.life-invite { border-color: var(--accent-ink); }
+.life-invite-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.life-invite-row .field { flex: 1 1 200px; margin-bottom: 0; }
+.life-invite-row .btn { flex: 0 0 auto; }
 .memory-erase { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px 12px; max-width: 620px; margin: 12px 0; }
 @media (max-width:620px) { .memory-erase { grid-template-columns: 1fr; } }
 .wifi-activation { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }

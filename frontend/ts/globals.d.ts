@@ -119,9 +119,22 @@ interface FirmwareDetails {
   schema_relation?: string;
 }
 
+/** Its life (cozmonaute/robot.py, `_life_status`): name, birth, invitation to meet. */
+interface LifeStatus {
+  name: string | null;
+  born_at: string | null;
+  newborn: boolean;
+  first_face: boolean;
+  known_faces: number | null;
+  invite: boolean;
+  reunion_days: number | null;
+}
+
 interface Status {
   phase: string;
   lifecycle?: string;
+  lifecycle_variant?: 'wake' | 'reunion' | 'birth' | 'sleep' | null;
+  life?: LifeStatus | null;
   error?: string | null;
   telemetry?: Telemetry | null;
   companion?: CompanionStatus;

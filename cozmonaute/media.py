@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import wave
+from .sequences import BIRTH_VARIANTS
 
 
 CREATION_PREFIX = 'mine:'
@@ -93,14 +94,14 @@ class MediaLibrary:
 
     def animation_catalog(self):
         from .catalog_labels import animation_group, animation_label
-        from .sequences import ANIMATIONS, EXPRESSIVE
+        from .sequences import ANIMATIONS, EXPRESSIVE, expressive_ms
         details = self.animation_details() if self.external_enabled else {}
         entries = []
         for name in self.animation_names():
             if name.startswith(CREATION_PREFIX):
                 continue
             if name in ANIMATIONS:
-                info = {'duration_ms': 4600 if name in EXPRESSIVE else 1300, 'sound': name in EXPRESSIVE,
+                info = {'duration_ms': expressive_ms(name) if name in EXPRESSIVE else 1300, 'sound': name in EXPRESSIVE,
                         'motion': False, 'moves_head': name in EXPRESSIVE}
                 label = ANIMATIONS[name]
             else:
@@ -275,14 +276,19 @@ class MediaLibrary:
         name = LIFECYCLE_CLIPS.get(kind)
         return name if catalog is not None and name and catalog.has(name) else None
 
+    # The birth and the slow wake of a reunion are always ours: no original clip plays them.
+    LIFECYCLE_NAMES = {'wake': 'rea:reveil', 'sleep': 'rea:sommeil', 'birth': 'rea:naissance',
+                       'reunion': 'rea:reveil_lent',
+                       **{'birth:' + ident: name for ident, (name, _label) in BIRTH_VARIANTS.items()}}
+
     def lifecycle_clip(self, kind):
         """Original wake/sleep clip (without treads) when a local catalog is selected,
-        otherwise our own face/light transition."""
-        from .sequences import animation
-        names = {'wake': 'rea:reveil', 'sleep': 'rea:sommeil'}
+        otherwise our own face/light transition; birth and reunion use our own."""
+        from .sequences import animation, expressive
+        names = self.LIFECYCLE_NAMES
         if kind not in names:
             raise ValueError('Transition inconnue.')
-        original = self._original_lifecycle(kind)
+        original = self._original_lifecycle(kind) if kind in ('wake', 'sleep') else None
         if original:
             try:
                 # Fresh each time: the voice is picked among the event's variants.
@@ -291,17 +297,17 @@ class MediaLibrary:
                 pass
         if kind in self.lifecycle_clips:
             return self.lifecycle_clips[kind]
-        clip = animation(names[kind])
+        clip = animation(names[kind]) if kind in ('wake', 'sleep') else expressive(names[kind])
         self.lifecycle_clips[kind] = clip
         return clip
 
     def lifecycle_audio(self, kind):
         from .sequences import sound
-        names = {'wake': 'rea:reveil', 'sleep': 'rea:sommeil'}
+        names = self.LIFECYCLE_NAMES
         if kind not in names:
             raise ValueError('Transition inconnue.')
         from .sequences import EXPRESSIVE
-        if self._original_lifecycle(kind) or names[kind] in EXPRESSIVE:
+        if kind not in ('wake', 'sleep') or self._original_lifecycle(kind) or names[kind] in EXPRESSIVE:
             return []   # The clip carries its own sounds.
         return sound(names[kind])
 
@@ -315,7 +321,7 @@ class MediaLibrary:
         """
         from .sequences import ANIMATIONS, animation
         if name in ANIMATIONS:
-            return animation(name)
+            return animation(name, still=still)
         if isinstance(name, str) and name.startswith(CREATION_PREFIX):
             recipe = self._creation_recipe('animation', name)
             clip, sounds = self._compose(recipe)
