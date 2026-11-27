@@ -13,6 +13,7 @@ before the test session, whose trials are new; a file given with --parametres re
     python -m cozmonaute.banc_analyse ~/.local/share/cozmo-console/bancs/banc-cubes-….jsonl
 """
 import argparse
+from collections import Counter
 import json
 import math
 from pathlib import Path
@@ -35,6 +36,7 @@ FALSE_PER_10_MIN = 1.0
 MANIPULATION_MIN_S = 600.0
 TRIALS_MIN = 40                    # 2 people × 20 trials
 PEOPLE_MIN = 2
+TRIALS_PER_PERSON_MIN = 20
 
 # Proposed thresholds, in multiples of the gravity measured on the session (unit-free). Provisional: set on a
 # tuning session, then frozen before the test trials.
@@ -328,9 +330,10 @@ def evaluate(trials, classify):
         recall = true_positive / actual if actual else None
         precision = true_positive / claimed if claimed else None
         per_10 = false[label] / manipulation_s * 600 if manipulation_s else None
-        people = {p for true, _, p in answers if true == label and p}
+        people = Counter(p for true, _, p in answers if true == label and p)
         entry = {'essais': actual, 'personnes': len(people), 'rappel': _r(recall), 'precision': _r(precision),
-                 'intempestifs': false[label], 'intempestifs_par_10_min': _r(per_10, 2)}
+                 'essais_par_personne': dict(people), 'intempestifs': false[label],
+                 'intempestifs_par_10_min': _r(per_10, 2)}
         passed = (recall is not None and recall >= RECALL_MIN and precision is not None
                   and precision >= PRECISION_MIN and per_10 is not None and per_10 <= FALSE_PER_10_MIN)
         if label == 'souleve':
@@ -343,7 +346,9 @@ def evaluate(trials, classify):
             pair_ok = (lifted and said and lifted.count('souleve') / len(lifted) >= RECALL_MIN
                        and said.count('souleve') / len(said) >= PRECISION_MIN)
             passed = passed and bool(pair_ok)
-        complete = actual >= TRIALS_MIN and len(people) >= PEOPLE_MIN and manipulation_s >= MANIPULATION_MIN_S
+        complete = (actual >= TRIALS_MIN
+                    and sum(count >= TRIALS_PER_PERSON_MIN for count in people.values()) >= PEOPLE_MIN
+                    and manipulation_s >= MANIPULATION_MIN_S)
         if not complete:
             entry['verdict'] = 'non conclu'
         elif passed:
@@ -404,17 +409,19 @@ def text_report(report):
             lines.append('  {:<12}'.format(true) + ''.join(f'{row[c]:>10}' for c in columns))
         lines.append(f"  Manipulation ordinaire : {result['manipulation_s'] / 60:.1f} min")
         for label, entry in result['situations'].items():
+            counts = ', '.join(f'{person} : {count}' for person, count in sorted(entry['essais_par_personne'].items()))
             extra = ''
             if 'contre_glisse' in entry:
                 extra = (f", contre glissé : rappel {_fmt(entry['contre_glisse']['rappel'])}, "
                          f"précision {_fmt(entry['contre_glisse']['precision'])}")
             lines.append(f"  {GESTURE_LABELS[label]} : {entry['verdict']} — {entry['essais']} essais, "
-                         f"{entry['personnes']} personne(s), rappel {_fmt(entry['rappel'])}, "
+                         f"{entry['personnes']} personne(s) ({counts or 'aucune identifiée'}), rappel {_fmt(entry['rappel'])}, "
                          f"précision {_fmt(entry['precision'])}, intempestifs "
                          f"{_fmt(entry['intempestifs_par_10_min'])} par 10 min{extra}")
     lines += ['', f'Critère : rappel ≥ {RECALL_MIN}, précision ≥ {PRECISION_MIN}, au plus {FALSE_PER_10_MIN:g} '
                   f'déclenchement intempestif par 10 min ; « non conclu » sous {TRIALS_MIN} essais, '
-                  f'{PEOPLE_MIN} personnes ou {MANIPULATION_MIN_S / 60:.0f} min de manipulation.']
+                  f'{PEOPLE_MIN} personnes avec chacune au moins {TRIALS_PER_PERSON_MIN} essais par geste '
+                  f'ou {MANIPULATION_MIN_S / 60:.0f} min de manipulation.']
     return '\n'.join(lines)
 
 
