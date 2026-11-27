@@ -102,6 +102,39 @@ Toutes ces valeurs sont des constantes de `brain.py`, réglables, et testées au
   mobile, thèmes).
 - Chaque événement appliqué est consigné dans le journal avec son effet.
 
+## Personnes
+
+Cas B1, B2, B3 et B6 ; exigences INT-01 à INT-04, INT-06, ETH-05. Implémenté dans `brain.py` (décisions) et
+`robot.py` (lectures de la mémoire, prises du visage), à valider sur le robot. `RobotSession` passe dans
+`Observation` le nombre de visages en vue (`faces`), le nombre de personnes enregistrées (`known_people`) et les
+personnes reconnues en vue (`people` : prénom, visites passées, dernier jeu fait ensemble), la mieux connue d'abord.
+Toute la reconnaissance reste locale (OpenCV LBPH) ; chaque visage du champ est comparé, et la comparaison d'un visage
+inconnu est jetée aussitôt.
+
+- **Visite** : elle commence au premier visage et finit après 60 s sans visage (`VISIT_GAP`, comme la visite de la
+  mémoire). Ce que le compagnon en sait (personnes saluées, confiance accordée à un inconnu) vit en mémoire vive et
+  s'oublie avec elle, ou à l'arrêt du mode compagnon.
+- **Visage connu** : chaque personne reconnue est saluée une fois par visite, en se tournant vers elle, la mieux connue
+  d'abord. Variantes `greet` (« Coucou Léa ! ») et `play` (« Léa ! On joue ? », ou « On rejoue au Feu vert, Léa ? »
+  quand une partie a été jouée avec elle), à poids égaux, `play` multiplié par l'envie de jouer comme ailleurs et par
+  1,5 au-delà de 5 visites (`FAMILIAR_VISITS`), `greet` par la sociabilité. Calme sous −0,3 : salut tranquille sans
+  invitation. Une invitation qui suit des retrouvailles reste prioritaire. Ensuite, les variantes habituelles, `play`
+  multiplié par 1,3. Les retrouvailles, le premier visage et l'apprentissage du visage tiennent lieu de salut.
+- **Visage inconnu** (seulement quand au moins une personne est enregistrée) : 1,5 s pour le reconnaître, puis un
+  regard timide toutes les 15 s, sans se tourner, sans approche, sans jeu de cube ni exploration. Chaque regard compte
+  comme une rencontre calme ; après `TAME_AFTER` = **3** rencontres calmes (une de plus si la confiance est sous −0,3,
+  une de plus si le calme est sous −0,3), la rencontre suivante le salue et il le traite en ami jusqu'à la fin de la
+  visite. Trop près : la réaction existante, `scared` ×1,5 et `annoyed` ×0,5, et une rencontre calme en moins. Pas
+  d'appel après le départ d'un inconnu non apprivoisé. Une personne connue reconnue dans les 30 dernières secondes
+  (`KNOWN_HOLD`) fait prendre un visage non reconnu pour elle.
+- **Faire connaissance** : en mode compagnon, regard attentif pendant trois prises du visage espacées de 0,6 s, la tête
+  bougeant de ±3° autour de son angle entre deux prises (pas près d'un bord, ni soulevé), puis joie et prénom. Hors mode
+  compagnon, les trois prises sans mise en scène.
+- **Plusieurs personnes** : la tête et le corps suivent le visage de la personne reconnue la mieux connue ; quand le
+  compagnon choisit de regarder, il le dit (« Je regarde surtout Léa »). Regarder l'un puis l'autre reste à faire.
+- **Neutre** : sans personne enregistrée ni reconnue, toutes ces règles sont inactives et les décisions sont celles
+  d'avant (test).
+
 ## Tempérament
 
 Les humeurs durent des minutes ; le **tempérament** dure des semaines. Il traduit la façon dont on s'occupe de Cozmo

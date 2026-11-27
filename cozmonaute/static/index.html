@@ -117,7 +117,8 @@
 <label class="field">Nom<input id="face-name" maxlength="40" placeholder="Prénom" class="input"></label><div class="feature-actions flex flex-wrap gap-2">
 <button id="enroll" data-command disabled class="btn">Enregistrer le visage</button><button id="clear-faces" data-command disabled class="btn">Effacer les visages</button>
 </div>
-<p class="note">Une image et son nom sont conservés sur ce PC. La reconnaissance est expérimentale et peut se tromper.</p>
+<p id="enroll-status" class="inline-status" role="status" aria-live="polite"></p>
+<p class="note">Quelques images du visage et son nom sont conservés sur ce PC. Un visage que Cozmo ne connaît pas n’est jamais enregistré. La reconnaissance est expérimentale et peut se tromper.</p>
 </div></details></section>
         </div>
         </div>

@@ -39,6 +39,9 @@ SITUATION_LABELS = {
     'cube_seen': 'un cube !', 'cube_ready': 'prêt', 'cube_pounce': 'coup de bras', 'cube_win': 'joie',
     'cube_sad': 'déception', 'cube_invite': 'tape le cube', 'cube_inspect': 'inspection', 'cube_lost': 'cube perdu',
     'first_face': 'premier visage', 'reunion': 'retrouvailles', 'reunion_known': 'retrouvailles',
+    'face_known': 'bonjour par son prénom', 'face_known_play': 'on joue ?', 'face_known_replay': 'on rejoue ?',
+    'face_known_calm': 'bonjour tranquille', 'stranger_shy': 'timide', 'acquaintance_study': 'étude du visage',
+    'acquainted': 'enchanté',
 }
 
 
@@ -167,7 +170,12 @@ class RobotSession:
         self.humeurs = Humeurs()
         self.mood_saved_at = 0.0
         self.mood_face_last = None          # last time a face was in view (moods)
-        self.presence = None                # {'since', 'last', 'names'}: people in view, for the memory
+        self.presence = None                # {'since', 'last', 'names', 'familiar'}: people in view, for the memory
+        self.people_seen = {}               # face label -> last time recognized in view (RAM, this connection)
+        self.face_count = 0                 # faces in the latest frame
+        self.game_people = set()            # people present when a Feu vert game started
+        self.enrolling = False              # a face is being learned (B3)
+        self.face_registry_generation = 0   # clearing faces invalidates any enrollment still collecting samples
         self.mood_face_since = None         # start of the current continuous presence
         self.mood_long_done = False
         self.game_light_error = None
@@ -686,23 +694,81 @@ class RobotSession:
 
     def _memory_presence(self, face, now):
         """A face after a while without any is a visit (visage_vu, once per person recognized during it); the visit
-        ends after PRESENCE_GAP without a face (personne_partie)."""
-        p, name = self.presence, self._person(self.face_name) if face else None
+        ends after PRESENCE_GAP without a face (personne_partie). What the memory knows of each person recognized
+        (past visits, last game together) is read once per visit, before this visit is written."""
+        p = self.presence
         if p is not None and now - p['last'] > self.PRESENCE_GAP:
             self._remember('personne_partie', subject=next(iter(p['names'])) if len(p['names']) == 1 else None,
                            data={'duree_s': round(p['last'] - p['since']), 'personnes_reconnues': len(p['names'])})
             p = self.presence = None
         if not face:
             return
+        labels = self._labels_in_view(now)
         if p is None:
-            p = self.presence = {'since': now, 'last': now, 'names': set()}
-            self._remember('visage_vu', subject=name)
-            if name:
-                p['names'].add(name)
+            p = self.presence = {'since': now, 'last': now, 'names': set(), 'familiar': {}}
+            first = labels[0] if labels else None
+            if first is not None:
+                self._read_familiarity(first)
+                p['names'].add(self._person(first))
+            self._remember('visage_vu', subject=self._person(first))
         p['last'] = now
-        if name and name not in p['names']:
-            p['names'].add(name)
-            self._remember('visage_vu', subject=name)
+        for label in labels:
+            subject = self._person(label)
+            if subject not in p['names']:
+                self._read_familiarity(label)
+                p['names'].add(subject)
+                self._remember('visage_vu', subject=subject)
+
+    # People recognized this recently are still in view (recognition flickers from one frame to the next).
+    PERSON_HOLD = 3.0
+    GAME_LABELS = {'feu_vert': 'Feu vert'}
+
+    def _labels_in_view(self, now):
+        """The storable labels of the people in view: the largest face first, then the others recognized lately."""
+        labels = [self.face_name] if self._person(self.face_name) else []
+        labels += sorted(label for label, at in self.people_seen.items()
+                         if now - at <= self.PERSON_HOLD and label not in labels and self._person(label))
+        return labels
+
+    def _read_familiarity(self, label):
+        """Short reads (B1): past visits of this person and the last game played with them."""
+        info = {'visits': 0, 'last_game': None}
+        subject = self._person(label)
+        if self.memoire.is_open and subject:
+            try:
+                info['visits'] = self.memoire.count('visage_vu', subject=subject)
+                games = self.memoire.events(limit=1, kind='jeu_fini', subject=subject)
+                if games:
+                    info['last_game'] = self.GAME_LABELS.get(games[0]['donnees'].get('jeu'))
+            except MemoryClosed:
+                pass
+        if self.presence is not None:
+            self.presence['familiar'][label] = info
+        return info
+
+    def _familiar(self, label):
+        known = self.presence['familiar'].get(label) if self.presence is not None else None
+        return known or {'visits': 0, 'last_game': None}
+
+    def _people_in_view(self, now, face):
+        """For the brain: (name, past visits, last game) of the people in view, best known first (B6)."""
+        if not face:
+            return ()
+        people = [(label, self._familiar(label)['visits'], self._familiar(label)['last_game'])
+                  for label in self._labels_in_view(now)]
+        return tuple(sorted(people, key=lambda person: (-person[1], person[0])))
+
+    def _people_present(self, now):
+        """The person subjects of the current visit, if it is still going on."""
+        p = self.presence
+        people = set(p['names']) if p is not None and now - p['last'] <= self.PRESENCE_GAP else set()
+        if self.face_name and now - self.face_time < 2 and self._person(self.face_name):
+            people.add(self._person(self.face_name))
+        return people
+
+    def _known_people(self):
+        labels = getattr(getattr(self.vision, 'registry', None), 'labels', None)
+        return len(labels) if isinstance(labels, dict) else 0
 
     MEMORY_VIEW_LIMIT = 30
 
@@ -765,6 +831,9 @@ class RobotSession:
             m.erase(scope, subject=subject, before=before)
         except MemoryClosed as exc:
             raise ValueError('Mémoire fermée : reconnecte Cozmo.') from exc
+        with self.lock:
+            if self.presence is not None:
+                self.presence['familiar'] = {}        # what is left is read again at the next visit
         if scope == 'tout':
             # Nothing of the erased life may be written back from RAM.
             with self.lock:
@@ -1999,8 +2068,12 @@ class RobotSession:
                     self.progress.record(self.game.level, self.game.results, self.game.automatic)
                     score = self.game.snapshot()['score']
                     self._mood_event('jeu_gagne' if score >= 4 else 'jeu_perdu')
-                    self._remember('jeu_fini', data={'jeu': 'feu_vert', 'score': score, 'manches': self.game.ROUNDS,
-                                                     'niveau': self.game.level})
+                    # Who played (B1): the person as subject when one was recognized, their number, never names.
+                    people = self.game_people | self._people_present(now)
+                    data = {'jeu': 'feu_vert', 'score': score, 'manches': self.game.ROUNDS, 'niveau': self.game.level}
+                    if people:
+                        data['personnes_reconnues'] = len(people)
+                    self._remember('jeu_fini', subject=next(iter(people)) if len(people) == 1 else None, data=data)
 
     def _program_problem(self, now, plan, cube, camera_start=False):
         c = self.client
@@ -2328,12 +2401,17 @@ class RobotSession:
                                     'search_reason': self.search_reason}
             return result
 
-    def _on_detection(self, faces, width, height, detected_at, identity=None, motion=0.0):
+    def _on_detection(self, faces, width, height, detected_at, identity=None, motion=0.0, names=None):
         with self.lock:
             if not self.vision or self.phase != 'connected':
                 return
             previously_visible = bool(self.faces) and detected_at - self.face_time < 2
             self.faces, self.face_time, self.face_name = faces, detected_at, identity
+            self.face_count = len(faces)
+            names = list(names) if names and len(names) == len(faces) else None
+            for name in (names or [identity]) if faces else ():
+                if name:
+                    self.people_seen[name] = detected_at
             if faces:
                 self.last_face_seen_at = detected_at
                 self._note_face_size(max(face[2] for face in faces) / max(width, 1), detected_at)
@@ -2354,7 +2432,7 @@ class RobotSession:
                     and detected_at - self.state_at < self.TELEMETRY_TIMEOUT
                     and detected_at - self.last_auto_move >= .35
                     and detected_at >= self.cube_glance_until):
-                x, y, w, h = max(faces, key=lambda face: face[2] * face[3])
+                x, y, w, h = self._focus_face(faces, names)
                 self._follow_face_with_body(c, (x + w / 2) / width - .5, detected_at)
                 error = (y + h / 2) / height - .5
                 if abs(error) > .10:
@@ -2362,6 +2440,14 @@ class RobotSession:
                     desired = min(35, max(-20, current - max(-8, min(8, error * 25))))
                     c.set_head_angle(math.radians(desired))
                     self.last_auto_move = detected_at
+
+    def _focus_face(self, faces, names):
+        """The face to look at: with several people, the best known one recognized (B6); else the largest."""
+        if names and len(faces) > 1:
+            known = [(self._familiar(name)['visits'], face[2] * face[3], face) for face, name in zip(faces, names) if name]
+            if known:
+                return max(known, key=lambda item: item[:2])[2]
+        return max(faces, key=lambda face: face[2] * face[3])
 
     # A face ~15 cm wide filling 45 % of the 320-px image is ~30 cm from the camera;
     # growing by a third within 1.5 s means someone leaning in fast.
@@ -3322,6 +3408,7 @@ class RobotSession:
             pose = self._navigation_pose()
             charger_known = pose is not None and charger_frame((pose.x_mm, pose.y_mm), home)[0] >= 40
         voltage = getattr(c, 'battery_voltage', 0.0)
+        face = self._face_in_view(now)
         return Observation(
             now=now, link_ok=link_ok,
             camera_ok=bool(self.vision and self.camera_enabled and self.face_time and now - self.face_time < 2),
@@ -3330,7 +3417,7 @@ class RobotSession:
             battery_voltage=voltage if type(voltage) in (int, float) else 0.0,
             poked=bool(self.poked_at and now - self.poked_at < 1.0),
             cube_tapped=bool(self.cube_signal_at and now - self.cube_signal_at < 1.0),
-            face=bool(self.last_face_seen_at and now - self.last_face_seen_at < 1.2),
+            face=face,
             face_close=bool(self.face_close_at and now - self.face_close_at < 1.0),
             # Kept 8 s: a reaction playing when the cube shows up must not make it forgotten.
             cube_seen=bool(self.cube_seen and now - self.cube_seen['at'] < 8 and self.cube_seen['distance'] < 600),
@@ -3348,17 +3435,23 @@ class RobotSession:
             can_find_charger=self.media.originals() is not None,
             mood=self.humeurs.values(), mood_cause={name: self.humeurs.cause(name) for name in MOODS},
             first_face=self.first_face_pending,
+            faces=self.face_count if face else 0, known_people=self._known_people(),
+            people=self._people_in_view(now, face),
             reunion_days=self.reunion['days'] if self.reunion else 0.0,
             reunion_known=bool(self.reunion and self.face_name and now - self.face_time < 2
                                and self._person(self.face_name) in self.reunion['people']))
+
+    def _face_in_view(self, now):
+        return bool(self.last_face_seen_at and now - self.last_face_seen_at < 1.2)
 
     def _brain_tick(self, now):
         c = self.client
         if not self.brain.enabled or c is None or self.lifecycle != 'awake':
             return
+        # The visit first: the people met are then known to the brain with their past visits.
+        self._memory_presence(self._face_in_view(now), now)
         observation = self._brain_observation(c, now)
         self._mood_presence(observation.face, now)
-        self._memory_presence(observation.face, now)
         actions = self.brain.step(observation)
         if self.brain.enabled and observation.link_ok and observation.orientation == 'upright' \
                 and not observation.picked_up:
@@ -3419,12 +3512,12 @@ class RobotSession:
                 except (ValueError, RobotError) as exc:
                     self._event('Retour au chargeur impossible : ' + str(exc))
             elif kind == 'react':
-                self._companion_react(action[1], c, now)
+                self._companion_react(action[1], c, now, *action[2:])
 
     # Physical situations interrupt a reaction in progress; others wait for it.
     URGENT_REACTIONS = frozenset({'falling', 'picked_up', 'upside_down', 'on_back', 'on_face', 'on_left', 'on_right'})
 
-    def _companion_react(self, situation, client, now):
+    def _companion_react(self, situation, client, now, words=None):
         from .reactions import choose
         if situation in self.REACTION_MOODS:
             self._mood_event(self.REACTION_MOODS[situation])
@@ -3434,9 +3527,16 @@ class RobotSession:
         head = math.degrees(getattr(getattr(client, 'head_angle', None), 'radians', 0.0))
         name, fallback, phrase = choose(situation, self._trigger_lib(), head)
         if situation in ('first_face', 'reunion', 'reunion_known'):
-            if phrase and '{nom}' in phrase:
-                phrase = phrase.format(nom=self.face_name) if self.face_name else REACTIONS['reunion'].phrase
             self._life_met(situation)
+        if phrase and '{' in phrase:
+            # The name (and the game) of the person met; without them, the plain phrase.
+            words = dict(words or {})
+            if self.face_name:
+                words.setdefault('nom', self.face_name)
+            try:
+                phrase = phrase.format(**words)
+            except (KeyError, IndexError, ValueError):
+                phrase = REACTIONS[situation].phrase
         self.companion_busy_until = now + 1.0       # until the clip is ready
         generation = self.brain_generation
         urgent = situation in self.URGENT_REACTIONS
@@ -3619,6 +3719,7 @@ class RobotSession:
     def command(self, action, data):
         if action == 'navigate':
             return self._start_navigation(data)
+        enrolling = None
         plan = compile_program(data.get('program')) if action == 'program_start' else None
         audio = self.media.decode_voice(data.get('id')) if action == 'voice' else None
         if action == 'speech':
@@ -3824,21 +3925,22 @@ class RobotSession:
             elif action == 'enroll_face':
                 if not self.vision:
                     raise ValueError('Activez la détection de visage.')
-                self.vision.enroll(data.get('name'))
-                # Making acquaintance (B3): a person Cozmo now knows, in its life journal too.
-                person = self._person(data.get('name'))
-                if person and self.memoire.is_open:
-                    try:
-                        self.memoire.record('personne_connue', subject=person)
-                        self.memoire.add_milestone('personne', 'Fait connaissance avec ' + data['name'].strip(),
-                                                   subject=person)
-                    except (MemoryClosed, ValueError):
-                        pass
+                from .face_registry import FaceRegistry
+                FaceRegistry.check_name(data.get('name'))
+                if self.enrolling:
+                    raise RobotError('Cozmo apprend déjà un visage : attends un instant.')
+                enrolling = (self.vision, self.connection_generation, self.face_registry_generation,
+                             *self._start_study(c, time.monotonic()))
+                self.enrolling = True
             elif action == 'clear_faces':
                 if not self.vision:
                     raise ValueError('Activez la détection de visage.')
+                self.face_registry_generation += 1
                 self.vision.registry.clear()
                 self.face_name = None
+                self.people_seen.clear()
+                if self.presence is not None:
+                    self.presence['familiar'] = {}
                 # Deleting the faces deletes what the memory knows of these people (docs/specs/memoire.md).
                 if self.memoire.is_open:
                     try:
@@ -3924,6 +4026,7 @@ class RobotSession:
                 problem = self._game_problem(now, object_id=ident)
                 if problem:
                     raise RobotError(problem)
+                self.game_people = self._people_present(now)
                 self._stop_search('Partie Feu vert')
                 self._stop_companion('Partie Feu vert')
                 self.autonomy = False
@@ -3967,6 +4070,106 @@ class RobotSession:
                 c.set_all_backpack_lights(light)
             else:
                 raise ValueError('Commande inconnue.')
+        if enrolling is not None:
+            try:
+                self._finish_enrollment(data['name'].strip(), *enrolling)
+            finally:
+                with self.lock:
+                    self.enrolling = False
+
+    # --- Making acquaintance (B3) ---------------------------------------------
+    # A few samples of the face, taken a little apart while Cozmo studies it (head nudged by ENROLL_NUDGE degrees).
+    ENROLL_SAMPLES = 3
+    ENROLL_SPACING = .6
+    ENROLL_TIMEOUT = 4.0
+    ENROLL_STUDY = 3.5
+    ENROLL_NUDGE = 3.0
+
+    def _start_study(self, c, now):
+        """In companion mode, Cozmo looks attentively while it learns the face: (staged, brain generation)."""
+        staged = self.brain.enabled and self.lifecycle == 'awake'
+        if staged:
+            self.brain.studying(now)
+            self._companion_react('acquaintance_study', c, now)
+            self.companion_busy_until = max(self.companion_busy_until, now + self.ENROLL_STUDY)
+        return staged, self.brain_generation
+
+    def _still_studying(self, generation):
+        c = self.client
+        return (c is not None and self.brain.enabled and self.brain_generation == generation
+                and self.lifecycle == 'awake' and self.phase == 'connected')
+
+    def _study_nudge(self, count, generation):
+        """A small movement of the head around where it looks, as it would to see better; never near an edge
+        nor while held."""
+        now = time.monotonic()
+        with self.lock:
+            c = self.client
+            if not self._still_studying(generation) or not self._turn_safe(now):
+                return
+            flags = c.robot_status if type(c.robot_status) is int else 0
+            if flags & (0x8 | 0x20 | 0x4000):
+                return
+            current = math.degrees(c.head_angle.radians)
+            nudge = self.ENROLL_NUDGE if count % 2 else -self.ENROLL_NUDGE
+            c.set_head_angle(math.radians(min(35, max(-20, current + nudge))))
+            self.last_auto_move = now
+
+    def _check_enrollment(self, vision, connection_generation, face_generation):
+        """Under the robot lock: the request may only write to the vision and connection it started on."""
+        if (self.vision is not vision or self.connection_generation != connection_generation
+                or self.face_registry_generation != face_generation or self.phase != 'connected'):
+            raise RobotError('Apprentissage du visage annulé : les visages ou la connexion ont changé.')
+
+    def _finish_enrollment(self, name, vision, connection_generation, face_generation, staged, generation):
+        """Outside the robot lock: take the samples, then record the face, remember the person and show joy."""
+        crops, started = [], time.monotonic()
+        latest = getattr(vision, 'latest_face', None)
+        if callable(latest):
+            seen_at, deadline = None, time.monotonic() + self.ENROLL_TIMEOUT
+            while len(crops) < self.ENROLL_SAMPLES and time.monotonic() < deadline:
+                with self.lock:
+                    self._check_enrollment(vision, connection_generation, face_generation)
+                face = latest(1.0)
+                if face is not None and (seen_at is None or face[1] - seen_at >= self.ENROLL_SPACING):
+                    crops.append(face[0])
+                    seen_at = face[1]
+                    if staged and len(crops) < self.ENROLL_SAMPLES:
+                        self._study_nudge(len(crops), generation)
+                else:
+                    time.sleep(.05)
+        # Let the study end before the joy (bounded: the study clip sets how long Cozmo is busy).
+        end = started + self.ENROLL_STUDY + 1.0
+        while staged and time.monotonic() < min(self.companion_busy_until, end):
+            with self.lock:
+                self._check_enrollment(vision, connection_generation, face_generation)
+            time.sleep(.05)
+        with self.lock:
+            self._check_enrollment(vision, connection_generation, face_generation)
+            try:
+                if crops:
+                    vision.enroll(name, crops)
+                else:
+                    vision.enroll(name)
+            except ValueError:
+                if staged and self._still_studying(generation):
+                    self.brain.study_failed()
+                raise
+            # Making acquaintance (B3): a person Cozmo now knows, in its life journal too.
+            person = self._person(name)
+            if person and self.memoire.is_open:
+                try:
+                    self.memoire.record('personne_connue', subject=person)
+                    self.memoire.add_milestone('personne', 'Fait connaissance avec ' + name, subject=person)
+                except (MemoryClosed, ValueError):
+                    pass
+            now = time.monotonic()
+            if crops:
+                self.people_seen[name] = now
+            self._event('Visage appris : ' + name)
+            if staged and self._still_studying(generation):
+                self.brain.acquainted(now, name)
+                self._companion_react('acquainted', self.client, now, {'nom': name})
 
     def select_voice(self, variant):
         """Choisit la voix de synthèse (utilisable sans robot connecté) et la mémorise."""
@@ -4170,6 +4373,9 @@ class RobotSession:
             self.face_time = 0
             self.last_face_seen_at = 0
             self.last_face_event_at = 0
+            self.people_seen.clear()
+            self.face_count = 0
+            self.game_people = set()
             self.motion_at = self.poked_at = 0
             self.memory_opening = False
             self.life, self.newborn, self.first_face_pending, self.reunion = None, False, False, None
