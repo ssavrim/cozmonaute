@@ -121,6 +121,15 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 self.reply(200, settings.snapshot())
             elif path == '/api/memory':
                 self.reply(200, robot.memory_view())
+            elif path == '/api/cube-bench':
+                self.reply(200, robot.bench_view())
+            elif path == '/api/cube-bench/export':
+                try:
+                    document, filename = robot.bench_export()
+                except RobotError as exc:
+                    return self.reply(500, {'error': str(exc)})
+                self.reply(200, json.dumps(document, ensure_ascii=False, allow_nan=False).encode(),
+                           'application/json', {'Content-Disposition': f'attachment; filename="{filename}"'})
             elif path == '/api/settings/wifi/networks':
                 self.reply(200, settings.wifi_networks())
             elif path == '/api/voices':
@@ -211,6 +220,14 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     if auto:
                         auto.set_ip(settings.robot_ip)
                     return self.reply(200, result)
+                elif path == '/api/cube-bench/start':
+                    return self.reply(200, robot.bench_start(data))
+                elif path == '/api/cube-bench/stop':
+                    return self.reply(200, robot.bench_stop())
+                elif path == '/api/cube-bench/reject':
+                    return self.reply(200, robot.bench_reject())
+                elif path == '/api/cube-bench/new':
+                    return self.reply(200, robot.bench_new_session())
                 elif path == '/api/memory/erase':
                     return self.reply(200, robot.memory_erase(data))
                 elif path == '/api/memory/sharing':

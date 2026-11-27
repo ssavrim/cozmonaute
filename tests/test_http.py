@@ -99,6 +99,49 @@ class HttpTests(unittest.TestCase):
         response.read()
         self.assertEqual(self.robot.actions, [])
 
+    def test_cube_bench_routes(self):
+        import time
+        from cozmonaute.banc_cubes import CubeBench
+        from cozmonaute.robot import RobotSession
+        from test_robot import FakeRobot
+        session = RobotSession()
+        self.addCleanup(session.close)
+        session.bench = CubeBench(Path(self.resources.name) / 'bancs')
+        session._bench_code_value = None
+        for name in ('bench_view', 'bench_start', 'bench_stop', 'bench_reject', 'bench_new_session', 'bench_export'):
+            setattr(self.robot, name, getattr(session, name))
+
+        def call(method, path, body=None, origin=None):
+            c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
+            headers = {'Host': f'127.0.0.1:{self.port}', 'Content-Type': 'application/json'}
+            if origin:
+                headers['Origin'] = origin
+            c.request(method, path, body=None if body is None else json.dumps(body), headers=headers)
+            r = c.getresponse(); data = r.read(); c.close()
+            return r.status, r.getheader('Content-Disposition'), data
+        status, _, body = call('GET', '/api/cube-bench')
+        self.assertEqual((status, json.loads(body)['enregistrement']), (200, False))
+        status, _, body = call('POST', '/api/cube-bench/start', {'geste': 'tape'})
+        self.assertEqual((status, json.loads(body)['error']), (400, 'Robot non connecté.'))
+        session.client, session.phase = FakeRobot(), 'connected'
+        session.state_at = time.monotonic()
+        session.cube_connections = {1: {'type': 'Block_LIGHTCUBE1', 'factory_id': 1}}
+        self.assertEqual(call('POST', '/api/cube-bench/start', {'geste': 'tape'}, 'https://example.com')[0], 403)
+        self.assertFalse(session.bench.recording)
+        status, _, body = call('POST', '/api/cube-bench/start', {'geste': 'tape', 'personne': 'A'})
+        self.assertEqual((status, json.loads(body)), (200, {'numero': 1}))
+        self.assertTrue(json.loads(call('GET', '/api/cube-bench')[2])['enregistrement'])
+        status, _, body = call('POST', '/api/cube-bench/stop', {})
+        self.assertEqual((status, json.loads(body)['seance']['total_essais']), (200, 1))
+        status, disposition, body = call('GET', '/api/cube-bench/export')
+        self.assertEqual(status, 200)
+        self.assertRegex(disposition, r'^attachment; filename="banc-cubes-[0-9a-f-]+\.json"$')
+        self.assertEqual(json.loads(body)['essais'][0]['personne'], 'A')
+        self.assertEqual(json.loads(call('POST', '/api/cube-bench/reject', {})[2]), {'numero': 1})
+        self.assertEqual(call('POST', '/api/cube-bench/reject', {})[0], 400)
+        status, _, body = call('POST', '/api/cube-bench/new', {})
+        self.assertEqual((status, json.loads(body)['seance']['total_essais']), (200, 0))
+
     def test_other_origin_and_host_rejected(self):
         self.assertEqual(self.request(f'127.0.0.1:{self.port}', 'https://example.com'), 403)
         self.assertEqual(self.request('example.com'), 403)
