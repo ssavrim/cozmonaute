@@ -16,7 +16,7 @@ from .humeurs import Humeurs, LABELS as MOOD_LABELS, MOODS
 from .memoire import Memoire, MemoryClosed
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
-from .reactions import battery_percent
+from .reactions import REACTIONS, battery_percent
 from .monde import CUBES, CubeWorld
 from .navigation import (NavigationRequest, NavigationRun, PoseSample, angle, charger_frame,
                          dock_reverse_command, plan_navigation, predock_goal, reason_message)
@@ -38,6 +38,7 @@ SITUATION_LABELS = {
     'too_close_scared': 'peur', 'too_close_wary': 'méfiance', 'too_close_annoyed': 'trop près',
     'cube_seen': 'un cube !', 'cube_ready': 'prêt', 'cube_pounce': 'coup de bras', 'cube_win': 'joie',
     'cube_sad': 'déception', 'cube_invite': 'tape le cube', 'cube_inspect': 'inspection', 'cube_lost': 'cube perdu',
+    'first_face': 'premier visage', 'reunion': 'retrouvailles', 'reunion_known': 'retrouvailles',
 }
 
 
@@ -152,6 +153,16 @@ class RobotSession:
         self.progress = progress if progress is not None else LocalProgress()
         # The robot's own memory (docs/specs/memoire.md): RAM only unless the app gives a folder.
         self.memoire = memoire if memoire is not None else Memoire()
+        # Its life (docs/use_cases/a-naissance-quotidien.md), read from the memory when it opens.
+        self.memory_opening = False         # the memory of this connection is being opened and read
+        self.life = None                    # {'naissance_a', 'nom'}, None until the memory was read
+        self.newborn = False                # no birth in the memory: companion mode starts with the birth
+        self.birth_sequence = None          # chosen once for this pending birth; kept through Stop/disconnection
+        self.birth_sequence_robot = None    # a different robot must get its own choice
+        self.pending_birth_sequences = {}   # robot serial -> story, until its birth completes or is erased
+        self.first_face_pending = False     # born, and no face seen yet
+        self.reunion = None                 # {'days', 'people', 'slow_wake'}: a long absence, until a face is met
+        self.lifecycle_variant = None       # what the current wake plays: 'wake', 'reunion' or 'birth'
         # Character moods (docs/specs/etats-personnage.md), saved in the memory.
         self.humeurs = Humeurs()
         self.mood_saved_at = 0.0
@@ -312,6 +323,7 @@ class RobotSession:
                 self._event('Connexion établie ; protection de bord demandée')
                 self.saved_cubes, self.saved_cubes_state = {}, 'reading'
                 threading.Thread(target=self._read_saved_cubes, args=(client,), daemon=True).start()
+                self.memory_opening = True
                 threading.Thread(target=self._open_memory, args=(client, generation), daemon=True).start()
                 if client.robot_status & (0x8 | 0x20):
                     self.pending_wake_after_put_down = True
@@ -336,6 +348,14 @@ class RobotSession:
                         self.client = None
 
     def _open_memory(self, client, generation):
+        try:
+            self._read_memory(client, generation)
+        finally:
+            with self.lock:
+                if self.connection_generation == generation:
+                    self.memory_opening = False
+
+    def _read_memory(self, client, generation):
         """Open this robot's memory outside the robot lock; a robot without a serial keeps none."""
         serial = getattr(client, 'serial_number', None)
         if type(serial) is not int or not 0 < serial < 2**32:
@@ -349,8 +369,11 @@ class RobotSession:
             states = self.memoire.load_states()
             places = {name: fact['valeur'] for name in CUBES for fact in self.memoire.facts(name[-5:].lower())
                       if fact['predicat'] == 'dernier_endroit'}
+            life = self.memoire.life() or {}
+            milestones = {m['type'] for m in self.memoire.milestones()}
+            people = set(self.memoire.people())
         except MemoryClosed:
-            states, places = None, {}
+            states, places, life, milestones, people = None, {}, None, set(), set()
         with self.lock:
             current = self.client is client and self.connection_generation == generation
             if current and states is not None:
@@ -358,8 +381,123 @@ class RobotSession:
                 self.mood_saved_at = time.monotonic()
             if current:
                 self._restore_world(places)
+            if current and life is not None:
+                self.birth_sequence_robot = serial
+                self.birth_sequence = self.pending_birth_sequences.get(serial)
+                self._restore_life(life, milestones, people)
         if not current:
             self.memoire.close(wait=False, token=token)
+
+    # --- Its life: birth, reunions, name (docs/use_cases/a-naissance-quotidien.md) ---
+
+    # VIE-10: after more than two days without a connection, the wake is slower and the first face a reunion.
+    REUNION_AFTER = 2 * 86400.0
+    # How long a wake waits for the memory of the connection before it plays the ordinary wake.
+    MEMORY_WAIT = 3.0
+    # The longest transition (the birth) and the cap on the others.
+    LIFECYCLE_MAX = {'birth': 24.0}
+    LIFECYCLE_DEFAULT_MAX = 10.0
+    NAME_MAX = 24
+
+    def _restore_life(self, life, milestones, people):
+        born = bool(life.get('naissance_a'))
+        self.life = {'naissance_a': life.get('naissance_a'), 'nom': life.get('nom')}
+        self.newborn = not born
+        self.first_face_pending = born and 'premier_visage' not in milestones
+        last = self.memoire.last_activity
+        away = self.memoire.clock() - last if born and last is not None else 0.0
+        if away >= self.REUNION_AFTER and not self.first_face_pending:
+            self.reunion = {'days': away / 86400, 'people': people, 'slow_wake': False}
+            self._event('Retrouvailles : {} jours sans se voir'.format(int(away // 86400)))
+        elif self.newborn:
+            self._event('Mémoire neuve : le mode compagnon commencera par la naissance de Cozmo')
+
+    def _wake_variant(self):
+        """What a wake plays: the birth (once per robot, in companion mode), a slow wake after a long absence,
+        or the ordinary wake."""
+        if self.newborn and self.companion_wanted and self.memoire.is_open:
+            if self.birth_sequence is None:
+                from .sequences import BIRTH_VARIANTS
+                self.birth_sequence = secrets.choice(tuple(BIRTH_VARIANTS))
+                self.pending_birth_sequences[self.birth_sequence_robot] = self.birth_sequence
+            return 'birth'
+        if self.reunion and not self.reunion['slow_wake']:
+            self.reunion['slow_wake'] = True
+            return 'reunion'
+        return 'wake'
+
+    def _record_birth(self):
+        """The birth played to its end: remember it (an interrupted birth is played again)."""
+        from .memoire import iso
+        self.newborn = False
+        self.first_face_pending = True
+        born = iso(self.memoire.clock())
+        self.life = dict(self.life or {'nom': None}, naissance_a=born)
+        try:
+            self.memoire.set_life(naissance_a=born)
+            self.memoire.record('naissance', data={'sequence': self.birth_sequence})
+            self.memoire.add_milestone('naissance', 'Premier éveil')
+        except MemoryClosed:
+            pass
+        self._event('Cozmo est né : donne-lui un nom et fais connaissance')
+        self.pending_birth_sequences.pop(self.birth_sequence_robot, None)
+
+    def _life_met(self, situation):
+        """A life reaction is played: the first face of its life, or a reunion."""
+        name = self.face_name if time.monotonic() - self.face_time < 2 else None
+        subject = self._person(name)
+        if situation == 'first_face':
+            self.first_face_pending = False
+            try:
+                self.memoire.add_milestone('premier_visage', 'Premier visage' + (' : ' + name if subject else ''),
+                                           subject=subject)
+            except MemoryClosed:
+                pass
+            return
+        reunion, self.reunion = self.reunion, None
+        self._mood_event('retrouvailles')
+        if reunion is not None:
+            self._remember('retrouvailles', subject=subject,
+                           data={'jours': round(reunion['days'], 1), 'reconnu': situation == 'reunion_known'})
+
+    INVITE_DAYS = 7
+
+    def _life_status(self):
+        """For the interface: its name, its birth, and whether to invite the person to name it and to meet."""
+        from .memoire import from_iso
+        life = self.life
+        if life is None:
+            return None
+        born = from_iso(life['naissance_a']) if life['naissance_a'] else None
+        registry = getattr(self.vision, 'registry', None)
+        labels = getattr(registry, 'labels', None)
+        known = len(labels) if isinstance(labels, dict) else None
+        recent = born is not None and self.memoire.clock() - born < self.INVITE_DAYS * 86400
+        return {'name': life['nom'], 'born_at': life['naissance_a'], 'newborn': self.newborn,
+                'first_face': self.first_face_pending, 'known_faces': known,
+                'invite': recent and (not life['nom'] or known == 0),
+                'reunion_days': round(self.reunion['days'], 1) if self.reunion else None}
+
+    def memory_name(self, data):
+        """Give Cozmo a name (or none), kept in the memory of this robot."""
+        name = data.get('nom')
+        if name is not None and not isinstance(name, str):
+            raise ValueError('Nom invalide.')
+        name = ' '.join(name.split()) if name else ''
+        if len(name) > self.NAME_MAX or not all(ch.isprintable() for ch in name):
+            raise ValueError('Un nom de 1 à {} caractères.'.format(self.NAME_MAX))
+        m = self.memoire
+        if not m.is_open:
+            raise ValueError('Connecte Cozmo pour lui donner un nom : chaque robot a le sien.')
+        try:
+            m.set_life(nom=name or None)
+            m.flush()
+        except MemoryClosed as exc:
+            raise ValueError('Mémoire fermée : reconnecte Cozmo.') from exc
+        with self.lock:
+            self.life = dict(self.life or {'naissance_a': None}, nom=name or None)
+        self._event('Cozmo s’appelle maintenant ' + name if name else 'Cozmo n’a plus de nom')
+        return self.memory_view()
 
     def _read_saved_cubes(self, client):
         """Read the saved cube IDs once per connection; failure only loses the preference."""
@@ -573,15 +711,20 @@ class RobotSession:
         from .memoire import EVENT_LABELS, PERSON_PREFIX, is_person, names_shared
         m = self.memoire
         view = {**m.snapshot(), 'souvenirs': [], 'personnes': [], 'partage_noms': False,
-                'partage_possible': m.root is not None}
+                'partage_possible': m.root is not None, 'vie': None, 'jalons': []}
         if m.root is not None:
             view['partage_noms'] = names_shared(m.root)
         if not m.is_open:
             return view
         try:
             events, people = m.events(limit=self.MEMORY_VIEW_LIMIT), m.people()
+            life, milestones = m.life(), m.milestones()
         except MemoryClosed:
             return view
+        view['vie'] = {'naissance_a': life['naissance_a'], 'nom': life['nom']} if life else \
+            {'naissance_a': None, 'nom': None}
+        view['jalons'] = [{'date': j['a'], 'type': j['type'], 'texte': j['texte']}
+                          for j in milestones[-self.MEMORY_VIEW_LIMIT:]][::-1]
         name = lambda subject: subject[len(PERSON_PREFIX):] if is_person(subject) else None
         view['souvenirs'] = [{'date': e['a'], 'type': e['type'], 'libelle': EVENT_LABELS.get(e['type'], e['type']),
                               'sujet': e['sujet'], 'personne': name(e['sujet']), 'donnees': e['donnees']}
@@ -608,6 +751,16 @@ class RobotSession:
             before = datetime.datetime.combine(day, datetime.time()).timestamp()
         elif scope != 'tout':
             raise ValueError('Portée inconnue.')
+        if scope == 'tout':
+            with self.lock:
+                # Cancel the old birth before queuing the erase. Its worker must not write a new birth afterwards,
+                # and another wake during the erase must remain ordinary until the next connection.
+                self.newborn = self.first_face_pending = False
+                self.birth_sequence = None
+                self.pending_birth_sequences.pop(self.birth_sequence_robot, None)
+                self.reunion = None
+                if self.lifecycle == 'waking':
+                    self._cancel_lifecycle()
         try:
             m.erase(scope, subject=subject, before=before)
         except MemoryClosed as exc:
@@ -618,6 +771,10 @@ class RobotSession:
                 self.humeurs.reset()
                 self._reset_world()
                 self.presence = None
+                # Born again at the next connection (I3), not in the middle of this one.
+                self.life = {'naissance_a': None, 'nom': None}
+                self.newborn = self.first_face_pending = False
+                self.reunion = None
             self._event('Mémoire effacée : Cozmo repartira de sa naissance')
         else:
             self._event('Mémoire : ' + ('souvenirs d’une personne effacés' if scope == 'personne'
@@ -872,6 +1029,7 @@ class RobotSession:
             except Exception:
                 pass
         self.lifecycle = 'awake'
+        self.lifecycle_variant = None
         if reason:
             self._event(reason)
 
@@ -894,24 +1052,37 @@ class RobotSession:
         worker.start()
 
     def _run_lifecycle(self, kind, client, generation, disconnect_after):
+        variant = clip_kind = kind
         try:
-            clip = self.media.lifecycle_clip(kind)
-            try:
-                voice = self.media.lifecycle_audio(kind)
-            except (ValueError, OSError):
-                voice = []
-            deadline = time.monotonic() + 3.0
+            start = time.monotonic()
+            deadline, memory_deadline = start + 3.0, start + self.MEMORY_WAIT
             while True:
                 with self.lock:
                     if self.client is not client or self.lifecycle_generation != generation:
                         return
                     fresh = self.state_at is not None and time.monotonic() - self.state_at < self.TELEMETRY_TIMEOUT
-                    if fresh:
+                    # A wake waits (briefly) for the memory: it decides between birth, reunion and wake.
+                    reading = kind == 'wake' and self.memory_opening and time.monotonic() < memory_deadline
+                    if fresh and not reading:
+                        if kind == 'wake':
+                            variant = self._wake_variant()
+                            if variant == 'birth':
+                                from .sequences import BIRTH_VARIANTS
+                                self._event('Naissance : ' + BIRTH_VARIANTS[self.birth_sequence][1])
+                            elif variant == 'reunion':
+                                self._event('Réveil lent après une longue absence')
+                        clip_kind = 'birth:' + self.birth_sequence if variant == 'birth' else variant
+                        self.lifecycle_variant = variant
                         break
-                    if client.conn.state != client.conn.CONNECTED or time.monotonic() >= deadline:
+                    if not fresh and (client.conn.state != client.conn.CONNECTED or time.monotonic() >= deadline):
                         raise RobotError('Télémétrie indisponible pendant la transition.')
                 if self.closed.wait(.05):
                     return
+            clip = self.media.lifecycle_clip(clip_kind)
+            try:
+                voice = self.media.lifecycle_audio(clip_kind)
+            except (ValueError, OSError):
+                voice = []
             with self.lock:
                 if self.client is not client or self.lifecycle_generation != generation:
                     return
@@ -929,7 +1100,8 @@ class RobotSession:
                     for index, packet in enumerate(voice[:len(queue.audio_queue)]):
                         queue.audio_queue[index] = packet
             # PyCozmo queues frames at 30 Hz; allow the final frames to reach the robot.
-            duration = min(10.0, max(clip.keyframes) / 1000.0 + 1.0)
+            duration = min(self.LIFECYCLE_MAX.get(variant, self.LIFECYCLE_DEFAULT_MAX),
+                           max(clip.keyframes) / 1000.0 + 1.0)
             deadline = time.monotonic() + duration
             while time.monotonic() < deadline:
                 if self.closed.wait(.1):
@@ -946,7 +1118,10 @@ class RobotSession:
                 if kind == 'wake':
                     client.enable_procedural_face(True)
                     self.lifecycle = 'awake'
-                    self._event('Cozmo est réveillé')
+                    if variant == 'birth':
+                        self._record_birth()
+                    else:
+                        self._event('Cozmo est réveillé')
                 else:
                     self.lifecycle = 'asleep'
                     self._event('Cozmo dort')
@@ -2076,6 +2251,8 @@ class RobotSession:
             result = {'phase': self.phase, 'error': self.error, 'telemetry': None,
                       'navigation': self.navigation.snapshot(),
                       'lifecycle': self.lifecycle,
+                      'lifecycle_variant': self.lifecycle_variant if self.lifecycle == 'waking' else None,
+                      'life': self._life_status(),
                       'voice_variant': self.voice_variant,
                       'volume_percent': self.volume_percent,
                       'game': {**self.game.snapshot(), 'light_error': self.game_light_error},
@@ -3034,7 +3211,8 @@ class RobotSession:
 
     def _enable_companion(self, c, resumed=False):
         self.companion_wanted = True
-        if self.lifecycle == 'asleep':
+        if self.lifecycle == 'asleep' or (self.lifecycle == 'awake' and self.newborn and self.memoire.is_open):
+            # Asleep: wake up. Never born in this memory: companion mode starts with the birth (the wake decides).
             self._start_lifecycle('wake', c)
         if not self.vision:
             try:
@@ -3168,7 +3346,11 @@ class RobotSession:
             charger_for=now - self.charger_since if self.charger_since is not None else None,
             can_explore=self.companion_explore and self.companion_wheels,
             can_find_charger=self.media.originals() is not None,
-            mood=self.humeurs.values(), mood_cause={name: self.humeurs.cause(name) for name in MOODS})
+            mood=self.humeurs.values(), mood_cause={name: self.humeurs.cause(name) for name in MOODS},
+            first_face=self.first_face_pending,
+            reunion_days=self.reunion['days'] if self.reunion else 0.0,
+            reunion_known=bool(self.reunion and self.face_name and now - self.face_time < 2
+                               and self._person(self.face_name) in self.reunion['people']))
 
     def _brain_tick(self, now):
         c = self.client
@@ -3251,6 +3433,10 @@ class RobotSession:
             return
         head = math.degrees(getattr(getattr(client, 'head_angle', None), 'radians', 0.0))
         name, fallback, phrase = choose(situation, self._trigger_lib(), head)
+        if situation in ('first_face', 'reunion', 'reunion_known'):
+            if phrase and '{nom}' in phrase:
+                phrase = phrase.format(nom=self.face_name) if self.face_name else REACTIONS['reunion'].phrase
+            self._life_met(situation)
         self.companion_busy_until = now + 1.0       # until the clip is ready
         generation = self.brain_generation
         urgent = situation in self.URGENT_REACTIONS
@@ -3639,6 +3825,15 @@ class RobotSession:
                 if not self.vision:
                     raise ValueError('Activez la détection de visage.')
                 self.vision.enroll(data.get('name'))
+                # Making acquaintance (B3): a person Cozmo now knows, in its life journal too.
+                person = self._person(data.get('name'))
+                if person and self.memoire.is_open:
+                    try:
+                        self.memoire.record('personne_connue', subject=person)
+                        self.memoire.add_milestone('personne', 'Fait connaissance avec ' + data['name'].strip(),
+                                                   subject=person)
+                    except (MemoryClosed, ValueError):
+                        pass
             elif action == 'clear_faces':
                 if not self.vision:
                     raise ValueError('Activez la détection de visage.')
@@ -3976,6 +4171,9 @@ class RobotSession:
             self.last_face_seen_at = 0
             self.last_face_event_at = 0
             self.motion_at = self.poked_at = 0
+            self.memory_opening = False
+            self.life, self.newborn, self.first_face_pending, self.reunion = None, False, False, None
+            self.lifecycle_variant = None
         if c:
             try:
                 if c.conn.state == c.conn.CONNECTED:

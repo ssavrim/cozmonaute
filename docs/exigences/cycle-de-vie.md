@@ -7,13 +7,13 @@
 À la première connexion d'un robot sans mémoire, Cozmonaute doit jouer la naissance, et ne plus la jouer ensuite pour
 ce robot, sauf après un effacement complet.
 - Cas : A1, I3 · Priorité : P2 · Vérification : T
-- Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : —
+- Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : [memoire](../specs/memoire.md#vie--naissance-retrouvailles-nom)
 
 ### VIE-02 — Déroulé de la naissance
 La naissance doit enchaîner : écran éteint, ouverture lente des yeux, clignements, découverte de la tête puis du bras,
 regard autour, sursaut puis curiosité au premier visage ; sans roues.
 - Cas : A1, H1 · Priorité : P2 · Vérification : R
-- Faisabilité : F ([regard](../faisabilite/regard.md)) · Spec : —
+- Faisabilité : F ([regard](../faisabilite/regard.md)) · Spec : [memoire](../specs/memoire.md#vie--naissance-retrouvailles-nom)
 
 ### VIE-03 — Âge et stades
 Cozmonaute doit tenir l'âge depuis la naissance et trois stades (bébé, enfant, adulte) dont le passage exige une durée
@@ -60,7 +60,7 @@ la voit.
 Après plus de 2 jours sans connexion, le réveil doit être plus lent puis suivi d'une joie marquée en reconnaissant une
 personne, sans reproche.
 - Cas : A3, K5 · Priorité : P2 · Vérification : T
-- Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : —
+- Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : [memoire](../specs/memoire.md#vie--naissance-retrouvailles-nom)
 
 ### VIE-11 — Absence sans dégradation
 Pendant une absence, rien ne doit se dégrader au-delà des valeurs neutres : humeurs revenues à zéro, besoins remis à un

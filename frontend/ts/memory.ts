@@ -1,4 +1,5 @@
-// Réglages, onglet Mémoire (docs/specs/memoire.md) : derniers souvenirs, partage des noms avec l'assistant, effacement.
+// Réglages, onglet Mémoire (docs/specs/memoire.md) : son nom, son journal de vie, derniers souvenirs, partage des noms
+// avec l'assistant, effacement.
 (() => {
   interface Souvenir {
     date: string;
@@ -16,11 +17,13 @@
     personnes: {sujet: string; nom: string}[];
     partage_noms: boolean;
     partage_possible: boolean;
+    vie?: {naissance_a: string | null; nom: string | null} | null;
+    jalons?: {date: string; type: string; texte: string}[];
   }
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const button = (id: string) => $<HTMLButtonElement>(id);
   const panel = $('settings-panel-memory');
-  let view: MemoryView | null = null, busy = false;
+  let view: MemoryView | null = null, busy = false, nameEdited = false;
   async function api(path: string, body?: unknown): Promise<MemoryView> {
     const response = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     const result = await response.json();
@@ -56,6 +59,23 @@
       return item;
     }));
     list.hidden = !next.souvenirs.length;
+    const life = next.vie, name = $<HTMLInputElement>('memory-name');
+    $('memory-born').textContent = !open ? 'Connecte Cozmo pour lui donner un nom.'
+      : life?.naissance_a ? `${life.nom || 'Cozmo'} est né le ${new Date(life.naissance_a).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'})}.`
+      : 'Pas encore né : sa naissance se joue la première fois que le mode compagnon s’active avec lui.';
+    if (document.activeElement !== name && !nameEdited) name.value = life?.nom ?? '';
+    name.disabled = busy || !open;
+    button('memory-name-save').disabled = busy || !open;
+    const milestones = next.jalons ?? [];
+    $('memory-milestones').replaceChildren(...milestones.map(j => {
+      const item = document.createElement('li'), label = document.createElement('span'), info = document.createElement('small');
+      label.textContent = j.texte;
+      info.textContent = when(j.date);
+      item.append(label, info);
+      return item;
+    }));
+    $('memory-milestones').hidden = !milestones.length;
+    $('memory-milestones-empty').hidden = !!milestones.length;
     const share = $<HTMLInputElement>('memory-share-names');
     share.checked = next.partage_noms;
     share.disabled = busy || !next.partage_possible;
@@ -77,10 +97,10 @@
     try { render(await api('/api/memory')); }
     catch (error) { $('memory-status').textContent = (error as Error).message; }
   }
-  async function act(path: string, body: unknown, done: string) {
+  async function act(path: string, body: unknown, done: string, status = 'memory-erase-status') {
     busy = true; if (view) render(view);
-    try { render(await api(path, body)); $('memory-erase-status').textContent = done; }
-    catch (error) { $('memory-erase-status').textContent = (error as Error).message; }
+    try { render(await api(path, body)); $(status).textContent = done; }
+    catch (error) { $(status).textContent = (error as Error).message; }
     finally { busy = false; if (view) render(view); }
   }
   $<HTMLInputElement>('memory-share-names').onchange = () => {
@@ -88,6 +108,13 @@
     act('/api/memory/sharing', {noms: shared}, shared ? 'L’assistant verra les noms des personnes.' : 'L’assistant ne verra plus les noms : personne 1, personne 2…');
   };
   $<HTMLInputElement>('memory-before').oninput = () => { if (view) render(view); };
+  $<HTMLInputElement>('memory-name').oninput = () => { nameEdited = true; };
+  button('memory-name-save').onclick = async () => {
+    const name = $<HTMLInputElement>('memory-name').value.trim();
+    nameEdited = false;
+    await act('/api/memory/name', {nom: name}, name ? `Il s’appelle maintenant ${name}.` : 'Il n’a plus de nom : il redevient Cozmo.',
+      'memory-name-status');
+  };
   button('memory-erase-person').onclick = () => {
     const person = $<HTMLSelectElement>('memory-person'), name = person.selectedOptions[0]?.textContent ?? '';
     if (!person.value || !confirm(`Effacer tout ce que Cozmo sait de ${name} ? Son visage enregistré reste.`)) return;

@@ -50,6 +50,16 @@ REACTIONS = {
     'face_track': Reaction(('InteractWithFacesInitialUnnamed', 'InteractWithFaceTrackingIdle'), 'rea:curieux', None),
     'face_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue ?',
                           speak=('On joue ?', 'Tape-m’en cinq !'), vary=True),
+    # Life (docs/use_cases/a-naissance-quotidien.md): always our own sequences, the same with or without a catalog.
+    # The very first face after the birth: a start, then a long curious stare; a newborn does not talk yet.
+    'first_face': Reaction((), 'rea:sursaut', None),
+    # The first face after days without the robot: marked joy and a wish to play; never a reproach.
+    'reunion': Reaction((), 'rea:joie', 'Te revoilà !',
+                        speak=('Te revoilà ! On joue ?', 'Youpi, te revoilà ! On joue ?', 'Coucou ! On joue ?')),
+    # Someone it remembers: stronger joy, with the name ({nom} is filled in by the session).
+    'reunion_known': Reaction((), 'rea:joie_forte', 'Te revoilà !',
+                              speak=('{nom} ! Te revoilà ! On joue ?', 'Youpi, {nom} est là ! On joue ?',
+                                     'Coucou {nom} ! On joue ensemble ?')),
     # Someone was here a moment ago and left: ask for attention.
     'attention': Reaction(('NothingToDoBoredEvent', 'ComeHere_SearchForFace', 'LookInPlaceForFacesBodyPause'),
                           'rea:curieux', 'Hé ho !', speak=('Hé ho !', 'Tu es où ?', 'Coucou, tu reviens jouer ?'),

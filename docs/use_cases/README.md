@@ -29,9 +29,9 @@ s'appliquent partout : tout mouvement passe par la protection commune
 | # | Cas | Statut | Étape |
 |---|-----|--------|-------|
 | **A** | **[Naissance et vie quotidienne](a-naissance-quotidien.md)** | | |
-| A1 | Premier éveil | nouveau | 4 |
+| A1 | Premier éveil | partiel | 4 |
 | A2 | Réveil de tous les jours | partiel | 1 |
-| A3 | Retrouvailles après une longue absence | nouveau | 3 |
+| A3 | Retrouvailles après une longue absence | partiel | 3 |
 | A4 | Fatigue et sommeil | existe | 1 |
 | **B** | **[Personnes](b-personnes.md)** | | |
 | B1 | Un visage connu : curieux et enjoué | partiel | 4 |
@@ -77,7 +77,7 @@ s'appliquent partout : tout mouvement passe par la protection commune
 | **I** | **[Mémoire et assistant](i-memoire-assistant.md)** | | |
 | I1 | Se souvenir de ce qu'on a fait ensemble | nouveau | 3 |
 | I2 | Interroger la mémoire de Cozmo avec un assistant | nouveau | 3 |
-| I3 | Faire oublier, faire renaître | nouveau | 3 |
+| I3 | Faire oublier, faire renaître | partiel | 3 |
 | I4 | Demander une séquence à l'assistant | existe | — |
 | I5 | Rencontrer un autre Cozmo | nouveau | exploratoire |
 | **J** | **[Sécurité visible](j-securite.md)** | | |

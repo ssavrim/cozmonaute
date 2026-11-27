@@ -82,6 +82,28 @@ setImmediate(async () => {
   assert.equal(element('world-cube2').textContent, 'Pas encore vu');
   assert.equal(element('world-cube2-why').textContent, '', 'rien à expliquer pour un cube jamais vu');
   assert.equal(element('world-cube3').textContent, '—', 'un cube absent de l’état reste sans réponse');
+  // Sa vie : la naissance, son nom, l'invitation à faire connaissance.
+  vm.runInContext(`renderHero({phase:'connected', lifecycle:'waking', lifecycle_variant:'birth', life:{name:null, newborn:true}})`, context);
+  assert.equal(element('hero-title').textContent, 'Cozmo vient au monde…');
+  assert.equal(element('hero-action').disabled, true, 'rien à lancer pendant la naissance ; Arrêt reste disponible');
+  vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', telemetry:{status:0, battery_voltage:4}, companion:{enabled:false},
+    life:{name:null, newborn:true}})`, context);
+  assert.equal(element('welcome-message').textContent, 'Active le mode compagnon : il vivra sa naissance.');
+  const born = {name:null, born_at:'2026-11-27T10:00:00.000Z', newborn:false, first_face:true, known_faces:0, invite:true, reunion_days:null};
+  vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', telemetry:{status:0, battery_voltage:4}, companion:{enabled:true}, life:${JSON.stringify(born)}})`, context);
+  assert.equal(element('hero-action').textContent, 'Lui donner un nom', 'après la naissance, l’accueil invite à le nommer');
+  vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', telemetry:{status:0, battery_voltage:4}, companion:{enabled:true}, life:${JSON.stringify({...born, name:'Pixel'})}})`, context);
+  assert.equal(element('hero-title').textContent, 'Pixel est en mode compagnon', 'son nom remplace « Cozmo »');
+  assert.equal(element('hero-action').textContent, 'Faire connaissance');
+  vm.runInContext(`renderLife({phase:'connected', life:${JSON.stringify({...born, name:'Pixel'})}})`, context);
+  assert.equal(element('life-invite').hidden, false);
+  assert.equal(element('life-invite-name').hidden, true, 'déjà nommé : seule la rencontre reste proposée');
+  assert.equal(element('senses-title').textContent, 'Ce que Pixel ressent');
+  assert.equal(element('sense-birth').textContent, 'Le 27 novembre 2026');
+  element('life-name').value = '  Nougat ';
+  await element('life-name-save').onclick();
+  const naming = calls.find(([url]) => url === '/api/memory/name');
+  assert.equal(JSON.parse(naming[1].body).nom, 'Nougat');
   vm.runInContext("renderHero({phase:'lost'})", context);
   const beforeConnect = calls.filter(([url]) => url === '/api/connect').length;
   const firstConnect = element('hero-action').onclick();
