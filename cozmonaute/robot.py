@@ -643,6 +643,7 @@ class RobotSession:
 
     # Gone back for a low battery this soon after leaving the charger: the next stay is longer (brain.WEAK_*).
     QUICK_RETURN = 600.0
+    SHORT_STAY = 30.0
     # Off the charger, the voltage the companion decides on is the median of the last samples: an animation or the
     # wheels make it dip for a few seconds (3.73 V at rest, 3.70 V during an animation on 2026-11-27, lower while
     # driving). Provisional values, to be measured during the validation.
@@ -676,6 +677,8 @@ class RobotSession:
         self.departure = {'at': at, 'stay_s': stay, 'seen': self.charge_seen, 'finished': finished,
                           'weak': self.weak_stay, 'voltages': {}, 'low_return': None}
         self.charger_since = None
+        # A brief contact (the charger touched while docking) is not the longer charge that was due.
+        self.weak_return_pending = self.weak_stay and stay < self.SHORT_STAY
         self.charge_seen, self.charge_ended_at, self.weak_stay = False, None, False
         self._event('Chargeur quitté après {} sur le chargeur ({})'.format(
             duration(stay), 'charge terminée' if finished else 'encore en charge' if self.departure['seen']
