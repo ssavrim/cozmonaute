@@ -21,6 +21,13 @@ Life (docs/use_cases/a-naissance-quotidien.md): just after its birth, the first 
 then stare (``first_face``); after days without the robot, the first face is met with marked joy, stronger for
 someone it remembers, followed by a wish to play (``reunion``). Never a reproach for the absence.
 
+People (docs/use_cases/b-personnes.md): someone recognized is greeted by name once per visit, curious and playful,
+reminded of the last game played together, more reserved when calm is low; with several people, each one is greeted
+once, the best known first. Once at least one face is recorded, a face it does not recognize makes it shy: it keeps its
+distance and glances at the person now and then, and after a few calm glances in the same visit it trusts them and
+meets them as a friend. That trust lives only in this object and is forgotten when the visit ends. With nobody
+recorded (``known_people`` 0), every face is met as before.
+
 Moods (``Observation.mood``, docs/specs/etats-personnage.md) tilt the choices: weights of the
 variants, delays, hesitation before a wheel activity, calming down after being over-solicited.
 With every mood at 0 (or none given), every factor is exactly 1 and the decisions are unchanged.
@@ -66,6 +73,9 @@ class Observation:
     first_face: bool = False           # born, and no face seen yet
     reunion_days: float = 0.0          # days without the robot before this connection, until someone is met
     reunion_known: bool = False        # the face in view is someone remembered from before the absence
+    faces: int = 0                     # how many faces are in view
+    known_people: int = 0              # people whose face is recorded: an unrecognized face is a stranger only then
+    people: tuple = ()                 # people recognized in view, best known first: (name, past visits, last game)
 
 
 @dataclass
@@ -148,6 +158,24 @@ class CompanionBrain:
     # Reunion: a moment for the face to be recognized, then the invitation to play comes this long after the joy.
     REUNION_NAME_WAIT = 1.5
     REUNION_PLAY_AFTER = 12.0
+    # People (docs/use_cases/b-personnes.md). A visit ends after this long without any face, as in RobotSession.
+    VISIT_GAP = 60.0
+    # Someone it knows, greeted by name once per visit: a greeting or an invitation to play.
+    KNOWN_MODES = (('greet', .5), ('play', .5))
+    KNOWN_PLAY = 1.3                   # later meetings in the visit: play a little more likely
+    FAMILIAR_VISITS = 5                # past visits from which it knows someone well
+    FAMILIAR_PLAY = 1.5                # and invites them to play more often
+    KNOWN_RESERVED_BELOW = -.3         # calm lower than this: a quiet greeting, no invitation
+    # A face it does not recognize, once someone is known: a moment to recognize it, then shy glances (no approach,
+    # no game). TAME_AFTER calm glances in the same visit, one more for a low confidence and one for a low calm, and it
+    # trusts the person; coming too close takes one glance back. Someone known recognized this recently makes an
+    # unrecognized face probably theirs (recognition flickers), and a newcomer less scary.
+    STRANGER_WAIT = 1.5
+    STRANGER_COOLDOWN = 15.0
+    TAME_AFTER = 3
+    WARY_BELOW = -.3
+    KNOWN_HOLD = 30.0
+    STRANGER_CLOSE = {'scared': 1.5, 'annoyed': .5}
 
     def __init__(self, rng=None, battery_low=None, battery_critical=None):
         self.rng = rng or random.Random()
@@ -173,6 +201,9 @@ class CompanionBrain:
         self.agitated = False
         self.reunion_face_since = None     # a face in view during a pending reunion, since then
         self.play_wish = False             # after a reunion: the next face meeting is an invitation to play
+        self.visit = None                  # the people of the current visit (greeted, trust of a stranger), RAM only
+        self.last_visit = None             # the visit that just ended
+        self.face_since = None             # a face continuously in view since then
 
     def start(self, now):
         self.__init__(self.rng, self.battery_low, self.battery_critical)
@@ -240,6 +271,7 @@ class CompanionBrain:
             return None
         if obs.first_face:
             self._met(now)
+            self._greeted(obs)
             self.memory.last['too_close'] = now       # the start is the reaction to this face
             self._set('reacting', 'Mon tout premier visage !')
             return stop_wheels + [('react', 'first_face'), ('track_face', self.TRACK_MAX)]
@@ -251,6 +283,8 @@ class CompanionBrain:
             self._set('interacting', 'Visage détecté')
             return stop_wheels                        # a moment to recognize who it is
         self._met(now)
+        if obs.reunion_known:
+            self._greeted(obs)
         self.memory.last['greet'] = now - self.GREETING_COOLDOWN + self.REUNION_PLAY_AFTER
         self.memory.last.pop('cube_seen', None)       # a cube in view: play at once
         self.play_wish = True
@@ -264,6 +298,126 @@ class CompanionBrain:
         self.reunion_face_since = None
         self.sleep_ready_at = now + self.SLEEP_AFTER
         self.next_explore_at = max(self.next_explore_at, now + self.rng.uniform(20.0, 40.0))
+
+    # --- People (docs/use_cases/b-personnes.md) ---------------------------------
+
+    def _track_visit(self, obs, now):
+        """Who is met during this visit, and how far a stranger is trusted; forgotten once the visit ends."""
+        if self.visit is not None and now - self.visit['last'] > self.VISIT_GAP:
+            self.last_visit, self.visit = self.visit, None
+        if not obs.face:
+            self.face_since = None
+            return
+        if self.face_since is None:
+            self.face_since = now
+        if self.visit is None:
+            self.visit, self.last_visit = self._new_visit(now), None
+        self.visit['last'] = now
+        if obs.people:
+            self.visit['known_at'] = now
+
+    @staticmethod
+    def _new_visit(now):
+        return {'last': now, 'greeted': set(), 'known_at': None, 'calm': 0, 'shy': 0, 'tamed': False}
+
+    def _greeted(self, obs):
+        """A life reaction met the person in view: no second greeting by name in this visit."""
+        if self.visit is not None and obs.people:
+            self.visit['greeted'].add(obs.people[0][0])
+
+    def _stranger(self, obs, now, waited=True):
+        """A face it does not recognize, while someone is known and nobody known was recognized lately."""
+        v = self.visit
+        return (v is not None and obs.face and obs.known_people > 0 and not obs.people and not v['tamed']
+                and (v['known_at'] is None or now - v['known_at'] > self.KNOWN_HOLD)
+                and (not waited or now - self.face_since >= self.STRANGER_WAIT))
+
+    def _left_shy(self):
+        """The person who just left was a stranger it did not trust yet: no calling them back."""
+        v = self.visit or self.last_visit
+        return bool(v and v['shy'] and not v['tamed'] and v['known_at'] is None)
+
+    def _tame_needed(self, obs):
+        return (self.TAME_AFTER + (self._mood(obs, 'confiance') < self.WARY_BELOW)
+                + (self._mood(obs, 'calme') < self.WARY_BELOW))
+
+    def _people(self, obs, now, stop_wheels):
+        """Someone known not yet greeted in this visit, or a stranger; None to meet the face as usual."""
+        if self.visit is None:
+            return None
+        for name, visits, game in obs.people:
+            if name not in self.visit['greeted']:
+                return self._greet_known(obs, now, stop_wheels, name, visits, game)
+        if obs.people or not self._stranger(obs, now, waited=False):
+            return None
+        if not self._stranger(obs, now):
+            return stop_wheels                        # a moment to recognize who it is
+        return self._stranger_meeting(obs, now, stop_wheels)
+
+    def _greet_known(self, obs, now, stop_wheels, name, visits, game):
+        """B1: curious and playful, by name; the last game played together; quiet when calm is low."""
+        self.visit['greeted'].add(name)
+        self.memory.last['greet'] = now
+        well = visits >= self.FAMILIAR_VISITS
+        who = ('Je connais bien ' if well else 'Je connais ') + name
+        words = {'nom': name}
+        lead = stop_wheels + [('turn_to_face',)]
+        if self._mood(obs, 'calme') < self.KNOWN_RESERVED_BELOW:
+            self.last_face_mode = 'greet'
+            self._set('interacting', who + ', mais j’ai besoin de calme' + self._why(obs, 'calme'))
+            return lead + [('react', 'face_known_calm', words)]
+        if self.play_wish:
+            self.play_wish, mode = False, 'play'
+        else:
+            mode = self._choose(self.KNOWN_MODES, None,
+                                {'play': (1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'))
+                                 * (self.FAMILIAR_PLAY if well else 1.0),
+                                 'greet': 1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite')})
+        self.last_face_mode = mode
+        if mode == 'play' and game:
+            self._set('interacting', '{} : on rejoue au {} ?'.format(who, game))
+            return lead + [('react', 'face_known_replay', dict(words, jeu=game))]
+        if mode == 'play':
+            self._set('interacting', who + ' : on joue ?')
+            return lead + [('react', 'face_known_play', words)]
+        self._set('interacting', who + ' : coucou !')
+        return lead + [('react', 'face_known', words)]
+
+    def _stranger_meeting(self, obs, now, stop_wheels):
+        """B2: shy glances from where it stands, then trust after enough calm ones in this visit."""
+        v = self.visit
+        if not self._ready('stranger', now, self.STRANGER_COOLDOWN):
+            return []                                 # keeps its distance: no greeting, no approach, no game
+        needed = self._tame_needed(obs)
+        if v['calm'] >= needed:
+            v['tamed'] = True
+            self.memory.last['greet'] = now
+            self.last_face_mode = 'greet'
+            self._set('interacting', 'Je commence à te faire confiance')
+            return stop_wheels + [('turn_to_face',), ('react', 'face_greet')]
+        v['calm'] += 1
+        v['shy'] += 1
+        why = (self._why(obs, 'calme') if self._mood(obs, 'calme') < self.WARY_BELOW
+               else self._why(obs, 'confiance') if self._mood(obs, 'confiance') < self.WARY_BELOW else '')
+        self._set('reacting', ('Je m’habitue à toi…' if v['calm'] >= needed else 'Je ne te connais pas encore…') + why)
+        return stop_wheels + [('react', 'stranger_shy')]
+
+    def studying(self, now):
+        """B3: the person asked to be recorded; RobotSession stages it."""
+        self._set('reacting', 'J’apprends ton visage…')
+
+    def study_failed(self):
+        self._set('reacting', 'Je n’ai pas bien vu ton visage')
+
+    def acquainted(self, now, name):
+        """B3: the face is recorded; the joy is the greeting of this visit."""
+        if self.visit is None:
+            self.visit = self._new_visit(now)
+        self.visit['greeted'].add(name)
+        self.visit['known_at'] = now
+        self.memory.last['greet'] = now
+        self._met(now)
+        self._set('reacting', 'Enchanté, {} ! Maintenant je te connais'.format(name))
 
     def _interactions(self, obs, now, stop_wheels):
         """Touch, cube, face and motion reactions; None when nothing happened."""
@@ -296,12 +450,17 @@ class CompanionBrain:
             return stop_wheels + [('react', reaction)]
         if obs.face_close and self._ready('too_close', now, self.CLOSE_COOLDOWN):
             self.last_face_at = now
-            mode = self._choose(self.CLOSE_MODES, self.last_close_mode,
-                                {'annoyed': 1 - self.MOOD_WEIGHT * self._mood(obs, 'calme'),
-                                 'wary': 1 - self.MOOD_WEIGHT * self._mood(obs, 'confiance')})
+            factors = {'annoyed': 1 - self.MOOD_WEIGHT * self._mood(obs, 'calme'),
+                       'wary': 1 - self.MOOD_WEIGHT * self._mood(obs, 'confiance')}
+            stranger = self._stranger(obs, now)
+            if stranger:
+                # Someone it does not know yet: rather scared than annoyed, and a step back in its trust.
+                factors = {m: factors.get(m, 1.0) * self.STRANGER_CLOSE.get(m, 1.0) for m, _ in self.CLOSE_MODES}
+                self.visit['calm'] = max(0, self.visit['calm'] - 1)
+            mode = self._choose(self.CLOSE_MODES, self.last_close_mode, factors)
             self.last_close_mode = mode
             self.memory.last['greet'] = now           # no greeting on top of it
-            self._set('reacting', 'Trop près !')
+            self._set('reacting', 'Trop près ! Je ne te connais pas encore' if stranger else 'Trop près !')
             actions = stop_wheels + [('react', 'too_close_' + mode)]
             if mode == 'scared' and obs.wheels_allowed and not obs.on_charger:
                 actions.append(('back_away',))
@@ -309,10 +468,15 @@ class CompanionBrain:
         if obs.face:
             self.last_face_at = now
             self.search_attempts = self.attention_calls = 0
+            meeting = self._people(obs, now, stop_wheels)
+            if meeting is not None:
+                return meeting
             self._set('interacting', 'Visage détecté')
             if self._ready('greet', now, self.GREETING_COOLDOWN):
                 mode = self._face_mode(obs)
                 if mode == 'track':
+                    if obs.faces >= 2 and obs.people:
+                        self._set('interacting', 'Je regarde surtout ' + obs.people[0][0])
                     return stop_wheels + [('react', 'face_track'),
                                           ('track_face', self.rng.uniform(self.TRACK_MIN, self.TRACK_MAX))]
                 if mode == 'play':
@@ -342,7 +506,8 @@ class CompanionBrain:
             self.last_face_mode = 'play'
             return 'play'
         mode = self._choose(self.FACE_MODES, self.last_face_mode,
-                            {'play': 1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'),
+                            {'play': (1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'))
+                             * (self.KNOWN_PLAY if obs.people else 1.0),
                              'greet': 1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite')})
         self.last_face_mode = mode
         return mode
@@ -354,6 +519,7 @@ class CompanionBrain:
             self.stop('Liaison perdue : mode compagnon arrêté')
             return [('halt',)]
         mem, now, actions, refused = self.memory, obs.now, [], False
+        self._track_visit(obs, now)
         stop_wheels = [('stop_search',)] if obs.searching or obs.exploring else []
         calm = self._mood(obs, 'calme')
         if calm < self.AGITATED_BELOW:
@@ -484,6 +650,7 @@ class CompanionBrain:
         if (obs.camera_ok and not obs.exploring and not obs.searching and self.last_face_at is not None
                 and self.ATTENTION_AFTER <= now - self.last_face_at <= self.ATTENTION_WINDOW
                 and self.attention_calls < (self.SOCIAL_MAX_ATTENTION if social else self.MAX_ATTENTION)
+                and not self._left_shy()
                 and self._ready('attention', now, self.ATTENTION_COOLDOWN)):
             self.attention_calls += 1
             self._set('calling', 'J’appelle quelqu’un')
