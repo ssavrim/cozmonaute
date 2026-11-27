@@ -43,6 +43,7 @@ class Observation:
     face_close: bool = False           # a face very close, or coming fast
     cube_seen: bool = False            # a cube marker in view, within reach
     cube_playing: bool = False         # a cube game is running
+    cube_taken: int = 0                # a cube was just taken out of view: how many times in the last 7 days
     cube_recently_seen: bool = False   # a cube was in view during the last few seconds
     motion: bool = False
     searching: bool = False
@@ -235,12 +236,17 @@ class CompanionBrain:
             self._set('reacting', 'Touché')
             return stop_wheels + [('react', 'poked')]
         if obs.cube_tapped and self._ready('cube', now, self.CUBE_COOLDOWN):
-            self._set('reacting', 'Cube manipulé')
+            reaction = 'cube'
+            if obs.cube_taken >= 2:
+                reaction = 'cube_again'
+                self._set('reacting', 'On m’a déjà pris mon cube {} fois cette semaine'.format(obs.cube_taken))
+            else:
+                self._set('reacting', 'Cube manipulé')
             if (obs.wheels_allowed and not obs.on_charger and not obs.cube_recently_seen and obs.camera_ok
                     and not obs.cube_playing):
                 # It moved but it is out of view: go and look for it.
-                return self._hesitant(obs, stop_wheels + [('react', 'cube')], ('look_for_cube',), lambda: None)
-            return stop_wheels + [('react', 'cube')]
+                return self._hesitant(obs, stop_wheels + [('react', reaction)], ('look_for_cube',), lambda: None)
+            return stop_wheels + [('react', reaction)]
         if obs.face_close and self._ready('too_close', now, self.CLOSE_COOLDOWN):
             self.last_face_at = now
             mode = self._choose(self.CLOSE_MODES, self.last_close_mode,

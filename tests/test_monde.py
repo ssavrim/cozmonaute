@@ -1,0 +1,216 @@
+"""The world model of the cubes: transitions, honest sentences and the memory of the places."""
+import math
+import time
+import unittest
+from types import SimpleNamespace
+
+from cozmonaute.memoire import Memoire
+from cozmonaute.monde import CubeWorld, from_relative, to_relative
+from cozmonaute.robot import RobotSession
+from test_robot import FakeRobot, place
+
+CUBE = 'LIGHTCUBE1'
+AHEAD = (0.0, 0.0, 0.0)
+
+
+def seen(world, now=0.0, xy=(200, 0), origin=1, home=None):
+    world.seen(CUBE, xy, origin, 200, now, home=home)
+
+
+class CubeWorldTests(unittest.TestCase):
+    def setUp(self):
+        self.world = CubeWorld()
+
+    def state(self, now):
+        return self.world.state(CUBE, now)
+
+    def test_never_seen(self):
+        answer = self.world.where(CUBE, 10)
+        self.assertEqual((answer['etat'], answer['position'], answer['phrase']), ('inconnu', None, 'Je ne l’ai pas vu.'))
+        self.assertFalse(self.world.moved(CUBE, 10))
+        self.assertEqual(self.state(10), 'inconnu')
+
+    def test_observed_then_known_then_taken_out_of_view(self):
+        seen(self.world)
+        self.assertEqual(self.state(1), 'observe')
+        self.assertIn('devant moi, à 20 cm', self.world.where(CUBE, 1)['phrase'])
+        self.assertEqual(self.state(4), 'connu')
+        self.assertIn('rien ne dit qu’il a bougé', self.world.where(CUBE, 4)['phrase'])
+        self.assertTrue(self.world.moved(CUBE, 130))
+        self.assertFalse(self.world.moved(CUBE, 131))            # taken once
+        answer = self.world.where(CUBE, 130)
+        self.assertEqual(answer['etat'], 'deplace')
+        self.assertEqual(answer['phrase'], 'Je l’ai vu là il y a 2 min ; il a bougé depuis ; je dois le chercher.')
+        seen(self.world, 140, (100, 50))
+        self.assertEqual(self.state(140), 'observe')
+
+    def test_a_cube_moving_before_its_eyes_or_moved_by_cozmo_is_not_taken(self):
+        seen(self.world)
+        self.assertFalse(self.world.moved(CUBE, 1))
+        self.assertEqual(self.state(1), 'observe')
+        self.assertFalse(self.world.moved(CUBE, 10, own=True))
+        self.assertEqual(self.state(10), 'deplace')
+
+    def test_absent_at_the_known_place(self):
+        seen(self.world)
+        self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 10), [])
+        self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 12), [CUBE])
+        self.assertIn('il n’y est plus', self.world.where(CUBE, 12)['phrase'])
+
+    def test_a_look_that_cannot_see_the_place_proves_nothing(self):
+        seen(self.world)
+        for look in ((set(), (0.0, 0.0, math.pi / 2), 1, -5),    # looking elsewhere
+                     (set(), AHEAD, 2, -5),                      # another frame
+                     (set(), AHEAD, 1, 30),                      # head up
+                     (set(), (-400.0, 0.0, 0.0), 1, -5),         # too far
+                     ({CUBE}, AHEAD, 1, -5)):                    # it is there
+            self.world.looked(*look, 10)
+            self.world.looked(*look, 12)
+        self.assertEqual(self.state(12), 'connu')
+
+    def test_one_miss_then_a_sighting_starts_over(self):
+        seen(self.world)
+        self.world.looked(set(), AHEAD, 1, -5, 10)
+        seen(self.world, 11)
+        self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 20), [])
+
+    def test_lost_frame_keeps_the_memory_but_not_the_destination(self):
+        seen(self.world)
+        self.world.frame_lost()
+        answer = self.world.where(CUBE, 1)
+        self.assertEqual((answer['etat'], answer['repere_valide']), ('connu', False))
+        self.assertTrue(answer['phrase'].endswith('mais on m’a déplacé depuis.'))
+
+    def test_charger_revalidates_positions_in_the_new_frame(self):
+        seen(self.world, xy=(300, 100), home=(100.0, 0.0, 0.0))
+        self.world.frame_lost()
+        self.world.charger((0.0, 0.0, math.pi / 2), 2)
+        answer = self.world.where(CUBE, 5)
+        self.assertTrue(answer['repere_valide'])
+        self.assertAlmostEqual(answer['position'][0], -100)
+        self.assertAlmostEqual(answer['position'][1], 200)
+
+    def test_charger_known_after_the_sighting(self):
+        seen(self.world)
+        self.world.charger((50.0, 0.0, 0.0), 1)
+        self.assertEqual(self.world.cubes[CUBE].rel, (150.0, 0.0))
+
+    def test_relative_round_trip(self):
+        home = (12.0, -7.0, 1.1)
+        for a, b in zip(from_relative(to_relative((80, 40), home), home), (80, 40)):
+            self.assertAlmostEqual(a, b)
+
+    def test_restart_without_the_charger_is_a_memory_only(self):
+        seen(self.world, 100, home=(0.0, 0.0, 0.0))
+        fact = self.world.remembered(CUBE, 160, wall=1000.0)
+        again = CubeWorld()
+        self.assertTrue(again.restore(CUBE, fact, 5, wall=4600.0))
+        answer = again.where(CUBE, 5)
+        self.assertEqual((answer['etat'], answer['repere_valide'], answer['position']), ('connu', False, None))
+        self.assertAlmostEqual(answer['depuis_s'], 3660)
+        self.assertTrue(again.moved(CUBE, 6))                    # taken while it only remembered it
+        again.charger((0.0, 0.0, 0.0), 7)
+        self.assertEqual(again.cubes[CUBE].xy, (200.0, 0.0))
+
+    def test_nothing_to_remember_without_the_charger_and_bad_facts_are_ignored(self):
+        seen(self.world)
+        self.assertIsNone(self.world.remembered(CUBE, 1, wall=0.0))
+        for fact in (None, {}, {'x': 'a', 'y': 0, 'deplace': False, 'vu_a': 0},
+                     {'x': float('nan'), 'y': 0, 'deplace': False, 'vu_a': 0}):
+            self.assertFalse(CubeWorld().restore(CUBE, fact, 1, wall=10.0))
+
+    def test_disconnected_cube(self):
+        seen(self.world)
+        self.world.connection(CUBE, True)
+        self.world.connection(CUBE, False)
+        self.assertEqual(self.world.where(CUBE, 10)['raison'], 'je ne saurais pas s’il bouge')
+        self.assertEqual(self.state(10), 'connu')
+
+
+class SessionWorldTests(unittest.TestCase):
+    def setUp(self):
+        self.session = RobotSession()
+        self.client = FakeRobot()
+        self.client.serial_number = 0x1234
+        self.session.client, self.session.phase = self.client, 'connected'
+        self.session.state_at = time.monotonic()
+        self.session.memoire.open(0x1234)
+        place(self.client)
+        self.session.cube_connections = {1: {'type': 'Block_LIGHTCUBE1', 'factory_id': 1}}
+        self.addCleanup(self.session.close)
+
+    def move(self):
+        from pycozmo.protocol_encoder import ObjectMoved
+        with self.session.lock:
+            self.session.cube_signal_at = 0
+            self.session._on_cube_signal(self.client, ObjectMoved(object_id=1))
+        self.session.memoire.flush()
+
+    def see(self, ago=10.0):
+        self.session.world.seen(CUBE, (200, 0), 1, 200, time.monotonic() - ago, home=(0.0, 0.0, 0.0))
+
+    def test_taken_cubes_are_counted_and_watched_closer(self):
+        s = self.session
+        self.see()
+        self.move()
+        self.assertEqual((s.world_taken['count'], s.cube_tight_until), (1, 0.0))
+        self.assertEqual(s._brain_observation(self.client, time.monotonic()).cube_taken, 1)
+        self.see()
+        self.move()
+        self.assertEqual(s.world_taken['count'], 2)
+        self.assertGreater(s.cube_tight_until, time.monotonic())
+        self.assertEqual(s.memoire.count('objet_deplace_hors_vue', subject='cube1'), 2)
+        self.assertEqual(s.world.where(CUBE, time.monotonic())['etat'], 'deplace')
+
+    def test_moving_signals_of_a_cube_never_seen_are_not_remembered(self):
+        self.move()
+        self.assertIsNone(self.session.world_taken)
+        self.assertEqual(self.session.memoire.count('objet_deplace_hors_vue'), 0)
+
+    def test_the_place_is_remembered_and_restored(self):
+        s = self.session
+        self.see()
+        s._save_world(force=True)
+        s.memoire.flush()
+        fact = s.memoire.facts('cube1')[0]
+        self.assertEqual((fact['predicat'], fact['nature'], fact['valeur']['x']), ('dernier_endroit', 'observation', 200))
+        s._reset_world()
+        s._restore_world({CUBE: fact['valeur']})
+        self.assertEqual(s.world.state(CUBE, time.monotonic()), 'connu')
+        self.assertFalse(s.world.cubes[CUBE].valid)
+
+    def test_search_turns_toward_the_last_place_first(self):
+        s = self.session
+        self.client.set_head_angle = lambda rad: None
+        s.brain.start(time.monotonic())
+        place(self.client, heading=math.pi / 2)                 # the cube is on the right
+        s.world.seen(CUBE, (200, 0), 1, 200, time.monotonic() - 10)
+        self.move()
+        with s.lock:
+            now = time.monotonic()
+            s._start_cube_search(self.client, now)
+            self.assertEqual(s.cube_search['phase'], 'aim')
+            s._cube_search_tick(now + .1)
+            self.assertEqual(self.client.commands[-1], ('drive', 22.0, -22.0))
+            place(self.client, heading=.1)
+            s._cube_search_tick(now + .2)
+            self.assertEqual(self.client.commands[-1], ('drive', 0, 0))
+            self.assertEqual(s.cube_search['phase'], 'settle')
+
+    def test_a_look_updates_the_model(self):
+        s = self.session
+        self.see()
+        with s.lock:
+            for _ in range(2):
+                s._world_look([], [], (0.0, 0.0, 0.0), 1, -5.0, True, time.monotonic())
+        self.assertEqual(s.world.state(CUBE, time.monotonic()), 'deplace')
+        side = SimpleNamespace(name='MARKER_LIGHTCUBEI_FRONT', x_mm=172.0, y_mm=0.0, normals=(math.pi,),
+                               distance_mm=172.0)
+        with s.lock:
+            s._world_look([side], [side], (0.0, 0.0, 0.0), 1, -5.0, True, time.monotonic())
+        self.assertEqual(s.world.state(CUBE, time.monotonic()), 'observe')
+        self.assertAlmostEqual(s.world.cubes[CUBE].xy[0], 194.0)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -40,6 +40,9 @@ REACTIONS = {
     'obstacle': Reaction(('ReactToObstacle',), 'rea:curieux', 'Oups, un obstacle !'),
     'poked': Reaction(('ReactToPokeStartled', 'ReactToPokeReaction', 'OnWiggle'), 'rea:curieux', 'Hihi !', vary=True),
     'cube': Reaction(('CubeMovedSense', 'BlockReact', 'AcknowledgeObject'), 'rea:curieux', 'Oh, un cube !', vary=True),
+    # The cube was already taken out of view lately (monde.py).
+    'cube_again': Reaction(('CubeMovedUpset', 'CubeMovedSense', 'BlockReact'), 'rea:curieux', 'Encore !',
+                           speak=('Encore !', 'Hé, mon cube !', 'Encore mon cube ?'), vary=True),
     'face': Reaction(('AcknowledgeFaceUnnamed', 'AcknowledgeFaceNamed'), 'rea:bonjour', 'Bonjour !'),
     # Three ways to meet a face, chosen by the brain so they do not repeat.
     'face_greet': Reaction(('OnSawNewUnnamedFace', 'AcknowledgeFaceUnnamed'), 'rea:bonjour', 'Coucou !',

@@ -336,6 +336,24 @@ class CubeSearchDecisionTests(unittest.TestCase):
                          [('react', 'cube')])
 
 
+class CubeTakenAgainTests(unittest.TestCase):
+    def decide(self, taken):
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        return brain, brain.step(obs(1, cube_tapped=True, cube_taken=taken, camera_ok=True, wheels_allowed=True))
+
+    def test_first_time_is_as_before(self):
+        brain, actions = self.decide(1)
+        self.assertEqual(actions, [('react', 'cube'), ('look_for_cube',)])
+        self.assertEqual(brain.reason, 'Cube manipulé')
+
+    def test_again_says_so_and_still_looks_for_it(self):
+        brain, actions = self.decide(3)
+        self.assertEqual(actions, [('react', 'cube_again'), ('look_for_cube',)])
+        self.assertEqual(brain.reason, 'On m’a déjà pris mon cube 3 fois cette semaine')
+
+
 class LyingWaverTests(unittest.TestCase):
     def test_wavering_between_lying_positions_does_not_spam_reactions(self):
         brain = CompanionBrain(random.Random(1))

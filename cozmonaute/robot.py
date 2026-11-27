@@ -16,6 +16,7 @@ from .memoire import Memoire, MemoryClosed
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
 from .reactions import battery_percent
+from .monde import CUBES, CubeWorld
 from .navigation import (NavigationRequest, NavigationRun, PoseSample, angle, charger_frame,
                          dock_reverse_command, plan_navigation, predock_goal, reason_message)
 
@@ -29,7 +30,7 @@ SITUATION_LABELS = {
     'upside_down': 'à l’envers', 'on_back': 'sur le dos', 'on_face': 'sur le nez', 'on_left': 'sur le côté',
     'on_right': 'sur le côté', 'stuck_left': 'demande de l’aide', 'stuck_right': 'demande de l’aide',
     'stuck_over': 'demande de l’aide', 'placed_on_charger': 'posé sur le chargeur', 'cliff': 'bord',
-    'poked': 'touché', 'cube': 'cube', 'face': 'bonjour', 'motion': 'mouvement', 'battery_low': 'fatigue',
+    'poked': 'touché', 'cube': 'cube', 'cube_again': 'cube, encore', 'face': 'bonjour', 'motion': 'mouvement', 'battery_low': 'fatigue',
     'battery_critical': 'batterie très basse', 'bored': 'petite vie', 'idle_on_charger': 'repos sur le chargeur',
     'obstacle': 'obstacle', 'face_greet': 'coucou', 'face_track': 'je te regarde', 'face_play': 'on joue ?',
     'attention': 'appel', 'fun': 'petite danse', 'explore_look': 'coup d’œil',
@@ -183,6 +184,7 @@ class RobotSession:
         self.face_sizes = []               # (time, width fraction) of the largest face, recent
         self.cube_seen = None              # {'at', 'xy', 'name', 'distance'}: latest cube from the camera
         self.cube_look_at = 0.0            # when the latest cube look finished (seen or not)
+        self._reset_world()
         self.cube_watch_worker = None
         self.cube_watch_next = 0.0
         self.cube_look_wanted = False      # the cube game asks for a look now
@@ -343,13 +345,17 @@ class RobotSession:
             return
         try:
             states = self.memoire.load_states()
+            places = {name: fact['valeur'] for name in CUBES for fact in self.memoire.facts(name[-5:].lower())
+                      if fact['predicat'] == 'dernier_endroit'}
         except MemoryClosed:
-            states = None
+            states, places = None, {}
         with self.lock:
             current = self.client is client and self.connection_generation == generation
             if current and states is not None:
                 self.humeurs.restore(states)
                 self.mood_saved_at = time.monotonic()
+            if current:
+                self._restore_world(places)
         if not current:
             self.memoire.close(wait=False, token=token)
 
@@ -436,9 +442,13 @@ class RobotSession:
                 if ((pose and self._last_pose_origin is not None and pose.origin_id != self._last_pose_origin)
                         or unsafe_pose and not self._pose_was_unsafe):
                     self.pose_reference = secrets.token_hex(16)
+                    self.world.frame_lost()
                 self._last_pose_origin = pose.origin_id if pose else self._last_pose_origin
                 self._pose_was_unsafe = unsafe_pose
                 self._restore_carried_home(pose, unsafe_pose)
+                home = None if unsafe_pose else self._valid_home()
+                if home is not None:
+                    self.world.charger(home, pose.origin_id)
                 self._detect_tap(client, self.state_at)
                 if self.phase == 'connected':
                     self._program_tick(self.state_at, advance=False)
@@ -485,7 +495,7 @@ class RobotSession:
     # Companion reactions that are also mood events (each played once per occurrence by brain.py).
     REACTION_MOODS = {'picked_up': 'souleve', 'falling': 'souleve', 'upside_down': 'retourne', 'on_back': 'retourne',
                       'on_face': 'retourne', 'on_left': 'retourne', 'on_right': 'retourne',
-                      'cube': 'cube_manipule', 'cube_win': 'jeu_gagne', 'cube_sad': 'jeu_perdu'}
+                      'cube': 'cube_manipule', 'cube_again': 'cube_manipule', 'cube_win': 'jeu_gagne', 'cube_sad': 'jeu_perdu'}
     MOOD_FACE_AGAIN = 600.0             # a face after 10 min without any: sociability rises
     MOOD_FACE_GAP = 5.0                 # shorter absences do not end a presence
     MOOD_LONG_PRESENCE = 180.0          # a presence this long: sociability is satisfied
@@ -519,6 +529,85 @@ class RobotSession:
                 self.memoire.save_states(self.humeurs.saved())
             except MemoryClosed:
                 pass
+
+    # --- What Cozmo knows about its cubes (monde.py) ------------------------
+
+    WORLD_SAVE_PERIOD = 5.0
+    CUBE_TAKEN_FOR = 8.0                # how long a cube taken out of view counts for the companion
+    CUBE_TAKEN_WINDOW = 7 * 86400
+    CUBE_TIGHT_FOR = 600.0              # cube taken again: watch it more closely for this long
+    CUBE_TIGHT_PERIOD = 6.0
+
+    def _reset_world(self):
+        self.world = CubeWorld()
+        self.world_taken = None             # {'at', 'name', 'count'}: the latest cube taken out of view
+        self.world_saved = {}               # facts already in the memory, per cube
+        self.world_saved_at = 0.0
+        self.cube_tight_until = 0.0
+
+    @staticmethod
+    def _cube_name(kind):
+        """The cube of the world model for a radio object type, or None."""
+        return next((name for name in CUBES if str(kind).endswith(name)), None)
+
+    def _marker_cube(self, marker):
+        prefix = 'MARKER_LIGHTCUBE'
+        family = marker[len(prefix):len(prefix) + 1] if marker.startswith(prefix) else None
+        return self.CUBE_FAMILY_TYPES.get(family)
+
+    def _world_cube_moved(self, object_id, now):
+        name = self._cube_name(self.cube_connections.get(object_id, {}).get('type'))
+        if name is None:
+            return
+        own = ((self.cube_play is not None or self.fw_dock is not None or self.put_down_run is not None)
+               and object_id == self._target_cube_id())
+        if not self.world.moved(name, now, own=own):
+            return
+        count = 1
+        if self.memoire.is_open:
+            try:
+                # Counted before the write, which the memory does later.
+                count += self.memoire.count('objet_deplace_hors_vue',
+                                            since=self.memoire.clock() - self.CUBE_TAKEN_WINDOW)
+                self.memoire.record('objet_deplace_hors_vue', subject=name[-5:].lower())
+            except MemoryClosed:
+                pass
+        self.world_taken = {'at': now, 'name': name, 'count': count}
+        if count >= 2:
+            self.cube_tight_until = now + self.CUBE_TIGHT_FOR
+        self._event('Cube déplacé hors de ma vue : ' + self.world.where(name, now)['phrase'])
+
+    def _world_record(self, kind):
+        taken = self.world_taken
+        if self.memoire.is_open:
+            try:
+                self.memoire.record(kind, subject=taken['name'][-5:].lower() if taken else None)
+            except MemoryClosed:
+                pass
+
+    def _save_world(self, now=None, force=False):
+        now = time.monotonic() if now is None else now
+        if not self.memoire.is_open or not force and now - self.world_saved_at < self.WORLD_SAVE_PERIOD:
+            return
+        self.world_saved_at = now
+        wall = self.memoire.clock()
+        for name in CUBES:
+            fact = self.world.remembered(name, now, wall)
+            last = self.world_saved.get(name)
+            if fact is None or (last and fact['deplace'] == last['deplace'] and fact['vu_a'] - last['vu_a'] < 60
+                                and math.hypot(fact['x'] - last['x'], fact['y'] - last['y']) < 20):
+                continue
+            try:
+                self.memoire.set_fact(name[-5:].lower(), 'dernier_endroit', fact, 'observation', 'robot', .8)
+            except MemoryClosed:
+                return
+            self.world_saved[name] = fact
+
+    def _restore_world(self, facts):
+        now, wall = time.monotonic(), self.memoire.clock()
+        for name, fact in facts.items():
+            if self.world.restore(name, fact, now, wall):
+                self.world_saved[name] = fact
 
     def _navigation_pose(self):
         c = self.client
@@ -1485,6 +1574,8 @@ class RobotSession:
                     self._cube_light(int(packet.object_id), color)
                 except Exception:
                     pass
+                if (name := self._cube_name(packet.object_type.name)) is not None:
+                    self.world.connection(name, True)
                 self._event('Cube connecté')
             else:
                 current = self.cube_connections.get(int(packet.object_id))
@@ -1494,6 +1585,8 @@ class RobotSession:
                     self._stop_program('Cube de la séquence déconnecté.')
                 if int(packet.object_id) == self.game.object_id:
                     self._stop_game('Cube déconnecté.')
+                if current and (name := self._cube_name(current['type'])) is not None:
+                    self.world.connection(name, False)
                 self.cube_connections.pop(int(packet.object_id), None)
                 self.cube_moved_at.pop(int(packet.object_id), None)
                 self.cube_blinks.pop(int(packet.object_id), None)
@@ -1511,6 +1604,7 @@ class RobotSession:
             from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
             if isinstance(packet, ObjectMoved):
                 self.cube_moved_at[int(packet.object_id)] = now
+                self._world_cube_moved(int(packet.object_id), now)
                 if (int(packet.object_id) == self._target_cube_id() and self.cube_play is None
                         and self.fw_dock is None and self.put_down_run is None):
                     self.cube_seen = None
@@ -1899,6 +1993,7 @@ class RobotSession:
                                    'connected': any(cube['factory_id'] == ident for cube in self.cube_connections.values())}
                                   for ident, o in self.objects.items() if now-o['seen_at'] < 30],
                       'saved_cubes': {'state': self.saved_cubes_state, 'count': len(self.saved_cubes)},
+                      'world': {name[-5:].lower(): self.world.where(name, now) for name in CUBES},
                       'cubes': [{'object_id': object_id, **cube} for object_id, cube in self.cube_connections.items()]}
             result['cube_diagnostics'] = list(self.cube_diagnostics)
             result['charger_exit'] = dict(self.charger_exit_result, active=self.charger_exit is not None)
@@ -2184,7 +2279,8 @@ class RobotSession:
         head_deg = math.degrees(c.head_angle.radians)
         if (head_deg > 8 and now >= self.cube_glance_next and self.cube_play is None and self.explore is None
                 and (self.cube_seen is None or now - self.cube_seen['at'] > 12)):
-            self.cube_glance_next = now + self.CUBE_GLANCE_PERIOD
+            self.cube_glance_next = now + (self.CUBE_TIGHT_PERIOD if now < self.cube_tight_until
+                                           else self.CUBE_GLANCE_PERIOD)
             self.cube_glance_until = now + 2.5
             c.set_head_angle(math.radians(-5))
             self.cube_watch_next = now + 1.0         # look once the head is down
@@ -2192,19 +2288,22 @@ class RobotSession:
         self.cube_watch_next = now + self.CUBE_WATCH_PERIOD
         wanted, self.cube_look_wanted = self.cube_look_wanted, False
         image, head = self.raw_image, math.degrees(c.head_angle.radians)
+        still = not self.drive_deadline and abs(pose.left_mmps) < 1 and abs(pose.right_mmps) < 1
         worker = threading.Thread(target=self._watch_cubes, daemon=True,
-                                  args=(image, (pose.x_mm, pose.y_mm, pose.heading_rad), head, wanted))
+                                  args=(image, (pose.x_mm, pose.y_mm, pose.heading_rad), head, wanted),
+                                  kwargs={'origin': pose.origin_id, 'still': still})
         self.cube_watch_worker = worker
         worker.start()
 
-    def _watch_cubes(self, image, pose, head, wanted):
+    def _watch_cubes(self, image, pose, head, wanted, origin=None, still=False):
         from .perception import detect_markers, sightings
         try:
-            found = [s for s in sightings(detect_markers(self._marker_catalog, image), pose, head, time.monotonic())
-                     if s.kind == 'cube' and s.name.endswith(self.CUBE_SIDE_FACES) and s.normals]
+            markers = [s for s in sightings(detect_markers(self._marker_catalog, image), pose, head, time.monotonic())
+                       if s.kind == 'cube']
+            found = [s for s in markers if s.name.endswith(self.CUBE_SIDE_FACES) and s.normals]
             error = None
         except Exception as exc:
-            found, error = [], type(exc).__name__ + ': ' + str(exc)[:80]
+            markers, found, error = [], [], type(exc).__name__ + ': ' + str(exc)[:80]
         debug = os.environ.get('COZMO_SEARCH_DEBUG')
         if debug:
             try:
@@ -2216,6 +2315,8 @@ class RobotSession:
             self.cube_look_at = now
             self.cube_looks += 1
             self.cube_look_error = error
+            if error is None and origin is not None:
+                self._world_look(markers, found, pose, origin, head, still, now)
             if not found:
                 return
             nearest = min(found, key=lambda s: s.distance_mm)
@@ -2227,6 +2328,24 @@ class RobotSession:
                               'normals': tuple(nearest.normals)}
             if first:
                 self._event('Cube vu à %.0f cm' % (nearest.distance_mm / 10))
+
+    def _world_look(self, markers, found, pose, origin, head, still, now):
+        """Tell the world model what a camera look saw, and what it should have seen."""
+        current = self._navigation_pose()
+        if current is None or current.origin_id != origin:
+            return
+        home = self._valid_home()
+        for name in CUBES:
+            sides = [s for s in found if self._marker_cube(s.name) == name]
+            if sides:
+                s = min(sides, key=lambda s: s.distance_mm)
+                n = s.normals[0]
+                xy = (s.x_mm - self.CUBE_HALF_MM * math.cos(n), s.y_mm - self.CUBE_HALF_MM * math.sin(n))
+                self.world.seen(name, xy, origin, s.distance_mm, now, home=home)
+        if still and self.cube_play is None and self.fw_dock is None and self.put_down_run is None:
+            seen = {self._marker_cube(s.name) for s in markers}
+            for name in self.world.looked(seen, pose, origin, head, now):
+                self._event('Cube absent : ' + self.world.where(name, now)['phrase'])
 
     CUBE_SEARCH_STEP_RAD = math.radians(45)
     CUBE_SEARCH_STEPS = 8
@@ -2245,7 +2364,24 @@ class RobotSession:
         self.cube_glance_until = now + 60.0          # keep the head down: no face following meanwhile
         self.cube_search = {'step': 0, 'phase': 'settle', 'until': now + 1.2, 'from': pose.heading_rad,
                             'looked': self.cube_looks, 'started': now}
-        self._event('Je cherche le cube')
+        aim = self._cube_search_aim(pose)
+        if aim is not None:
+            self.cube_search.update(phase='aim', heading=aim, until=now + 6.0)
+            self._event('Je cherche le cube, d’abord là où je l’ai vu')
+        else:
+            self._event('Je cherche le cube')
+
+    CUBE_AIM_TOLERANCE_RAD = math.radians(15)
+
+    def _cube_search_aim(self, pose):
+        """The heading toward the last known place of the cube that moved last, if it is worth turning there."""
+        moved = [c for c in self.world.cubes.values()
+                 if c.displaced and c.valid and c.origin == pose.origin_id and c.moved_at is not None]
+        if not moved:
+            return None
+        cube = max(moved, key=lambda c: c.moved_at)
+        heading = math.atan2(cube.xy[1] - pose.y_mm, cube.xy[0] - pose.x_mm)
+        return heading if abs(angle(heading - pose.heading_rad)) > self.CUBE_AIM_TOLERANCE_RAD else None
 
     def _stop_cube_search(self, reason=None):
         if self.cube_search is None:
@@ -2272,17 +2408,31 @@ class RobotSession:
             return
         if self.cube_seen and now - self.cube_seen['at'] < 2:
             self._mood_event('cube_retrouve')
+            self._world_record('cube_retrouve')
             self._stop_cube_search('Cube trouvé')
             return
         pose = self._navigation_pose()
         if pose is None:
             return
-        if run['phase'] == 'settle' and now >= run['until']:
+        if run['phase'] == 'aim':
+            left = angle(run['heading'] - pose.heading_rad)
+            if flags & 0x4000 or not self._turn_safe(now):
+                self._stop_cube_search('Recherche du cube arrêtée : bord trop près pour tourner')
+            elif abs(left) <= self.CUBE_AIM_TOLERANCE_RAD or now >= run['until']:
+                c.drive_wheels(0, 0)
+                self.drive_deadline = 0
+                run.update(phase='settle', until=now + 0.8)
+            else:
+                speed = math.copysign(22.0, left)
+                c.drive_wheels(-speed, speed)
+                self.drive_deadline = now + 0.6
+        elif run['phase'] == 'settle' and now >= run['until']:
             run.update(phase='look', looked=self.cube_looks, until=now + 2.5)
             self.cube_look_wanted = True
         elif run['phase'] == 'look' and (self.cube_looks > run['looked'] or now >= run['until']):
             if run['step'] + 1 >= self.CUBE_SEARCH_STEPS:
                 self._mood_event('cube_perdu')
+                self._world_record('cube_perdu')
                 self._stop_cube_search('Cube introuvable')
                 return
             run.update(phase='turn', step=run['step'] + 1, from_heading=pose.heading_rad, until=now + 4.0)
@@ -2893,6 +3043,8 @@ class RobotSession:
             # Kept 8 s: a reaction playing when the cube shows up must not make it forgotten.
             cube_seen=bool(self.cube_seen and now - self.cube_seen['at'] < 8 and self.cube_seen['distance'] < 600),
             cube_playing=self.cube_play is not None or self.cube_search is not None,
+            cube_taken=(self.world_taken['count']
+                        if self.world_taken and now - self.world_taken['at'] < self.CUBE_TAKEN_FOR else 0),
             cube_recently_seen=bool(self.cube_seen and now - self.cube_seen['at'] < 10),
             motion=bool(self.motion_at and now - self.motion_at < 1.0),
             searching=self.searching, search_reason=self.search_reason, exploring=self.explore is not None,
@@ -3558,6 +3710,7 @@ class RobotSession:
                     self.search_wheels_active = False
                 if self.phase == 'connected':
                     self._save_moods()
+                    self._save_world()
                 try:
                     self._edge_tick(time.monotonic())
                     self._navigation_tick(time.monotonic())
@@ -3662,6 +3815,7 @@ class RobotSession:
             self.connection_ip = None
             self.client = None
             self._save_moods(force=True)
+            self._save_world(force=True)
             self.memoire.close(wait=False)
             self.pose_reference = secrets.token_hex(16)
             self._last_pose_origin = None
@@ -3688,6 +3842,7 @@ class RobotSession:
             self.objects.clear()
             self.cube_connections.clear()
             self.cube_moved_at.clear()
+            self._reset_world()
             self.cube_blinks.clear()
             self.cube_slot_colors.clear()
             self.saved_cubes, self.saved_cubes_state = {}, 'unknown'
