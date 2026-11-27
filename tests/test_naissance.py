@@ -298,6 +298,58 @@ class LifeSessionTests(unittest.TestCase):
         self.assertEqual(self.session.clips, ['birth'])
         self.assertIsNone(self.session.reunion)
 
+    def test_erasing_during_birth_keeps_the_next_connection_newborn(self):
+        self.connect()
+        s = self.session
+        s.LIFECYCLE_MAX = {'birth': .5}
+        with s.lock:
+            s._start_lifecycle('wake', self.robot)
+        deadline = time.monotonic() + 3
+        while 'animation' not in self.robot.calls and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertIn('animation', self.robot.calls)
+        s.memory_erase({'portee': 'tout'})
+        s.lifecycle_worker.join(3)
+        self.assertFalse(s.lifecycle_worker.is_alive())
+        s.memoire.flush()
+        self.assertFalse(s.newborn, 'no new birth during this connection')
+        self.assertIsNone(s.memoire.life())
+        self.assertEqual(s.memoire.events(), [])
+        self.reconnect(after=60)
+        self.assertTrue(self.session.newborn)
+        self.wake()
+        self.assertEqual(self.session.clips, ['birth'])
+
+    def test_erasing_while_the_birth_clip_loads_prevents_its_playback(self):
+        self.connect()
+        s = self.session
+        loading, release = threading.Event(), threading.Event()
+        clip = s.media.lifecycle_clip
+
+        def delayed_clip(kind):
+            loading.set()
+            if not release.wait(3):
+                raise RuntimeError('clip loading was not released')
+            return clip(kind)
+
+        s.media.lifecycle_clip = delayed_clip
+        with s.lock:
+            s._start_lifecycle('wake', self.robot)
+        try:
+            self.assertTrue(loading.wait(3))
+            self.assertEqual(s.lifecycle_variant, 'birth')
+            s.memory_erase({'portee': 'tout'})
+        finally:
+            release.set()
+            s.lifecycle_worker.join(3)
+        self.assertFalse(s.lifecycle_worker.is_alive())
+        self.assertNotIn('animation', self.robot.calls)
+        s.memoire.flush()
+        self.assertTrue(s.memoire.is_newborn)
+        self.assertEqual(s.memoire.events(), [])
+        self.reconnect(after=60)
+        self.assertTrue(self.session.newborn)
+
     def test_naming_cozmo(self):
         s = self.session
         with self.assertRaises(ValueError):
