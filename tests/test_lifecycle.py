@@ -140,7 +140,7 @@ class LifecycleTests(unittest.TestCase):
         with patch.dict('os.environ', {'COZMO_RESOURCES': ''}):
             library = MediaLibrary()
         allowed = (p.DisplayImage, p.AnimBackpackLights, p.AnimHead, p.AnimLift, p.OutputAudio)
-        for kind in ('wake', 'sleep'):
+        for kind in ('wake', 'sleep', 'birth', 'reunion'):
             clip = library.lifecycle_clip(kind)
             packets = [pkt for frame in clip.keyframes.values() for pkt in frame]
             self.assertTrue(all(isinstance(pkt, allowed) for pkt in packets))
