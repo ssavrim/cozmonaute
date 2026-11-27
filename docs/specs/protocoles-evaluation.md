@@ -4,6 +4,11 @@
 propositions : ils sont relus, puis figés **avant** les essais. Un seuil changé après avoir vu les résultats fait un
 nouveau protocole, avec une nouvelle série d'essais.*
 
+*État au 27 novembre 2026 : le banc des cubes est prêt dans l’interface (vue Cubes, mode avancé) avec son analyse
+hors ligne (`python -m cozmonaute.banc_analyse`) ; aucun essai sur robot n’a encore eu lieu ; les seuils du classifieur
+proposé ci-dessous restent à relire, à régler sur une séance de réglage, puis à figer. Les autres protocoles n’ont pas
+encore d’outil.*
+
 ## Règles communes
 
 - Chaque essai est consigné (date, personne, éclairage, version du code, résultat) dans un rapport séparé, sous
@@ -46,6 +51,48 @@ pendant la manipulation ordinaire.
 **Critère d'utilisation** d'une situation : rappel ≥ 0,9, précision ≥ 0,9, au plus 1 déclenchement intempestif par
 10 minutes. « Soulevé » n'est gardé que s'il se distingue de « glissé » à ces seuils ; sinon il est abandonné (et non
 remplacé par une détection approximative).
+
+**Outil** : le banc de la vue Cubes (mode avancé) enregistre, essai par essai, tous les messages radio des cubes
+(`ObjectMoved`, `ObjectStoppedMoving`, `ObjectUpAxisChanged`, `ObjectAccel`, `ObjectTapped`, `ObjectTapFiltered`,
+`ObjectConnectionState`) avec tous leurs champs, l’horodatage du robot et l’heure monotone du PC à la distribution par
+PyCozmo. L’accéléromètre brut n’arrive qu’après `StreamObjectAccel`, que le banc envoie au début de l’essai et annule à
+la fin. Un essai commence et finit cube immobile (une seconde avant et après le geste) ; on fait aussi quelques essais
+« immobile » de référence. `python -m cozmonaute.banc_analyse` lit la séance exportée et donne les mesures et le
+critère ci-dessus.
+
+**Déroulement** : une séance de réglage (une personne, 10 essais par situation) sert à régler les seuils ci-dessous ;
+ils sont alors figés dans un fichier JSON daté, versionné avec ce document. La séance de test (2 personnes × 20 essais,
+10 minutes de manipulation ordinaire, un autre jour) est analysée avec ce fichier (`--parametres`), sans retouche.
+
+**Classifieur proposé**, en deux variantes comparées sur les mêmes essais :
+
+- *événements* : seulement ce que calcule le robot. Tapé : un `ObjectTapped` ; retourné : un `ObjectUpAxisChanged`
+  vers une autre face que la dernière connue (celle du premier `ObjectMoved`, `axis_of_accel`, puis la dernière
+  annoncée). Les autres
+  situations ne sont pas reconnues.
+- *accéléromètre* : le flux brut, en multiples de la gravité (norme médiane de la séance, qui donne aussi l’unité). Un
+  échantillon est au repos si sa norme est à moins de 0,08 g de 1 g et que sa direction a bougé de moins de 4° ; un
+  repos dure au moins 5 échantillons. Chaque mouvement entre deux repos reçoit au plus une situation, dans cet ordre :
+  lâché (norme sous 0,4 g puis au-dessus de 1,8 g dans les 0,25 s), retourné (direction de la gravité changée de plus de
+  60° entre le repos d’avant et celui d’après), secoué (sur 0,5 s, accélération dynamique efficace ≥ 0,5 g et au moins
+  4 changements de sens au-delà de ±0,2 g sur son axe principal), puis soulevé ou glissé (pic vertical de
+  l’accélération dynamique au moins 1,5 fois le pic horizontal, sinon glissé ; rien sous 0,15 g). Tapé vient de
+  `ObjectTapped`, sauf pendant un mouvement reconnu plus fort. Deux tapes ou deux changements de face à moins d’une
+  seconde comptent pour un.
+- Un essai reçoit la situation la plus spécifique détectée (lâché, retourné, secoué, tapé, soulevé, glissé), sinon
+  « indéterminé » s’il a bougé, sinon « immobile ». Pendant la manipulation ordinaire, chaque détection est un
+  déclenchement intempestif.
+
+**Mesures complémentaires** : débit moyen de chaque message par geste, intervalle médian et 95e centile entre deux
+mesures de l’accéléromètre (attendu : 30 ms), pas de l’horodatage du robot, pic d’accélération, délai entre « bougé »
+et « arrêté ».
+
+**En cas d’échec** : une situation non retenue n’a pas de réaction propre (le cube reste « manipulé », comme
+aujourd’hui). Un seul nouveau réglage est permis, suivi d’une nouvelle séance de test ; la variante *événements*
+suffit si elle passe le critère. Résultat « non conclu » (moins de 2 personnes ayant chacune réalisé au moins
+20 essais utilisables par situation, ou moins de 10 minutes de manipulation) : compléter la séance de test, sans
+régler. Le rapport détaille le nombre d’essais par personne et par situation ; les essais écartés ou interrompus ne
+complètent pas ce minimum.
 
 ## Gestes de la main (étapes 0 et 6)
 

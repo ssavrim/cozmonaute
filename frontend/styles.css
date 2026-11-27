@@ -339,6 +339,22 @@ summary { cursor: pointer; }
 .game-results, .event-list { padding-inline-start: 0; list-style: none; font-size: 14px; line-height: 1.6; }
 .game-results li, .event-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 
+/* Cube bench (Cubes view, advanced mode) */
+.bench-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
+.bench-form .field small { font-weight: 400; color: var(--muted); }
+.cube-bench .media-toggle { margin-top: 4px; flex-wrap: wrap; row-gap: 0; }
+.cube-bench .media-toggle small { flex-basis: 100%; padding-left: 26px; }
+.bench-table-wrap { overflow-x: auto; margin-top: 16px; }
+.bench-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bench-table th, .bench-table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bench-table th:first-child, .bench-table thead th:first-child { text-align: left; font-weight: 500; }
+.bench-table thead th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.bench-trials li { display: flex; flex-direction: column; gap: 2px; }
+.bench-trials small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bench-trials .bench-rejected span { text-decoration: line-through; color: var(--muted); }
+.cube-bench code { font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 620px) { .bench-form { grid-template-columns: 1fr; } }
+
 .studio-basics { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
 .speech-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,auto); column-gap: 12px; align-items: end; }
 .speech-fields + .btn { margin-top: 16px; }

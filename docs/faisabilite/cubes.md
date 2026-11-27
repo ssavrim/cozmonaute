@@ -8,9 +8,12 @@ manipuler (E2, E5, E6, E7, B7, L5) ?*
 | Signal | Origine | État |
 |--------|---------|------|
 | Tapé, tapé filtré | calculé par le robot | utilisé par Cozmonaute (réaction « cube ») |
-| Bougé, arrêté | calculé par le robot | « bougé » utilisé ; « arrêté » non |
-| Face vers le haut changée | calculé par le robot | non utilisé |
-| Accéléromètre brut | toutes les 30 ms (≈ 33 mesures/s) après `StreamObjectAccel` | non utilisé, non validé de bout en bout |
+| Bougé, arrêté | calculé par le robot | « bougé » utilisé ; « arrêté » gardé dans le modèle du monde, sans réaction |
+| Face vers le haut changée | calculé par le robot | gardée dans le modèle du monde, sans réaction |
+| Accéléromètre brut | toutes les 30 ms (≈ 33 mesures/s) après `StreamObjectAccel` | enregistré par le banc pendant les essais seulement ; non validé de bout en bout |
+
+Tous ces messages sont enregistrés par le banc de mesure (vue Cubes, mode avancé), essai par essai ; voir
+[`protocoles-evaluation.md`](../specs/protocoles-evaluation.md#banc-des-cubes-étape-0).
 | Identité | chaque cube (1, 2, 3) a ses symboles et son identifiant radio ; Cozmonaute relie déjà les deux | vérifié dans le code |
 
 Ce qu'on peut en tirer, à partir des connaissances sur la reconnaissance d'activité par accéléromètre :

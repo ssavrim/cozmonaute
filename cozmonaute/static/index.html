@@ -21,6 +21,7 @@
   <script defer src="/settings.js"></script>
   <script defer src="/voices.js"></script>
   <script defer src="/memory.js"></script>
+  <script defer src="/bench.js"></script>
   <script defer src="/media.js"></script>
 </head>
 <body>
@@ -174,6 +175,34 @@
 <p id="objects" class="description">Aucun objet détecté.</p>
 <p class="note">Tapote un cube pour le réveiller. Sur ce robot, connecter un autre cube remplace la connexion en cours.</p>
 </div></details></section>
+        <section id="cube-bench" class="panel inner-panel card bg-base-100 cube-bench" aria-labelledby="bench-title" data-advanced>
+          <div class="section-head flex gap-4"><div>
+<h2 id="bench-title">Banc de mesure des cubes</h2>
+<p class="description">Pour l’étape 0 de la feuille de route : enregistre tout ce que les cubes envoient par radio pendant un geste, essai par essai. Choisis le geste, démarre, fais le geste, puis arrête.</p>
+</div></div>
+          <div class="bench-form">
+<label class="field" for="bench-gesture">Geste de l’essai<select id="bench-gesture" class="select"></select></label>
+<label class="field" for="bench-person">Personne <small>(facultatif, ex. A ou B)</small><input id="bench-person" class="input" maxlength="40" autocomplete="off"></label>
+<label class="field" for="bench-note">Note <small>(facultatif, ex. éclairage)</small><input id="bench-note" class="input" maxlength="40" autocomplete="off"></label>
+</div>
+          <label class="media-toggle"><input id="bench-accel" type="checkbox" class="checkbox checkbox-sm" checked> Recevoir l’accéléromètre brut <small>(environ 33 mesures par seconde et par cube, seulement pendant l’essai)</small></label>
+          <div class="feature-actions flex flex-wrap gap-2">
+<button id="bench-start" class="btn btn-primary" disabled>Démarrer l’essai</button><button id="bench-stop" class="btn btn-primary" disabled hidden>Arrêter l’essai</button>
+</div>
+          <p id="bench-status" class="inline-status" role="status" aria-live="polite">Connecte Cozmo et un cube pour mesurer.</p>
+          <div class="bench-table-wrap"><table class="bench-table" aria-label="Messages reçus">
+<thead><tr><th scope="col">Message</th><th scope="col">Essai</th><th scope="col">Débit</th><th scope="col">Séance</th></tr></thead>
+<tbody id="bench-counts"></tbody>
+</table></div>
+          <details class="disclosure collapse collapse-arrow" id="bench-trials-details"><summary class="collapse-title" id="bench-trials-title">Essais de la séance</summary><div class="collapse-content">
+<p id="bench-session" class="description">Aucun essai pour l’instant.</p>
+<ol id="bench-trials" class="event-list bench-trials"></ol>
+</div></details>
+          <div class="feature-actions flex flex-wrap gap-2">
+<button id="bench-export" class="btn" disabled>Exporter la séance (JSON)</button><button id="bench-reject" class="btn btn-ghost" disabled>Écarter le dernier essai</button><button id="bench-new" class="btn btn-ghost" disabled>Nouvelle séance</button>
+</div>
+          <p class="note">Rien n’est enregistré hors des essais, et le compagnon se comporte comme d’habitude. Chaque essai terminé est gardé sur cet ordinateur, dans le dossier <code>cozmo-console/bancs</code> de tes données ; le bouton Arrêt et une déconnexion terminent l’essai en cours. Analyse : <code>python -m cozmonaute.banc_analyse</code> et le fichier exporté.</p>
+        </section>
         <section class="panel inner-panel cube-game card bg-base-100" aria-labelledby="game-title" data-needs-robot>
           <div class="section-head flex gap-4"><div>
 <h2 id="game-title">Feu vert</h2>

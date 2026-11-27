@@ -90,6 +90,35 @@ class DemoRobot:
     def diagnostics(self):
         return {}
 
+    def bench_view(self):
+        return {**self.bench.snapshot(), 'pret': True}
+
+    def demo_bench(self):
+        """Two finished trials and one running, as during a measurement session."""
+        from pycozmo import protocol_encoder as pe
+        from cozmonaute.banc_cubes import CubeBench
+        self.bench = CubeBench(Path(self._tmp.name) / 'bancs')
+        cubes = {1: {'type': 'Block_LIGHTCUBE1', 'factory_id': 11}}
+        for gesture, taps, axis in (('tape', 2, None), ('retourne', 0, 2)):
+            self.bench.start(gesture, 'A', 'lampe', True, cubes)
+            start = self.bench.trial.start
+            for i in range(80):
+                self.bench.record(pe.ObjectAccel(object_id=1, accel_x=.1, accel_y=.2, accel_z=9.8 + (i % 7) * .3),
+                                  now=start + i * .03)
+            self.bench.record(pe.ObjectMoved(object_id=1, axis_of_accel=5), now=start + .8)
+            for _ in range(taps):
+                self.bench.record(pe.ObjectTapped(object_id=1, num_taps=1), now=start + 1.0)
+            if axis is not None:
+                self.bench.record(pe.ObjectUpAxisChanged(object_id=1, axis=axis), now=start + 1.6)
+            self.bench.record(pe.ObjectStoppedMoving(object_id=1), now=start + 2.0)
+            self.bench.trial.start -= 2.4
+            self.bench.end('termine')
+        self.bench.start('secoue', 'A', 'lampe', True, cubes)
+        for i in range(40):
+            self.bench.record(pe.ObjectAccel(object_id=1, accel_x=9.0 * (-1) ** i, accel_y=0, accel_z=9.8))
+        self.bench.record(pe.ObjectMoved(object_id=1, axis_of_accel=5))
+        self.bench.trial.start -= 1.3
+
     def memory_view(self):
         def at(minutes):
             return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(NOW - minutes * 60))
@@ -110,7 +139,9 @@ class DemoRobot:
                      'personne': None, 'donnees': {}}]}
 
 
-server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(DemoRobot()))
+demo = DemoRobot()
+demo.demo_bench()
+server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(demo))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{server.server_address[1]}/'
 
@@ -121,6 +152,8 @@ SHOTS = [
     ('compagnon-clair', (1440, 900), 'light', 'companion'),
     ('studio-sombre', (1440, 900), 'dark', 'studio'),
     ('cubes-clair', (1440, 900), 'light', 'cubes'),
+    ('banc-cubes-clair', (1440, 900), 'light', 'cubes:advanced'),
+    ('banc-cubes-mobile-sombre', (390, 844), 'dark', 'cubes:advanced'),
     ('mobile-clair', (390, 844), 'light', 'companion'),
     ('mobile-sombre', (390, 844), 'dark', 'explore'),
 ]
@@ -130,12 +163,20 @@ with sync_playwright() as p:
     for name, (w, h), scheme, view in SHOTS:
         ctx = browser.new_context(viewport={'width': w, 'height': h}, color_scheme=scheme,
                                   device_scale_factor=2 if w < 600 else 1)
+        view, _, mode = view.partition(':')
+        if mode:
+            ctx.add_init_script(f"localStorage.setItem('mode', '{mode}')")
         page = ctx.new_page()
         page.goto(url)
         page.wait_for_timeout(1500)
         page.click(f'.activity-nav [data-view="{view}"]')
         page.wait_for_timeout(1200)
-        page.evaluate('window.scrollTo(0, 0)')
+        if mode:
+            page.evaluate("document.getElementById('bench-trials-details').open = true")
+            page.locator('#cube-bench').scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+        else:
+            page.evaluate('window.scrollTo(0, 0)')
         page.screenshot(path=str(OUT / f'{name}.png'))
         ctx.close()
     browser.close()
