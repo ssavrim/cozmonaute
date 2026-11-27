@@ -172,6 +172,7 @@ class RobotSession:
         self.face_count = 0                 # faces in the latest frame
         self.game_people = set()            # people present when a Feu vert game started
         self.enrolling = False              # a face is being learned (B3)
+        self.face_registry_generation = 0   # clearing faces invalidates any enrollment still collecting samples
         self.mood_face_since = None         # start of the current continuous presence
         self.mood_long_done = False
         self.game_light_error = None
@@ -3906,11 +3907,13 @@ class RobotSession:
                 FaceRegistry.check_name(data.get('name'))
                 if self.enrolling:
                     raise RobotError('Cozmo apprend déjà un visage : attends un instant.')
-                enrolling = self._start_study(c, time.monotonic())
+                enrolling = (self.vision, self.connection_generation, self.face_registry_generation,
+                             *self._start_study(c, time.monotonic()))
                 self.enrolling = True
             elif action == 'clear_faces':
                 if not self.vision:
                     raise ValueError('Activez la détection de visage.')
+                self.face_registry_generation += 1
                 self.vision.registry.clear()
                 self.face_name = None
                 self.people_seen.clear()
@@ -4090,13 +4093,21 @@ class RobotSession:
             c.set_head_angle(math.radians(min(35, max(-20, current + nudge))))
             self.last_auto_move = now
 
-    def _finish_enrollment(self, name, staged, generation):
+    def _check_enrollment(self, vision, connection_generation, face_generation):
+        """Under the robot lock: the request may only write to the vision and connection it started on."""
+        if (self.vision is not vision or self.connection_generation != connection_generation
+                or self.face_registry_generation != face_generation or self.phase != 'connected'):
+            raise RobotError('Apprentissage du visage annulé : les visages ou la connexion ont changé.')
+
+    def _finish_enrollment(self, name, vision, connection_generation, face_generation, staged, generation):
         """Outside the robot lock: take the samples, then record the face, remember the person and show joy."""
         crops, started = [], time.monotonic()
-        latest = getattr(self.vision, 'latest_face', None)
+        latest = getattr(vision, 'latest_face', None)
         if callable(latest):
             seen_at, deadline = None, time.monotonic() + self.ENROLL_TIMEOUT
             while len(crops) < self.ENROLL_SAMPLES and time.monotonic() < deadline:
+                with self.lock:
+                    self._check_enrollment(vision, connection_generation, face_generation)
                 face = latest(1.0)
                 if face is not None and (seen_at is None or face[1] - seen_at >= self.ENROLL_SPACING):
                     crops.append(face[0])
@@ -4108,11 +4119,11 @@ class RobotSession:
         # Let the study end before the joy (bounded: the study clip sets how long Cozmo is busy).
         end = started + self.ENROLL_STUDY + 1.0
         while staged and time.monotonic() < min(self.companion_busy_until, end):
+            with self.lock:
+                self._check_enrollment(vision, connection_generation, face_generation)
             time.sleep(.05)
         with self.lock:
-            vision = self.vision
-            if not vision:
-                raise ValueError('Activez la détection de visage.')
+            self._check_enrollment(vision, connection_generation, face_generation)
             try:
                 if crops:
                     vision.enroll(name, crops)
