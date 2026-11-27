@@ -19,6 +19,8 @@
 
 - **Situation** : effacer une personne, une période, ou tout.
 - **Ce qu'on voit** : après un effacement complet, la prochaine connexion rejoue le premier éveil (A1).
+- **Existe** (dans le code, à valider sur le robot) : Réglages › Mémoire efface une personne, ce qui précède une date ou
+  tout ; après « Tout effacer », la connexion suivante rejoue la naissance.
 - **Étape** : 3.
 
 ## I4. Demander une séquence à l'assistant

@@ -63,6 +63,7 @@ Chaque événement ajoute à un ou plusieurs états. Les sources marquées *(à 
 | `visage_vu` | visage après plus de 10 min sans visage | Sociabilité +0,2 | par défaut |
 | `interaction_longue` | visage présent plus de 3 min de suite | Sociabilité −0,2 | par défaut |
 | `repos` | sommeil sur le chargeur | Calme +0,3 | par défaut |
+| `retrouvailles` | premier visage après plus de 2 jours sans connexion ([`memoire.md`](memoire.md#vie--naissance-retrouvailles-nom)) | Envie de jouer +0,5, Sociabilité +0,3 | par défaut |
 
 La sur-sollicitation doit **s'accumuler** : les événements qui la mesurent (`touche`, `souleve`, `retourne`) n'ont
 donc pas de pénalité de répétition. Ceux qui récompensent ou encouragent en ont une, pour qu'une même réussite répétée
