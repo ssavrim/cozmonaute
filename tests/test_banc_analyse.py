@@ -155,6 +155,38 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((tap['intempestifs'], tap['verdict']), (3, 'non retenu'))
         self.assertAlmostEqual(tap['intempestifs_par_10_min'], 3 / 610 * 600, places=2)
 
+    @staticmethod
+    def tap_trials(counts):
+        trials = []
+        for person, count in counts.items():
+            for _ in range(count):
+                trials.append({'geste': 'tape', 'personne': person, 'fin': 'termine', 'duree_s': 2.,
+                               'signaux': [{'t': 1., 'type': 'ObjectTapped'}],
+                               'comptes': {kind: int(kind == 'ObjectTapped') for kind in banc_analyse.SIGNALS}})
+        trials.append({'geste': 'manipulation', 'duree_s': 600., 'fin': 'termine', 'signaux': [],
+                       'comptes': {kind: 0 for kind in banc_analyse.SIGNALS}})
+        return trials
+
+    def test_each_of_two_people_needs_twenty_trials_per_gesture(self):
+        for counts, expected in (({'A': 39, 'B': 1}, 'non conclu'),
+                                 ({'A': 20, 'B': 19, 'C': 1}, 'non conclu'),
+                                 ({'A': 40, '': 20}, 'non conclu'),
+                                 ({'A': 20, 'B': 20}, 'retenu'),
+                                 ({'A': 20, 'B': 20, 'C': 1}, 'retenu')):
+            with self.subTest(counts=counts):
+                result = banc_analyse.evaluate(self.tap_trials(counts), classify_events)['situations']['tape']
+                self.assertEqual(result['verdict'], expected)
+
+    def test_rejected_or_interrupted_trials_do_not_complete_a_persons_twenty(self):
+        for invalid in ({'rejete': True}, {'fin': 'arret'}):
+            with self.subTest(invalid=invalid):
+                trials = self.tap_trials({'A': 21, 'B': 20})
+                trials[-2].update(invalid)
+                report = analyse({'essais': trials})
+                result = report['classifieurs']['evenements']['situations']['tape']
+                self.assertEqual(result['essais'], 40)
+                self.assertEqual(result['verdict'], 'non conclu')
+
     def test_lifted_is_abandoned_when_it_looks_like_slid(self):
         document = session()
         rng = random.Random(9)
