@@ -188,6 +188,57 @@ l'assistant » est coché dans Réglages › Mémoire.
 claude mcp add cozmonaute-memoire -- uv run --directory "$PWD" --extra mcp cozmonaute-memoire
 ```
 
+## Banc de mesure des cubes
+
+Pour l’étape 0 de la [feuille de route](docs/ROADMAP-REALISME.md) : mesurer ce que
+les cubes envoient vraiment par radio, à quel rythme, et si l’on peut distinguer
+un cube tapé, secoué, retourné, glissé, soulevé ou lâché. Le protocole et ses
+seuils sont dans [`protocoles-evaluation.md`](docs/specs/protocoles-evaluation.md#banc-des-cubes-étape-0).
+
+Le banc est dans la vue **Cubes**, en **mode avancé** (Réglages › Informations ›
+Options d’affichage). Pour chaque essai : choisir le geste, éventuellement la
+personne (A, B…) et une note (éclairage, table), cliquer sur **Démarrer
+l’essai**, attendre une seconde cube immobile, faire le geste, attendre une
+seconde, puis **Arrêter l’essai**. Pendant l’essai, le tableau compte chaque
+message (bougé, arrêté, face vers le haut, accéléromètre brut, tapé, tapé
+filtré, connexion) et son débit ; chaque essai terminé est résumé (durée,
+messages, accélération maximale, changements de face, tapes).
+
+- Tous les champs de chaque message sont gardés, avec l’heure du PC (horloge
+  monotone, au moment où PyCozmo distribue le message) et l’horodatage du robot.
+- « Recevoir l’accéléromètre brut » demande au cube d’envoyer ses mesures
+  (`StreamObjectAccel`) pendant l’essai seulement ; sans cette case, seuls les
+  événements calculés par le robot arrivent. Si aucune mesure brute n’arrive,
+  le banc le signale.
+- Hors des essais, rien n’est enregistré et le compagnon se comporte comme
+  d’habitude. Pour des mesures propres, désactiver le mode compagnon.
+- Le bouton **Arrêt**, une déconnexion ou 15 minutes d’essai terminent l’essai
+  en cours (marqué comme tel, et ignoré par l’analyse sauf la manipulation
+  ordinaire arrivée à 15 minutes). **Écarter le dernier essai** le garde dans le
+  fichier, marqué écarté.
+- Chaque essai terminé est ajouté au fichier de la séance,
+  `~/.local/share/cozmo-console/bancs/banc-cubes-….jsonl` (ou sous
+  `XDG_DATA_HOME`), lisible seulement par le compte utilisateur.
+  **Exporter la séance (JSON)** télécharge toute la séance en un fichier.
+  Limites : 30 000 messages gardés par essai (les suivants sont comptés),
+  400 essais par séance.
+
+Analyse hors ligne d’une séance exportée ou gardée localement :
+
+```bash
+uv run python -m cozmonaute.banc_analyse banc-cubes-….json
+uv run python -m cozmonaute.banc_analyse banc-cubes-….jsonl --json > rapport.json
+```
+
+Elle donne, par geste, le débit de chaque message, l’intervalle entre deux
+mesures de l’accéléromètre et l’unité probable (d’après la gravité mesurée),
+puis la matrice de confusion de deux classifieurs (événements du robot seuls ;
+accéléromètre brut) et, pour chaque situation, le critère du protocole
+(retenu, non retenu, abandonné pour « soulevé », ou non conclu si les essais,
+les personnes ou les 10 minutes de manipulation ordinaire manquent). Les seuils
+proposés se règlent sur une première séance ; une fois figés dans un fichier
+JSON (`--parametres seuils.json`), ils sont évalués sur une autre séance.
+
 ## Séquences en langage naturel
 
 Dans **Studio**, « À toi de lui demander » remplace l’éditeur « Ma séquence ».
