@@ -1,6 +1,7 @@
 # Modèle du monde
 
-*Spécification, non implémentée. Étapes 1 (cubes seulement) et 2 de la [feuille de route](../ROADMAP-REALISME.md) ; la
+*Spécification. L'étape 1 (cubes seulement) est dans `cozmonaute/monde.py`, sans l'interface ni les champs
+`cube_etat` du compagnon. Étapes 1 (cubes seulement) et 2 de la [feuille de route](../ROADMAP-REALISME.md) ; la
 relation « sur » relève de l'étape 5.*
 
 ## But
