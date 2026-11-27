@@ -268,11 +268,17 @@ if __name__ == '__main__':
 
 class CompanionRechargeTests(DockingFixture, unittest.TestCase):
     def companion_tick(self, voltage):
+        """The voltage stays there long enough to count (filtered, then BATTERY_LOW_FOR)."""
         self.client.battery_voltage = voltage
         self.session._companion_react = lambda situation, client, now: self.reactions.append(situation)
         self.session.lifecycle = 'awake'
+        self.session.brain.next_explore_at = 1e9
         with patch('cozmonaute.robot.threading.Thread'):
-            self.session._brain_tick(self.now)
+            for _ in range(24):
+                self.now += .5
+                self.session.state_at = self.now
+                self.session._track_battery(False, voltage, self.now)
+                self.session._brain_tick(self.now)
 
     def setUp(self):
         super().setUp()
