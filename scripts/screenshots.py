@@ -90,6 +90,25 @@ class DemoRobot:
     def diagnostics(self):
         return {}
 
+    def memory_view(self):
+        def at(minutes):
+            return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(NOW - minutes * 60))
+        return {'state': 'open', 'robot': '4322cf6f', 'message': None, 'partage_noms': False, 'partage_possible': True,
+                'personnes': [{'sujet': 'personne:Léa', 'nom': 'Léa'}],
+                'souvenirs': [
+                    {'date': at(2), 'type': 'touche', 'libelle': 'touché', 'sujet': None, 'personne': None,
+                     'donnees': {}},
+                    {'date': at(6), 'type': 'jeu_fini', 'libelle': 'partie terminée', 'sujet': None, 'personne': None,
+                     'donnees': {'jeu': 'feu_vert', 'score': 5, 'manches': 6, 'niveau': 1}},
+                    {'date': at(9), 'type': 'objet_deplace_hors_vue', 'libelle': 'cube déplacé hors de ma vue',
+                     'sujet': 'cube2', 'personne': None, 'donnees': {}},
+                    {'date': at(14), 'type': 'visage_vu', 'libelle': 'visage vu', 'sujet': 'personne:Léa',
+                     'personne': 'Léa', 'donnees': {}},
+                    {'date': at(80), 'type': 'personne_partie', 'libelle': 'personne partie', 'sujet': 'personne:Léa',
+                     'personne': 'Léa', 'donnees': {'duree_s': 540, 'personnes_reconnues': 1}},
+                    {'date': at(95), 'type': 'retour_chargeur', 'libelle': 'retour au chargeur', 'sujet': None,
+                     'personne': None, 'donnees': {}}]}
+
 
 server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(DemoRobot()))
 threading.Thread(target=server.serve_forever, daemon=True).start()

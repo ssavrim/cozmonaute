@@ -478,16 +478,24 @@ footer span:last-child { text-align: right; }
 .settings-open svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .settings-open[aria-current=page] { background: var(--soft); color: var(--accent-ink); }
 .settings-view { max-width: none; }
-.settings-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; margin-bottom: 20px; padding: 4px; background: var(--color-base-100); border: 1px solid var(--line); border-radius: 14px; }
+.settings-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; margin-bottom: 20px; padding: 4px; background: var(--color-base-100); border: 1px solid var(--line); border-radius: 14px; }
 .settings-tab.btn { min-width: 0; height: auto; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 10px; box-shadow: none; background: transparent; white-space: normal; line-height: 1.4; color: var(--muted); }
 .settings-tab.btn[aria-selected=true] { background: var(--soft); color: var(--accent-ink); }
 .settings-section .field { max-width: 620px; }
 .settings-section .inline-status { overflow-wrap: anywhere; }
 .settings-section .inline-status:empty { display: none; }
 .settings-section h3 { font-size: 16px; font-weight: 700; }
+/* Settings, memory: latest memories and erasing. */
+.memory-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.memory-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--soft); }
+.memory-list small { color: var(--muted); text-align: right; }
+.memory-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.memory-erase { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px 12px; max-width: 620px; margin: 12px 0; }
+@media (max-width:620px) { .memory-erase { grid-template-columns: 1fr; } }
 .wifi-activation { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 @media (max-width:620px) {
   .settings-tab.btn { font-size: 12px; padding: 10px 6px; }
+  .settings-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .settings-open.btn { width: 34px; min-height: 36px; padding: 0; }
   .settings-open span { display: none; }
 }
