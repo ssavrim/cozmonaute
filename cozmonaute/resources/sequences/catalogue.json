@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "files": [
+    "bonjour.json",
+    "curieux.json",
+    "reveil.json",
+    "sommeil.json",
+    "sursaut.json",
+    "joie.json",
+    "joie_forte.json",
+    "ravi.json",
+    "timide.json",
+    "etude.json",
+    "reveil_lent.json",
+    "naissance_yeux.json",
+    "naissance_etincelle.json",
+    "naissance_voix.json",
+    "naissance_explorateur.json",
+    "signal_bonjour.json",
+    "signal_reveil.json",
+    "signal_sommeil.json"
+  ],
+  "aliases": [
+    {
+      "id": "rea:naissance",
+      "target": "rea:naissance_yeux",
+      "label": "Naissance · visage, tête, bras et son",
+      "lifecycle": "birth"
+    }
+  ]
+}

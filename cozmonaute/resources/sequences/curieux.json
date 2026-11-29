@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "rea:curieux",
+  "label": "Regard curieux · yeux et lumières",
+  "kind": "animation",
+  "face_renderer": "rectangles",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 250,
+        "params": {
+          "openness": 1,
+          "offset": -8
+        }
+      },
+      {
+        "at_ms": 650,
+        "params": {
+          "openness": 1,
+          "offset": 8
+        }
+      },
+      {
+        "at_ms": 1050,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 1300,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      }
+    ],
+    "head": [],
+    "lift": [],
+    "sound": [],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 3
+      },
+      {
+        "at_ms": 1300,
+        "level": 0
+      }
+    ]
+  }
+}
