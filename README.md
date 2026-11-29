@@ -327,6 +327,16 @@ sons de création sont remplacés par un événement sonore de leur variante, ou
 retirés s'il n'y en a pas), `/api/creations/animation/<nom>.wav` (bande son
 mélangée) et `/api/creations/sound/<nom>.wav`.
 
+## Catalogue des séquences propres
+
+Les animations, les quatre variantes de naissance et les signaux sonores sont
+décrits dans [`cozmonaute/resources/sequences/`](cozmonaute/resources/sequences/README.md).
+Un index charge les fichiers JSON ; chaque séquence possède des pistes
+horodatées pour le visage, la tête, le bras, les lumières et le son, sur le modèle
+des clips `.bin` Anki. Ajouter ou modifier une chorégraphie se fait dans ces
+ressources, sans écrire de fonction Python. Elles sont livrées avec l’application
+et fonctionnent sans les ressources d’origine.
+
 ## Sécurité
 
 - Le bouton **Arrêt** (en haut, ou rond rouge sur téléphone) arrête tous les

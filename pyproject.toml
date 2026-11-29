@@ -27,7 +27,7 @@ build-backend = "setuptools.build_meta"
 include = ["cozmonaute*"]
 
 [tool.setuptools.package-data]
-cozmonaute = ["static/*", "static/fonts/*", "static/icons/*"]
+cozmonaute = ["static/*", "static/fonts/*", "static/icons/*", "resources/sequences/*.json", "resources/sequences/README.md"]
 
 [tool.uv.sources]
 # Fork PyCozmo épinglé par le sous-module third_party/pycozmo.

@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import wave
-from .sequences import BIRTH_VARIANTS
+from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
 
 
 CREATION_PREFIX = 'mine:'
@@ -277,9 +277,7 @@ class MediaLibrary:
         return name if catalog is not None and name and catalog.has(name) else None
 
     # The birth and the slow wake of a reunion are always ours: no original clip plays them.
-    LIFECYCLE_NAMES = {'wake': 'rea:reveil', 'sleep': 'rea:sommeil', 'birth': 'rea:naissance',
-                       'reunion': 'rea:reveil_lent',
-                       **{'birth:' + ident: name for ident, (name, _label) in BIRTH_VARIANTS.items()}}
+    LIFECYCLE_NAMES = SEQUENCE_LIFECYCLE_NAMES
 
     def lifecycle_clip(self, kind):
         """Original wake/sleep clip (without treads) when a local catalog is selected,

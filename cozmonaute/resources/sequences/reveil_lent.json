@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "id": "rea:reveil_lent",
+  "label": "Réveil lent · visage, tête et son",
+  "kind": "lifecycle",
+  "face_renderer": "procedural",
+  "lifecycle": "reunion",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8
+        }
+      },
+      {
+        "at_ms": 500,
+        "params": {
+          "lid": 0.75
+        }
+      },
+      {
+        "at_ms": 700,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8
+        }
+      },
+      {
+        "at_ms": 1100,
+        "params": {
+          "lid": 0.8
+        }
+      },
+      {
+        "at_ms": 1250,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8
+        }
+      },
+      {
+        "at_ms": 1880,
+        "params": {
+          "lid": 0.6
+        }
+      },
+      {
+        "at_ms": 2072,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8
+        }
+      },
+      {
+        "at_ms": 2840,
+        "params": {
+          "lid": 0.3
+        }
+      },
+      {
+        "at_ms": 3160,
+        "params": {
+          "height": 1.15
+        }
+      },
+      {
+        "at_ms": 3480,
+        "params": {}
+      },
+      {
+        "at_ms": 4120,
+        "params": {
+          "look": -0.7
+        }
+      },
+      {
+        "at_ms": 4760,
+        "params": {
+          "look": 0.7
+        }
+      },
+      {
+        "at_ms": 5400,
+        "params": {}
+      },
+      {
+        "at_ms": 6040,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 6680,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 7160,
+        "params": {}
+      }
+    ],
+    "head": [
+      {
+        "at_ms": 2840,
+        "duration_ms": 408,
+        "angle_deg": -8
+      },
+      {
+        "at_ms": 3240,
+        "duration_ms": 408,
+        "angle_deg": 4
+      },
+      {
+        "at_ms": 3640,
+        "duration_ms": 408,
+        "angle_deg": 10
+      },
+      {
+        "at_ms": 5400,
+        "duration_ms": 320,
+        "angle_deg": 6
+      }
+    ],
+    "lift": [
+      {
+        "at_ms": 5560,
+        "duration_ms": 320,
+        "height_mm": 42
+      },
+      {
+        "at_ms": 6040,
+        "duration_ms": 400,
+        "height_mm": 32
+      }
+    ],
+    "sound": [
+      {
+        "at_ms": 2840,
+        "tone": {
+          "start_hz": 260,
+          "end_hz": 620,
+          "ms": 420,
+          "vibrato": 0.03,
+          "seed": 4
+        }
+      },
+      {
+        "at_ms": 6040,
+        "tone": {
+          "start_hz": 700,
+          "end_hz": 900,
+          "ms": 130,
+          "seed": 5
+        }
+      },
+      {
+        "at_ms": 6360,
+        "tone": {
+          "start_hz": 800,
+          "end_hz": 1050,
+          "ms": 150,
+          "seed": 6
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 1
+      },
+      {
+        "at_ms": 3160,
+        "level": 3
+      },
+      {
+        "at_ms": 7160,
+        "level": 0
+      }
+    ]
+  }
+}

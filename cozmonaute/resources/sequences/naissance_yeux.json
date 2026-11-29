@@ -1,0 +1,380 @@
+{
+  "version": 1,
+  "id": "rea:naissance_yeux",
+  "label": "Un œil réveille l’autre",
+  "kind": "lifecycle",
+  "face_renderer": "procedural",
+  "lifecycle": "birth:yeux",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "dark": true
+        }
+      },
+      {
+        "at_ms": 600,
+        "params": {
+          "lid": 0.8,
+          "hide_right": true
+        }
+      },
+      {
+        "at_ms": 1200,
+        "params": {
+          "lid": 0.35,
+          "hide_right": true
+        }
+      },
+      {
+        "at_ms": 1900,
+        "params": {
+          "hide_right": true
+        }
+      },
+      {
+        "at_ms": 2600,
+        "params": {
+          "look": 0.75,
+          "hide_right": true
+        }
+      },
+      {
+        "at_ms": 3400,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8,
+          "hide_right": true
+        }
+      },
+      {
+        "at_ms": 3600,
+        "params": {
+          "look": 0.75,
+          "hide_right": true
+        }
+      },
+      {
+        "at_ms": 4700,
+        "params": {
+          "look": 0.7,
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 5300,
+        "params": {
+          "look": 0.7,
+          "right": {
+            "lid": 0.7,
+            "height": 0.65
+          }
+        }
+      },
+      {
+        "at_ms": 5900,
+        "params": {
+          "look": 0.7,
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 6500,
+        "params": {
+          "look": 0.85,
+          "height": 1.2,
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 7500,
+        "params": {
+          "left": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          },
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 7700,
+        "params": {
+          "look": 0.8,
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 8100,
+        "params": {
+          "left": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          },
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 8300,
+        "params": {
+          "look": 0.8,
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 8700,
+        "params": {
+          "left": {
+            "height": 0.7
+          },
+          "right": {
+            "height": 1.4,
+            "width": 1.1
+          }
+        }
+      },
+      {
+        "at_ms": 9400,
+        "params": {
+          "height": 1.15
+        }
+      },
+      {
+        "at_ms": 10400,
+        "params": {
+          "left": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 10600,
+        "params": {
+          "right": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 10800,
+        "params": {}
+      },
+      {
+        "at_ms": 11800,
+        "params": {
+          "look": -0.3
+        }
+      },
+      {
+        "at_ms": 12500,
+        "params": {
+          "look": 0.3
+        }
+      },
+      {
+        "at_ms": 13400,
+        "params": {
+          "lower": 0.4
+        }
+      },
+      {
+        "at_ms": 14400,
+        "params": {
+          "height": 0.9
+        }
+      },
+      {
+        "at_ms": 15200,
+        "params": {
+          "height": 1.25
+        }
+      },
+      {
+        "at_ms": 16400,
+        "params": {}
+      },
+      {
+        "at_ms": 17500,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 18000,
+        "params": {
+          "left": {
+            "lid": 0.97,
+            "lower": 0.05,
+            "height": 0.8
+          }
+        }
+      },
+      {
+        "at_ms": 18200,
+        "params": {}
+      },
+      {
+        "at_ms": 19000,
+        "params": {}
+      }
+    ],
+    "head": [
+      {
+        "at_ms": 2600,
+        "duration_ms": 600,
+        "angle_deg": 6
+      },
+      {
+        "at_ms": 8700,
+        "duration_ms": 450,
+        "angle_deg": 18
+      },
+      {
+        "at_ms": 9800,
+        "duration_ms": 700,
+        "angle_deg": 8
+      },
+      {
+        "at_ms": 14400,
+        "duration_ms": 900,
+        "angle_deg": -10
+      },
+      {
+        "at_ms": 16400,
+        "duration_ms": 900,
+        "angle_deg": 8
+      }
+    ],
+    "lift": [
+      {
+        "at_ms": 14600,
+        "duration_ms": 900,
+        "height_mm": 48
+      },
+      {
+        "at_ms": 15800,
+        "duration_ms": 900,
+        "height_mm": 32
+      }
+    ],
+    "sound": [
+      {
+        "at_ms": 2600,
+        "tone": {
+          "start_hz": 360,
+          "end_hz": 490,
+          "ms": 180,
+          "level": 1800,
+          "seed": 31
+        }
+      },
+      {
+        "at_ms": 6500,
+        "tone": {
+          "start_hz": 460,
+          "end_hz": 640,
+          "ms": 240,
+          "seed": 32
+        }
+      },
+      {
+        "at_ms": 8700,
+        "tone": {
+          "start_hz": 1050,
+          "end_hz": 720,
+          "ms": 150,
+          "seed": 33
+        }
+      },
+      {
+        "at_ms": 15200,
+        "tone": {
+          "start_hz": 480,
+          "end_hz": 760,
+          "ms": 260,
+          "level": 2000,
+          "seed": 34
+        }
+      },
+      {
+        "at_ms": 17500,
+        "tone": {
+          "start_hz": 720,
+          "end_hz": 980,
+          "ms": 180,
+          "seed": 35
+        }
+      },
+      {
+        "at_ms": 17800,
+        "tone": {
+          "start_hz": 850,
+          "end_hz": 1120,
+          "ms": 160,
+          "seed": 36
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 0
+      },
+      {
+        "at_ms": 2600,
+        "level": 1
+      },
+      {
+        "at_ms": 8700,
+        "level": 3
+      },
+      {
+        "at_ms": 14400,
+        "level": 1
+      },
+      {
+        "at_ms": 17500,
+        "level": 3
+      },
+      {
+        "at_ms": 19000,
+        "level": 0
+      }
+    ]
+  }
+}
