@@ -5,6 +5,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.robot import RobotError, RobotSession
@@ -317,9 +318,7 @@ class PeopleSessionTests(unittest.TestCase):
         self.assertEqual(s.vision.enrolled, [('Léa', ['crop1', 'crop2', 'crop3'])])
         self.assertEqual([p[0] for p in self.played], ['acquaintance_study', 'acquainted'])
         self.assertIn('Léa', self.played[-1][1])
-        heads = [c for c in self.client.commands if c[0] == 'head']
-        self.assertEqual(len(heads), 2)
-        self.assertTrue(all(abs(angle - .2) < .06 for _, angle in heads), 'small movements around its gaze')
+        self.assertFalse(any(c[0] == 'head' for c in self.client.commands), 'the camera stays still')
         self.assertIn('Enchanté, Léa', s.brain.reason)
         self.assertFalse(s.enrolling)
         self.assertEqual(self.events()[-1][:2], ('personne_connue', 'personne:Léa'))
@@ -329,6 +328,72 @@ class PeopleSessionTests(unittest.TestCase):
         s.companion_busy_until = 0
         observation = s._brain_observation(self.client, now)
         self.assertFalse(any(a[1].startswith('face_known') for a in s.brain.step(observation) if a[0] == 'react'))
+
+    def test_incomplete_capture_does_not_save_or_greet_and_can_be_retried(self):
+        for result in ('no face', 'old frame', 'one repeated frame', 'two frames'):
+            with self.subTest(result=result):
+                s = self.session
+                vision = s.vision = Vision()
+                clock = [time.monotonic()]
+                started = clock[0]
+                s.state_at = started
+                s.ENROLL_SPACING, s.ENROLL_STUDY = .1, 0
+                s.brain.start(started)
+                self.played.clear()
+
+                def capture(_max_age):
+                    if result == 'no face':
+                        return None
+                    if result == 'old frame':
+                        return 'old', started - .1
+                    if result == 'two frames' and clock[0] >= started + .2:
+                        return 'second', started + .2
+                    return 'first', started
+
+                vision.latest_face = capture
+
+                def sleep(seconds):
+                    clock[0] += seconds
+
+                with patch('cozmonaute.robot.time', SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep)):
+                    with self.assertRaisesRegex(ValueError, 'Visage non enregistré.*réessaie'):
+                        s.command('enroll_face', {'name': 'Léa'})
+                self.assertEqual(vision.enrolled, [])
+                self.assertEqual(self.events(), [])
+                self.assertEqual(s.memoire.milestones(), [])
+                self.assertEqual([p[0] for p in self.played], ['acquaintance_study'])
+                self.assertIn('pas bien vu', s.brain.reason)
+                self.assertFalse(s.enrolling)
+
+        s.vision = Vision()
+        s.state_at = time.monotonic()
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(len(s.vision.enrolled[0][1]), 3)
+        self.assertEqual(self.played[-1][0], 'acquainted')
+
+    def test_cube_glance_waits_until_face_capture_finishes(self):
+        s = self.session
+        s.closed.set()
+        s.watchdog.join(timeout=1)
+        vision = s.vision = Vision()
+        now = time.monotonic()
+        s.ENROLL_SPACING, s.ENROLL_STUDY = 0.0, 0.0
+        s.brain.start(now)
+        s.camera_enabled, s.raw_image = True, object()
+        s._marker_catalog_loaded = lambda: object()
+        s._navigation_pose = lambda: SimpleNamespace(x_mm=0, y_mm=0, origin_id=1)
+        latest = vision.latest_face
+
+        def look(max_age):
+            s._cube_watch_tick(now)
+            return latest(max_age)
+
+        vision.latest_face = look
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
+        self.assertEqual(len(vision.enrolled[0][1]), 3)
+        s._cube_watch_tick(now)
+        self.assertTrue(any(c[0] == 'head' for c in self.client.commands), 'cube watch resumes')
 
     def test_making_acquaintance_without_companion_mode_only_learns(self):
         s = self.session

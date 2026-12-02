@@ -266,10 +266,10 @@ $('enroll').onclick = async () => {
   if (enrollPending) return;
   enrollPending = true;
   $button('enroll').disabled = true;
-  $('enroll-status').textContent = companion ? 'Regarde Cozmo bien en face : il étudie ton visage…' : 'Regarde Cozmo bien en face…';
+  $('enroll-status').textContent = 'Regarde la caméra de Cozmo sans bouger quelques secondes…';
   try {
     await post('/api/command/enroll_face', {name}, {localError: true});
-    $('enroll-status').textContent = `${name} : visage retenu. Cozmo te reconnaîtra quand il te verra.`;
+    $('enroll-status').textContent = `${name} : visage enregistré.`;
   } catch (error) { $('enroll-status').textContent = (error as Error).message; }
   finally { enrollPending = false; await poll(); }
 };

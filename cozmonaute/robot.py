@@ -2676,7 +2676,7 @@ class RobotSession:
                 self.motion_at = detected_at
             if faces and self.searching and c:
                 self._stop_search('Visage trouvé')
-            if (self.autonomy and self.lifecycle == 'awake' and faces and c and c.conn.state == c.conn.CONNECTED and self.state_at is not None
+            if (self.autonomy and not self.enrolling and self.lifecycle == 'awake' and faces and c and c.conn.state == c.conn.CONNECTED and self.state_at is not None
                     and not c.robot_status & (0x8 | 0x20 | 0x4000)
                     and (not self.brain.enabled or self.brain.state != 'resting')
                     and detected_at - self.state_at < self.TELEMETRY_TIMEOUT
@@ -2891,7 +2891,7 @@ class RobotSession:
 
     def _cube_watch_tick(self, now):
         c = self.client
-        if (c is None or not self.brain.enabled or self.lifecycle != 'awake' or not self.camera_enabled
+        if (c is None or self.enrolling or not self.brain.enabled or self.lifecycle != 'awake' or not self.camera_enabled
                 or self.docking is not None or self.charger_search is not None or self.charger_exit is not None
                 or self.fw_dock is not None
                 or (self.cube_watch_worker is not None and self.cube_watch_worker.is_alive())
@@ -4189,6 +4189,11 @@ class RobotSession:
                 FaceRegistry.check_name(data.get('name'))
                 if self.enrolling:
                     raise RobotError('Cozmo apprend déjà un visage : attends un instant.')
+                # Leave the camera steady while the person looks at Cozmo.
+                if self.searching or self.explore is not None:
+                    self._stop_search('Apprentissage du visage')
+                self._stop_cube_search()
+                self._stop_cube_play('Apprentissage du visage')
                 enrolling = (self.vision, self.connection_generation, self.face_registry_generation,
                              *self._start_study(c, time.monotonic()))
                 self.enrolling = True
@@ -4338,12 +4343,11 @@ class RobotSession:
                     self.enrolling = False
 
     # --- Making acquaintance (B3) ---------------------------------------------
-    # A few samples of the face, taken a little apart while Cozmo studies it (head nudged by ENROLL_NUDGE degrees).
+    # Fresh samples of the face, taken a little apart while Cozmo holds still.
     ENROLL_SAMPLES = 3
     ENROLL_SPACING = .6
     ENROLL_TIMEOUT = 4.0
     ENROLL_STUDY = 3.5
-    ENROLL_NUDGE = 3.0
 
     def _start_study(self, c, now):
         """In companion mode, Cozmo looks attentively while it learns the face: (staged, brain generation)."""
@@ -4359,22 +4363,6 @@ class RobotSession:
         return (c is not None and self.brain.enabled and self.brain_generation == generation
                 and self.lifecycle == 'awake' and self.phase == 'connected')
 
-    def _study_nudge(self, count, generation):
-        """A small movement of the head around where it looks, as it would to see better; never near an edge
-        nor while held."""
-        now = time.monotonic()
-        with self.lock:
-            c = self.client
-            if not self._still_studying(generation) or not self._turn_safe(now):
-                return
-            flags = c.robot_status if type(c.robot_status) is int else 0
-            if flags & (0x8 | 0x20 | 0x4000):
-                return
-            current = math.degrees(c.head_angle.radians)
-            nudge = self.ENROLL_NUDGE if count % 2 else -self.ENROLL_NUDGE
-            c.set_head_angle(math.radians(min(35, max(-20, current + nudge))))
-            self.last_auto_move = now
-
     def _check_enrollment(self, vision, connection_generation, face_generation):
         """Under the robot lock: the request may only write to the vision and connection it started on."""
         if (self.vision is not vision or self.connection_generation != connection_generation
@@ -4384,33 +4372,29 @@ class RobotSession:
     def _finish_enrollment(self, name, vision, connection_generation, face_generation, staged, generation):
         """Outside the robot lock: take the samples, then record the face, remember the person and show joy."""
         crops, started = [], time.monotonic()
-        latest = getattr(vision, 'latest_face', None)
-        if callable(latest):
-            seen_at, deadline = None, time.monotonic() + self.ENROLL_TIMEOUT
-            while len(crops) < self.ENROLL_SAMPLES and time.monotonic() < deadline:
-                with self.lock:
-                    self._check_enrollment(vision, connection_generation, face_generation)
-                face = latest(1.0)
-                if face is not None and (seen_at is None or face[1] - seen_at >= self.ENROLL_SPACING):
-                    crops.append(face[0])
-                    seen_at = face[1]
-                    if staged and len(crops) < self.ENROLL_SAMPLES:
-                        self._study_nudge(len(crops), generation)
-                else:
-                    time.sleep(.05)
-        # Let the study end before the joy (bounded: the study clip sets how long Cozmo is busy).
+        seen_at, deadline = None, started + self.ENROLL_TIMEOUT
+        while len(crops) < self.ENROLL_SAMPLES and time.monotonic() < deadline:
+            with self.lock:
+                self._check_enrollment(vision, connection_generation, face_generation)
+            face = vision.latest_face(1.0)
+            if (face is not None and face[1] >= started
+                    and (seen_at is None or (face[1] > seen_at and face[1] - seen_at >= self.ENROLL_SPACING))):
+                crops.append(face[0])
+                seen_at = face[1]
+            else:
+                time.sleep(.05)
+        # Finish the expression before greeting, but do not delay retry after an incomplete capture.
         end = started + self.ENROLL_STUDY + 1.0
-        while staged and time.monotonic() < min(self.companion_busy_until, end):
+        while staged and len(crops) == self.ENROLL_SAMPLES and time.monotonic() < min(self.companion_busy_until, end):
             with self.lock:
                 self._check_enrollment(vision, connection_generation, face_generation)
             time.sleep(.05)
         with self.lock:
             self._check_enrollment(vision, connection_generation, face_generation)
             try:
-                if crops:
-                    vision.enroll(name, crops)
-                else:
-                    vision.enroll(name)
+                if len(crops) != self.ENROLL_SAMPLES:
+                    raise ValueError('Visage non enregistré. Place-toi bien en face de la caméra, avec le visage éclairé, puis réessaie.')
+                vision.enroll(name, crops)
             except ValueError:
                 if staged and self._still_studying(generation):
                     self.brain.study_failed()
@@ -4424,8 +4408,7 @@ class RobotSession:
                 except (MemoryClosed, ValueError):
                     pass
             now = time.monotonic()
-            if crops:
-                self.people_seen[name] = now
+            self.people_seen[name] = now
             self._event('Visage appris : ' + name)
             if staged and self._still_studying(generation):
                 self.brain.acquainted(now, name)

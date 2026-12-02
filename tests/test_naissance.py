@@ -460,7 +460,11 @@ class LifeSessionTests(unittest.TestCase):
     def test_making_acquaintance_is_remembered(self):
         self.born()
         s = self.session
-        s.vision = SimpleNamespace(enroll=lambda name: None, closed=threading.Event())
+        frames = iter(range(3))
+        start = time.monotonic()
+        s.ENROLL_SPACING = 0
+        s.vision = SimpleNamespace(latest_face=lambda _age: ('crop', start + next(frames) + 1),
+                                   enroll=lambda name, crops: None, closed=threading.Event())
         s.command('enroll_face', {'name': 'Alice'})
         s.memoire.flush()
         self.assertEqual(s.memoire.events(limit=1)[0]['type'], 'personne_connue')

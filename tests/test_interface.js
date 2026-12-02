@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const calls = [], elements = new Map(), listeners = {};
 let game = {state:'idle', active:false, total_rounds:6};
+let finishFirstEnrollment;
 const views = ['companion', 'explore', 'cubes', 'studio'].map(view => ({
   dataset:{view}, classList:{toggle(){}}, setAttribute(){}, removeAttribute(){},
   addEventListener(name, fn){if (name === 'click') this.click = fn;}
@@ -17,6 +18,8 @@ const context = {console, setInterval(){return 1}, clearInterval(){}, URL, confi
  window: {addEventListener(name, fn){listeners[name] = fn}},
  fetch: async (url, opts) => {
    calls.push([url, opts]);
+   if (url === '/api/command/enroll_face' && !finishFirstEnrollment)
+     return new Promise(resolve => { finishFirstEnrollment = resolve; });
    if (url === '/api/command/game_start') game = {state:'waiting', active:true, object_id:7, round:1, total_rounds:6, level_label:'Rapide', response_s:1.2};
    if (url === '/api/command/game_stop') game = {state:'cancelled', active:false, total_rounds:6};
    return {ok:true,json:async()=>url === '/api/status' ? {phase:'connected', lifecycle:'awake', game, vision:{enabled:true,faces:1,autonomy:true}} : {voices:[],animations:[]}};
@@ -28,6 +31,19 @@ setImmediate(async () => {
   assert.equal(element('hero-title').textContent, 'Cozmo t’a vu !');
   assert.equal(element('hero-action').textContent, 'Activer le mode compagnon', 'une seule action principale, selon la situation');
   assert.equal(element('hero-eyes').dataset.state, 'happy');
+  element('face-name').value = 'Léa';
+  const enrollment = element('enroll').onclick();
+  assert.equal(element('enroll').disabled, true, 'une capture en cours ne se lance pas deux fois');
+  assert.match(element('enroll-status').textContent, /Regarde la caméra/);
+  const retryMessage = 'Visage non enregistré. Place-toi bien en face de la caméra, avec le visage éclairé, puis réessaie.';
+  finishFirstEnrollment({ok:false, json:async()=>({error:retryMessage})});
+  await enrollment;
+  assert.equal(element('enroll-status').textContent, retryMessage);
+  assert.equal(element('face-name').value, 'Léa', 'le prénom reste disponible pour réessayer');
+  assert.equal(element('enroll').disabled, false);
+  await element('enroll').onclick();
+  assert.equal(element('enroll-status').textContent, 'Léa : visage enregistré.');
+
   await element('hero-action').onclick();
   assert.equal(calls.filter(([url]) => url === '/api/command/companion').length, 1);
   assert.equal(element('workspace').click, undefined, 'le contenu ne doit pas capter les clics de navigation : les panneaux gardent leur état et l’onglet son repère actif');

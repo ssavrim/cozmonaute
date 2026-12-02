@@ -65,8 +65,9 @@ vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
   en dessous, puis, après quelques rencontres calmes, lui fait confiance et le
   traite en ami jusqu'à son départ ; rien de ce visage n'est enregistré et la
   confiance s'oublie avec la visite. Pour faire connaissance, Cozmo étudie le
-  visage quelques secondes (petits mouvements de tête), puis montre sa joie et
-  dit le prénom. Avec plusieurs personnes, il salue chacune et suit surtout
+  visage quelques secondes sans bouger la tête. Une fois les trois images
+  capturées, il montre sa joie et dit le prénom. Sinon, l’interface invite à
+  réessayer et aucune image n’est enregistrée. Avec plusieurs personnes, il salue chacune et suit surtout
   celle qu'il connaît le mieux. Le mode compagnon explique toujours son choix
   (« Je connais Léa : on joue ? », « Je ne te connais pas encore… »).
 - **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,

@@ -99,6 +99,47 @@ class HttpTests(unittest.TestCase):
         response.read()
         self.assertEqual(self.robot.actions, [])
 
+    def test_face_enrollment_returns_retry_message_then_accepts_a_new_capture(self):
+        import time
+        from types import SimpleNamespace
+        from cozmonaute.robot import RobotSession
+        from test_robot import FakeRobot
+
+        session = RobotSession()
+        session.closed.set()
+        session.watchdog.join(timeout=1)
+        self.addCleanup(session.close)
+        session.client, session.phase = FakeRobot(), 'connected'
+        session.state_at = time.monotonic()
+        session.ENROLL_TIMEOUT = 0
+        saved = []
+        session.vision = SimpleNamespace(latest_face=lambda _age: None, closed=threading.Event(),
+                                         enroll=lambda name, crops: saved.append((name, crops)))
+        self.robot.command = session.command
+
+        def enroll():
+            headers = {'Content-Type': 'application/json'}
+            connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
+            try:
+                connection.request('POST', '/api/command/enroll_face', body='{"name":"Alice"}',
+                                   headers=headers)
+                response = connection.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                connection.close()
+
+        status, payload = enroll()
+        self.assertEqual(status, 400)
+        self.assertRegex(payload['error'], 'Visage non enregistré.*réessaie')
+        self.assertEqual(saved, [])
+
+        session.ENROLL_TIMEOUT, session.ENROLL_SPACING = 4, 0
+        frames = iter(range(3))
+        start = time.monotonic() + 1
+        session.vision.latest_face = lambda _age: ('crop', start + next(frames))
+        self.assertEqual(enroll(), (200, {'ok': True}))
+        self.assertEqual(saved, [('Alice', ['crop'] * 3)])
+
     def test_cube_bench_routes(self):
         import time
         from cozmonaute.banc_cubes import CubeBench
