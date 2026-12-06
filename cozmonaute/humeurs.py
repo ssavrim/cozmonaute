@@ -39,6 +39,9 @@ EVENTS = {
     'jeu_gagne': ({'envie_de_jouer': .3, 'confiance': .1}, True, ('partie réussie', 'parties réussies')),
     'jeu_perdu': ({'envie_de_jouer': -.1, 'confiance': -.05}, True, ('partie perdue', 'parties perdues')),
     'jeu_long': ({'envie_de_jouer': -.2}, True, ('longue partie', 'longues parties')),
+    'secoue_apres': ({'calme': -.1}, False, ('étourdissement', 'étourdissements')),
+    'secoue_fort': ({'calme': -.3}, False, ('fort étourdissement', 'forts étourdissements')),
+    'secoue': ({'calme': -.2}, False, ('secousse de Cozmo', 'secousses de Cozmo')),
     'touche': ({'calme': -.08}, False, ('tape', 'tapes')),
     'souleve': ({'calme': -.15}, False, ('soulèvement', 'soulèvements')),
     'retourne': ({'calme': -.2}, False, ('retournement', 'retournements')),
@@ -46,6 +49,7 @@ EVENTS = {
     'visage_vu': ({'sociabilite': .2}, True, ('visage retrouvé', 'visages retrouvés')),
     'interaction_longue': ({'sociabilite': -.2}, True, ('longue rencontre', 'longues rencontres')),
     'repos': ({'calme': .3}, True, ('sieste', 'siestes')),
+    'felicitation': ({'confiance': .2}, True, ('félicitation', 'félicitations')),
     # Someone again after days without the robot: glad, and keen to play (never a reproach).
     'retrouvailles': ({'envie_de_jouer': .5, 'sociabilite': .3}, True, ('retrouvailles', 'retrouvailles')),
 }

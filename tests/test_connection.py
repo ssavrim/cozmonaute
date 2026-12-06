@@ -1,10 +1,11 @@
 import time
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from cozmonaute.robot import RobotSession, RobotError
-from test_robot import FakeRobot
+from test_robot import FakeRobot, place
 from pycozmo import event
 
 
@@ -15,17 +16,28 @@ class FastConnection:
     def send(self, packet): self.packets.append(packet)
 
 
-class FastReadyClient:
+class FastReadyClient(FakeRobot):
     """Robot announces readiness synchronously while connect() is running."""
     def __init__(self, **_kwargs):
+        super().__init__()
         self.conn = FastConnection()
-        self.robot_status = 0
+        place(self)
+        self.head_angle = SimpleNamespace(radians=0.)
+        self.lift_position = SimpleNamespace(height=SimpleNamespace(mm=32.))
         self.handlers = {}
     def add_handler(self, kind, callback): self.handlers.setdefault(kind, []).append(callback)
     def start(self): pass
     def connect(self):
         for callback in self.handlers[event.EvtRobotReady]: callback(self)
+    def request_cliff_protection(self):
+        from pycozmo.protocol_encoder import EnableStopOnCliff
+        self.conn.send(EnableStopOnCliff(enable=True))
+        receipt = threading.Event()
+        receipt.set()
+        for callback in self.handlers[event.EvtRobotStateUpdated]: callback(self)
+        return receipt
     def stop_all_motors(self): pass
+    def enable_camera(self, enabled, **_kwargs): pass
     def disconnect(self): pass
     def stop(self): pass
 
@@ -43,6 +55,42 @@ class ConnectionTests(unittest.TestCase):
                 self.assertTrue(session.client.conn.packets)
         finally:
             session.close()
+
+    def test_unconfirmed_protection_times_out_without_waking_or_moving(self):
+        for missing in ('receipt', 'telemetry'):
+            with self.subTest(missing=missing):
+                session = RobotSession()
+                session.closed.set()
+                session.watchdog.join(1)
+                self.addCleanup(session.close)
+                client = FastReadyClient()
+                receipt = threading.Event()
+                if missing == 'telemetry':
+                    receipt.set()
+                client.request_cliff_protection = lambda: receipt
+                session.phase = 'connecting'
+                clock = [1000.]
+
+                def wait(_seconds):
+                    self.assertFalse(session.lock._is_owned())
+                    self.assertEqual(session.phase, 'connecting')
+                    clock[0] += 6.
+                    if missing == 'receipt':
+                        session._on_state(client)
+
+                with patch.object(session, 'client_factory', return_value=client), \
+                        patch.object(session, '_start_lifecycle') as wake, \
+                        patch('cozmonaute.robot.time.monotonic', side_effect=lambda: clock[0]), \
+                        patch('cozmonaute.robot.time.sleep', side_effect=wait):
+                    session._connect('127.0.0.1', session.connection_generation)
+                self.assertEqual(session.phase, 'error')
+                self.assertIn('Protection de bord non confirmée', session.error)
+                self.assertIsNone(session.client)
+                self.assertFalse(session.motion.stop_latched)
+                self.assertFalse(session.brain.enabled)
+                wake.assert_not_called()
+                self.assertEqual(client.conn.packets, [])
+                self.assertEqual(client.commands, [])
 
 class ConnectionRequestTests(unittest.TestCase):
     def setUp(self):

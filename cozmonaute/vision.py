@@ -20,6 +20,7 @@ class FaceVision:
             raise RuntimeError('Module de reconnaissance OpenCV indisponible.')
         from .face_registry import FaceRegistry
         self.registry = FaceRegistry(cv2)
+        self.inference_lock = threading.Lock()
         self.latest_lock = threading.Lock()
         self.latest_crop = None
         self.latest_at = 0
@@ -32,7 +33,7 @@ class FaceVision:
 
     def submit(self, image):
         try:
-            self.queue.put_nowait(image.copy())
+            self.queue.put_nowait((image.copy(), time.monotonic()))
         except queue.Full:
             pass
 
@@ -40,32 +41,33 @@ class FaceVision:
         import numpy as np
         while not self.closed.is_set():
             try:
-                im = self.queue.get(timeout=.3)
+                im, captured_at = self.queue.get(timeout=.3)
             except queue.Empty:
                 continue
             try:
-                gray = self.cv2.cvtColor(np.asarray(im), self.cv2.COLOR_RGB2GRAY)
-                small = self.cv2.resize(gray, (80, 60))
-                small = self.cv2.GaussianBlur(small, (5, 5), 0)
-                motion = 0.0
-                if self.previous_gray is not None:
-                    diff = self.cv2.absdiff(small, self.previous_gray)
-                    motion = float((diff > 25).mean())
-                self.previous_gray = small
-                faces = self.detector.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=5, minSize=(24, 24))
-                result = [[int(n) for n in face] for face in faces]
-                now = time.monotonic()
-                crop = None
-                identity = None
-                names = []
-                if result:
-                    largest = max(range(len(result)), key=lambda i: result[i][2] * result[i][3])
-                    for i, (x, y, w, h) in enumerate(result):
-                        face = self.cv2.resize(gray[y:y+h, x:x+w], (128, 128))
-                        names.append(self.registry.identify(face))
-                        if i == largest:
-                            crop = face
-                    identity = names[largest]
+                with self.inference_lock:
+                    gray = np.asarray(im.convert('L'))
+                    small = self.cv2.resize(gray, (80, 60))
+                    small = self.cv2.GaussianBlur(small, (5, 5), 0)
+                    motion = 0.0
+                    if self.previous_gray is not None:
+                        diff = self.cv2.absdiff(small, self.previous_gray)
+                        motion = float((diff > 25).mean())
+                    self.previous_gray = small
+                    faces = self.detector.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=5, minSize=(24, 24))
+                    result = [[int(n) for n in face] for face in faces]
+                    now = captured_at
+                    crop = None
+                    identity = None
+                    names = []
+                    if result:
+                        largest = max(range(len(result)), key=lambda i: result[i][2] * result[i][3])
+                        for i, (x, y, w, h) in enumerate(result):
+                            face = self.cv2.resize(gray[y:y+h, x:x+w], (128, 128))
+                            names.append(self.registry.identify(face))
+                            if i == largest:
+                                crop = face
+                        identity = names[largest]
                 with self.latest_lock:
                     self.latest_crop, self.latest_at = crop, now
                 self.on_detection(result, im.width, im.height, now, identity, motion, names)

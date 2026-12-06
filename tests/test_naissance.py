@@ -1,4 +1,5 @@
 """Birth, reunions and the name of Cozmo (docs/use_cases/a-naissance-quotidien.md, A1 and A3; I3)."""
+from datetime import datetime
 from pathlib import Path
 import random
 import tempfile
@@ -10,7 +11,7 @@ from unittest.mock import patch
 
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.memoire import Memoire, iso
-from cozmonaute.robot import RobotSession
+from cozmonaute.robot import RobotError, RobotSession
 from test_lifecycle import Robot
 
 DAY = 86400.0
@@ -142,19 +143,63 @@ class LifeSessionTests(unittest.TestCase):
         self.assertEqual(self.session.clips, ['wake'])
         self.assertTrue(self.session.first_face_pending, 'no face seen yet')
 
-    def test_without_companion_mode_the_wake_is_ordinary_and_the_companion_starts_with_the_birth(self):
+    def test_first_connection_starts_birth_and_camera_without_activation(self):
+        self.connect()
+        self.wake()
+        self.assertEqual(self.session.clips, ['birth'])
+        self.assertFalse(self.session.newborn)
+        self.assertTrue(self.session.camera_enabled)
+
+
+    def test_disconnecting_before_birth_is_quiet_and_does_not_consume_the_birth(self):
         self.connect(companion=False)
         self.wake()
         s = self.session
-        self.assertEqual(s.clips, ['wake'])
+        s.disconnect()
+        self.assertEqual(s.phase, 'disconnected')
+        self.assertEqual(s.clips, [])
+        self.assertNotIn('animation', self.robot.calls)
+        self.assertIn('stop', self.robot.calls)
+        self.assertIn('disconnect', self.robot.calls)
+        self.reconnect(companion=False)
+        self.assertTrue(self.session.newborn)
+        self.assertEqual(self.session.memoire.milestones(), [])
+        self.session.companion_wanted = True
+        self.wake()
+        self.assertEqual(self.session.clips, ['birth'])
+
+    def test_disconnect_during_birth_does_not_add_a_sleep_or_record_a_birth(self):
+        self.interrupted(self.session.disconnect)
+        self.assertEqual(self.session.phase, 'disconnected')
+        self.assertEqual(self.session.clips, ['birth'])
+        self.reconnect(companion=False)
+        self.assertTrue(self.session.newborn)
+        self.assertEqual(self.session.memoire.milestones(), [])
+
+    def test_charger_sleep_does_not_animate_before_birth(self):
+        self.connect(companion=False)
+        with self.session.lock:
+            self.session._start_lifecycle('sleep', self.robot)
+        self.session.lifecycle_worker.join(timeout=5)
+        self.assertEqual(self.session.clips, [])
+        self.assertTrue(self.session.newborn)
+
+    def test_slow_memory_cannot_fall_back_to_an_ordinary_wake_before_birth(self):
+        s = self.session
+        s.TELEMETRY_TIMEOUT = 30
+        s.memory_opening = True
+        s.companion_wanted = False
+        with s.lock:
+            s._start_lifecycle('wake', self.robot)
+        try:
+            time.sleep(3.2)
+            self.assertEqual(s.clips, [])
+        finally:
+            s._open_memory(self.robot, s.connection_generation)
+            s.lifecycle_worker.join(timeout=5)
+        self.assertEqual(s.lifecycle, 'awake')
+        self.assertEqual(s.clips, [])
         self.assertTrue(s.newborn)
-        s.vision = SimpleNamespace(closed=threading.Event())
-        self.robot.enable_camera = lambda value: None
-        s.command('companion', {'enabled': True})
-        self.assertEqual(s.lifecycle, 'waking')
-        s.lifecycle_worker.join(timeout=5)
-        self.assertEqual(s.clips, ['wake', 'birth'])
-        self.assertFalse(s.newborn)
 
     def test_the_chosen_birth_story_is_played_and_remembered_once(self):
         with patch('cozmonaute.robot.secrets.choice', return_value='etincelle') as choice:
@@ -175,7 +220,7 @@ class LifeSessionTests(unittest.TestCase):
     def test_stop_replays_the_same_birth_story(self):
         with patch('cozmonaute.robot.secrets.choice', side_effect=['voix', 'explorateur']) as choice:
             self.interrupted(lambda: self.session.command('stop', {}))
-            self.session.companion_wanted = True
+            self.session.command('resume', {})
             self.wake()
             self.assertEqual(self.session.birth_clips, ['birth:voix', 'birth:voix'])
             choice.assert_called_once()
@@ -268,7 +313,12 @@ class LifeSessionTests(unittest.TestCase):
         s.clip_ms = 0
         s.vision = SimpleNamespace(closed=threading.Event())
         self.robot.enable_camera = lambda value: None
-        s.command('companion', {'enabled': True})
+        with self.assertRaises(RobotError):
+            s.command('companion', {'enabled': True})
+        s.command('resume', {})
+        s.state_at = time.monotonic()
+        with s.lock:
+            RobotSession._companion_resume_tick(s, time.monotonic())
         s.lifecycle_worker.join(timeout=5)
         self.assertEqual(s.clips, ['birth', 'birth'])
         s.memoire.flush()
@@ -318,7 +368,12 @@ class LifeSessionTests(unittest.TestCase):
         s._companion_react('first_face', self.robot, time.monotonic())
 
     def test_after_days_away_the_wake_is_slower_and_someone_remembered_is_met_with_joy(self):
+        self.clock[0] = datetime(2026, 11, 20, 12).astimezone().timestamp()
         self.born()
+        # Finish the asynchronous birth refresh before seeding the older stage.
+        self.session._life_tick(force=True)
+        self.session.memoire.set_life(stade='enfant', stade_depuis=iso(self.clock[0]))
+        self.session._life_tick(force=True)
         self.meet('Alice')
         self.reconnect(after=3 * DAY + 10)
         s = self.session
@@ -326,6 +381,7 @@ class LifeSessionTests(unittest.TestCase):
         self.wake()
         self.wake()
         self.assertEqual(s.clips, ['reunion', 'wake'], 'slower once, then as usual')
+        self.assertEqual(s.stage_behavior.stage, 'enfant')
         played = []
         s._play_companion_clip = lambda *args: played.append(args)
         s.face_name, s.face_time = 'Alice', time.monotonic()
@@ -342,6 +398,20 @@ class LifeSessionTests(unittest.TestCase):
         self.assertEqual((event['type'], event['sujet']), ('retrouvailles', 'personne:Alice'))
         self.assertEqual(event['donnees']['reconnu'], True)
         self.assertEqual(s._brain_observation(self.robot, time.monotonic()).reunion_days, 0.0)
+
+    def test_baby_reunion_with_someone_remembered_is_wordless(self):
+        self.clock[0] = datetime(2026, 11, 20, 12).astimezone().timestamp()
+        self.born()
+        self.meet('Alice')
+        self.reconnect(after=3 * DAY + 10)
+        s = self.session
+        played = []
+        s._play_companion_clip = lambda *args: played.append(args)
+        s.face_name, s.face_time = 'Alice', time.monotonic()
+        s._companion_react('reunion_known', self.robot, time.monotonic())
+        self.assertEqual(s.life['stade'], 'bebe')
+        self.assertIsNone(played[0][1])
+        self.assertIsNone(s.reunion)
 
     def test_someone_unknown_is_not_a_known_reunion(self):
         self.born()
@@ -368,7 +438,7 @@ class LifeSessionTests(unittest.TestCase):
         self.assertFalse(s.newborn, 'not born again in the middle of this connection')
         self.wake()
         self.assertEqual(s.clips, ['birth', 'wake'])
-        self.assertIsNone(s._life_status()['name'])
+        self.assertIsNone(s._life_status(), 'the erased life stays absent until reconnection')
         self.reconnect(after=60)
         self.assertTrue(self.session.newborn)
         self.wake()
@@ -390,7 +460,7 @@ class LifeSessionTests(unittest.TestCase):
         self.assertFalse(s.lifecycle_worker.is_alive())
         s.memoire.flush()
         self.assertFalse(s.newborn, 'no new birth during this connection')
-        self.assertIsNone(s.memoire.life())
+        self.assertIsNone(s.memoire.life()['naissance_a'])
         self.assertEqual(s.memoire.events(), [])
         self.reconnect(after=60)
         self.assertTrue(self.session.newborn)

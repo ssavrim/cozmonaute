@@ -24,7 +24,9 @@
   const tabs = [...document.querySelectorAll<HTMLElement>('[role=tab][data-settings-tab]')];
   let selectedTab = 'connection';
   function openTab(name = selectedTab, focus = false) {
-    if (!tabs.some(tab => tab.dataset.settingsTab === name)) name = selectedTab;
+    if (!tabs.some(tab => tab.dataset.settingsTab === name)) {
+      name = tabs.some(tab => tab.dataset.settingsTab === selectedTab) ? selectedTab : 'connection';
+    }
     selectedTab = name;
     for (const tab of tabs) {
       const selected = tab.dataset.settingsTab === name;
@@ -39,9 +41,10 @@
       window.history.replaceState({view:'settings'}, '', '/settings#' + name);
     }
   }
-  tabs.forEach((tab, index) => {
+  tabs.forEach(tab => {
     tab.onclick = () => openTab(tab.dataset.settingsTab);
     tab.onkeydown = event => {
+      const index = tabs.indexOf(tab);
       const target = ({ArrowRight:(index + 1) % tabs.length, ArrowLeft:(index + tabs.length - 1) % tabs.length,
         Home:0, End:tabs.length - 1} as Record<string, number>)[event.key];
       if (target === undefined) return;
@@ -66,7 +69,7 @@
     button('wifi-connect').textContent = saved?.wifi.state === 'connecting' ? 'Connexion au Wi-Fi…' : 'Se connecter au Wi-Fi';
     $('connection-config-form').setAttribute('aria-busy', String(saving));
     $('wifi-status').textContent = (saved?.wifi.state === 'connecting' ? saved.wifi.message
-      : connected ? 'Déconnecte Cozmo avant de changer de réseau Wi-Fi.'
+      : connected ? `Déconnecte ${robotName()} avant de changer de réseau Wi-Fi.`
       : dirty ? 'Enregistre les modifications avant de te connecter au Wi-Fi.'
       : !saved?.wifi.available ? 'La connexion Wi-Fi depuis cette page nécessite NetworkManager (nmcli). Tu peux enregistrer les paramètres et rejoindre le réseau depuis les réglages de cet ordinateur.'
       : saved.wifi.message || (!saved.wifi_ssid || !saved.has_wifi_password ? 'Enregistre le nom du réseau et son mot de passe pour activer la connexion Wi-Fi.' : '')) ?? '';
@@ -77,7 +80,7 @@
       input('ip').value = result.robot_ip;
       input('wifi-ssid').value = result.wifi_ssid;
       input('wifi-password').value = '';
-      input('wifi-password').placeholder = result.has_wifi_password ? 'Mot de passe enregistré' : 'Mot de passe affiché par Cozmo';
+      input('wifi-password').placeholder = result.has_wifi_password ? 'Mot de passe enregistré' : `Mot de passe affiché par ${robotName()}`;
       input('wifi-clear-password').checked = false;
       dirty = false;
       if (result.error) $('connection-config-status').textContent = result.error;
@@ -133,7 +136,7 @@
     const config: {robot_ip: string; wifi_ssid: string; wifi_password?: string} = {robot_ip:input('ip').value, wifi_ssid:input('wifi-ssid').value};
     if (input('wifi-clear-password').checked) config.wifi_password = '';
     else if (input('wifi-password').value) config.wifi_password = input('wifi-password').value;
-    try { render(await api<ConnectionSettings>('/api/settings', config), true); $('connection-config-status').textContent = 'Connexion enregistrée. L’adresse sera utilisée à la prochaine connexion de Cozmo.'; }
+    try { render(await api<ConnectionSettings>('/api/settings', config), true); $('connection-config-status').textContent = `Connexion enregistrée. L’adresse sera utilisée à la prochaine connexion de ${robotName()}.`; }
     catch (error) { $('connection-config-status').textContent = (error as Error).message; }
     finally { saving = false; controls(); }
   };
@@ -144,13 +147,63 @@
     catch (error) { $('connection-config-status').textContent = (error as Error).message; }
     finally { saving = false; controls(); }
   };
+  let meetingBusy = false, meeting: MeetingStatus | undefined;
+  function renderMeeting(next?: MeetingStatus) {
+    if (next?.code !== meeting?.code) input('meeting-code-entry').value = '';
+    meeting = next;
+    if (next?.enabled) {
+      input('meeting-interface').value = next.interface || '';
+      input('meeting-port').value = String(next.port ?? '');
+      input('meeting-peer').value = next.peer || '';
+      input('meeting-peer-port').value = String(next.peer_port ?? '');
+    }
+    const enabled = !!next?.enabled, paired = enabled && !!next?.paired;
+    const states: Record<string, string> = {off:'Rencontres désactivées.', pairing:'Appairage en cours…',
+      waiting:'Appairés : déclare la présence de l’autre Cozmo des deux côtés.', greeting:'Salut en cours.',
+      cooldown:'Salut terminé, un peu de repos avant le suivant.', stopped:'Rencontre interrompue.'};
+    $('meeting-status').textContent = !next ? 'État de rencontre indisponible.'
+      : (next.error || states[next.state] || 'En attente de l’autre Cozmo.')
+        + (enabled ? ` ${next.meetings} rencontre${next.meetings > 1 ? 's' : ''}${next.familiar ? ' · Robot familier.' : '.'}` : '');
+    $('meeting-code').textContent = enabled ? next?.code || 'En attente du pair…' : '—';
+    for (const id of ['meeting-interface', 'meeting-port', 'meeting-peer', 'meeting-peer-port']) input(id).disabled = meetingBusy || enabled || !next;
+    button('meeting-enable').disabled = meetingBusy || enabled || !next;
+    button('meeting-disable').disabled = meetingBusy || !enabled;
+    button('meeting-pair').disabled = input('meeting-code-entry').disabled = meetingBusy || !enabled || !next?.code || !!next?.local_confirmed || paired;
+    button('meeting-pair').textContent = next?.local_confirmed ? 'Code confirmé sur cet écran' : 'Confirmer le code comparé';
+    button('meeting-seen').disabled = meetingBusy || !paired || status.phase !== 'connected';
+    if (!enabled) input('meeting-code-entry').value = '';
+  }
+  async function meetingAction(action: string, data: unknown, message: string) {
+    if (meetingBusy) return;
+    meetingBusy = true; renderMeeting(meeting);
+    $('meeting-feedback').textContent = '';
+    try {
+      renderMeeting(await api<MeetingStatus>('/api/meeting/' + action, data));
+      $('meeting-feedback').textContent = message;
+    } catch (error) { $('meeting-feedback').textContent = (error as Error).message; }
+    finally { meetingBusy = false; renderMeeting(meeting); }
+  }
+  $<HTMLFormElement>('meeting-config-form').onsubmit = event => {
+    event.preventDefault();
+    return meetingAction('settings', {enabled:true, interface:input('meeting-interface').value.trim(),
+      port:Number(input('meeting-port').value), peer_address:input('meeting-peer').value.trim(),
+      peer_port:Number(input('meeting-peer-port').value)}, 'Compare les codes sur les deux écrans.');
+  };
+  button('meeting-disable').onclick = () => meetingAction('settings', {enabled:false}, 'Rencontres désactivées.');
+  $<HTMLFormElement>('meeting-pair-form').onsubmit = event => {
+    event.preventDefault();
+    return meetingAction('pair', {code:input('meeting-code-entry').value.trim()}, 'Code confirmé ici. L’autre écran doit aussi le confirmer.');
+  };
+  button('meeting-seen').onclick = () => meetingAction('seen', {}, 'Présence déclarée brièvement. Déclare-la aussi sur l’autre écran.');
+  renderMeeting();
   window.connectionSettings = {
     openTab,
     renderStatus(next) {
       status = next;
+      renderMeeting(next.rencontre);
       $('robot-info-status').textContent = next.phase === 'connected'
-        ? (next.telemetry?.age_s ?? 0) >= 3 ? 'Télémétrie ancienne : attends la reprise de la liaison.' : 'Informations actualisées pendant la connexion de Cozmo.'
-        : 'Connecte Cozmo pour recevoir sa télémétrie. Le diagnostic de la console reste disponible.';
+        ? (next.telemetry?.age_s ?? 0) >= 3 ? 'Télémétrie ancienne : attends la reprise de la liaison.' : `Informations actualisées pendant la connexion de ${robotName()}.`
+        : `Connecte ${robotName()} pour recevoir sa télémétrie. Le diagnostic de la console reste disponible.`;
       if (saved) controls();
     }
   };

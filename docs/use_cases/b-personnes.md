@@ -81,9 +81,9 @@
 - **Ce qu'on voit** : il regarde l'un puis l'autre, s'attarde sur la personne qu'il connaît le mieux, salue chacun une
   fois.
 - **Existe** (dans le code, à valider sur le robot) : chaque visage du champ est comparé aux visages enregistrés ;
-  chaque personne reconnue est saluée une fois par visite, la mieux connue (le plus de visites) d'abord ; la tête et le
-  corps suivent la personne la mieux connue plutôt que le plus grand visage, et l'interface dit « Je regarde surtout
-  Léa ». **À faire** : regarder l'un puis l'autre. **Étape** : 4.
+  chaque personne reconnue est saluée une fois par visite, la mieux connue (le plus de visites) d’abord. Le regard
+  alterne entre les personnes, avec un temps plus long pour la mieux connue ; les identités anonymes sont suivies
+  en mémoire vive par proximité. L’ordre des salutations reste indépendant. **Étape** : 4.
 
 ## B7. Faire un cadeau
 
@@ -91,7 +91,12 @@
 - **Ce qu'on voit** : il pousse un cube jusqu'à elle, ou lui offre un petit spectacle (lumières des cubes et du dos,
   son, danse sur place), puis attend sa réaction.
 - **Sécurité** : pousser un cube vers une personne est un mouvement du compagnon, sous la protection commune.
-- **À faire** : tout. **Étape** : 7 pour le cube apporté (poussée apprise), 4 pour le spectacle.
+- **Existe, à valider sur robot** : spectacle propre avec lumières des cubes et du dos, petit son et danse de tête et
+  de bras sans chenilles ; puis attente de réaction. Après les salutations, avec une personne reconnue, sociabilité
+  et calme hauts, félicitation ou jeu partagé récent ; jamais la nuit. Le spectacle joué est mémorisé et les couleurs
+  des cubes sont restaurées. Seuils provisoires dans le
+  [contrat de session](../specs/regard-personnes-session.md).
+- **À faire** : cube apporté, étape 7 (poussée apprise). **Étape** : 4 pour le spectacle.
 
 ## B8. L'appeler par son nom
 
@@ -99,7 +104,9 @@
 - **Ce qu'on voit** : il se tourne vers la personne s'il la voit, ou la cherche du regard, et répond.
 - **Contrainte** : Cozmo n'a pas de micro utilisable ; l'écoute passe par le micro du PC ou du navigateur, activée
   explicitement par la personne, et s'arrête sur demande.
-- **Existe** : reconnaissance vocale du navigateur dans l'interface. **À faire** : écoute du nom, réponse. **Étape** :
-  4.
+- **Existe côté session, à valider sur robot** : commande `called_by_name`, regard et tête vers un visage visible,
+  sinon courte recherche du regard sans roues ; réponse vocale si disponible, sinon son propre. La raison ne prétend
+  pas reconnaître la personne qui appelle. **À raccorder côté navigateur** : émission de la commande après détection
+  locale du nom et consentement au micro ; ce raccordement appartient à la tâche interface. **Étape** : 4.
 - **Faisabilité** : C — écoute locale (Vosk ou reconnaissance sur l'appareil du navigateur), jamais par un service
   distant ; fausses détections à mesurer ([`voix.md`](../faisabilite/voix.md)).

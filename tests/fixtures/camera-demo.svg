@@ -1,0 +1,5 @@
+<!-- Illustrative camera scene from the approved mockup; no real person or camera. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" aria-label="Image d’exemple">
+<rect width="320" height="240" fill="#6d7f8c"/><rect y="150" width="320" height="90" fill="#a98a68"/>
+<circle cx="205" cy="82" r="34" fill="#d9b59a"/><path d="M168 150c4-30 70-30 76 0z" fill="#3f5566"/><path d="M172 74c6-34 60-36 68 4-18-12-44-14-68-4z" fill="#4a362b"/>
+<g transform="translate(62 128)"><rect width="52" height="46" rx="7" fill="#e8e4da"/><rect x="9" y="8" width="34" height="30" rx="4" fill="#2ee6d6"/></g></svg>

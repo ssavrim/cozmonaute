@@ -62,6 +62,19 @@ class IndependentMediaTests(unittest.TestCase):
             self.assertLess(counts[0][0], counts[0][-1])
             self.assertGreater(counts[1][0], counts[1][-1])
 
+    def test_wake_and_sleep_use_our_clips_unless_originals_are_requested(self):
+        with tempfile.TemporaryDirectory() as root:
+            library = MediaLibrary(root)
+            catalog = Mock()
+            catalog.has.return_value = True
+            library.originals = lambda: catalog
+            with patch.dict(os.environ, {'COZMONAUTE_ANIMATIONS_ORIGINE': ''}):
+                self.assertIsNone(library._original_lifecycle('wake'))
+                self.assertTrue(library.lifecycle_clip('sleep').keyframes)
+                catalog.clip.assert_not_called()
+            with patch.dict(os.environ, {'COZMONAUTE_ANIMATIONS_ORIGINE': '1'}):
+                self.assertIsNotNone(library._original_lifecycle('wake'))
+
     def test_external_resources_require_explicit_selection(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)

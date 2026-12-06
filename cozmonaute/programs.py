@@ -4,14 +4,39 @@ from collections import deque
 from dataclasses import dataclass, field
 import math
 import re
+import json
 
 from .sequences import ANIMATIONS, SOUNDS
 
 MAX_STEPS = 128
 MAX_SECONDS = 60
+MAX_DOCUMENT_BYTES = 65536
 COLORS = ('red', 'green', 'blue', 'white', 'off')
 SENSORS = ('battery_voltage', 'head_deg', 'lift_mm', 'face_visible')
 TESTS = ('lt', 'le', 'eq', 'ne', 'ge', 'gt')
+
+
+def parse_assistant_program(raw):
+    """One strict parser for assistant proposals and imported Studio files."""
+    if not isinstance(raw, (str, bytes)) or len(raw.encode('utf-8') if isinstance(raw, str) else raw) > MAX_DOCUMENT_BYTES:
+        raise ValueError('Fichier JSON trop volumineux (64 Kio au plus).')
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('Champ JSON répété : ' + key)
+            result[key] = value
+        return result
+    try:
+        document = json.loads(raw, object_pairs_hook=unique)
+        if not isinstance(document, dict) or type(document.get('version')) is not int or document['version'] != 1:
+            raise ValueError('Une séquence du Studio de version 1 est requise.')
+        plan = compile_program(document)
+        # Reject unpaired Unicode surrogates before storage or an HTTP response.
+        json.dumps(document, ensure_ascii=False, allow_nan=False).encode('utf-8')
+        return document, plan
+    except (json.JSONDecodeError, UnicodeError, RecursionError) as exc:
+        raise ValueError('Fichier JSON invalide.') from exc
 
 
 def numeric(value, low=-1000000, high=1000000, label='Valeur', integer=False):
@@ -31,6 +56,18 @@ class CompiledProgram:
     initial_variables: dict = field(default_factory=dict)
     conditional: bool = False
     drives: bool = False
+
+    @property
+    def cube_numbers(self):
+        def visit(items):
+            result = set()
+            for step in items:
+                if step['op'] in ('cube', 'wait_tap'):
+                    result.add(step.get('cube'))
+                elif step['op'] == 'if':
+                    result.update(visit(step['then']) | visit(step['else']))
+            return result
+        return visit(self.steps)
 
     def uses(self, operation):
         def visit(items):
@@ -129,7 +166,7 @@ def compile_program(document):
                     raise ValueError('Variable à modifier inconnue.')
                 operand(item['value'])
             elif op in ('wait', 'wait_tap', 'wait_face', 'search_face'):
-                keys(item, ('op', 'ms'))
+                keys(item, ('op', 'ms', 'cube') if op == 'wait_tap' and 'cube' in item else ('op', 'ms'))
                 delay += number(item['ms'], 100, 10000, 'Durée en ms', integer=True)
             elif op == 'speech':
                 keys(item, ('op', 'text'))
@@ -156,11 +193,13 @@ def compile_program(document):
                     raise ValueError('Seuls les yeux et sons inclus sont acceptés dans un programme.')
                 delay += 2500 if op == 'face' else 1000
             elif op in ('backpack', 'cube'):
-                keys(item, ('op', 'color'))
+                keys(item, ('op', 'color', 'cube') if op == 'cube' and 'cube' in item else ('op', 'color'))
                 if not isinstance(item['color'], str) or item['color'] not in COLORS:
                     raise ValueError('Couleur inconnue.')
             else:
                 raise ValueError('Opération inconnue : ' + op)
+            if op in ('cube', 'wait_tap') and 'cube' in item:
+                numeric(item['cube'], 1, 3, 'Numéro du cube', integer=True)
             nodes += 1
             if nodes > MAX_STEPS:
                 raise ValueError('Le programme dépasse 128 étapes après répétition, branches comprises.')
@@ -186,6 +225,8 @@ class ProgramRun:
         self.current = None
         self.started_at = self.step_at = self.deadline = None
         self.cube = None  # (slot, factory_id), resolved only at start.
+        self.cubes = {}
+        self.preparation = None
         self.results = []
         self.cleanup_errors = []
         self.variables = {}

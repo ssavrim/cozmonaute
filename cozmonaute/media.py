@@ -20,6 +20,8 @@ class MediaLibrary:
         from .voice import Voices
         self.speech = Voices()
         self.creations = CreationStore(creations_root or os.environ.get('COZMO_CREATIONS') or None)
+        from .studio_creations import StudioCreationStore
+        self.studio_creations = StudioCreationStore(self.creations.root / 'studio')
         self.picker = VariantPicker()
         self._creation_info = {}
         default = Path(__file__).resolve().parents[1] / 'resources'
@@ -119,18 +121,21 @@ class MediaLibrary:
     # --- User creations -------------------------------------------------------
 
     def _stored(self, kind):
-        """Stored creation documents of one kind; none without a local catalog,
-        since they could not be played."""
-        if self.originals() is None:
-            return []
+        """Stored documents; v1 needs a local catalog, standalone v2 does not."""
         try:
-            return self.creations.list()[kind + 's']
+            documents = self.creations.list()[kind + 's']
+            if self.originals() is None:
+                return [doc for doc in documents if doc.get('version') == 2]
+            return documents
         except OSError:
             return []
 
     def parse_creation(self, document):
         """Validate a creation document against the local catalog."""
         from .creations import CreationError, parse_animation, parse_sound
+        if isinstance(document, dict) and document.get('version') == 2:
+            from .editeur import parse_timeline
+            return parse_timeline(document, self._known_timeline_sound)
         catalog = self.originals()
         if catalog is None:
             raise CreationError('Ressources d’origine non sélectionnées.')
@@ -152,9 +157,60 @@ class MediaLibrary:
             raise CreationError('Création inconnue.')
         return self.parse_creation(document)
 
-    def _compose(self, recipe):
+    def _known_timeline_sound(self, name):
+        from .sequences import SOUNDS
+        if name in SOUNDS or name in self.media:
+            return True
+        stored = name[len(CREATION_PREFIX):] if name.startswith(CREATION_PREFIX) else name
+        from .creations import NAME_RE
+        if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
+            return True
+        catalog = self.originals()
+        return catalog is not None and (name in catalog.event_ids() or name in catalog.media())
+
+    def _timeline_sound(self, name):
+        """Resolve stored/original sounds to mono PCM at ROBOT_SAMPLE_RATE."""
+        from .sequences import SOUNDS, sound
+        import numpy as np
+        if name in SOUNDS:
+            # Built-in signals are already encoded for the speaker; invert its companding.
+            codes = np.frombuffer(b''.join(bytes(p.samples) for p in sound(name)), dtype=np.uint8).astype(np.int32)
+            segment, mantissa = (codes >> 4) & 7, codes & 15
+            magnitude = np.where(segment == 0, mantissa << 4, (16 + mantissa) << (segment + 3))
+            return np.where(codes & 128, -magnitude - 1, magnitude).astype(np.int16)
+        stored = name[len(CREATION_PREFIX):] if name.startswith(CREATION_PREFIX) else name
+        from .creations import NAME_RE
+        if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
+            return self._creation_pcm(self._creation_recipe('sound', CREATION_PREFIX + stored))
+        if name in self.media:
+            return self._decode_wem_pcm(self.media[name][1])
+        catalog = self.originals()
+        if catalog is not None:
+            if name in catalog.media():
+                return catalog.media_pcm(name)
+            if name in catalog.event_ids():
+                return catalog.event_pcm(catalog.event_ids()[name])
+        raise ValueError('Son existant indisponible.')
+
+    @staticmethod
+    def measured_pose(client):
+        import math
+        head = getattr(getattr(client, 'head_angle', None), 'radians', None)
+        lift = getattr(getattr(getattr(client, 'lift_position', None), 'height', None), 'mm', None)
+        if lift is None:
+            lift = getattr(getattr(client, 'lift_height', None), 'mm', 32)
+        return {'initial_head_deg': math.degrees(head) if isinstance(head, (int, float)) else 0,
+                'initial_lift_mm': lift if isinstance(lift, (int, float)) else 32}
+
+    def _compose(self, recipe, *, still=False, initial_head_deg=0, initial_lift_mm=32):
         """Composed clip plus ``{audio id: SoundRecipe}`` for its sound parts."""
         from .creations import SOUND_ID_BASE, CreationError, compose
+        from .editeur import Timeline, compile_timeline
+        if isinstance(recipe, Timeline):
+            clip = compile_timeline(recipe, load_sound=self._timeline_sound, still=still,
+                                    initial_head_deg=initial_head_deg, initial_lift_mm=initial_lift_mm)
+            clip.timeline = recipe
+            return clip, {}
         names = []
         for part in recipe.parts:
             if 'sound' in part and part['sound'] not in names:
@@ -170,17 +226,33 @@ class MediaLibrary:
         parts = document.get('parts') if isinstance(document, dict) else None
         names = sorted({part['sound'] for part in parts if isinstance(part, dict) and isinstance(part.get('sound'), str)}
                        if isinstance(parts, list) else set())
+        tracks = document.get('tracks') if isinstance(document, dict) else None
+        audio = tracks.get('sound') if isinstance(tracks, dict) else None
+        if isinstance(audio, list):
+            names = sorted(set(names) | {frame['sound'].removeprefix(CREATION_PREFIX) for frame in audio
+                                       if isinstance(frame, dict) and isinstance(frame.get('sound'), str)})
+        from .creations import NAME_RE
         try:
-            deps = [self.creations.get('sound', name) for name in names]
+            deps = [self.creations.get('sound', name) for name in names if NAME_RE.fullmatch(name)]
         except (OSError, ValueError):
             deps = None
         key = json.dumps([document, deps], sort_keys=True)
         if key not in self._creation_info:
             try:
                 clip, _ = self._compose(self.parse_creation(document))
-            except (ValueError, OSError, KeyError):
+            except (ValueError, OSError, KeyError, AttributeError, TypeError):
                 self._creation_info[key] = None
             else:
+                from .editeur import CompiledTimeline
+                if isinstance(clip, CompiledTimeline):
+                    from pycozmo.protocol_encoder import OutputAudio, AnimHead, AnimLift
+                    packets = [p for ps in clip.keyframes.values() for p in ps]
+                    self._creation_info[key] = {
+                        'duration_ms': clip.duration_ms, 'sound': any(isinstance(p, OutputAudio) for p in packets),
+                        'motion': False, 'moves_head': any(isinstance(p, (AnimHead, AnimLift)) for p in packets)}
+                    if len(self._creation_info) > 256:
+                        self._creation_info.pop(next(iter(self._creation_info)))
+                    return self._creation_info[key]
                 frames = clip.keyframes
                 end = max((f.trigger_time_ms + getattr(f, 'duration_ms', 0) for f in frames), default=0)
                 self._creation_info[key] = {
@@ -203,6 +275,7 @@ class MediaLibrary:
 
     def _creation_pcm(self, recipe):
         import numpy as np
+        from .creations import CreationError
         variant = self.picker.pick(recipe)
         catalog = self.originals()
         if variant.media is not None and variant.media in self.media:
@@ -210,8 +283,12 @@ class MediaLibrary:
             # (decoded as is); the effects chain, quieter, stays for sounds inside animations.
             pcm = self._decode_wem_pcm(self.media[variant.media][1])
         elif variant.media is not None:
+            if catalog is None:
+                raise CreationError('Ressources d’origine non sélectionnées.')
             pcm = catalog.media_pcm(variant.media)
         else:
+            if catalog is None:
+                raise CreationError('Ressources d’origine non sélectionnées.')
             pcm = catalog.event_pcm(variant.event_id)
         return np.clip(np.round(np.asarray(pcm, dtype=np.float64) * variant.volume), -32768, 32767).astype(np.int16)
 
@@ -228,6 +305,22 @@ class MediaLibrary:
         if kind == 'sound':
             return pcm_to_wav(self._creation_pcm(recipe)), filename, 'audio/wav'
         clip, sounds = self._compose(recipe)
+        from .editeur import CompiledTimeline
+        if isinstance(clip, CompiledTimeline):
+            if fmt == 'wav':
+                if not len(clip.pcm):
+                    raise CreationError('Cette animation n’a pas de son.')
+                return pcm_to_wav(clip.pcm), filename, 'audio/wav'
+            # v2 packet archive retains synthesized audio (FlatBuffers only names Wwise events).
+            import struct
+            data = bytearray(b'CZTL\x02')
+            data.extend(struct.pack('<I', clip.duration_ms))
+            for at, packets in sorted(clip.keyframes.items()):
+                for packet in packets:
+                    payload = bytes(packet.to_bytes())
+                    data.extend(struct.pack('<IH', at, len(payload)))
+                    data.extend(payload)
+            return bytes(data), filename, 'application/octet-stream'
         if fmt == 'wav':
             track = self.originals().audio_track(clip, self._pick_resolver(sounds))
             if track is None:
@@ -271,6 +364,10 @@ class MediaLibrary:
         return self._originals
 
     def _original_lifecycle(self, kind):
+        # Connection wake and sleep use our own clips: the original ones broke the character's
+        # own style (user feedback, 3 December 2026). Set the variable to get them back.
+        if os.environ.get('COZMONAUTE_ANIMATIONS_ORIGINE') != '1':
+            return None
         from .original_media import LIFECYCLE_CLIPS
         catalog = self.originals()
         name = LIFECYCLE_CLIPS.get(kind)
@@ -280,8 +377,8 @@ class MediaLibrary:
     LIFECYCLE_NAMES = SEQUENCE_LIFECYCLE_NAMES
 
     def lifecycle_clip(self, kind):
-        """Original wake/sleep clip (without treads) when a local catalog is selected,
-        otherwise our own face/light transition; birth and reunion use our own."""
+        """Our own wake/sleep clip; the original ones only when explicitly requested and a
+        local catalog is selected. Birth and reunion are always ours."""
         from .sequences import animation, expressive
         names = self.LIFECYCLE_NAMES
         if kind not in names:
@@ -309,7 +406,7 @@ class MediaLibrary:
             return []   # The clip carries its own sounds.
         return sound(names[kind])
 
-    def build_animation(self, name, motion=False, still=False):
+    def build_animation(self, name, motion=False, still=False, *, initial_head_deg=0, initial_lift_mm=32):
         """Playable clip for ``name``; tread keyframes only when ``motion`` is True.
         ``still`` also leaves out head and lift moves (face, lights and sound only).
 
@@ -322,7 +419,11 @@ class MediaLibrary:
             return animation(name, still=still)
         if isinstance(name, str) and name.startswith(CREATION_PREFIX):
             recipe = self._creation_recipe('animation', name)
-            clip, sounds = self._compose(recipe)
+            clip, sounds = self._compose(recipe, still=still, initial_head_deg=initial_head_deg,
+                                         initial_lift_mm=initial_lift_mm)
+            from .editeur import CompiledTimeline
+            if isinstance(clip, CompiledTimeline):
+                return clip
             return self.originals().render(clip, motion=motion, sound=True, still=still,
                                            resolve=self._pick_resolver(sounds))
         catalog = self.originals()
@@ -330,8 +431,16 @@ class MediaLibrary:
             return catalog.clip(name, motion=motion, still=still)
         raise ValueError('Animation inconnue.')
 
-    def play_animation(self, client, name, motion=False):
-        client.play_anim_ppclip(self.build_animation(name, motion))
+    def play_animation(self, client, name, motion=False, *, gate=None, origin='animation'):
+        clip = self.build_animation(name, motion, **self.measured_pose(client))
+        if gate is None:
+            from .protection import MotionGate
+            gate = MotionGate(client, migration=True)
+            # Standalone media previews retain face/head/lift playback. Wheel clips
+            # need a session-owned gate whose monitor can enforce their lease.
+            if motion or gate.has_wheels(clip):
+                raise ValueError('Animation avec roues : contrôleur de mouvement requis.')
+        return gate.play_clip(origin, client, clip)
 
     def cube_symbol(self, cube):
         """

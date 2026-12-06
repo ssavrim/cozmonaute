@@ -20,6 +20,7 @@ class Robot:
         self.anim_controller = SimpleNamespace(queue=SimpleNamespace(lock=threading.Lock(), audio_queue=deque([None] * 4)))
     def stop_all_motors(self): self.calls.append('stop')
     def cancel_anim(self): self.calls.append('cancel')
+    def enable_camera(self, value): self.camera_enabled = value
     def enable_animations(self, value): self.calls.append(('animations', value))
     def enable_procedural_face(self, value): self.calls.append(('face', value))
     def play_anim_ppclip(self, clip): self.calls.append('animation')
@@ -30,6 +31,8 @@ class Robot:
 class LifecycleTests(unittest.TestCase):
     def setUp(self):
         self.session = RobotSession()
+        # Isolate legacy lifecycle transitions; automatic charge cycles have their own fixture.
+        self.session.companion_wanted = False
         self.robot = Robot()
         self.session.client = self.robot
         self.session.phase = 'connected'
@@ -109,6 +112,30 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.session.lifecycle, 'awake')
         self.assertIn('cancel', self.robot.calls)
         self.assertIn('stop', self.robot.calls)
+
+    def test_stop_interrupts_the_memory_wait_without_playing_a_clip(self):
+        self.session.memory_opening = True
+        with self.session.lock:
+            self.session._start_lifecycle('wake', self.robot)
+        worker = self.session.lifecycle_worker
+        self.session.command('stop', {})
+        worker.join(timeout=2)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(self.session.lifecycle, 'awake')
+        self.assertNotIn('animation', self.robot.calls)
+
+    def test_disconnect_during_the_memory_wait_closes_without_sleep(self):
+        self.session.memory_opening = True
+        with self.session.lock:
+            self.session._start_lifecycle('wake', self.robot)
+        worker = self.session.lifecycle_worker
+        self.session.disconnect()
+        worker.join(timeout=2)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(self.session.phase, 'disconnected')
+        self.assertNotIn('animation', self.robot.calls)
+        self.assertIn('stop', self.robot.calls)
+        self.assertIn('disconnect', self.robot.calls)
 
     def test_wakeup_waits_for_first_telemetry(self):
         self.session.state_at = None

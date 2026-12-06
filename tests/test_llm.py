@@ -34,6 +34,64 @@ class PlannerTests(unittest.TestCase):
         return self.planner.configure({'provider': 'api', 'base_url': 'http://localhost:1234/v1',
                                       'model': 'local-test', 'api_key': 'secret-test'})
 
+    def test_proposal_can_be_prepared_offline_without_robot_commands(self):
+        self.configured()
+        self.robot.status = lambda: {'phase': 'disconnected'}
+        with patch.object(self.planner, '_api', return_value=json.dumps(document())) as api:
+            result = self.planner.run(self.robot, {'text': 'Dis bonjour'}, launch=False)
+        self.assertEqual(result['program'], document())
+        self.assertEqual(self.commands, [])
+        self.assertNotIn('image', api.call_args.args[1])
+
+    def test_memory_episode_has_french_label_and_loss_phrase(self):
+        from cozmonaute.episodes import _GAMES, _LOSS_PHRASES
+        self.assertEqual(_GAMES['memoire_cubes'], 'Mémoire')
+        self.assertEqual(_LOSS_PHRASES['memoire_cubes'], 'à la Mémoire')
+
+    def test_brain_memory_game_labels_are_bidirectional(self):
+        import random
+        from cozmonaute.brain import CompanionBrain, Observation
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.play_wish = True
+        actions = brain.step(Observation(now=1, link_ok=True, face=True,
+            people=(('Alice', 4, 'Mémoire'),), known_people=1, unlocked_games=('memoire_cubes',)))
+        self.assertIn(('react', 'face_known_replay', {'nom': 'Alice', 'jeu': 'Mémoire'}), actions)
+
+    def test_cube_connection_details_only_log_changes_or_diagnostics(self):
+        from unittest.mock import Mock
+        from cozmonaute.robot import RobotSession
+        from pycozmo.protocol_encoder import ObjectConnectionState
+        session = RobotSession()
+        session.closed.set()
+        session.watchdog.join(1)
+        self.addCleanup(session.close)
+        client = SimpleNamespace(conn=object())
+        session.client = client
+        session._event = Mock()
+        session._cube_gesture_stream_tick = Mock()
+        session._cube_light = Mock()
+        session._discover_cube = Mock()
+        def report(factory=10, connected=True):
+            session._on_cube_connection(client.conn, ObjectConnectionState(
+                object_id=1, factory_id=factory, object_type=1, connected=connected))
+        def details():
+            return [call for call in session._event.call_args_list if call.kwargs.get('category') == 'cubes.multi']
+        report()
+        self.assertEqual(len(details()), 1)
+        report()
+        self.assertEqual(len(details()), 1)
+        report(factory=99, connected=False)
+        self.assertEqual(len(details()), 1, 'a stale disconnect does not change the live slot')
+        report(factory=20)
+        self.assertEqual(len(details()), 2)
+        self.assertIn('Remplacement', details()[-1].args[0])
+        session.cubes_multi_diagnostic = {'pending': None}
+        report(factory=20)
+        self.assertEqual(len(details()), 3)
+        session.cubes_multi_diagnostic = None
+        session.client = None
+
     def test_example_compiles_and_identifies_face_and_motion_requirements(self):
         _, plan = parse_plan(json.dumps(document()))
         self.assertTrue(plan.drives)

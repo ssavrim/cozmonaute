@@ -26,7 +26,8 @@ class WireCompatibilityTests(unittest.TestCase):
     # scripts' packet bytes only; no Anki keyframes, images or audio.
     def test_all_clips_still_clips_and_signals_keep_their_timing_and_packet_bytes(self):
         expected = json.loads((Path(__file__).parent / 'fixtures/sequences-v1-wire.json').read_text())
-        self.assertEqual(set(expected['clips']), set(sequences.ANIMATIONS) | set(sequences.EXPRESSIVE))
+        self.assertEqual(set(expected['clips']),
+                         (set(sequences.ANIMATIONS) | set(sequences.EXPRESSIVE)) - set(sequences.COMPANION))
         for kind in ('clips', 'still'):
             for name, want in expected[kind].items():
                 with self.subTest(kind=kind, sequence=name):
@@ -36,6 +37,22 @@ class WireCompatibilityTests(unittest.TestCase):
             with self.subTest(sound=name):
                 actual = b''.join(packet.to_bytes() for packet in sequences.sound(name))
                 self.assertEqual(hashlib.sha256(actual).hexdigest(), want)
+
+    def test_companion_resources_preserve_develop_clips_without_exposing_them_in_the_studio(self):
+        # Packet hashes captured from develop c2049a2 before merging the catalogue.
+        expected = {
+            'rea:cadeau': ('e7fe5630d316c1cb2322955a1e9bca9aacdac54a0da5af2c38264b0a20374027',
+                           'ae1eea01ac2970f519fbe436c23390ed24937f8bb64b12271f287688f4c0532f'),
+            'rea:reponse': ('70ad05417e99c753a0aa76638c4363dfbdd74859233ed8908d7346684cde2dfe',
+                            '70ad05417e99c753a0aa76638c4363dfbdd74859233ed8908d7346684cde2dfe'),
+        }
+        self.assertEqual(set(expected), set(sequences.COMPANION))
+        for name, hashes in expected.items():
+            self.assertNotIn(name, sequences.ANIMATIONS)
+            for still, want in zip((False, True), hashes):
+                with self.subTest(sequence=name, still=still):
+                    self.assertEqual(signature(sequences.animation(name, still=still)), want)
+                    self.assertEqual(signature(sequences.expressive(name, still=still)), want)
 
 
 class SequenceCatalogTests(unittest.TestCase):

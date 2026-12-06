@@ -15,6 +15,8 @@ from pycozmo import anim_encoder as anim
 SOUND_ID_BASE = 1 << 40
 MAX_DURATION_MS = 30000
 MAX_KEYFRAMES = 2000
+# Both limits apply: expanded faces can reach the byte cap before the frame cap.
+MAX_DOCUMENT_BYTES = 256 * 1024
 NAME_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 TRACKS = ('face', 'head', 'lift', 'lights', 'audio', 'wheels', 'events')
 
@@ -71,7 +73,7 @@ def _number(value, low, high, integer=False):
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or (integer and not isinstance(value, int))):
         raise CreationError("Type numérique invalide.")
-    if not low <= value <= high:
+    if not low <= value <= high or not -1e100 < value < 1e100:
         raise CreationError("Valeur numérique hors limites.")
     return value
 
@@ -104,6 +106,7 @@ def _event(name, event_id):
 
 
 def parse_sound(document, known_media, event_id):
+    _document_size(document)
     name, label = _header(document, 'sound', ('variants',))
     variants = []
     for item in _items(document.get('variants'), 1, 16):
@@ -150,6 +153,11 @@ def _manual_frame(item):
 
 
 def parse_animation(document, known_clip, known_sound, event_id):
+    _document_size(document)
+    # Version 1 remains an assembly recipe; version 2 is an editor timeline.
+    if isinstance(document, dict) and type(document.get('version')) is int and document['version'] == 2:
+        from .editeur import parse_timeline
+        return parse_timeline(document, known_sound=known_sound)
     name, label = _header(document, 'animation', ('motion', 'parts'))
     motion = document.get('motion', False)
     if type(motion) is not bool:
@@ -210,7 +218,15 @@ _TRACK_CLASSES = {
 }
 
 
-def compose(recipe, load_clip, sound_id):
+def compose(recipe, load_clip, sound_id, *, load_sound=None):
+    """Compose v1 into AnimClip, or compile v2 into a playable PreprocessedClip.
+
+    Timeline sound references use ``load_sound(name)`` (mono robot-rate PCM),
+    rather than the v1 ``sound_id`` callback. Playback still belongs to MotionGate.
+    """
+    from .editeur import Timeline, compile_timeline
+    if isinstance(recipe, Timeline):
+        return compile_timeline(recipe, load_sound=load_sound)
     frames = []
 
     def append(frame):
@@ -296,8 +312,12 @@ class CreationStore:
         path = self._path(kind, name)
         try:
             with path.open(encoding='utf-8') as stream:
-                document = json.load(stream)
-        except (OSError, ValueError):
+                payload = stream.read(MAX_DOCUMENT_BYTES + 1)
+                if len(payload.encode('utf-8')) > MAX_DOCUMENT_BYTES:
+                    return None
+                document = json.loads(payload)
+                _document_size(document)
+        except (OSError, ValueError, RecursionError):
             return None
         if (not isinstance(document, dict) or document.get('kind') != kind
                 or document.get('name') != name):
@@ -325,7 +345,10 @@ class CreationStore:
         if not isinstance(document, dict):
             raise CreationError("Un objet est attendu.")
         path = self._path(document.get('kind'), document.get('name'))
-        payload = json.dumps(document, ensure_ascii=False, indent=1)
+        _document_size(document)
+        payload = json.dumps(document, ensure_ascii=False, indent=1, allow_nan=False)
+        if len(payload.encode('utf-8')) > MAX_DOCUMENT_BYTES:
+            raise CreationError("La création dépasse la taille maximale.")
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
@@ -348,3 +371,42 @@ class CreationStore:
         except FileNotFoundError:
             return False
         return True
+
+
+def _document_size(document):
+    """Bound JSON trees before serialization, parsing tracks or allocating frames."""
+    # A procedural face expands to 43 numbers per keyframe.
+    remaining = MAX_KEYFRAMES * 48 + 100
+
+    def visit(value, depth):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 8:
+            raise CreationError("La création contient trop d’éléments imbriqués.")
+        if isinstance(value, dict):
+            if len(value) > MAX_KEYFRAMES:
+                raise CreationError("La création contient trop de champs.")
+            for key, child in value.items():
+                if not isinstance(key, str) or len(key) > 160:
+                    raise CreationError("Nom de champ invalide.")
+                visit(child, depth + 1)
+        elif isinstance(value, list):
+            if len(value) > MAX_KEYFRAMES:
+                raise CreationError("La création contient trop de points clés.")
+            for child in value:
+                visit(child, depth + 1)
+        elif isinstance(value, str):
+            if len(value) > MAX_DOCUMENT_BYTES:
+                raise CreationError("Le texte dépasse la taille maximale.")
+        elif value is not None and type(value) not in (bool, int, float):
+            raise CreationError("Type JSON invalide.")
+        elif type(value) in (int, float) and not -1e100 < value < 1e100:
+            raise CreationError("Valeur numérique non finie ou trop grande.")
+
+    visit(document, 0)
+    try:
+        size = len(json.dumps(document, ensure_ascii=False).encode('utf-8'))
+    except UnicodeError as exc:
+        raise CreationError("Texte Unicode invalide.") from exc
+    if size > MAX_DOCUMENT_BYTES:
+        raise CreationError("La création dépasse la taille maximale.")

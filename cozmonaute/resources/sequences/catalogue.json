@@ -18,7 +18,9 @@
     "naissance_explorateur.json",
     "signal_bonjour.json",
     "signal_reveil.json",
-    "signal_sommeil.json"
+    "signal_sommeil.json",
+    "cadeau.json",
+    "reponse.json"
   ],
   "aliases": [
     {

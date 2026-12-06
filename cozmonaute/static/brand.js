@@ -29,13 +29,6 @@
     else
         root.dataset.theme = theme; };
     apply();
-    // Mode simple par défaut ; le mode avancé montre diagnostic et détails radio.
-    let advanced = load('mode') === 'advanced';
-    const applyMode = () => { if (advanced)
-        root.dataset.mode = 'advanced';
-    else
-        root.removeAttribute('data-mode'); };
-    applyMode();
     // Installation comme appli (navigateurs qui le proposent, en HTTPS ou sur ce PC).
     let installPrompt = null;
     window.addEventListener('beforeinstallprompt', event => {
@@ -57,16 +50,6 @@
         const brand = document.querySelector('.brand');
         if (brand && name)
             brand.setAttribute('aria-label', name + ', accueil');
-        const mode = document.getElementById('mode-toggle');
-        if (mode) {
-            mode.setAttribute('aria-pressed', String(advanced));
-            mode.addEventListener('click', () => {
-                advanced = !advanced;
-                applyMode();
-                save('mode', advanced ? 'advanced' : 'simple');
-                mode.setAttribute('aria-pressed', String(advanced));
-            });
-        }
         const install = document.getElementById('install-app');
         if (install) {
             install.hidden = !installPrompt;

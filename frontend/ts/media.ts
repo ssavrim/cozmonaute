@@ -8,7 +8,7 @@
   const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const state: {tab: Tab; group: string; query: string; shown: number; enabled: boolean;
                 data: Record<Tab, MediaItem[]>; playing: string | null} =
-    {tab: 'animations', group: '', query: '', shown: PAGE, enabled: false, data: {animations: [], sounds: []}, playing: null};
+    {tab: 'animations', group: '__favorites', query: '', shown: PAGE, enabled: false, data: {animations: [], sounds: []}, playing: null};
 
   function readRecent(): {tab: Tab; id: string}[] {
     try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').slice(0, 24); } catch (_) { return []; }
@@ -25,10 +25,19 @@
   function filtered() {
     const words = normalize(state.query).split(/\s+/).filter(Boolean);
     let list = items();
-    if (state.group === '__recent') {
+    if (state.group === '__favorites' && !state.query.trim()) {
+      const preferred = state.tab === 'animations'
+        ? ['rea:bonjour', 'rea:joie', 'rea:curieux', 'rea:surpris', 'rea:reveil', 'rea:sommeil']
+        : ['rea:bonjour', 'rea:reveil', 'rea:sommeil'];
+      list = preferred.map(id => list.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item));
+      // Only select entries that actually exist in this installation's catalogue.
+      const friendly = items().filter(item => /bonjour|joyeux|joie|curieux|timide|réveil|sommeil/i.test(item.name));
+      list = [...list, ...friendly.filter(item => !list.some(known => known.id === item.id))].slice(0, 8);
+      if (!list.length) list = items().slice(0, 8);
+    } else if (state.group === '__recent') {
       const ids = readRecent().filter(r => r.tab === state.tab).map(r => r.id);
       list = ids.map(id => list.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item));
-    } else if (state.group) {
+    } else if (state.group && state.group !== '__favorites') {
       list = list.filter(item => item.group === state.group);
     }
     if (words.length) {
@@ -98,8 +107,13 @@
       const active = tab.dataset.mediaTab === state.tab;
       tab.classList.toggle('btn-active', active);
       tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
     }
     byId('media-motion-field').hidden = state.tab !== 'animations';
+    const favorites = state.group === '__favorites' && !state.query.trim();
+    byId('media-groups').hidden = favorites;
+    byId('media-all').textContent = favorites ? 'Tout voir' : 'Favoris';
+    byId('media-list-title').textContent = favorites ? 'Favoris' : state.query.trim() ? 'Résultats' : 'Toutes les expressions et sons';
     renderGroups();
     const list = filtered();
     const grid = byId('media-list');
@@ -140,9 +154,17 @@
     for (const button of document.querySelectorAll<HTMLButtonElement>('.media-card')) button.disabled = !enabled;
   }
   for (const tab of document.querySelectorAll<HTMLElement>('[data-media-tab]')) {
-    tab.onclick = () => { state.tab = tab.dataset.mediaTab as Tab; state.group = ''; state.shown = PAGE; render(); };
+    tab.onclick = () => { state.tab = tab.dataset.mediaTab as Tab; state.group = '__favorites'; state.shown = PAGE; render(); };
+    tab.onkeydown = event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      state.tab = event.key === 'Home' ? 'animations' : event.key === 'End' ? 'sounds' : state.tab === 'animations' ? 'sounds' : 'animations';
+      state.group = '__favorites'; state.shown = PAGE; render();
+      document.querySelector<HTMLElement>(`[data-media-tab="${state.tab}"]`)?.focus();
+    };
   }
   byId('media-search').oninput = () => { state.query = byId<HTMLInputElement>('media-search').value; state.shown = PAGE; render(); };
+  byId('media-all').onclick = () => {state.group = state.group === '__favorites' ? '' : '__favorites'; state.query = ''; byId<HTMLInputElement>('media-search').value = ''; state.shown = PAGE; render();};
   byId('media-more').onclick = () => { state.shown += PAGE; render(); };
   byId('media-motion').onchange = render;
   window.mediaBrowser = {load, setEnabled};

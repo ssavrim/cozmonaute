@@ -1,6 +1,7 @@
 """Descente du chargeur : protection de bord suspendue puis toujours rétablie."""
 from types import SimpleNamespace
 import unittest
+import threading
 from unittest.mock import patch
 
 from cozmonaute.robot import RobotError, RobotSession
@@ -13,6 +14,7 @@ class ExitRobot:
         self.conn = SimpleNamespace(CONNECTED=3, state=3, sent=[])
         self.conn.send = self.conn.sent.append
         self.robot_status = ON_CHARGER
+        self.cliff_raw = 920
         self.battery_voltage = 4.0
         self.commands = []
         self.pose = SimpleNamespace(position=SimpleNamespace(x=0.0, y=0.0), origin_id=1,
@@ -42,6 +44,9 @@ class ChargerExitTests(unittest.TestCase):
         self.session.client = self.client
         self.session.phase = 'connected'
         self.session.state_at = self.now
+        self.session.cliff_guard_requested_at = self.now - .1
+        self.session.cliff_guard_receipt = threading.Event()
+        self.session.cliff_guard_receipt.set()
         self.session.charger_present = self.session.charger_candidate = True
 
     def tearDown(self):
@@ -49,6 +54,20 @@ class ChargerExitTests(unittest.TestCase):
 
     def cliff_flags(self):
         return [p.enable for p in self.client.conn.sent if type(p).__name__ == 'EnableStopOnCliff']
+
+    def test_failed_suspension_send_restores_protection_and_releases_activity(self):
+        def send(packet):
+            self.client.conn.sent.append(packet)
+            if type(packet).__name__ == 'EnableStopOnCliff' and not packet.enable:
+                raise OSError('fixture')
+        self.client.conn.send = send
+        with self.assertRaises(OSError):
+            self.session.command('drive_off_charger', {})
+        self.assertIsNone(self.session.charger_exit)
+        self.assertEqual(self.session.charger_exit_result['state'], 'failed')
+        self.assertEqual(self.cliff_flags(), [False, True])
+        self.assertFalse(any(c[0] == 'drive' for c in self.client.commands))
+        self.assertTrue(self.session.companion_wanted)
 
     def step(self, x, status, dt=0.1):
         self.now += dt
@@ -88,12 +107,15 @@ class ChargerExitTests(unittest.TestCase):
         self.assertEqual(self.cliff_flags(), [False, True])
 
     def test_pickup_stale_telemetry_and_timeout_abort(self):
-        for trigger, reason in ((lambda: self.step(10, PICKED_UP), 'Robot soulevé ou en chute'),
-                                (lambda: self.session._charger_exit_tick(self.now + 1), 'Télémétrie trop ancienne'),
+        for trigger, reason in ((lambda: self.step(10, PICKED_UP), 'Robot soulevé, en chute ou couché : pose Cozmo à plat.'),
+                                (lambda: self.session._charger_exit_tick(self.now + 1), 'Télémétrie indisponible ou trop ancienne.'),
                                 (lambda: [self.step(1, ON_CHARGER, dt=0.5) for _ in range(13)], 'Délai dépassé')):
             self.client.robot_status = ON_CHARGER
             self.client.pose.position.x = 0
             self.session.state_at = self.now
+            self.session.cliff_guard_requested_at = self.now - .1
+            self.session.cliff_guard_receipt = threading.Event()
+            self.session.cliff_guard_receipt.set()
             self.session.command('drive_off_charger', {})
             trigger()
             self.assertEqual(self.session.charger_exit_result['reason'], reason)

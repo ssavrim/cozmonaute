@@ -23,7 +23,7 @@
 | Capacité | État | Source |
 |----------|------|--------|
 | Roues | vitesse par roue, rotation sur place ; odométrie (pose dans un repère qui change quand le robot est soulevé) | PyCozmo, Cozmonaute |
-| Tête et bras | angle de tête, hauteur du bras ; étalonnage | Cozmonaute (`calibration.py`) |
+| Tête et bras | angle de tête, hauteur du bras ; étalonnage | télémétrie PyCozmo et modèle corporel autonome (`apprentissage.py`) |
 | Écran | 128×64, mais une ligne sur deux à la fois (128×32 effectifs, contre l'usure) ; visage procédural à 30 images/s, avec clignements et saccades, paramètres de position, d'échelle et d'angle du visage et de chaque œil | documentation PyCozmo ; `procedural_face.py` |
 | Son | haut-parleur, 8 bits, ≈ 22 kHz ; synthèse vocale eSpeak NG (voix de substitution) ; avance de 7 images (14 coupait les phrases) | audit (vérifié à l'écoute) |
 | Lumières | 3 lumières du dos, 4 par cube, couleurs et motifs | PyCozmo |
@@ -38,7 +38,7 @@
 | Vide surveillé à l'avant seulement | D3, B7, H1, E6, E7, C1 | reculer ou tourner seulement sur le sol déjà parcouru (`edges`) ; protection commune |
 | Écran à 128×32 effectifs | D1, A1 | yeux sans détail fin ; mouvements d'yeux amples plutôt que petits |
 | Visage procédural envoyé avec 7 images d'avance | D1 | retard ≈ 0,25 s ([`latences.md`](latences.md), [`regard.md`](regard.md)) |
-| Signaux des cubes non validés | E3, F3, F4, E4 | banc d'essai de l'étape 0 ([`cubes.md`](cubes.md)) |
+| Signaux des cubes non validés | E3, F3, F4, E4 | validation physique externe ([`cubes.md`](cubes.md)) |
 | Point d'accès unique, même adresse pour chaque robot | I5 | deux interfaces Wi-Fi ou deux PC ([`multi-robots.md`](multi-robots.md)) |
 
 ## Sources

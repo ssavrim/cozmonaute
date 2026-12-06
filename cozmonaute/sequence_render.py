@@ -25,7 +25,8 @@ def face_params(shift_x=0.0, shift_y=0.0, left=None, right=None, **kwargs):
     return [shift_x, shift_y, 1.0, 1.0, 0.0] + eye(side=1, **(kwargs | (left or {}))) \
         + eye(side=-1, **(kwargs | (right or {})))
 
-def procedural_image(dark=False, sparks=None, offset_y=0, hide_left=False, hide_right=False, **kwargs):
+def procedural_image(dark=False, sparks=None, offset_y=0, hide_left=False, hide_right=False,
+                     parameters=None, **kwargs):
     import numpy as np
     from PIL import Image, ImageDraw
     from pycozmo.procedural_face import ProceduralFace
@@ -40,7 +41,7 @@ def procedural_image(dark=False, sparks=None, offset_y=0, hide_left=False, hide_
             else:
                 draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=1)
         return image
-    rendered = np.array(ProceduralFace(face_params(**kwargs)).render())
+    rendered = np.array(ProceduralFace(parameters if parameters is not None else face_params(**kwargs)).render())
     # The display takes 128x32: keep even lines as PyCozmo's clip renderer does.
     image = Image.fromarray(rendered[::2])
     if hide_left or hide_right:

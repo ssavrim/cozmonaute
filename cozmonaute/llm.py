@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-from .programs import compile_program
+from .programs import parse_assistant_program
 
 TIMEOUT = 90
 MAX_REPLY = 65536
@@ -34,7 +34,11 @@ Pour une durée plus longue répète les impulsions. Ne promets pas une distance
 {"op":"face","name":"rea:bonjour"} : rea:bonjour, rea:curieux, rea:reveil, rea:sommeil.
 {"op":"sound","name":"rea:bonjour"} : rea:bonjour, rea:reveil, rea:sommeil.
 {"op":"backpack","color":"blue"} ou {"op":"cube","color":"blue"} : red, green, blue, white, off.
-{"op":"wait_tap","ms":5000} attend le cube sélectionné.
+{"op":"wait_tap","ms":5000} attend un tapotement sur un cube connecté.
+Les opérations cube et wait_tap acceptent le champ optionnel "cube", entier 1, 2 ou 3.
+Choisis le ou les numéros selon la demande (exemple : {"op":"cube","cube":2,"color":"blue"}).
+Sans numéro, un cube connecté est choisi automatiquement. L’application connecte les cubes nécessaires
+et les fait clignoter au lancement ; ne demande jamais à la personne de sélectionner un cube.
 {"op":"repeat","count":2,"steps":[...]} : 1..20 répétitions, profondeur maximale 3.
 Maximum 128 étapes et budget total 60 secondes. Coût majoré par étape : drive/wait/search_face/wait_face/
 wait_tap = ms+100 ; head/lift = 3100 ; face = 2600 ; sound = 1100 ; speech = 30100 ; lumières = 100.
@@ -61,11 +65,7 @@ def parse_plan(reply):
         raise ValueError('Le LLM n’a pas renvoyé une séquence JSON valide. Reformule la demande.') from exc
     if isinstance(document, dict) and set(document) == {'error'}:
         raise ValueError(str(document['error'])[:300])
-    # The planner deliberately uses the smaller literal-only program language.
-    if not isinstance(document, dict) or document.get('version') != 1:
-        raise ValueError('Le LLM doit renvoyer une séquence de version 1.')
-    plan = compile_program(document)
-    return document, plan
+    return parse_assistant_program(raw)
 
 
 class SequencePlanner:
@@ -226,7 +226,7 @@ class SequencePlanner:
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ValueError('Réponse API LLM invalide ou trop volumineuse.') from exc
 
-    def run(self, robot, data):
+    def run(self, robot, data, *, launch=True):
         text = data.get('text')
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise ValueError('Décris la séquence en 1 à 2 000 caractères.')
@@ -237,7 +237,7 @@ class SequencePlanner:
             if not state['available']:
                 raise ValueError('Installe et connecte Claude/Codex ou configure une API LLM dans le Studio.')
             status = robot.status()
-            if status.get('phase') != 'connected':
+            if launch and status.get('phase') != 'connected':
                 raise ValueError('Connecte Cozmo avant d’exécuter une demande.')
             if any(status.get(k, {}).get('active') for k in ('program', 'game', 'navigation')):
                 raise ValueError('Arrête l’activité en cours avant une nouvelle séquence.')
@@ -247,7 +247,7 @@ class SequencePlanner:
             client = getattr(robot, 'client', None)
         try:
             capabilities = {'speech_available': robot.media.speech_available(),
-                            'cube_selected': data.get('object_id') is not None}
+                            'cube_numbers': [1, 2, 3], 'cube_connection': 'automatic'}
             prompt = SYSTEM + '\nCapacités : ' + json.dumps(capabilities) + '\nDemande utilisateur : ' + json.dumps(text, ensure_ascii=False)
             reply = self._api(config, prompt) if state['selected'] == 'api' else self._cli(state['selected'], prompt, cancel)
             document, plan = parse_plan(reply)
@@ -256,7 +256,8 @@ class SequencePlanner:
                     raise ValueError('Demande annulée : aucune séquence lancée.')
                 if getattr(robot, 'client', None) is not client:
                     raise ValueError('La connexion au robot a changé pendant l’analyse. Relance la demande.')
-                robot.command('program_start', {'program': document, 'object_id': data.get('object_id')})
+                if launch:
+                    robot.command('program_start', {'program': document, 'object_id': data.get('object_id')})
             return {'program': document, 'summary': plan.summary()}
         finally:
             with self.lock:

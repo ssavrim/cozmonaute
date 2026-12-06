@@ -2,7 +2,7 @@
 
 *Une étude par risque technique. Chaque exigence de [`../exigences/`](../exigences/README.md) renvoie à l'étude qui
 fonde son verdict ; quand une étude conclut qu'un cas ne tient pas tel quel, le cas et ses exigences sont reformulés
-(voir la [traçabilité](../exigences/tracabilite.md)). État au 24 novembre 2026.*
+(voir la [traçabilité](../exigences/tracabilite.md)). Catalogue mis à jour le 2 décembre 2026.*
 
 ## Verdicts
 
@@ -32,5 +32,6 @@ Chaque étude distingue ce qui est **vérifié** (dans le code, l'audit de PyCoz
 | [`personnage.md`](personnage.md) | Humeurs, tempérament, besoins, caprices, croissance : quels modèles, quels pièges ? |
 | [`voix.md`](voix.md) | Babiller, apprendre à parler, entendre son nom, sans micro sur le robot ? |
 | [`memoire-assistant.md`](memoire-assistant.md) | Une mémoire locale, consultable par un assistant, sans fuite ? |
+| [`voyager.md`](voyager.md) | Comment adapter Voyager pour apprendre, qualifier et réutiliser des compétences dans le Studio et le compagnon ? |
 | [`vie-privee.md`](vie-privee.md) | Visages, voix, photos : que peut-on garder, et à quelles conditions ? |
 | [`multi-robots.md`](multi-robots.md) | Deux Cozmo peuvent-ils se rencontrer ? |

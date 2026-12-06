@@ -51,7 +51,7 @@ Toutes les fonctions, sauf l'assistant LLM optionnel, doivent fonctionner sans c
 ### ETH-09 — Jamais présenté comme traducteur
 Cozmonaute ne doit jamais présenter Cozmo comme comprenant ou traduisant la LSF : on parle de « signes appris », jamais
 pour une communication importante, et l'interface le rappelle à l'apprentissage du premier signe.
-- Cas : M1, M4 · Priorité : P1 · Vérification : I
+- Cas : M1 · Priorité : P1 · Vérification : I
 - Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
 
 ### ETH-10 — Données des signes

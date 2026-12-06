@@ -48,13 +48,30 @@ class Observation:
     link_ok: bool
     camera_ok: bool = False
     picked_up: bool = False
+    robot_shaken: bool = False
+    robot_still_shaking: bool = False  # episode, including brief pauses and calm confirmation
+    robot_shaking_now: bool = False    # recent strong IMU evidence, required for renewals
+    robot_shake_ended: bool = False
+    robot_shake_strength: float = 1.0  # RMS / onset threshold; used only with fresh evidence
+    free_fall: bool = False           # low-g IMU evidence, expression priority without delay
+    shake_count: int = 0
     falling: bool = False
     cliff: bool = False
     orientation: str = 'upright'
     on_charger: bool = False
     battery_voltage: float = 4.0
     poked: bool = False
+    touch_count: int = 0              # actual taps in the session's recent window
+    called_by_name: bool = False     # explicit browser command, never an inferred sound
+    positive_social_at: float | None = None  # praise/shared game with someone now in view
     cube_tapped: bool = False
+    cube_shaken: bool = False
+    cube_discovered: bool = False
+    world_change: str = ''            # sentence supported by the world model
+    frame_lost: bool = False
+    frame_loss_id: float | None = None  # stable during retries
+    relocalising: bool = False
+    connected_cube: bool = False
     face: bool = False
     face_close: bool = False           # a face very close, or coming fast
     cube_seen: bool = False            # a cube marker in view, within reach
@@ -77,6 +94,7 @@ class Observation:
     off_charger_for: float | None = None   # seconds since the robot left its charger, None when unknown
     can_find_charger: bool = False     # camera and marker catalog available for a visual search
     wheels_allowed: bool = True        # companion may rotate or drive
+    rest_requested: bool = False       # someone sent him to rest: stay until the rest need is met
     can_explore: bool = False          # companion may wander (setting, and wheels allowed)
     mood: dict = field(default_factory=dict)        # humeurs.MOODS -> value in [-1, 1]
     mood_cause: dict = field(default_factory=dict)  # mood -> short French explanation
@@ -86,6 +104,31 @@ class Observation:
     faces: int = 0                     # how many faces are in view
     known_people: int = 0              # people whose face is recorded: an unrecognized face is a stranger only then
     people: tuple = ()                 # people recognized in view, best known first: (name, past visits, last game)
+    recall: dict = field(default_factory=dict)  # label -> episodic deductions, internal only
+    activity_level: float = 1.0
+    stage: str = 'adulte'
+    day_energy: float = 1.0
+    day_phase: str = 'journee'
+    sleepy: bool = False
+    quiet: bool = False
+    night_id: str | None = None       # local night, shared across midnight
+    night_returned: bool = False      # already attempted a rest return this night
+    unlocked_games: tuple | None = None  # None preserves the unrestricted legacy behaviour
+    needs: dict = field(default_factory=dict)
+    availability: float = 1.0
+    traits: dict = field(default_factory=dict)  # relative weights, neutral = 1
+    preferences: dict = field(default_factory=dict)
+    whims: dict = field(default_factory=dict)   # activity -> {refused, reason, preference}
+    whim_available: bool = False
+    whim_propensity: float = 0.0
+    gesture: str | None = None
+    sign: str | None = None           # accepted personal action, never an uncertain candidate
+    hand_approach: str | None = None  # curious / wary, evaluated by the session
+    high_five_ready: bool = False
+    signing_noticed: bool = False
+    signing_candidate: bool = False   # pause driving before collecting still-camera evidence
+    body_discovery_ready: bool = False  # Session owns the gate, evidence and budget.
+    colour_found: str | None = None
 
 
 @dataclass
@@ -93,6 +136,8 @@ class _Memory:
     orientation: str = 'upright'
     picked_up: bool = False
     falling: bool = False
+    falling_since: float | None = None
+    free_fall_at: float = -float('inf')
     on_charger: bool | None = None
     charger_since: float | None = None
     full_since: float | None = None
@@ -100,6 +145,18 @@ class _Memory:
     low_since: float | None = None     # the voltage is under the low threshold since then
     critical_since: float | None = None
     disturbed: bool = False            # was held or flipped: react when put back
+    shake_until: float = -float('inf')
+    shake_next: float = float('inf')
+    shake_renewals: int = 0
+    shake_phase: str = ''
+    shake_stunned_shown: bool = False
+    shake_last_tick: float | None = None
+    shake_last_motion: float = -float('inf')
+    shake_quiet_at: float | None = None
+    shake_ground_at: float | None = None
+    shake_load: float = 0.0
+    shake_peak: float = 1.0
+    shake_finish_at: float = float('inf')
     called_at: float | None = None     # last tap or cube handling while on the charger
     last: dict = field(default_factory=dict)
 
@@ -110,10 +167,33 @@ class CompanionBrain:
     SEARCH_COOLDOWN = 20.0
     MAX_SEARCH_ATTEMPTS = 3
     HELD_REPEAT = 10.0
+    POST_SHAKE_SECONDS_PROVISIONAL = 2.0
+    SHAKE_PAUSE_SECONDS_PROVISIONAL = .45
+    SHAKE_GROUND_SECONDS_PROVISIONAL = .35
+    SHAKE_SET_DOWN_WINDOW_PROVISIONAL = 6.0
+    SHAKE_FALL_EXPRESSION_SECONDS_PROVISIONAL = .35
+    SHAKE_RENEW_SECONDS_PROVISIONAL = 1.5
+    SHAKE_MAX_RENEWALS = 6
     STUCK_REPEAT = 8.0
     ORIENTATION_REPEAT = 5.0
     POKE_COOLDOWN = 6.0
+    # Provisional: validate touch tolerance and gift frequency on the robot.
+    TOUCH_HAPPY_ABOVE = .4
+    TOUCH_ANNOYED_BELOW = -.3
+    TOUCH_WINDOW_S = 20.0
+    TOUCH_REPEATED_COUNT = 3
+    NAME_COOLDOWN_S = 4.0
+    GIFT_SOCIAL_ABOVE = .7
+    GIFT_CALM_ABOVE = .3
+    GIFT_RECENT_S = 180.0
+    GIFT_COOLDOWN_S = 600.0
+    GIFT_CHECK_S = 30.0
+    GIFT_CHANCE = .25
+    GIFT_WAIT_S = 12.0
     CUBE_COOLDOWN = 8.0
+    NOTICE_COOLDOWN = 30.0
+    BODY_DISCOVERY_COOLDOWN_S = 60.0  # Provisional: quiet time between body proposals.
+    FRAME_LOST_TIMEOUT = 120.0  # PROVISIONAL: bound the influence on idle decisions.
     MOTION_COOLDOWN = 30.0
     IDLE_MIN, IDLE_MAX = 20.0, 40.0
     # Meeting a face: greet, follow it with the eyes, or invite to play; never the same twice.
@@ -185,6 +265,7 @@ class CompanionBrain:
     CALL_WEAK = 'Ma batterie est encore faible : je recharge'
     # Charging: fall asleep after this long without anything happening (as the app does).
     SLEEP_AFTER = 45.0
+    REST_RETRY_DELAYS = (90.0, 150.0, 240.0)
     # Reunion: a moment for the face to be recognized, then the invitation to play comes this long after the joy.
     REUNION_NAME_WAIT = 1.5
     REUNION_PLAY_AFTER = 12.0
@@ -227,6 +308,10 @@ class CompanionBrain:
         self.last_face_mode = None
         self.last_close_mode = None
         self.find_attempts = 0
+        self.relocalise_loss = None
+        self.relocalise_started_at = None
+        self.relocalise_attempts = 0
+        self.relocalise_retry_at = 0.0
         self.attention_calls = 0
         self.agitated = False
         self.reunion_face_since = None     # a face in view during a pending reunion, since then
@@ -234,6 +319,13 @@ class CompanionBrain:
         self.visit = None                  # the people of the current visit (greeted, trust of a stranger), RAM only
         self.last_visit = None             # the visit that just ended
         self.face_since = None             # a face continuously in view since then
+        self.rest_attempts = 0
+        self.rest_retry_at = 0.0
+        self.night_return_id = None
+        self.touch_times = []
+        self.gift_wait_until = None
+        self.gift_started_at = None
+        self.gift_previous_at = None
 
     def start(self, now):
         self.__init__(self.rng, self.battery_low, self.battery_critical)
@@ -283,6 +375,21 @@ class CompanionBrain:
 
     def _hesitant(self, obs, lead, activity, postpone):
         """A wheel activity chosen by the companion, after a hesitation when confidence is low."""
+        whim = obs.whims.get(activity[0], {}) if obs.whim_available else {}
+        # Seeking company or a cube remains useful when play is low; it is not fatigue.
+        if whim.get('preference') == 'jeu':
+            self.reason += ' ; envie de jouer'
+            whim = {}
+        if whim.get('preference') == 'attention' and self.rng.random() >= obs.whim_propensity:
+            whim = {}
+        if whim.get('refused'):
+            postpone()
+            self._set('resting', whim['reason'])
+            return [action for action in lead if action[0] != 'react'] + [('consume_whim', activity[0]), ('react', 'hesitate')]
+        if whim.get('preference') == 'attention':
+            postpone()
+            self._set('calling', whim['reason'])
+            return [action for action in lead if action[0] != 'react'] + [('consume_whim', activity[0]), ('react', 'attention')]
         confidence = self._mood(obs, 'confiance')
         if confidence >= self.HESITATE_BELOW:
             return lead + [activity]
@@ -390,27 +497,56 @@ class CompanionBrain:
         self.memory.last['greet'] = now
         well = visits >= self.FAMILIAR_VISITS
         who = ('Je connais bien ' if well else 'Je connais ') + name
+        recall = obs.recall.get(name, {})
+        # Interpretations are display-only and can never become observations.
+        if recall.get('nature') != 'déduction':
+            recall = {}
+        context = ''
+        visit = recall.get('last_visit', {}).get('value')
+        if visit:
+            context += ' ; dernière visite enregistrée le ' + visit['at'][:10]
+        labels = {'feu_vert': 'Feu vert', 'memoire_cubes': 'Mémoire'}
+        # Historical games stay readable in memory, but cannot become invitations.
+        game = game if game in labels or game in labels.values() else None
+        losses = {v['game'] for v in recall.get('recently_lost_games', {}).get('value', [])
+                  if v['game'] in labels}
+        last = recall.get('last_shared_game', {}).get('value')
+        replay = bool(last and last.get('outcome') == 'won'
+                      and last.get('game') in labels and last['game'] not in losses)
+        if replay:
+            game = labels[last['game']]
+            context += ' ; souvenir d’un jeu partagé réussi'
+        if losses:
+            context += ' ; j’évite les jeux perdus récemment : ' + ', '.join(labels[g] for g in sorted(losses) if g in labels)
+        if game in losses or next((k for k, label in labels.items() if label == game), None) in losses:
+            game = None
         words = {'nom': name}
         lead = stop_wheels + [('turn_to_face',)]
-        if self._mood(obs, 'calme') < self.KNOWN_RESERVED_BELOW:
+        if obs.quiet or self._mood(obs, 'calme') < self.KNOWN_RESERVED_BELOW:
             self.last_face_mode = 'greet'
-            self._set('interacting', who + ', mais j’ai besoin de calme' + self._why(obs, 'calme'))
+            self._set('interacting', who + ', mais j’ai besoin de calme' + self._why(obs, 'calme') + context)
             return lead + [('react', 'face_known_calm', words)]
         if self.play_wish:
             self.play_wish, mode = False, 'play'
         else:
             mode = self._choose(self.KNOWN_MODES, None,
-                                {'play': (1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'))
+                                {'play': self._play_factor(obs) * (1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'))
                                  * (self.FAMILIAR_PLAY if well else 1.0),
-                                 'greet': 1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite')})
+                                 'greet': obs.traits.get('affectueux', 1.0) * (1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite'))})
+        game_key = {label: key for key, label in labels.items()}.get(game, game)
+        unlocked = obs.unlocked_games is None or game_key in obs.unlocked_games
+        if replay and unlocked:
+            mode = 'play'
+        if obs.sleepy or (mode == 'play' and game and not unlocked):
+            mode = 'greet'
         self.last_face_mode = mode
-        if mode == 'play' and game:
-            self._set('interacting', '{} : on rejoue au {} ?'.format(who, game))
+        if mode == 'play' and game and unlocked:
+            self._set('interacting', '{} : on rejoue au {} ?'.format(who, game) + context)
             return lead + [('react', 'face_known_replay', dict(words, jeu=game))]
         if mode == 'play':
-            self._set('interacting', who + ' : on joue ?')
+            self._set('interacting', who + ' : on joue ?' + context)
             return lead + [('react', 'face_known_play', words)]
-        self._set('interacting', who + ' : coucou !')
+        self._set('interacting', who + ' : coucou !' + context)
         return lead + [('react', 'face_known', words)]
 
     def _stranger_meeting(self, obs, now, stop_wheels):
@@ -453,6 +589,10 @@ class CompanionBrain:
         """Touch, cube, face and motion reactions; None when nothing happened."""
         if obs.busy:
             return None
+        if obs.called_by_name and self._ready('name', now, self.NAME_COOLDOWN_S):
+            self._set('interacting', 'On m’appelle par mon nom : ' + (
+                'je regarde le visage visible' if obs.face else 'je ne vois personne, je cherche du regard'))
+            return stop_wheels + [('answer_name',)]
         meeting = self._life_meeting(obs, now, stop_wheels)
         if meeting is not None:
             return meeting
@@ -461,12 +601,29 @@ class CompanionBrain:
             # Stay with whoever is there instead of wandering off right away.
             self.next_explore_at = max(self.next_explore_at, now + self.rng.uniform(20.0, 40.0))
         if obs.poked and self._ready('poke', now, self.POKE_COOLDOWN):
-            if self.agitated:
-                self._set('reacting', 'Touché, agacé' + self._why(obs, 'calme'))
-                return stop_wheels + [('react', 'too_close_annoyed')]
+            self.touch_times = [t for t in self.touch_times if now - t <= self.TOUCH_WINDOW_S] + [now]
+            repeated = max(obs.touch_count, len(self.touch_times)) >= self.TOUCH_REPEATED_COUNT
+            calm = self._mood(obs, 'calme')
+            if self.agitated or calm < self.TOUCH_ANNOYED_BELOW or repeated:
+                self._set('reacting', 'Tapes répétées : doucement !' if repeated else
+                          'Touché, agacé' + self._why(obs, 'calme'))
+                return stop_wheels + [('react', 'too_close_annoyed' if self.agitated and not repeated else 'touch_annoyed')]
+            if calm > self.TOUCH_HAPPY_ABOVE:
+                self._set('reacting', 'Touché, content' + self._why(obs, 'calme'))
+                return stop_wheels + [('react', 'touch_happy')]
             self._set('reacting', 'Touché')
             return stop_wheels + [('react', 'poked')]
-        if obs.cube_tapped and self._ready('cube', now, self.CUBE_COOLDOWN):
+        if obs.cube_shaken and not obs.cube_playing and self._ready('cube_shaken', now, self.CUBE_COOLDOWN):
+            self._set('reacting', 'Le cube a été secoué')
+            return stop_wheels + [('react', 'cube_startle')]
+        if obs.cube_discovered and not obs.cube_playing:
+            self._set('reacting', 'Je découvre ce cube pour la première fois')
+            return stop_wheels + [('react', 'cube_discovery')]
+        if (obs.world_change and not obs.cube_playing and not obs.cube_tapped
+                and self._ready('notice', now, self.NOTICE_COOLDOWN)):
+            self._set('observing', obs.world_change)
+            return stop_wheels + [('react', 'notice')]
+        if obs.cube_tapped and not obs.cube_playing and self._ready('cube', now, self.CUBE_COOLDOWN):
             reaction = 'cube'
             if obs.cube_taken >= 2:
                 reaction = 'cube_again'
@@ -495,29 +652,43 @@ class CompanionBrain:
             if mode == 'scared' and obs.wheels_allowed and not obs.on_charger:
                 actions.append(('back_away',))
             return actions
+        if self.gift_wait_until is not None:
+            waiting = self._gift(obs, now, stop_wheels)
+            if waiting is not None:
+                return waiting
         if obs.face:
             self.last_face_at = now
             self.search_attempts = self.attention_calls = 0
             meeting = self._people(obs, now, stop_wheels)
             if meeting is not None:
                 return meeting
+            gift = self._gift(obs, now, stop_wheels)
+            if gift is not None:
+                return gift
             self._set('interacting', 'Visage détecté')
             if self._ready('greet', now, self.GREETING_COOLDOWN):
                 mode = self._face_mode(obs)
                 if mode == 'track':
                     if obs.faces >= 2 and obs.people:
-                        self._set('interacting', 'Je regarde surtout ' + obs.people[0][0])
+                        self._set('interacting', 'Je regarde chacun, plus longtemps ' + obs.people[0][0])
                     return stop_wheels + [('react', 'face_track'),
                                           ('track_face', self.rng.uniform(self.TRACK_MIN, self.TRACK_MAX))]
                 if mode == 'play':
                     return stop_wheels + [('turn_to_face',), ('react', 'face_play')]
                 return stop_wheels + [('turn_to_face',), ('react', 'face_greet')]
             # Already greeted: a cube in view can still be played with.
-        cooldown = min(max(self.CUBE_PLAY_COOLDOWN * (1 - self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer')),
+        cooldown = min(max(self.CUBE_PLAY_COOLDOWN / self._play_factor(obs) * (1 - self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer')),
                            self.CUBE_PLAY_COOLDOWN_MIN), self.CUBE_PLAY_COOLDOWN_MAX)
-        if obs.cube_seen and not obs.cube_playing and self._ready('cube_seen', now, cooldown):
+        if (obs.connected_cube and obs.face and obs.needs.get('jeu', 1) < .3 and not obs.sleepy
+                and not obs.cube_playing and obs.unlocked_games is not None):
+            games = tuple(g for g in ('feu_vert', 'memoire_cubes') if g in obs.unlocked_games)
+            if games and self._ready('invite_game', now, self.CUBE_PLAY_COOLDOWN):
+                game = self.rng.choice(games)
+                self._set('playing', 'Envie de jouer ensemble')
+                return stop_wheels + [('invite_game', game)]
+        if obs.cube_seen and not obs.sleepy and not obs.cube_playing and obs.unlocked_games != () and self._ready('cube_seen', now, cooldown):
             self.next_explore_at = max(self.next_explore_at, now + 20.0)
-            self._set('playing', 'Un cube !')
+            self._set('playing', 'Un cube !' + (' J’ai envie de jouer' if obs.needs.get('jeu', 1) < .3 else ''))
             if obs.wheels_allowed and not obs.on_charger:
                 def postpone():
                     self.memory.last['cube_seen'] = now - cooldown + self.HESITATE_POSTPONE
@@ -547,25 +718,221 @@ class CompanionBrain:
         return (mem.low_since is not None and now - mem.low_since >= self.BATTERY_LOW_FOR,
                 mem.critical_since is not None and now - mem.critical_since >= self.BATTERY_LOW_FOR)
 
+    @staticmethod
+    def _play_factor(obs):
+        return max(.1, min(2.0, obs.activity_level * obs.day_energy
+                           * (2 - obs.needs.get('jeu', 1.0))
+                           * obs.traits.get('joueur', 1.0)
+                           * (1 + obs.preferences.get('play_cube', 0.0))))
+
     def _face_mode(self, obs):
+        if obs.sleepy or obs.needs.get('repos', 1.0) < .3 or obs.unlocked_games == ():
+            self.play_wish = False
+            self.last_face_mode = 'track'
+            return 'track'
         if self.play_wish:
             self.play_wish = False
             self.last_face_mode = 'play'
             return 'play'
         mode = self._choose(self.FACE_MODES, self.last_face_mode,
-                            {'play': (1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'))
+                            {'play': self._play_factor(obs) * (1 + self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer'))
                              * (self.KNOWN_PLAY if obs.people else 1.0),
-                             'greet': 1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite')})
+                             'greet': obs.traits.get('affectueux', 1.0) * (1 + self.MOOD_WEIGHT * self._mood(obs, 'sociabilite'))})
         self.last_face_mode = mode
         return mode
 
+    def discard_gift(self):
+        """Roll back an offer when the session could not play its show."""
+        self.gift_wait_until = None
+        if self.gift_started_at is not None and self.memory.last.get('gift') == self.gift_started_at:
+            if self.gift_previous_at is None:
+                self.memory.last.pop('gift', None)
+            else:
+                self.memory.last['gift'] = self.gift_previous_at
+        self.gift_started_at = None
+
+    def _gift(self, obs, now, stop_wheels):
+        """Offer an authored show after greetings, then leave room for a response."""
+        if self.gift_wait_until is not None:
+            if obs.positive_social_at is not None and obs.positive_social_at > self.gift_started_at:
+                self.gift_wait_until = None
+                self._set('interacting', 'Une réaction après mon petit spectacle')
+                return stop_wheels + [('react', 'touch_happy')]
+            if now < self.gift_wait_until:
+                self._set('waiting', 'J’attends une réaction à mon petit spectacle')
+                return stop_wheels
+            self.gift_wait_until = None
+        last = self.memory.last.get('gift')
+        if (not obs.people or obs.day_phase == 'nuit' or obs.quiet or obs.sleepy
+                or obs.cube_playing or obs.cliff or obs.picked_up or obs.falling
+                or self._mood(obs, 'sociabilite') <= self.GIFT_SOCIAL_ABOVE
+                or self._mood(obs, 'calme') <= self.GIFT_CALM_ABOVE
+                or obs.positive_social_at is None or not 0 <= now - obs.positive_social_at <= self.GIFT_RECENT_S
+                or last is not None and now - last < self.GIFT_COOLDOWN_S
+                or not self._ready('gift_check', now, self.GIFT_CHECK_S)):
+            return None
+        if self.rng.random() >= self.GIFT_CHANCE:
+            return None
+        self.gift_previous_at = last
+        self.memory.last['gift'] = self.gift_started_at = now
+        self.gift_wait_until = now + self.GIFT_WAIT_S
+        self._set('giving', 'Très content avec ' + obs.people[0][0] + ' : un petit spectacle pour toi')
+        return stop_wheels + [('gift_show', obs.people[0][0])]
+
     def step(self, obs: Observation):
+        actions = self._step(obs)
+        voluntary = any(action[0] in ('explore', 'search', 'look_for_cube', 'play_cube')
+                        or action[0] == 'react' and action[1].startswith('face_') for action in actions)
+        if voluntary:
+            context = []
+            if obs.activity_level < 1:
+                context.append('rythme du stade ' + {'bebe': 'bébé', 'enfant': 'enfant'}.get(obs.stage, obs.stage))
+            if obs.day_energy < 1:
+                context.append('soirée calme' if obs.day_phase == 'soiree' else 'rythme nocturne')
+            if obs.traits:
+                trait = max(obs.traits, key=lambda name: obs.traits[name])
+                if obs.traits[trait] > 1.001:
+                    context.append('tempérament ' + trait)
+            if context:
+                self.reason += ' ; ' + ', '.join(context)
+        if (self.enabled and obs.frame_lost and self.relocalise_started_at is not None
+                and obs.now - self.relocalise_started_at < self.FRAME_LOST_TIMEOUT
+                and 'je ne sais plus où je suis' not in self.reason
+                and not any(a[0] == 'relocalise' for a in actions)):
+            self.reason += ' ; je ne sais plus où je suis, j’attends de revoir mon chargeur pour me repérer'
+        return actions
+
+    def _hand_interactions(self, obs):
+        """Fresh hand events interrupt activity; neutral inputs leave decisions intact."""
+        if obs.sign:
+            self._set('attentive', 'Signe reconnu : ' + obs.sign)
+            return [('sign_action', obs.sign)]
+        if obs.gesture in ('viens', 'tourne') and obs.wheels_allowed and not obs.on_charger:
+            self._set('attentive', 'Geste reconnu : ' + obs.gesture)
+            return [('hand_move', obs.gesture)]
+        if obs.high_five_ready:
+            self._set('attentive', 'Une main propose un tape-m’en cinq')
+            return [('high_five',)]
+        if obs.hand_approach:
+            self._set('attentive', 'Main tendue : ' + ('curiosité' if obs.hand_approach == 'curious' else 'prudence'))
+            return [('hand_offer', obs.hand_approach)]
+        if obs.signing_noticed:
+            self._set('attentive', 'Tu signes : je te regarde')
+            return [('sign_attention',)]
+        if obs.signing_candidate:
+            self._set('attentive', 'Main près du visage : je m’arrête pour regarder')
+            return [('sign_pause',)]
+        if obs.colour_found and not obs.busy:
+            self._set('reacting', 'Je reconnais le ' + obs.colour_found + ' !')
+            return [('react', 'colour_found', {'couleur': obs.colour_found})]
+        return None
+
+    def _shake_story(self, obs):
+        """One pure story; pickup flicker never drives escalation or replays it."""
+        mem, now = self.memory, obs.now
+        fresh = obs.robot_still_shaking and obs.robot_shaking_now
+        restart = (mem.shake_phase == 'groggy' and fresh)
+        if obs.robot_shaken or restart:
+            mem.shake_next = now + self.SHAKE_RENEW_SECONDS_PROVISIONAL
+            mem.shake_renewals = 0
+            mem.shake_phase, mem.shake_load = 'shaking', 0.0
+            mem.shake_peak = max(1.0, min(5.0, obs.robot_shake_strength))
+            mem.shake_stunned_shown = False
+            mem.shake_last_tick = mem.shake_last_motion = now
+            mem.shake_ground_at = mem.shake_quiet_at = None
+            mem.shake_until = now + self.POST_SHAKE_SECONDS_PROVISIONAL
+            mem.picked_up, mem.disturbed = obs.picked_up, obs.picked_up
+            mem.last['held'] = now
+            self._set('reacting', 'Secousse de Cozmo détectée')
+            return [('react', 'robot_shaken')]
+        if not mem.shake_phase:
+            return None
+        if mem.shake_phase == 'stunned' and fresh:
+            mem.shake_phase = 'shaking'
+            mem.shake_ground_at = mem.shake_quiet_at = None
+        if mem.shake_phase == 'shaking':
+            if fresh:
+                dt = min(.1, max(0, now - mem.shake_last_tick))
+                strength = max(1.0, min(5.0, obs.robot_shake_strength))
+                mem.shake_load += dt * strength
+                mem.shake_peak = max(mem.shake_peak, strength)
+                mem.shake_last_motion = now
+            mem.shake_last_tick = now
+            mem.shake_until = max(mem.shake_until, now + self.POST_SHAKE_SECONDS_PROVISIONAL)
+            if fresh and now >= mem.shake_next:
+                mem.shake_next = now + self.SHAKE_RENEW_SECONDS_PROVISIONAL
+                if mem.shake_renewals < self.SHAKE_MAX_RENEWALS:
+                    mem.shake_renewals += 1
+                    self._set('reacting', 'Cozmo est encore secoué')
+                    return [('react', 'robot_dizzy' if mem.shake_renewals == 1 else 'robot_annoyed')]
+            if not fresh and (obs.robot_shake_ended or
+                              now - mem.shake_last_motion >= self.SHAKE_PAUSE_SECONDS_PROVISIONAL):
+                mem.shake_quiet_at = now
+                mem.shake_phase = 'stunned'
+                mem.shake_until = now + self.SHAKE_SET_DOWN_WINDOW_PROVISIONAL
+                if obs.picked_up and not mem.shake_stunned_shown:
+                    mem.shake_stunned_shown = True
+                    self._set('reacting', 'Encore sonné dans la main')
+                    return [('react', 'robot_stunned')]
+        if mem.shake_phase == 'stunned':
+            if obs.picked_up or fresh:
+                mem.shake_ground_at = None
+            elif mem.shake_ground_at is None:
+                mem.shake_ground_at = now
+            grounded = (mem.shake_ground_at is not None and
+                        now - mem.shake_ground_at >= self.SHAKE_GROUND_SECONDS_PROVISIONAL)
+            deadline = mem.shake_quiet_at + self.SHAKE_SET_DOWN_WINDOW_PROVISIONAL
+            ground_in_window = mem.shake_ground_at is not None and mem.shake_ground_at <= deadline
+            settled = ground_in_window and grounded and (obs.robot_shake_ended or not obs.robot_still_shaking)
+            # A late put-down may need stability/IMU confirmation after the window.
+            # Keep its expression priority until that confirmation, without replaying escalation.
+            if ground_in_window:
+                mem.shake_until = max(mem.shake_until, now + self.POST_SHAKE_SECONDS_PROVISIONAL)
+            if settled or now >= deadline and not ground_in_window:
+                # Calibrated against the three December recordings: a short peak
+                # alone cannot make the aftermath hard; sustained load also matters.
+                hard = mem.shake_load >= 10 or (mem.shake_load >= 6 and mem.shake_peak >= 4.5)
+                light = mem.shake_load < .6 and mem.shake_peak < 1.8
+                mem.shake_phase = 'groggy'
+                mem.shake_finish_at = now + (3.0 if hard else 1.5)
+                mem.shake_until = mem.shake_finish_at + self.POST_SHAKE_SECONDS_PROVISIONAL
+                if light or not settled:
+                    mem.shake_phase = 'done'
+                    mem.shake_until = now + self.POST_SHAKE_SECONDS_PROVISIONAL
+                    self._set('reacting', 'Je reprends mes esprits')
+                    return [('react', 'robot_recovery')]
+                self._set('reacting', 'Encore groggy après les secousses')
+                return [('react', 'robot_groggy_strong' if hard else 'robot_groggy')]
+        if mem.shake_phase == 'groggy' and now >= mem.shake_finish_at:
+            mem.shake_phase = 'done'
+            self._set('reacting', 'Je reprends mes esprits')
+            return [('react', 'robot_recovery')]
+        if now < mem.shake_until:
+            mem.picked_up, mem.orientation = obs.picked_up, obs.orientation
+            mem.disturbed = obs.picked_up
+            mem.on_charger = obs.on_charger
+            if obs.picked_up:
+                mem.last['held'] = now
+            return []
+        mem.shake_phase = ''
+        return None
+
+    def _step(self, obs: Observation):
         if not self.enabled:
             return []
         if not obs.link_ok:
             self.stop('Liaison perdue : mode compagnon arrêté')
             return [('halt',)]
+        if obs.gesture == 'stop' or obs.sign in ('STOP', 'FINI', 'stop'):
+            self.stop('Arrêt demandé par un geste ou un signe')
+            return [('hand_stop',)]
         mem, now, actions, refused = self.memory, obs.now, [], None
+        if obs.day_phase != 'nuit':
+            self.night_return_id = None
+        if obs.frame_loss_id != self.relocalise_loss:
+            self.relocalise_loss = obs.frame_loss_id
+            self.relocalise_started_at = now
+            self.relocalise_attempts, self.relocalise_retry_at = 0, 0.0
         self._track_visit(obs, now)
         stop_wheels = [('stop_search',)] if obs.searching or obs.exploring else []
         calm = self._mood(obs, 'calme')
@@ -576,11 +943,26 @@ class CompanionBrain:
         social = self._mood(obs, 'sociabilite') > self.SOCIAL_ABOVE
 
         # 1. Physical events, edge-triggered, highest priority (they interrupt anything).
-        if obs.falling and not mem.falling:
-            mem.falling, mem.disturbed = True, True
-            self._set('reacting', 'Chute détectée')
-            return stop_wheels + [('react', 'falling')]
-        mem.falling = obs.falling
+        if obs.free_fall:
+            mem.free_fall_at = now
+        if obs.falling:
+            if mem.falling_since is None:
+                mem.falling_since = now
+            # A brief firmware falling flag also occurs during a gentle put-down.
+            # Only the expression is deferred; the transport safety uses raw flags.
+            confirmed = (not mem.shake_phase or now >= mem.shake_until or now - mem.free_fall_at <= .5
+                         or now - mem.falling_since >= self.SHAKE_FALL_EXPRESSION_SECONDS_PROVISIONAL)
+            if confirmed and not mem.falling:
+                mem.falling, mem.disturbed = True, True
+                mem.shake_phase = ''
+                mem.shake_until = -float('inf')
+                self._set('reacting', 'Chute détectée')
+                return stop_wheels + [('react', 'falling')]
+            return stop_wheels
+        mem.falling, mem.falling_since = False, None
+        story = self._shake_story(obs)
+        if story is not None:
+            return stop_wheels + story
         if obs.orientation != 'upright':
             first = obs.orientation != mem.orientation
             if first and mem.orientation != 'upright' and not self._ready('orientation', now, self.ORIENTATION_REPEAT):
@@ -648,7 +1030,8 @@ class CompanionBrain:
                 refused = self.CALL_WEAK if obs.weak_stay else self.CALL_REFUSED
                 mem.called_at, called = None, False
                 self._set('charging', refused)
-            if (charged or long_charge or called) and obs.wheels_allowed and not obs.busy \
+            rest_stay = obs.day_phase == 'nuit' or obs.needs.get('repos', 1.0) < .3 or obs.rest_requested
+            if (called or (charged or long_charge) and not rest_stay) and obs.wheels_allowed and not obs.busy \
                     and self._ready('leave', now, self.RECHARGE_RETRY):
                 mem.called_at = None
                 self._set('leaving', 'Batterie chargée : je descends du chargeur' if charged
@@ -657,14 +1040,21 @@ class CompanionBrain:
                 return [('leave_charger',)]
             if self.sleep_ready_at is None:
                 self.sleep_ready_at = now + self.SLEEP_AFTER
-            if obs.charging and not charged and not long_charge and not obs.busy and now >= self.sleep_ready_at:
+            if (rest_stay or obs.charging and not charged and not long_charge) and not obs.busy \
+                    and not obs.face and not called and not obs.called_by_name and now >= self.sleep_ready_at:
                 self.sleep_ready_at = now + self.SLEEP_AFTER
-                self._set('sleeping', 'Je dors pendant la charge')
+                self._set('sleeping', 'Je me repose sur le chargeur' if rest_stay else 'Je dors pendant la charge')
                 return [('sleep',)]
         else:
             mem.charger_since = mem.full_since = mem.called_at = None
             mem.charge_seen = False
             self.sleep_ready_at = None
+        if obs.relocalising:
+            interaction = self._interactions(obs, now, stop_wheels)
+            if interaction is not None:
+                return [('stop_relocalise',)] + interaction
+            self._set('searching', 'Je cherche mon chargeur pour me repérer, sans m’en approcher')
+            return []
         if obs.docking:
             self._set('recharging', 'Retour au chargeur')
             return []
@@ -686,6 +1076,9 @@ class CompanionBrain:
             # Still answers touches, cubes and faces, but no longer looks around or idles.
             interaction = self._interactions(obs, now, stop_wheels)
             return interaction if interaction is not None else stop_wheels
+        hand_actions = self._hand_interactions(obs)
+        if hand_actions is not None:
+            return hand_actions
         if low and not obs.busy and self._ready('low', now, self.LOW_REPEAT):
             actions.append(('react', 'battery_low'))
 
@@ -703,6 +1096,47 @@ class CompanionBrain:
         if actions:
             return actions
 
+        # Rest returns have their own bounded budget, independent of battery recovery.
+        tired = obs.needs.get('repos', 1.0) < .3
+        night = obs.day_phase == 'nuit'
+        if not tired:
+            self.rest_attempts = 0
+        if (tired or night) and not obs.on_charger:
+            night_key = obs.night_id or 'nuit'
+            already_returned = night and (obs.night_returned or self.night_return_id == night_key)
+            allowed = (obs.wheels_allowed and obs.charger_known and not already_returned
+                       and self.rest_attempts < len(self.REST_RETRY_DELAYS) and now >= self.rest_retry_at)
+            if allowed:
+                self.rest_retry_at = now + self.REST_RETRY_DELAYS[self.rest_attempts]
+                self.rest_attempts += 1
+                if night:
+                    self.night_return_id = night_key
+                self._set('resting', 'Je suis fatigué : je rentre me reposer' if tired
+                          else 'C’est la nuit : je rentre me reposer')
+                return stop_wheels + [('rest_on_charger',)]
+            self._set('resting', 'Je suis fatigué : je me repose ici' if tired else 'C’est la nuit : je reste au calme')
+            return stop_wheels
+
+        if obs.frame_lost and self.relocalise_started_at is None:
+            self.relocalise_started_at = now
+        if (obs.frame_lost and now - self.relocalise_started_at < self.FRAME_LOST_TIMEOUT):
+            if (obs.wheels_allowed and not obs.on_charger and obs.can_find_charger and not obs.docking
+                    and not obs.sleepy and not obs.quiet and not self.agitated
+                    and self.relocalise_attempts < len(self.SEARCH_RETRY_DELAYS)
+                    and now >= self.relocalise_retry_at):
+                self.relocalise_retry_at = now + self.SEARCH_RETRY_DELAYS[self.relocalise_attempts]
+                self.relocalise_attempts += 1
+                self._set('searching', 'On m’a déplacé : je cherche mon chargeur pour me repérer')
+                return stop_wheels + [('relocalise',)]
+
+        if (obs.body_discovery_ready and obs.stage == 'bebe' and obs.day_phase in ('matin', 'journee')
+                and not obs.on_charger and not obs.cliff and not obs.face and not obs.cube_seen
+                and not obs.motion and not obs.exploring and not obs.searching
+                and not obs.sleepy and not obs.quiet and not self.agitated
+                and obs.needs.get('repos', 1.) >= .3 and self._ready('body_discovery', now, self.BODY_DISCOVERY_COOLDOWN_S)):
+            self._set('learning', 'Je découvre ma tête et mon bras')
+            return [('discover_body',)]
+
         # 4. Calling back someone who just left, then wandering, then looking for people.
         if (obs.camera_ok and not obs.exploring and not obs.searching and self.last_face_at is not None
                 and self.ATTENTION_AFTER <= now - self.last_face_at <= self.ATTENTION_WINDOW
@@ -716,11 +1150,13 @@ class CompanionBrain:
             self._set('exploring', 'Exploration')
             return []
         if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at
-                and not self.agitated):
+                and not self.agitated and obs.needs.get('repos', 1.0) >= .3):
             rest = min(max(1 - self.EXPLORE_REST_MOOD * self._mood(obs, 'confiance'), self.EXPLORE_REST_FACTOR_MIN),
                        self.EXPLORE_REST_FACTOR_MAX)
-            self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX) * rest
-            self._set('exploring', 'Exploration')
+            pace = max(.1, min(2.0, obs.activity_level * obs.day_energy * obs.traits.get('curieux', 1.0)
+                               * (1 + obs.preferences.get('explore', 0.0))))
+            self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX) * rest / pace
+            self._set('exploring', 'Exploration' + (' tranquille' if pace < 1 else ''))
 
             def postpone():
                 self.next_explore_at = now + self.HESITATE_POSTPONE
@@ -736,11 +1172,17 @@ class CompanionBrain:
             last_seen = self.last_face_at if self.last_face_at is not None else self.started_at
             lost = self.FACE_LOST_DELAY * (self.SOCIAL_FACE_LOST_FACTOR if social else 1.0)
             if (now - last_seen >= lost and self.search_attempts < self.MAX_SEARCH_ATTEMPTS
-                    and (self.last_search_at is None or now - self.last_search_at >= self.SEARCH_COOLDOWN)):
+                    and (self.last_search_at is None or now - self.last_search_at >=
+                         self.SEARCH_COOLDOWN / (1 + obs.preferences.get('search', 0.0)))):
                 self.search_attempts += 1
                 self.last_search_at = now
                 self._set('searching', 'Recherche d’une personne')
-                return [('search',)]
+                return self._hesitant(obs, [], ('search',), lambda: None) if obs.whims.get('search') else [('search',)]
+
+        # Maintenance is a gentle, infrequent suggestion, never an activity gate.
+        if obs.needs.get('entretien', 1.0) < .3 and self._ready('maintenance', now, 3600.0):
+            self._set('observing', 'Un petit nettoyage me ferait du bien, quand tu voudras')
+            return [('react', 'maintenance')]
 
         # 5. Idle life.
         if now >= self.next_idle_at:
@@ -751,6 +1193,9 @@ class CompanionBrain:
             return [('react', 'idle_on_charger' if obs.on_charger else 'bored')]
         if self.agitated:
             self._set('observing', 'Je me calme' + self._why(obs, 'calme'))
+            return []
+        if obs.needs.get('repos', 1.0) < .3:
+            self._set('resting', 'Besoin d’un moment de repos')
             return []
         self._set('observing', 'Sur le chargeur : je surveille' if obs.on_charger else 'Observation de l’environnement')
         return []

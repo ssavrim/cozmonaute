@@ -15,7 +15,7 @@ from pycozmo.lights import Color
 
 from cozmonaute.creations import (
     AnimationRecipe, CreationError, CreationStore, MAX_DURATION_MS,
-    MAX_KEYFRAMES, SOUND_ID_BASE, TRACKS, VariantPicker, compose,
+    MAX_DOCUMENT_BYTES, MAX_KEYFRAMES, SOUND_ID_BASE, TRACKS, VariantPicker, compose,
     parse_animation, parse_sound,
 )
 
@@ -311,6 +311,47 @@ class PickerTests(unittest.TestCase):
 
 
 class StoreTests(unittest.TestCase):
+    def test_versioned_timelines_and_legacy_documents_coexist(self):
+        from cozmonaute.editeur import Timeline, parse_timeline
+        from pycozmo.anim import PreprocessedClip
+        new = {'version': 2, 'kind': 'animation', 'name': 'timeline',
+               'duration_ms': 800, 'tracks': {
+                   'face': [{'at_ms': 0, 'params': {'lid': .4}}],
+                   'head': [{'at_ms': 400, 'angle_deg': 10}],
+                   'sound': [{'at_ms': 200, 'voice': {'emotion': 'surprise'}}]}}
+        with tempfile.TemporaryDirectory() as directory:
+            store = CreationStore(directory)
+            for item in (sound(), animation(), new):
+                store.save(item)
+            self.assertEqual(store.get('animation', 'dance'), animation())
+            self.assertEqual(store.get('animation', 'timeline'), new)
+            self.assertEqual([d['name'] for d in store.list()['animations']], ['dance', 'timeline'])
+            self.assertIsInstance(parse_a(store.get('animation', 'dance')), AnimationRecipe)
+            parsed = parse_a(store.get('animation', 'timeline'))
+            self.assertIsInstance(parsed, Timeline)
+            self.assertEqual(parse_timeline(parsed.to_document()).to_document(), parsed.to_document())
+            self.assertIsInstance(compose(parsed, None, None), PreprocessedClip)
+
+    def test_size_depth_unicode_and_numeric_limits_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = CreationStore(directory)
+            invalid = [sound(label='a' * MAX_DOCUMENT_BYTES), sound(label='\ud800'),
+                       sound(label=float('nan')), sound(label=float('inf')),
+                       sound(label=10 ** 400), sound(label=[[[[[[[[[[]]]]]]]]]])]
+            circular = sound()
+            circular['extra'] = circular
+            invalid.append(circular)
+            for item in invalid:
+                with self.subTest(item=repr(item)[:80]), self.assertRaises(CreationError):
+                    store.save(item)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            store.save(sound())
+            path = Path(directory) / 'sounds' / 'beep.json'
+            path.write_text(' ' * (MAX_DOCUMENT_BYTES + 1), encoding='utf-8')
+            self.assertIsNone(store.get('sound', 'beep'))
+            path.write_text(json.dumps(sound(label=float('nan'))), encoding='utf-8')
+            self.assertIsNone(store.get('sound', 'beep'))
+
     def test_round_trip_sorted_list_delete_and_atomic_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
             store = CreationStore(directory)
