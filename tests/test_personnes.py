@@ -91,7 +91,7 @@ class KnownFaceBrainTests(unittest.TestCase):
         for t in range(50, 400, 46):
             actions = self.brain.step(obs(t, face=True, faces=2, known_people=2, people=people))
             if 'face_track' in reactions(actions):
-                self.assertEqual(self.brain.reason, 'Je regarde surtout Léa')
+                self.assertEqual(self.brain.reason, 'Je regarde chacun, plus longtemps Léa')
                 break
         else:
             self.fail('never tracked')
@@ -212,6 +212,8 @@ class Vision:
 class PeopleSessionTests(unittest.TestCase):
     def setUp(self):
         self.session = RobotSession()
+        # Enrolment scenarios inject their own vision and companion state.
+        self.session.companion_wanted = False
         self.client = FakeRobot()
         self.client.serial_number = 0x1234
         self.client.head_angle = SimpleNamespace(radians=.2)
@@ -290,14 +292,14 @@ class PeopleSessionTests(unittest.TestCase):
         with s.lock:
             s._game_tick(now)
         self.assertEqual(self.events()[-1], ('jeu_fini', 'personne:Léa', {'jeu': 'feu_vert', 'score': 5,
-                                                                           'manches': 6, 'niveau': 1,
+                                                                           'manches': 6, 'niveau': 1, 'gagne': True,
                                                                            'personnes_reconnues': 1}))
         game.state = 'waiting'
         s.game_people = {'personne:Tom'}
         with s.lock:
             s._game_tick(now)
         self.assertEqual(self.events()[-1][1:], (None, {'jeu': 'feu_vert', 'score': 5, 'manches': 6, 'niveau': 1,
-                                                        'personnes_reconnues': 2}))
+                                                        'gagne': True, 'personnes_reconnues': 2}))
 
     def test_the_greeting_says_the_name_and_the_game(self):
         s = self.session
@@ -441,6 +443,144 @@ class PeopleSessionTests(unittest.TestCase):
         self.client.robot_status = 0x8
         s.command('enroll_face', {'name': 'Léa'})
         self.assertFalse(any(c[0] == 'head' for c in self.client.commands))
+
+    def prepare_enrollment(self, visible=None, companion=True):
+        """Companion enrollment; ``visible`` limits how many looks find the face."""
+        s = self.session
+        s.vision = Vision()
+        s.ENROLL_SPACING, s.ENROLL_STUDY, s.ENROLL_SAMPLE_TIMEOUT = 0.0, .2, .3
+        if visible is not None:
+            latest = s.vision.latest_face
+            s.vision.latest_face = lambda max_age=2.0: latest(max_age) if s.vision.count < visible else None
+        if companion:
+            s.brain.start(time.monotonic())
+        else:
+            s.brain.stop('test')
+        return s
+
+    def head_angles(self):
+        return [c[1] for c in self.client.commands if c[0] == 'head']
+
+    def test_a_face_seen_only_once_is_refused(self):
+        for companion in (True, False):
+            with self.subTest(companion=companion):
+                self.played.clear()
+                self.client.commands.clear()
+                s = self.prepare_enrollment(visible=1, companion=companion)
+                with self.assertRaisesRegex(ValueError, 'Je n’ai pas bien vu ton visage'):
+                    s.command('enroll_face', {'name': 'Léa'})
+                self.assertEqual(s.vision.enrolled, [])
+                self.assertNotIn('Léa', s.vision.registry.labels.values())
+                self.assertNotIn('personne_connue', [e[0] for e in self.events()])
+                self.assertEqual(s.memoire.milestones(), [])
+                self.assertNotIn('Léa', s.people_seen)
+                self.assertEqual([p[0] for p in self.played], ['acquaintance_study'] if companion else [])
+                self.assertFalse(any('Enchanté' in (p[1] or '') for p in self.played))
+                self.assertNotIn('Enchanté', s.brain.reason or '')
+                self.assertFalse(s.enrolling)
+                heads = self.head_angles()
+                if companion:
+                    self.assertEqual(len(heads), 2, 'one nudge, then back once the face is lost')
+                    self.assertAlmostEqual(heads[-1], .2)
+                else:
+                    self.assertEqual(heads, [])
+
+    def test_no_face_at_all_is_refused_without_moving(self):
+        s = self.prepare_enrollment(visible=0)
+        started = time.monotonic()
+        with self.assertRaisesRegex(ValueError, 'recommence'):
+            s.command('enroll_face', {'name': 'Léa'})
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(s.vision.enrolled, [])
+        self.assertEqual(self.head_angles(), [])
+
+    def test_the_same_image_is_not_counted_twice(self):
+        s = self.prepare_enrollment(companion=False)
+        seen = time.monotonic()
+        s.vision.latest_face = lambda max_age=2.0: ('crop', seen)
+        with self.assertRaisesRegex(ValueError, 'recommence'):
+            s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(s.vision.enrolled, [])
+
+    def test_each_sample_waits_for_the_face_to_come_back(self):
+        s = self.prepare_enrollment()
+        latest, looks = s.vision.latest_face, []
+
+        def now_and_then(max_age=2.0):
+            looks.append(1)
+            return latest(max_age) if len(looks) % 4 == 0 else None
+
+        s.vision.latest_face = now_and_then
+        # Three waits of .15 s each: longer in total than one sample's .3 s.
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertEqual(len(s.vision.enrolled[0][1]), s.ENROLL_SAMPLES)
+        self.assertEqual(self.head_angles(), [], 'the face was lost before the first sample')
+        self.assertEqual(self.played[-1][0], 'acquainted')
+
+    def test_the_head_returns_to_where_it_looked(self):
+        s = self.prepare_enrollment()
+        s.command('enroll_face', {'name': 'Léa'})
+        heads = self.head_angles()
+        self.assertEqual(len(heads), 2)
+        self.assertAlmostEqual(heads[-1], .2)
+
+    def test_nothing_else_moves_cozmo_during_an_enrollment(self):
+        s = self.prepare_enrollment()
+        s.autonomy, s.companion_wheels = True, True
+        latest, checked = s.vision.latest_face, []
+
+        def meanwhile(max_age=2.0):
+            if not checked:
+                checked.append(True)
+                with s.lock:
+                    self.assertTrue(s.enrolling)
+                    now = time.monotonic()
+                    before = list(self.client.commands)
+                    # A cube watch due, a face low and aside, and the companion's own turn.
+                    s.camera_enabled, s.raw_image, s.cube_seen = True, object(), None
+                    s.cube_glance_next = s.cube_watch_next = 0.0
+                    self.client.head_angle = SimpleNamespace(radians=.4)
+                    s._marker_catalog_loaded = lambda: object()
+                    s._cube_watch_tick(now)
+                    s.state_at, s.last_auto_move, s.face_follow_until = now, 0.0, now + 5
+                    s._on_detection([[80, 80, 20, 20]], 100, 100, now, None)
+                    s.brain.step = lambda observation: self.fail('companion acted during an enrollment')
+                    s._brain_tick(now)
+                    self.assertEqual(self.client.commands, before)
+                    self.client.head_angle = SimpleNamespace(radians=.2)
+                    del s.brain.step
+                for action, data in (('search', {'enabled': True}), ('cube_play', {})):
+                    with self.assertRaisesRegex(RobotError, 'apprend un visage'):
+                        s.command(action, data)
+            return latest(max_age)
+
+        s.vision.latest_face = meanwhile
+        s.command('enroll_face', {'name': 'Léa'})
+        self.assertTrue(checked)
+        self.assertEqual(len(s.vision.enrolled), 1)
+        self.assertTrue(all(abs(angle - .2) < .06 for angle in self.head_angles()))
+        self.assertGreater(s.cube_glance_next, time.monotonic() + 5, 'no glance right after')
+
+    def test_an_enrollment_lifts_the_head_back_from_a_cube_glance(self):
+        s = self.prepare_enrollment()
+        s.cube_glance_from, s.cube_glance_until = .5, time.monotonic() + 2
+        self.client.head_angle = SimpleNamespace(radians=-.09)
+        s.command('enroll_face', {'name': 'Léa'})
+        heads = self.head_angles()
+        self.assertEqual(heads[0], .5)
+        self.assertTrue(all(abs(angle - .5) < .06 for angle in heads))
+        self.assertEqual(s.cube_glance_until, 0.0)
+
+    def test_the_study_clip_keeps_head_and_lift_still(self):
+        s = self.prepare_enrollment()
+        still = {}
+        s._play_companion_clip = lambda *args: still.__setitem__(args[5], args[6])
+        s._turn_safe = lambda now: True
+        s.command('enroll_face', {'name': 'Léa'})
+        deadline = time.monotonic() + 1
+        while len(still) < 2 and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertEqual(still, {'acquaintance_study': True, 'acquainted': False})
 
     def test_clearing_the_faces_forgets_who_was_seen(self):
         s = self.session

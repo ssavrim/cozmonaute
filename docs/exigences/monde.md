@@ -33,12 +33,12 @@ Une recherche doit commencer par le dernier endroit vu quand le repère est vali
 ### MON-06 — Relation « sur »
 Cozmonaute doit détecter qu'un cube est posé sur un autre à partir de leurs positions 3D, et rejeter les contre-exemples
 du protocole.
-- Cas : E7 · Priorité : P3 · Vérification : M
+- Cas : D4 · Priorité : P3 · Vérification : M
 - Faisabilité : C ([monde](../faisabilite/monde.md)) · Spec : [modele-monde](../specs/modele-monde.md)
 
 ### MON-07 — Incertitude chiffrée
 Chaque position doit porter une incertitude en millimètres (mesure et dérive), avec des coefficients mesurés.
-- Cas : E7, F2 · Priorité : P3 · Vérification : M
+- Cas : F2 · Priorité : P3 · Vérification : M
 - Faisabilité : M ([monde](../faisabilite/monde.md)) · Spec : [modele-monde](../specs/modele-monde.md)
 
 ### MON-08 — Retour au chargeur

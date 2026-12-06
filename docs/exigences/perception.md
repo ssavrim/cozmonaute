@@ -51,7 +51,7 @@ Robot immobile, Cozmonaute doit détecter un objet quelconque qui bouge dans le 
 ### PER-09 — Hauteur des marqueurs
 Cozmonaute doit garder la hauteur et l'incertitude de la pose de chaque marqueur vu, et pas seulement sa position au
 sol.
-- Cas : E7, F2 · Priorité : P2 · Vérification : T, M
+- Cas : F2 · Priorité : P2 · Vérification : T, M
 - Faisabilité : C ([monde](../faisabilite/monde.md)) · Spec : [modele-monde](../specs/modele-monde.md)
 
 ### PER-10 — Couleurs
@@ -62,7 +62,7 @@ apprendre le nom d'une couleur montrée.
 
 ### PER-11 — Signaux des cubes
 Cozmonaute doit distinguer, pour chaque cube, tapé, retourné, secoué et lâché, et « soulevé » seulement s'il passe le
-seuil du banc d'essai.
+seuil de validation physique documenté.
 - Cas : E3, F3, F4, E4 · Priorité : P2 · Vérification : M
 - Faisabilité : M ([cubes](../faisabilite/cubes.md)) · Spec : [protocoles-evaluation](../specs/protocoles-evaluation.md)
 
@@ -101,12 +101,6 @@ Quand quelqu'un signe face à lui, Cozmo doit cadrer le visage et l'espace des m
 les limites) et signaler dans l'interface quand les mains sortent du champ.
 - Cas : M3, M1 · Priorité : P2 · Vérification : R, M
 - Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
-
-### PER-18 — Lettres de l'alphabet
-Cozmonaute doit reconnaître les lettres statiques de l'alphabet de la LSF, une main à moins de 40 cm, et les afficher
-une à une.
-- Cas : M4 · Priorité : P3 · Vérification : M
-- Faisabilité : M ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : [protocoles-evaluation](../specs/protocoles-evaluation.md#lettres-de-lalphabet-exploratoire)
 
 ### PER-19 — Points des mains et gestes tout faits
 Cozmonaute doit obtenir à chaque image les points des mains (et, pour les signes, du corps et des lèvres) et les

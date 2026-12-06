@@ -6,9 +6,10 @@ where they were seen; relative to the charger, they survive a lost frame and a r
 caller gives the time of each event (monotonic seconds).
 
 The cube also reports, by radio, that it stopped moving and which face is up. These are facts computed by the robot,
-kept as they come (no threshold here) and shown, but no reaction uses them before the cube bench has measured them
-(docs/specs/protocoles-evaluation.md, « Banc des cubes »).
+kept as they come (no threshold here), but do not enable unvalidated gesture
+reactions (docs/specs/protocoles-evaluation.md, « Gestes sur les cubes »).
 """
+from collections import deque
 from dataclasses import dataclass
 import math
 
@@ -34,6 +35,8 @@ SAME_PLACE_MM = 50.0            # absent again where it was found absent: no new
 # Provisional uncertainty, until measured: 10 mm and 5 % of the distance measured and driven since.
 UNCERTAINTY_MM = 10.0
 UNCERTAINTY_RATE = .05
+CHANGE_COOLDOWN = 10.0          # provisional seconds between reports for the same cube
+CHANGE_HISTORY_SIZE = 32
 
 REMEMBERED = 'souvenir d’avant le redémarrage'
 UP_AXES = ('XNegative', 'XPositive', 'YNegative', 'YPositive', 'ZNegative', 'ZPositive')
@@ -41,7 +44,7 @@ UP_AXES = ('XNegative', 'XPositive', 'YNegative', 'YPositive', 'ZNegative', 'ZPo
 
 @dataclass
 class Cube:
-    xy: tuple | None = None             # last place seen, in the odometry frame `origin`
+    xy: tuple | None = None             # last known place, possibly reprojected from the charger
     origin: int | None = None
     rel: tuple | None = None            # the same place relative to the charger
     valid: bool = False                 # xy can be driven to now
@@ -58,6 +61,10 @@ class Cube:
     rest_at: float | None = None        # latest "stopped moving" reported by radio
     up_axis: str | None = None          # face up reported by radio (PyCozmo UpAxis name)
     flipped_at: float | None = None     # the face up changed after the cube was seen
+    driven_at_seen: float | None = None # unknown for restored memories
+    camera_current: bool = False       # charger revalidation is not a new camera sighting
+    observed_xy: tuple | None = None   # camera-only baseline, cleared when the frame is lost
+    observed_origin: int | None = None
 
 
 def to_relative(xy, home):
@@ -85,15 +92,84 @@ def ago(seconds):
 class CubeWorld:
     def __init__(self):
         self.cubes = {name: Cube() for name in CUBES}
+        self._changes = deque(maxlen=CHANGE_HISTORY_SIZE)
+        self._changed_at = {}
+        self._driven_mm = self._odometry_mm = 0.0
+        self._relocalisation = 'retrouvé'
+        self._lost_at = None
+        self.frame_loss_id = 0
+        self.camera_positions = {}
+        self._supports = set()
+
+    def seen_3d(self, positions, now):
+        """Camera centres in one stationary frame; support remains a hypothesis."""
+        for position in positions:
+            if position.cube in self.cubes and position.at <= now:
+                old = self.camera_positions.get(position.cube)
+                if old is None or position.at > old.at:
+                    self.camera_positions[position.cube] = position
+        supports = self.stacks(now)
+        current = {(r['dessus'], r['dessous']) for r in supports}
+        for row in supports:
+            if (row['dessus'], row['dessous']) not in self._supports:
+                self._change(row['dessus'], 'pile', now, dessous=CUBES.index(row['dessous']) + 1)
+        self._supports = current
+
+    def stacks(self, now):
+        from .piles import on_top_of
+        result = []
+        for top in self.camera_positions.values():
+            for bottom in self.camera_positions.values():
+                relation = on_top_of(top, bottom, now)
+                if relation.on_top and not any(self.radio(n)['au_repos'] is False
+                                                for n in (top.cube, bottom.cube)):
+                    result.append({'dessus': top.cube, 'dessous': bottom.cube,
+                                   'confiance': relation.confidence, 'nature': 'hypothese',
+                                   'phrase': f'Le cube {CUBES.index(top.cube) + 1} est sur le cube {CUBES.index(bottom.cube) + 1}.'})
+        return result
+
+    def _change(self, name, kind, now, **fields):
+        """Suppressed reports are not replayed after the per-cube cooldown."""
+        key = (name, kind) if kind == 'pile' else name
+        if key in self._changed_at and now - self._changed_at[key] < CHANGE_COOLDOWN:
+            return
+        event = {'cube': name, 'numero': CUBES.index(name) + 1, 'type': kind, 'a': now, **fields}
+        templates = {
+            'apparition': 'Tiens, je vois le cube {numero}.',
+            'disparition': 'Tiens, le cube {numero} n’est plus là où je l’avais vu.',
+            'deplacement': 'Tiens, je vois le cube {numero} ailleurs qu’au dernier endroit vu.',
+            'mouvement': 'Le cube {numero} a bougé depuis que je l’ai vu.',
+            'retournement': 'Le cube {numero} a été retourné.',
+            'pile': 'Le cube {numero} est sur le cube {dessous}.',
+        }
+        event['phrase'] = templates[kind].format(**event)
+        self._changes.append(event)
+        self._changed_at[key] = now
+
+    def odometry(self, distance_mm):
+        """Cumulative driven path in mm, not displacement. A reset starts a new segment."""
+        distance_mm = float(distance_mm)
+        if not math.isfinite(distance_mm) or distance_mm < 0:
+            raise ValueError('odometry distance must be finite and nonnegative')
+        self._driven_mm += max(0.0, distance_mm - self._odometry_mm)
+        self._odometry_mm = distance_mm
 
     # Events
 
     def seen(self, name, xy, origin, distance_mm, now, home=None):
         """The camera saw the cube at `xy`; `home` is the charger pose in the same frame, if known."""
         cube = self.cubes[name]
+        previous = cube.observed_xy
+        comparable = cube.valid and cube.observed_origin == origin and previous is not None
+        if cube.seen_at is None:
+            self._change(name, 'apparition', now, position=tuple(xy), repere=origin)
+        elif comparable and not self._same_place((previous, origin), xy, origin):
+            self._change(name, 'deplacement', now, avant=previous, position=tuple(xy), repere=origin)
+        cube.driven_at_seen, cube.camera_current = self._driven_mm, True
         if cube.absent_at is not None and not self._same_place(cube.absent_at, xy, origin):
             cube.absent_at = None
         cube.xy, cube.origin, cube.valid = (float(xy[0]), float(xy[1])), origin, True
+        cube.observed_xy, cube.observed_origin = cube.xy, origin
         cube.rel = to_relative(cube.xy, home) if home is not None else None
         cube.seen_at, cube.moved_at, cube.displaced, cube.misses, cube.missed_at = now, None, False, 0, None
         cube.flipped_at = None
@@ -104,6 +180,8 @@ class CubeWorld:
         that Cozmo is moving it."""
         cube = self.cubes[name]
         cube.radio_moved_at = now
+        self.camera_positions.pop(name, None)
+        self._supports = {pair for pair in self._supports if name not in pair}
         if cube.seen_at is None:
             return False
         cube.absent_at = None               # it really moved: an absence later is news again
@@ -114,6 +192,8 @@ class CubeWorld:
             return False                    # moving before the eyes of Cozmo
         taken = not cube.displaced
         cube.displaced, cube.moved_at, cube.reason = True, now, 'il a bougé depuis'
+        if taken:
+            self._change(name, 'mouvement', now)
         return taken
 
     def stopped(self, name, now):
@@ -128,6 +208,7 @@ class CubeWorld:
         cube = self.cubes[name]
         if cube.up_axis is not None and axis != cube.up_axis and cube.seen_at is not None:
             cube.flipped_at = now
+            self._change(name, 'retournement', now, face_avant=cube.up_axis, face_haut=axis)
         cube.up_axis = axis
 
     @staticmethod
@@ -142,6 +223,9 @@ class CubeWorld:
             return gone
         for name, cube in self.cubes.items():
             if name in seen or cube.displaced or not cube.valid or cube.origin != origin:
+                continue
+            # A charger estimate alone cannot prove absence from a place seen in this frame.
+            if cube.observed_xy is None or cube.observed_origin != origin:
                 continue
             dx, dy = cube.xy[0] - pose[0], cube.xy[1] - pose[1]
             bearing = math.atan2(dy, dx) - pose[2]
@@ -158,6 +242,7 @@ class CubeWorld:
                 cube.absent_at = (cube.xy, origin)
                 if not again:
                     gone.append(name)
+                    self._change(name, 'disparition', now, derniere_position=cube.observed_xy, repere=origin)
         return gone
 
     def connection(self, name, connected):
@@ -166,13 +251,35 @@ class CubeWorld:
             cube.reason = 'je ne saurais pas s’il bouge'
         cube.connected = connected
 
-    def frame_lost(self):
+    def frame_lost(self, now=None):
         """The robot was lifted or its odometry frame changed: no position can be driven to."""
+        self.frame_loss_id += 1
+        self.camera_positions.clear()
+        self._supports.clear()
+        if self._relocalisation == 'retrouvé' or self._lost_at is None:
+            self._lost_at = now
+        self._relocalisation = 'perdu'
         for cube in self.cubes.values():
             cube.valid, cube.misses, cube.missed_at = False, 0, None
+            cube.camera_current = False
+            cube.observed_xy, cube.observed_origin = None, None
+
+    def relocalisation_failed(self):
+        """A failed look does not count as a new physical displacement."""
+        self._relocalisation = 'perdu'
+
+    def start_relocalisation(self):
+        """The session starts searching; this alone restores no positions."""
+        if self._relocalisation != 'retrouvé':
+            self._relocalisation = 'en cours'
+
+    def relocalisation(self, now):
+        return {'etat': self._relocalisation, 'perdu_a': self._lost_at,
+                'depuis_s': None if self._lost_at is None else round(max(0.0, now - self._lost_at), 1)}
 
     def charger(self, home, origin):
         """The charger pose is known in the frame `origin`: place the positions that are relative to it."""
+        self._relocalisation = 'retrouvé'
         for cube in self.cubes.values():
             if cube.seen_at is None:
                 continue
@@ -189,7 +296,7 @@ class CubeWorld:
             return 'inconnu'
         if cube.displaced:
             return 'deplace'
-        return 'observe' if cube.valid and now - cube.seen_at < OBSERVED_FOR else 'connu'
+        return 'observe' if cube.valid and cube.camera_current and now - cube.seen_at < OBSERVED_FOR else 'connu'
 
     def radio(self, name):
         """What the cube says by radio: at rest (None when it never said), face up, turned over since seen."""
@@ -206,7 +313,7 @@ class CubeWorld:
         cube, state = self.cubes[name], self.state(name, now)
         if state == 'inconnu':
             return {'etat': state, 'position': None, 'repere_valide': False, 'depuis_s': None, 'raison': '',
-                    'incertitude_mm': None, 'phrase': 'Je ne l’ai pas vu.', **self.radio(name)}
+                    'repere': None, 'incertitude_mm': None, 'phrase': 'Je ne l’ai pas vu.', **self.radio(name)}
         age = max(0.0, now - cube.seen_at)
         if state == 'observe':
             phrase = 'Il est devant moi, à {:.0f} cm.'.format(cube.distance_mm / 10)
@@ -219,8 +326,17 @@ class CubeWorld:
         if not cube.valid:
             phrase = phrase[:-1] + ', mais on m’a déplacé depuis.'
         return {'etat': state, 'position': cube.xy, 'repere_valide': cube.valid, 'depuis_s': round(age, 1),
-                'raison': cube.reason, 'phrase': phrase,
-                'incertitude_mm': round(UNCERTAINTY_MM + UNCERTAINTY_RATE * cube.distance_mm), **self.radio(name)}
+                'repere': cube.origin, 'raison': cube.reason, 'phrase': phrase,
+                'incertitude_mm': None if cube.driven_at_seen is None else round(UNCERTAINTY_MM + UNCERTAINTY_RATE *
+                                         (cube.distance_mm + self._driven_mm - cube.driven_at_seen)),
+                **self.radio(name)}
+
+    def snapshot(self, now):
+        """Detached UI data: positions are memories, possibly reprojected from the charger."""
+        return {'cubes': {name: self.where(name, now) for name in CUBES},
+                'piles': self.stacks(now),
+                'changements': [dict(event) for event in self._changes],
+                'relocalisation': self.relocalisation(now)}
 
     # Memory
 

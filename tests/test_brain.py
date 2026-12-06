@@ -15,9 +15,404 @@ class BrainTests(unittest.TestCase):
         self.brain.start(0)
         self.brain.next_idle_at = 1e9          # idle life tested separately
 
+    def test_neutral_or_interpreted_recall_preserves_known_person_decisions(self):
+        context = dict(face=True, people=(('Alice', 4, 'Feu vert'),), known_people=1)
+        baseline = self.brain.step(obs(1, **context))
+        reason = self.brain.reason
+        for recall in ({}, {'Alice': {}}, {'Alice': {'nature': 'interprétation',
+                         'last_shared_game': {'value': {'game': 'cache_cache', 'outcome': 'won'}}}}):
+            self.brain = CompanionBrain(random.Random(1))
+            self.brain.start(0)
+            self.assertEqual(self.brain.step(obs(1, recall=recall, **context)), baseline)
+            self.assertEqual(self.brain.reason, reason)
+
+    def test_successful_recall_still_respects_quiet_sleep_and_unlocked_games(self):
+        recall = {'Alice': {'nature': 'déduction', 'last_shared_game': {
+            'value': {'game': 'reveille_moi', 'outcome': 'won'}}}}
+        for rest in ({'quiet': True}, {'sleepy': True}, {'unlocked_games': ('feu_vert',)}):
+            self.brain.start(0)
+            actions = self.brain.step(obs(1, face=True, people=(('Alice', 4, None),),
+                                           known_people=1, recall=recall, **rest))
+            self.assertNotIn('face_known_replay', repr(actions))
+
+    def test_name_call_reports_visible_face_or_honest_search_and_preserves_safety_priority(self):
+        for visible in (False, True):
+            self.brain.start(0)
+            self.assertEqual(self.brain.step(obs(1, called_by_name=True, face=visible)), [('answer_name',)])
+            self.assertIn('visage visible' if visible else 'je ne vois personne', self.brain.reason)
+        self.assertEqual(self.brain.step(obs(2, called_by_name=True, falling=True)), [('react', 'falling')])
+        self.assertEqual(self.brain.step(obs(3, called_by_name=True, link_ok=False)), [('halt',)])
+
+    def test_high_calm_touch_is_happy_repetition_annoys_and_recovers(self):
+        self.assertEqual(self.brain.step(obs(1, poked=True, mood={'calme': .8})), [('react', 'touch_happy')])
+        self.assertEqual(self.brain.step(obs(8, poked=True)), [('react', 'poked')])
+        self.assertEqual(self.brain.step(obs(15, poked=True)), [('react', 'touch_annoyed')])
+        self.assertEqual(self.brain.step(obs(40, poked=True)), [('react', 'poked')])
+
+    def test_pending_name_call_blocks_charger_sleep_without_requesting_exit(self):
+        for rest in ({'charging': True}, {'day_phase': 'nuit'}, {'needs': {'repos': .1}}):
+            with self.subTest(rest=rest):
+                self.brain.start(0)
+                self.brain.sleep_ready_at = 0
+                context = dict(on_charger=True, charger_for=1, called_by_name=True)
+                context.update(rest)
+                self.assertEqual(self.brain.step(obs(100, busy=True, **context)), [])
+                self.assertEqual(self.brain.step(obs(101, **context)), [('answer_name',)])
+                self.assertIsNone(self.brain.memory.called_at)
+
+    def test_gift_needs_positive_recognized_company_and_waits_without_wandering(self):
+        self.brain.GIFT_CHANCE = 1.
+        context = dict(face=True, people=(('Léa', 8, None),), known_people=1,
+                       mood={'sociabilite': .9, 'calme': .8}, positive_social_at=1)
+        greeting = self.brain.step(obs(1, **context))
+        self.assertTrue(greeting[-1][1].startswith('face_known'))
+        self.assertEqual(self.brain.step(obs(2, **context)), [('gift_show', 'Léa')])
+        self.assertEqual(self.brain.step(obs(3, can_explore=True)), [])
+        self.assertEqual(self.brain.state, 'waiting')
+        context['positive_social_at'] = 4
+        self.assertEqual(self.brain.step(obs(4, **context)), [('react', 'touch_happy')])
+        self.assertNotIn(('gift_show', 'Léa'), self.brain.step(obs(20, **context)))
+
+    def test_gift_is_absent_at_neutral_night_low_calm_stale_praise_and_during_games(self):
+        base = dict(face=True, people=(('Léa', 8, None),), known_people=1,
+                    mood={'sociabilite': .9, 'calme': .8}, positive_social_at=1)
+        for change in ({'mood': {}}, {'day_phase': 'nuit'}, {'mood': {'sociabilite': .9, 'calme': -.1}},
+                       {'positive_social_at': None}, {'positive_social_at': -1000}, {'people': ()},
+                       {'cube_playing': True}, {'quiet': True}, {'busy': True}, {'picked_up': True}):
+            with self.subTest(change=change):
+                self.brain.start(0)
+                self.brain.GIFT_CHANCE = 1.
+                self.brain.step(obs(1, **base))
+                self.assertFalse(any(a[0] == 'gift_show' for a in self.brain.step(obs(2, **(base | change)))))
+
+    def test_discarded_gift_can_be_offered_again_without_wait_or_show_cooldown(self):
+        self.brain.GIFT_CHANCE = 1.
+        context = dict(face=True, people=(('Léa', 8, None),), known_people=1,
+                       mood={'sociabilite': .9, 'calme': .8}, positive_social_at=1)
+        self.brain.step(obs(1, **context))
+        self.assertEqual(self.brain.step(obs(2, **context)), [('gift_show', 'Léa')])
+        self.brain.discard_gift()
+        self.assertIsNone(self.brain.gift_wait_until)
+        self.assertNotIn('gift', self.brain.memory.last)
+        self.assertEqual(self.brain.step(obs(33, **context)), [('gift_show', 'Léa')])
+
+    def test_known_person_can_replay_every_unlocked_game_label(self):
+        for key, label in (('feu_vert', 'Feu vert'), ('memoire_cubes', 'Mémoire')):
+            with self.subTest(game=key):
+                self.brain.start(0)
+                self.brain.play_wish = True
+                actions = self.brain.step(obs(1, face=True, people=(('Alice', 4, label),),
+                                              known_people=1, unlocked_games=(key,)))
+                self.assertIn(('react', 'face_known_replay', {'nom': 'Alice', 'jeu': label}), actions)
+
+    def test_retired_games_never_become_replay_or_cube_invitations(self):
+        for key, label in (('cache_cache', 'Cache-cache'), ('suite_couleurs', 'Suite de couleurs'), ('reveille_moi', 'Réveille-moi')):
+            for previous in (key, label, None):
+                with self.subTest(game=key, previous=previous):
+                    self.brain.start(0)
+                    self.brain.play_wish = True
+                    recall = {'Alice': {'nature': 'déduction', 'last_shared_game': {
+                        'value': {'game': key, 'outcome': 'won'}}}}
+                    actions = self.brain.step(obs(1, face=True, people=(('Alice', 4, previous),),
+                                                  known_people=1, recall=recall, unlocked_games=(key,)))
+                    self.assertNotIn('face_known_replay', repr(actions))
+                    self.assertNotIn(label, repr(actions))
+            self.brain.start(0)
+            self.brain.memory.last['greet'] = 0
+            actions = self.brain.step(obs(1, face=True, connected_cube=True, needs={'jeu': .1},
+                                          wheels_allowed=False, unlocked_games=(key,)))
+            self.assertFalse(any(action[0] == 'invite_game' for action in actions))
+
+    def test_cube_invitations_include_each_current_game(self):
+        for key in ('feu_vert', 'memoire_cubes'):
+            with self.subTest(game=key):
+                self.brain.start(0)
+                self.brain.memory.last['greet'] = 0
+                self.assertIn(('invite_game', key), self.brain.step(obs(1, face=True, connected_cube=True,
+                    needs={'jeu': .1}, wheels_allowed=False, unlocked_games=(key,))))
+
+    def test_relocalisation_is_bounded_with_growing_delays_and_reset_on_new_loss(self):
+        self.brain.FRAME_LOST_TIMEOUT = sum(self.brain.SEARCH_RETRY_DELAYS) + 1
+        context = dict(frame_lost=True, frame_loss_id=10, can_find_charger=True)
+        now = 1
+        for i, delay in enumerate(self.brain.SEARCH_RETRY_DELAYS):
+            self.assertEqual(self.brain.step(obs(now, **context)), [('relocalise',)])
+            self.assertEqual(self.brain.relocalise_attempts, i + 1)
+            self.assertFalse(self.brain.step(obs(now + delay - .01, **context)))
+            now += delay
+        self.assertFalse(self.brain.step(obs(now + 10000, **context)))
+        self.assertNotIn('j’attends de revoir', self.brain.reason)
+        context['frame_loss_id'] = 20
+        self.assertEqual(self.brain.step(obs(now + 10001, **context)), [('relocalise',)])
+
+    def test_notice_has_its_own_cooldown(self):
+        self.assertEqual(self.brain.step(obs(1, world_change='Cube aperçu.')), [('react', 'notice')])
+        self.assertNotIn(('react', 'notice'), self.brain.step(obs(2, world_change='Cube déplacé.')))
+        self.assertIn(('react', 'notice'), self.brain.step(obs(1 + self.brain.NOTICE_COOLDOWN,
+                                                           world_change='Cube déplacé.')))
+
+    def test_lost_frame_allows_attention_and_idle_when_search_is_impossible(self):
+        for context in ({'wheels_allowed': False}, {'can_find_charger': False}):
+            with self.subTest(context=context):
+                self.brain.start(0)
+                self.brain.next_idle_at = 1e9
+                self.brain.last_face_at = 0
+                actions = self.brain.step(obs(self.brain.ATTENTION_AFTER, frame_lost=True,
+                                               camera_ok=True, **context))
+                self.assertIn(('react', 'attention'), actions)
+                self.assertIn('je ne sais plus où je suis', self.brain.reason)
+
+    def test_exhausted_relocalisation_allows_protected_local_exploration(self):
+        self.brain.relocalise_attempts = len(self.brain.SEARCH_RETRY_DELAYS)
+        self.brain.next_explore_at = 0
+        actions = self.brain.step(obs(1, frame_lost=True, can_find_charger=True,
+                                      wheels_allowed=True, can_explore=True))
+        self.assertIn(('explore',), actions)
+        self.assertIn('je ne sais plus où je suis', self.brain.reason)
+
+    def test_lost_frame_timeout_restores_normal_choices_even_with_charger_search_available(self):
+        self.brain.step(obs(1, frame_lost=True, frame_loss_id=1, can_find_charger=True))
+        self.brain.next_idle_at = 0
+        actions = self.brain.step(obs(2 + self.brain.FRAME_LOST_TIMEOUT, frame_lost=True,
+                                      frame_loss_id=1, can_find_charger=True))
+        self.assertTrue(any(a[0] == 'react' for a in actions))
+        self.assertNotIn('je ne sais plus où je suis', self.brain.reason)
+
+    def test_running_relocalisation_yields_to_interactions(self):
+        self.assertEqual(self.brain.step(obs(1, relocalising=True, docking=True, poked=True)),
+                         [('stop_relocalise',), ('react', 'poked')])
+
+    def test_running_relocalisation_has_an_honest_reason_without_docking(self):
+        self.assertEqual(self.brain.step(obs(1, relocalising=True, docking=True)), [])
+        self.assertIn('sans m’en approcher', self.brain.reason)
+
+    def test_relocalisation_yields_to_people_touch_and_cube(self):
+        for interaction in ({'poked': True}, {'cube_tapped': True}, {'face': True}):
+            with self.subTest(interaction=interaction):
+                self.brain.start(0)
+                actions = self.brain.step(obs(1, frame_lost=True, can_find_charger=True, **interaction))
+                self.assertNotIn(('relocalise',), actions)
+                self.assertTrue(any(a[0] == 'react' for a in actions))
+
+    def test_relocalisation_never_searches_when_sleepy_at_night_tired_or_agitated(self):
+        for context in ({'sleepy': True}, {'day_phase': 'nuit'}, {'needs': {'repos': .1}},
+                        {'mood': {'calme': -.9}}, {'busy': True}, {'quiet': True}):
+            with self.subTest(context=context):
+                self.brain.start(0)
+                self.assertNotIn(('relocalise',), self.brain.step(obs(
+                    1, frame_lost=True, can_find_charger=True, **context)))
+
     def test_link_loss_halts(self):
         self.assertEqual(self.brain.step(obs(1, link_ok=False)), [('halt',)])
         self.assertFalse(self.brain.enabled)
+
+    def test_cube_discovery_shake_and_notice_are_pure_observations(self):
+        self.assertEqual(self.brain.step(obs(1, cube_discovered=True)), [('react', 'cube_discovery')])
+        self.assertEqual(self.brain.step(obs(2, cube_shaken=True)), [('react', 'cube_startle')])
+        phrase = 'Le cube 1 a bougé depuis que je l’ai vu.'
+        self.assertEqual(self.brain.step(obs(3, world_change=phrase)), [('react', 'notice')])
+        self.assertEqual(self.brain.reason, phrase)
+        self.assertEqual(self.brain.step(obs(4, cube_playing=True, cube_shaken=True)), [])
+
+    def test_relocalisation_requires_wheels_and_preserves_pickup_priority(self):
+        self.assertEqual(self.brain.step(obs(1, frame_lost=True, can_find_charger=True, wheels_allowed=False)), [])
+        self.assertEqual(self.brain.step(obs(2, frame_lost=True, can_find_charger=True)), [('relocalise',)])
+        self.assertEqual(self.brain.step(obs(3, frame_lost=True, can_find_charger=True, picked_up=True)),
+                         [('react', 'picked_up')])
+
+    def test_game_invitations_obey_unlocks_and_only_low_play_need_enables_them(self):
+        context = dict(face=True, connected_cube=True, needs={'jeu': .1}, wheels_allowed=False)
+        self.brain.memory.last['greet'] = 0
+        self.assertFalse(any(a[0] == 'invite_game' for a in self.brain.step(obs(1, unlocked_games=(), **context))))
+        self.assertEqual(self.brain.step(obs(2, unlocked_games=('memoire_cubes',), **context)),
+                         [('invite_game', 'memoire_cubes')])
+        self.assertFalse(any(a[0] == 'invite_game' for a in self.brain.step(obs(3, unlocked_games=('memoire_cubes',), **context))))
+
+    def test_explicit_neutral_life_and_needs_preserve_the_decisions_and_rng(self):
+        other = CompanionBrain(random.Random(1))
+        other.start(0)
+        other.next_idle_at = 1e9
+        neutral = dict(activity_level=1, day_energy=1, needs={'repos': 1, 'jeu': 1, 'entretien': 1},
+                       traits={'joueur': 1, 'curieux': 1, 'affectueux': 1, 'prudent': 1}, availability=1,
+                       unlocked_games=None, preferences={}, whims={}, whim_available=False, whim_propensity=0,
+                       night_id=None, night_returned=False)
+        for now, context in ((1, {'face': True}), (50, {'face': True}), (90, {'cube_seen': True}),
+                             (200, {'can_explore': True}), (240, {'camera_ok': True}),
+                             (300, {'picked_up': True}), (301, {})):
+            self.assertEqual(self.brain.step(obs(now, **context)), other.step(obs(now, **context, **neutral)))
+            self.assertEqual(self.brain.reason, other.reason)
+        self.assertEqual(self.brain.rng.getstate(), other.rng.getstate())
+
+    def test_low_rest_seeks_charger_but_sleep_still_needs_charging_and_delay(self):
+        self.assertEqual(self.brain.step(obs(1, needs={'repos': .1}, charger_known=True)), [('rest_on_charger',)])
+        self.brain.memory.on_charger = True
+        self.assertEqual(self.brain.step(obs(2, on_charger=True, charger_for=4000, sleepy=True,
+                                            day_phase='nuit')), [])
+        self.brain.start(3)
+        self.brain.woke(3)
+        self.assertEqual(self.brain.step(obs(4, on_charger=True, charging=True, sleepy=True,
+                                            day_phase='nuit')), [])
+        self.assertEqual(self.brain.step(obs(49, on_charger=True, charging=True, sleepy=True,
+                                            day_phase='nuit')), [('sleep',)])
+
+    def test_evening_calms_without_triggering_a_return_or_suppressing_motion(self):
+        self.assertNotIn(('rest_on_charger',), self.brain.step(obs(1, sleepy=True, day_phase='soiree', charger_known=True)))
+        self.assertEqual(self.brain.step(obs(2, sleepy=True, day_phase='soiree', motion=True)), [('react', 'motion')])
+        self.assertIn(('explore',), self.brain.step(obs(20, sleepy=True, day_phase='soiree',
+                                                      day_energy=.7, can_explore=True)))
+
+    def test_night_returns_once_and_allows_another_return_the_next_night(self):
+        night = dict(sleepy=True, day_phase='nuit', charger_known=True, night_id='2026-11-20')
+        self.assertEqual(self.brain.step(obs(1, **night)), [('rest_on_charger',)])
+        for now in (100, 1000, 20000):
+            self.assertEqual(self.brain.step(obs(now, **night)), [])
+        night['night_id'] = '2026-11-21'
+        self.assertEqual(self.brain.step(obs(86401, **night)), [('rest_on_charger',)])
+
+    def test_fatigue_return_backoff_is_bounded_and_does_not_block_interactions(self):
+        tired = dict(needs={'repos': .1}, charger_known=True)
+        self.assertEqual(self.brain.step(obs(1, **tired)), [('rest_on_charger',)])
+        self.assertEqual(self.brain.step(obs(90, **tired)), [])
+        self.assertEqual(self.brain.step(obs(91, **tired)), [('rest_on_charger',)])
+        self.assertEqual(self.brain.step(obs(240, **tired)), [])
+        self.assertEqual(self.brain.step(obs(241, **tired)), [('rest_on_charger',)])
+        self.assertEqual(self.brain.step(obs(1000, **tired)), [])
+        self.assertEqual(self.brain.step(obs(1001, poked=True, **tired)), [('react', 'poked')])
+        self.assertIn(('react', 'cube'), self.brain.step(obs(1002, cube_tapped=True, **tired)))
+
+    def test_tired_without_wheels_or_known_charger_rests_and_answers_faces(self):
+        for context in ({'wheels_allowed': False, 'charger_known': True}, {'can_find_charger': True}):
+            with self.subTest(context=context):
+                self.brain.start(0)
+                self.assertEqual(self.brain.step(obs(1, needs={'repos': .1}, **context)), [])
+                self.assertIn('repose ici', self.brain.reason)
+                self.assertTrue(self.brain.step(obs(50, needs={'repos': .1}, face=True, **context)))
+
+    def test_low_play_need_increases_play_weight_and_stage_limits_replay(self):
+        captured = []
+        self.brain.rng.choices = lambda modes, weights: captured.append(dict(zip(modes, weights))) or ['play']
+        self.brain._face_mode(obs(1))
+        neutral = captured[-1]['play']
+        self.brain.last_face_mode = None
+        self.brain._face_mode(obs(2, needs={'jeu': .1}))
+        self.assertGreater(captured[-1]['play'], neutral)
+        self.brain.last_face_mode = None
+        self.brain._face_mode(obs(3, activity_level=.5, day_energy=.7))
+        self.assertLess(captured[-1]['play'], neutral)
+        actions = self.brain.step(obs(4, face=True, people=(('Alice', 4, 'Feu vert'),), known_people=1,
+                                      unlocked_games=('inspect', 'tap')))
+        self.assertNotIn('face_known_replay', str(actions))
+
+    def test_low_play_availability_keeps_exploration_cube_play_and_observation(self):
+        context = dict(needs={'repos': 1, 'jeu': .1}, availability=.1, whim_available=True,
+                       whims={'explore': {'refused': True, 'preference': 'jeu',
+                                          'reason': 'Envie irrésistible de jouer plutôt'}})
+        self.assertEqual(self.brain.step(obs(20, can_explore=True, **context)), [('explore',)])
+        self.assertIn(('play_cube',), self.brain.step(obs(21, cube_seen=True, **context)))
+        self.brain.step(obs(22, **context))
+        self.assertEqual(self.brain.state, 'observing')
+        self.assertEqual(self.brain.step(obs(23, can_explore=True, needs={'repos': .1, 'jeu': 1},
+                                             availability=.1)), [])
+        self.assertEqual(self.brain.state, 'resting')
+        self.assertIn('repose', self.brain.reason)
+
+    def test_locked_last_game_falls_back_to_plain_known_greeting(self):
+        self.brain.play_wish = True
+        actions = self.brain.step(obs(1, face=True, people=(('Alice', 4, 'Feu vert'),),
+                                      known_people=1, unlocked_games=('inspect', 'tap')))
+        self.assertIn(('react', 'face_known', {'nom': 'Alice'}), actions)
+        self.assertEqual(self.brain.last_face_mode, 'greet')
+
+    def test_whim_declines_optional_play_explains_why_and_never_blocks_safety(self):
+        refusal = {'play_cube': {'refused': True, 'reason': 'Besoin d’un instant de calme'}}
+        actions = self.brain.step(obs(1, cube_seen=True, whims=refusal, whim_available=True))
+        self.assertNotIn(('play_cube',), actions)
+        self.assertIn(('consume_whim', 'play_cube'), actions)
+        self.assertIn('calme', self.brain.reason)
+        self.assertEqual(self.brain.step(obs(2, falling=True, whims=refusal)), [('react', 'falling')])
+        self.assertEqual(self.brain.step(obs(3, link_ok=False, whims=refusal)), [('halt',)])
+
+    def test_whim_propensity_uses_only_brain_rng_at_the_selected_activity(self):
+        context = dict(can_explore=True, face=True, whim_available=True, whim_propensity=.4,
+                       whims={'explore': {'preference': 'attention', 'reason': 'Envie d’attention'}})
+        self.brain.rng.random = lambda: .2
+        self.assertIn(('consume_whim', 'explore'), self.brain._hesitant(obs(20, **context), [], ('explore',), lambda: None))
+        self.brain.rng.random = lambda: .8
+        self.assertEqual(self.brain._hesitant(obs(21, **context), [], ('explore',), lambda: None), [('explore',)])
+
+    def test_stage_and_day_energy_space_out_exploration(self):
+        other = CompanionBrain(random.Random(1))
+        other.start(0)
+        self.brain.step(obs(20, can_explore=True, activity_level=.5, day_energy=.7))
+        other.step(obs(20, can_explore=True))
+        self.assertGreater(self.brain.next_explore_at, other.next_explore_at)
+        self.assertIn('tranquille', self.brain.reason)
+
+    def test_body_shake_interrupts_pickup_and_busy_reactions_with_repeat_response(self):
+        for count, reaction in ((1, 'robot_shaken'), (2, 'robot_shaken'), (3, 'robot_shaken')):
+            self.assertEqual(self.brain.step(obs(count, robot_shaken=True, shake_count=count,
+                                                picked_up=True, busy=True)), [('react', reaction)])
+        self.assertEqual(self.brain.step(obs(4, picked_up=True, busy=True)), [('react', 'robot_stunned')])
+        self.assertEqual(self.brain.step(obs(5, robot_shaken=True, gesture='stop')), [('hand_stop',)])
+        self.brain.start(6)
+        self.assertEqual(self.brain.step(obs(7, robot_shaken=True, link_ok=False)), [('halt',)])
+
+    def test_continuing_shake_overrides_exhaustion_orientation_and_taps_then_recovers(self):
+        self.assertEqual(self.brain.step(obs(1, robot_shaken=True, busy=True, needs={'repos': 0})),
+                         [('react', 'robot_shaken')])
+        reactions = []
+        for index in range(1, 40):
+            now = 1 + index * .5
+            actions = self.brain.step(obs(now, robot_still_shaking=True, robot_shaking_now=True, busy=True, poked=True,
+                                          touch_count=32, orientation='on_left', picked_up=True,
+                                          needs={'repos': 0, 'entretien': 0}, sleepy=True))
+            reactions += [a[1] for a in actions if a[0] == 'react']
+            self.assertTrue(all(a[1] in ('robot_dizzy', 'robot_annoyed') for a in actions if a[0] == 'react'))
+        self.assertEqual(reactions, ['robot_dizzy'] + ['robot_annoyed'] * 5)
+        self.assertEqual(self.brain.step(obs(21, robot_shake_ended=True, needs={'repos': 0})), [])
+        self.assertEqual(self.brain.step(obs(21.1, poked=True, touch_count=32)), [])
+        self.assertEqual(self.brain.step(obs(21.2, falling=True, free_fall=True)), [('react', 'falling')])
+        self.assertEqual(self.brain.step(obs(21.3, robot_still_shaking=True, gesture='stop')), [('hand_stop',)])
+
+    def test_body_shake_without_pickup_does_not_invent_a_put_down(self):
+        for on_charger in (False, True):
+            with self.subTest(on_charger=on_charger):
+                self.brain.start(0)
+                self.brain.memory.on_charger = on_charger
+                self.assertEqual(self.brain.step(obs(1, robot_shaken=True, picked_up=False,
+                                                    on_charger=on_charger)), [('react', 'robot_shaken')])
+                self.assertFalse(self.brain.memory.disturbed)
+                self.assertEqual(self.brain.step(obs(1.1, on_charger=on_charger)), [])
+
+    def test_body_shake_preserves_a_real_pickup_put_down(self):
+        self.brain.step(obs(1, picked_up=True))
+        self.assertEqual(self.brain.step(obs(2, robot_shaken=True, picked_up=False)),
+                         [('react', 'robot_shaken')])
+        self.assertEqual(self.brain.step(obs(3)), [])
+        self.assertFalse(self.brain.memory.picked_up)
+        self.assertFalse(self.brain.memory.disturbed)
+        self.assertEqual(self.brain.step(obs(5)), [('react', 'robot_recovery')])
+        self.assertEqual(self.brain.step(obs(8, picked_up=True)), [('react', 'picked_up')])
+        self.assertEqual(self.brain.step(obs(9)), [('react', 'put_down')])
+
+    def test_late_or_flickering_pickup_flags_do_not_replace_shake(self):
+        self.assertEqual(self.brain.step(obs(1, robot_shaken=True)), [('react', 'robot_shaken')])
+        for now, picked in ((1.1, True), (1.2, False), (1.3, True), (2, False)):
+            self.assertEqual(self.brain.step(obs(now, picked_up=picked)), [])
+            self.assertEqual(self.brain.memory.picked_up, picked)
+            self.assertEqual(self.brain.memory.disturbed, picked)
+        self.assertEqual(self.brain.step(obs(4)), [('react', 'robot_recovery')])
+
+    def test_post_shake_window_preserves_falling_and_stop_but_suppresses_orientation(self):
+        for context, expected in (({'falling': True, 'free_fall': True}, 'falling'),
+                                  ({'orientation': 'on_left'}, 'on_left'),
+                                  ({'orientation': 'upside_down'}, 'upside_down')):
+            with self.subTest(context=context):
+                self.brain.start(0)
+                self.brain.step(obs(1, robot_shaken=True))
+                self.assertEqual(self.brain.step(obs(1.1, **context)),
+                                 [('react', expected)] if expected == 'falling' else [])
+        self.assertEqual(self.brain.step(obs(1.2, gesture='stop')), [('hand_stop',)])
 
     def test_pickup_is_a_reaction_not_a_stop(self):
         self.assertEqual(self.brain.step(obs(1, picked_up=True, searching=True)),
@@ -137,6 +532,13 @@ class ChargerDecisionTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(131, on_charger=True, charging=False)), [])
         self.assertEqual(self.brain.step(obs(902, on_charger=True, charging=False)), [('leave_charger',)])
         self.assertEqual(self.brain.step(obs(903, on_charger=True, charging=False)), [])     # retry later only
+
+    def test_a_rest_request_keeps_him_on_the_charger_even_when_charged(self):
+        on = dict(on_charger=True, charging=False, needs={'repos': .43})
+        self.brain.step(obs(1, on_charger=True, charging=True, needs={'repos': .43}))
+        self.assertEqual(self.brain.step(obs(100, **on)), [])
+        self.assertEqual(self.brain.step(obs(902, rest_requested=True, **on)), [('sleep',)])   # rests instead of leaving
+        self.assertEqual(self.brain.step(obs(903, rest_requested=False, **on)), [('leave_charger',)])
 
     def test_leaves_after_a_long_charge_but_never_without_wheels(self):
         self.assertEqual(self.brain.step(obs(1, on_charger=True, charging=True, wheels_allowed=False)), [])
@@ -475,3 +877,26 @@ class LyingWaverTests(unittest.TestCase):
             orientation = 'on_face' if k % 2 == 0 else 'on_left'
             reacts += [a for a in brain.step(obs(1 + k * .5, orientation=orientation)) if a[0] == 'react']
         self.assertLessEqual(len(reacts), 4)
+
+
+class BodyDiscoveryDecisionTests(unittest.TestCase):
+    def brain(self):
+        brain = CompanionBrain(random.Random(1))
+        brain.start(0)
+        brain.next_idle_at = 1e9
+        return brain
+
+    def test_first_days_calm_daytime_proposes_body_discovery(self):
+        brain = self.brain()
+        self.assertEqual(brain.step(obs(1, stage='bebe', body_discovery_ready=True)), [('discover_body',)])
+        self.assertEqual(brain.reason, 'Je découvre ma tête et mon bras')
+        self.assertEqual(brain.step(obs(2, stage='bebe', body_discovery_ready=True)), [])
+
+    def test_neutral_inputs_and_physical_events_keep_their_decisions(self):
+        base = dict(stage='bebe', body_discovery_ready=True)
+        for change in ({'stage': 'adulte'}, {'body_discovery_ready': False}, {'cliff': True},
+                       {'busy': True}, {'day_phase': 'nuit'}, {'quiet': True}):
+            context = {**base, **change}
+            self.assertNotIn(('discover_body',), self.brain().step(obs(1, **context)))
+        self.assertEqual(self.brain().step(obs(1, **base, picked_up=True)), [('react', 'picked_up')])
+        self.assertEqual(self.brain().step(obs(1, **base, gesture='stop')), [('hand_stop',)])

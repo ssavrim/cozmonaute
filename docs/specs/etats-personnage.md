@@ -1,6 +1,8 @@
 # États du personnage
 
-*Spécification, non implémentée. Étape 1 de la [feuille de route](../ROADMAP-REALISME.md). Liée à
+*Implémentée côté compagnon : humeurs, besoins, tempérament, rythme local et expression (28 novembre 2026).
+Affichage des besoins et commandes de soins/vacances à relier à l’interface ; validation physique à faire.
+Étapes 1 et 4 de la [feuille de route](../ROADMAP-REALISME.md). Liée à
 [`memoire.md`](memoire.md) (persistance) et [`boucle-continuite.md`](boucle-continuite.md) (première démonstration).*
 
 ## But
@@ -13,6 +15,46 @@ Que les réactions du compagnon dépendent de son histoire récente, de façon e
 - après une longue absence de visage, il **recherche le contact**.
 
 Avec tous les états à zéro, le compagnon se comporte exactement comme aujourd'hui.
+
+Le cerveau reçoit uniquement des données dans `Observation` : niveaux et disponibilité des besoins, poids des traits,
+préférences après félicitation, candidats de caprice, disponibilité du budget et propension, activité du stade,
+jeux débloqués et phase de la journée.
+Les valeurs par défaut conservent les décisions et les tirages précédents. Une envie de jouer peu satisfaite augmente
+les invitations ; le manque de repos favorise le chargeur. Le soir espace les explorations et réduit le jeu. La nuit
+autorise un seul retour pour repos vers un chargeur connu, puis maintient Cozmo au calme sur place. Le sommeil
+respecte le délai après réveil ; la nuit, il dort aussi sur un chargeur avec une batterie pleine, même après une
+longue présence. La fin de charge ne le réveille pas pendant la nuit.
+Les contacts, cubes et prises en main conservent leurs déclencheurs de réveil. Un refus volontaire explique sa cause dans
+`brain.reason` ; la sécurité, la batterie et Arrêt passent toujours avant.
+
+`RobotSession` applique les événements constatés (charge/repos, jeux, cube, activité prolongée), propose `praise(activity)`
+et `declare_maintenance(action)` et expose `status()['besoins']` (valeur et cause par besoin, disponibilité, traits).
+Les besoins complets, leurs historiques et budgets de caprices sont sauvegardés avec les humeurs dans la même
+transaction. Les vacances figent leur évolution et celle des humeurs, y compris après reconnexion.
+
+Le cerveau ne consomme un caprice qu’en choisissant effectivement le refus ou l’envie d’attention ; son action
+`consume_whim` fait enregistrer ce choix par la session. Les candidats non utilisés ne dépensent rien.
+La fatigue compte 20 minutes d’activité cumulée dans une fenêtre glissante de 60 minutes, pauses comprises.
+Un retour pour repos utilise `rest_on_charger`, avec au plus trois tentatives espacées de 90 puis 150 secondes,
+sans déclarer une batterie faible. Sans roues ou chargeur connu, Cozmo se repose sur place et répond encore aux
+touches, cubes et visages. La nuit limite ce budget à un retour. Arrêt, désactivation des roues et déconnexion
+annulent aussi les intentions différées ; les conditions de déplacement sont revérifiées avant leur départ.
+
+Les jeux de cube terminés nourrissent le besoin de jeu, gagnés ou perdus, une fois par partie.
+La progression ne compte que les jeux partagés (présence vue ou reconnue pendant la partie, ou Feu vert avec
+l’interface) ; les parties en solo sont enregistrées sous `jeu_solo`. Un besoin de jeu bas augmente les invitations
+sans bloquer l’exploration ni imposer le repos ; seul le besoin de repos limite l’activité.
+Une partie abandonnée avant son démarrage ou interrompue par la personne ou la sécurité ne compte pas.
+Le besoin d’entretien ne réduit pas la disponibilité et ne motive aucun refus dans le compagnon : il suscite
+seulement une demande douce, au plus une fois par heure. `declare_maintenance` reste disponible pour le futur
+bouton « Je l’ai nettoyé ». Sans mémoire ouverte, les soins et félicitations lèvent une erreur explicite en français.
+Le stade exclut les jeux autonomes non débloqués chez le bébé et l’enfant ; l’adulte dispose du catalogue complet.
+Les commandes explicites restent disponibles quel que soit le stade.
+L’adulte conserve tous les jeux, y compris pousser, transporter et rouler. En attendant
+l’acquisition effective de compétences, la session calcule les stades avec `require_skills=False` : âge, visites
+et parties terminées suffisent. Le modèle pur conserve l’option d’exiger des compétences pour un futur câblage.
+La modulation du bras applique un écart à la position de repos de 32 mm, borné entre 32 et 48 mm ; une fin de
+séquence au repos reste à 32 mm. Seuls les échecs réels d’accostage pénalisent l’humeur de retour au chargeur.
 
 ## Modèle
 
@@ -174,6 +216,6 @@ le tempérament ne change pas. En mode vacances, tout est figé jusqu'au retour.
 
 - Toutes les valeurs numériques sont initiales et seront réglées par l'essai.
 - Afficher une humeur simple (content, triste) dérivée des états ?
-- Besoins (`pycozmo.needs` : repos, jeu, entretien) : après la v1, voir l'exigence PERS-04.
+- Besoins : taux et signes perceptibles du modèle `besoins.py` à mesurer sur le robot (PERS-04).
 - Tempérament : effet perçu à évaluer avec la personne après quelques semaines (étude
   [`personnage.md`](../faisabilite/personnage.md)).

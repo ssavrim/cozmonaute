@@ -17,6 +17,7 @@ class FakeRobot:
         self.conn = Connection()
         self.commands = []
         self.robot_status = 0
+        self.cliff_raw = 920
         self.battery_voltage = 4.0
     def drive_wheels(self, left, right): self.commands.append(('drive', left, right))
     def set_cube_lights(self, object_id, states, **kwargs):
@@ -49,6 +50,8 @@ def drive_path(session, client, points):
 class SessionTests(unittest.TestCase):
     def setUp(self):
         self.session = RobotSession()
+        # The injected transport stays quiet unless this scenario starts the companion.
+        self.session.companion_wanted = False
         self.client = FakeRobot()
         self.session.client = self.client
         self.session.phase = 'connected'
@@ -76,7 +79,7 @@ class SessionTests(unittest.TestCase):
 
     def test_cube_play_command_refusals(self):
         cases = [
-            ('companion', lambda s: setattr(s.brain, 'enabled', False), 'Active le mode compagnon'),
+            ('companion', lambda s: setattr(s.brain, 'enabled', False), 'Attends la reprise du compagnon'),
             ('missing', lambda s: setattr(s, 'cube_seen', None), 'Montre un cube'),
             ('old', lambda s: s.cube_seen.update(at=time.monotonic() - 9), 'Montre un cube'),
             ('running', lambda s: setattr(s, 'cube_play', SimpleNamespace()), 'déjà en cours'),
@@ -445,6 +448,9 @@ class SessionTests(unittest.TestCase):
         """2026-11-27: 3.73 V at rest after leaving, dips under load; it went straight back onto its charger."""
         from dataclasses import replace
         s = self.session
+        # Synthetic battery time must not interleave with the real-time watchdog.
+        s.closed.set()
+        s.watchdog.join(1)
         s._track_charge_time(True, 0.0, charging=True)
         s._track_charge_time(True, 1000.0)
         actions = []
@@ -564,31 +570,52 @@ class SessionTests(unittest.TestCase):
             self.assertIn('charge terminée', self.session.event_journal.records()[-1]['message'])
 
     def test_face_follow_turns_the_body_toward_the_face_only_when_asked(self):
-        with self.session.lock:
+        s, c = self.session, self.client
+        with s.lock:
             now = time.monotonic()
-            self.session.brain.start(now)
-            self.client.robot_status = 0
-            place(self.client)
-            self.session._follow_face_with_body(self.client, .3, now)          # not asked: nothing
-            self.assertFalse([c for c in self.client.commands if c[0] == 'drive'])
-            self.session.face_follow_until = now + 5
-            self.session._follow_face_with_body(self.client, .3, now)          # face on the right
-            self.assertEqual([c for c in self.client.commands if c[0] == 'drive'][-1][1:], (22.0, -22.0))
-            self.session._follow_face_with_body(self.client, -.3, now)         # on the left
-            self.assertEqual([c for c in self.client.commands if c[0] == 'drive'][-1][1:], (-22.0, 22.0))
-            count = len(self.client.commands)
-            self.session._follow_face_with_body(self.client, .05, now)         # centered
-            self.client.robot_status = 0x1000
-            self.session._follow_face_with_body(self.client, .3, now)          # on the charger: head only
-            self.client.robot_status = 0x4000
-            self.session._follow_face_with_body(self.client, .3, now)          # front over a drop
-            self.client.robot_status = 0
-            self.session.table.note_edge(0, 0, 0, 1, now)                     # drop just ahead
-            self.session._follow_face_with_body(self.client, .3, now)          # corners would swing over it
-            self.assertEqual(len(self.client.commands), count)
-            place(self.client, -60)                                            # 9 cm back: room to turn
-            self.session._follow_face_with_body(self.client, .3, now)
-            self.assertEqual(len(self.client.commands), count + 1)
+            # This controller test advances timestamps without running the monitor.
+            s.motion.clock = lambda: now
+            s.brain.start(now)
+            s.brain.next_idle_at = s.brain.next_explore_at = float('inf')
+            s.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
+            s.autonomy = True
+            s._companion_react = Mock()
+            s._connect_available_cube = Mock()
+            c.robot_status = 0x300
+            c.head_angle = SimpleNamespace(radians=0)
+            place(c)
+
+            def detect(offset, x):
+                at = now + offset
+                s.state_at = at
+                # The watchdog normally expires the previous short wheel lease.
+                s.drive_deadline = 0
+                with patch('cozmonaute.robot.time.monotonic', return_value=at):
+                    s._on_detection([[x, 40, 20, 20]], 100, 100, at)
+
+            detect(0, 70)  # Off-centre, inside the gaze handoff edge.
+            self.assertFalse([cmd for cmd in c.commands if cmd[0] == 'drive'])
+            with patch('cozmonaute.robot.time.monotonic', return_value=now):
+                s._brain_tick(now)  # The greeting requests turn_to_face.
+            self.assertGreater(s.face_follow_until, now)
+            s.companion_busy_until = now + 3  # Greeting clip keeps its head/audio.
+            detect(.1, 70)
+            self.assertEqual([cmd for cmd in c.commands if cmd[0] == 'drive'][-1][1:], (22.0, -22.0))
+            detect(.5, 10)
+            self.assertEqual([cmd for cmd in c.commands if cmd[0] == 'drive'][-1][1:], (-22.0, 22.0))
+            count = len(c.commands)
+            detect(.9, 45)  # Centred.
+            c.robot_status = 0x1300
+            detect(1.1, 70)  # On the charger.
+            c.robot_status = 0x4300
+            detect(1.3, 70)  # Front over a drop.
+            c.robot_status = 0x300
+            s.table.note_edge(0, 0, 0, 1, now)
+            detect(1.5, 70)  # Corners would swing over the drop.
+            self.assertEqual(len(c.commands), count)
+            place(c, -60)  # Room to turn.
+            detect(1.9, 70)
+            self.assertEqual(len(c.commands), count + 1)
 
     def test_drop_ahead_stops_companion_moves_and_backs_off_within_known_floor(self):
         s, c = self.session, self.client
@@ -828,7 +855,7 @@ class SessionTests(unittest.TestCase):
                 self.session.state_at = time.monotonic()
                 self.session._companion_resume_tick(time.monotonic())
             self.assertTrue(self.session.brain.enabled)
-            self.session.command('companion', {'enabled': False})
+            self.session.command('stop', {})
             with self.session.lock:
                 self.session._companion_resume_tick(time.monotonic())
             self.assertFalse(self.session.brain.enabled)
@@ -870,7 +897,7 @@ class SessionTests(unittest.TestCase):
             self.session._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
             self.assertGreater(self.session.cube_signal_at, 0)
             self.session.command('cube_lights', {'object_id': 7, 'color': 'blue'})
-            self.assertEqual(len(self.client.conn.sent), 5)   # connect, slot colour on connection (2), colour (2)
+            self.assertEqual(len(self.client.conn.sent), 5)   # connect, slot colour (2), chosen colour (2); companion off
             self.assertEqual(self.session.cube_connections[7]['color'], 'blue')
             # Blink: in its colour, then back to it.
             self.session.command('cube_blink', {'object_id': 7})
@@ -938,14 +965,18 @@ class SessionTests(unittest.TestCase):
         self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=1, factory_id=123, object_type=1, connected=True))
         self.session._connect_available_cube(self.client, time.monotonic())
         # Only the slot colour sent on connection; no connection request.
-        self.assertEqual([type(p).__name__ for p in self.client.conn.sent], ['CubeId', 'CubeLights'])
+        self.assertEqual([type(p).__name__ for p in self.client.conn.sent],
+                         ['CubeId', 'CubeLights'])
 
     def test_face_observation_is_debounced(self):
         self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         now = time.monotonic()
-        self.session._on_detection([[1, 1, 20, 20]], 100, 100, now)
-        self.session._on_detection([], 100, 100, now + .1)
-        self.session._on_detection([[1, 1, 20, 20]], 100, 100, now + .2)
+        with patch('cozmonaute.robot.time.monotonic', return_value=now):
+            self.session._on_detection([[1, 1, 20, 20]], 100, 100, now)
+        with patch('cozmonaute.robot.time.monotonic', return_value=now + .1):
+            self.session._on_detection([], 100, 100, now + .1)
+        with patch('cozmonaute.robot.time.monotonic', return_value=now + .2):
+            self.session._on_detection([[1, 1, 20, 20]], 100, 100, now + .2)
         self.assertEqual(sum(event['message'] == 'Visage détecté' for event in self.session.events), 1)
         self.assertEqual(self.session.last_face_seen_at, now + .2)
 

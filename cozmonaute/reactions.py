@@ -8,6 +8,7 @@ synthesized phrase are used instead. Nothing here is distributed with the
 console: only the user's local files are read.
 """
 import json
+import math
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,9 +21,46 @@ class Reaction:
     phrase: str | None = None
     speak: tuple = ()        # phrases said along with the clip (one at random), not only as fallback
     vary: bool = False       # try the triggers in random order: different clips each time
+    sequence: str | None = None  # optional session-only authored sequence; fallback stays publicly playable
 
 
 REACTIONS = {
+    'startle': Reaction((), 'rea:sursaut', None),
+    'robot_shaken': Reaction((), 'rea:sursaut', 'Oh !'),
+    'robot_dizzy': Reaction((), 'rea:curieux', 'Ça tourne…'),
+    'robot_stunned': Reaction((), 'rea:curieux', None),
+    'robot_groggy': Reaction((), 'rea:curieux', None),
+    'robot_groggy_strong': Reaction((), 'rea:timide', None),
+    'robot_recovery': Reaction((), 'rea:bonjour', None),
+    'robot_annoyed': Reaction((), 'rea:timide', 'Doucement…'),
+    'robot_greeting': Reaction((), 'rea:bonjour', 'Salut, l’autre Cozmo !'),
+    'hand_curious': Reaction((), 'rea:curieux', 'Bonjour petite main !'),
+    'hand_wary': Reaction((), 'rea:timide', 'Doucement…'),
+    'high_five_happy': Reaction((), 'rea:joie', 'Tape-m’en cinq !'),
+    'high_five_timeout': Reaction((), 'rea:bonjour', 'Une autre fois !'),
+    'sign_greet': Reaction((), 'rea:bonjour', 'Bonjour !'),
+    'sign_play': Reaction((), 'rea:ravi', 'On joue ?'),
+    'sign_praise': Reaction((), 'rea:joie', 'Bravo !'),
+    'sign_yes': Reaction((), 'rea:bonjour', 'Oui !'),
+    'sign_no': Reaction((), 'rea:curieux', 'D’accord.'),
+    'colour_found': Reaction((), 'rea:ravi', 'Je reconnais le {couleur} !'),
+    'gift_show': Reaction((), 'rea:joie', 'Un petit spectacle pour toi !', sequence='rea:cadeau'),
+    'called_by_name': Reaction((), 'rea:bonjour', 'Oui ?', sequence='rea:reponse'),
+    'touch_happy': Reaction((), 'rea:ravi', 'Hihi !'),
+    'touch_annoyed': Reaction((), 'rea:timide', 'Doucement, s’il te plaît.'),
+    'cube_discovery': Reaction((), 'rea:curieux', 'Tiens, je découvre ce cube !'),
+    'cube_colour': Reaction((), 'rea:ravi', None),
+    'cube_startle': Reaction((), 'rea:sursaut', 'Oh !'),
+    'notice': Reaction((), 'rea:curieux', None),
+    'game_invite': Reaction((), 'rea:bonjour', 'On joue à {jeu} ?'),
+    'game_sleep': Reaction((), 'rea:sommeil', None),
+    'game_wake': Reaction((), 'rea:sursaut', None),
+    'game_body_wake': Reaction((), 'rea:sursaut', None),
+    'game_look': Reaction((), 'rea:curieux', None),
+    'game_reset': Reaction((), 'rea:bonjour', None),
+    'game_win': Reaction((), 'rea:joie', 'Bravo !'),
+    'game_encourage': Reaction((), 'rea:bonjour', 'Bien essayé !'),
+    'game_grumble': Reaction((), 'rea:curieux', 'Encore réveillé !'),
     'falling': Reaction(('ReactToFalling',), 'rea:curieux', 'Aaah !'),
     'picked_up': Reaction(('ReactToPickup',), 'rea:curieux', 'Hé ! Repose-moi !'),
     'held': Reaction(('ReactToPickup',), 'rea:curieux', 'On va où ?'),
@@ -93,6 +131,7 @@ REACTIONS = {
     # A pause while exploring.
     'explore_look': Reaction(('LookInPlaceForFacesBodyPause', 'LookInPlaceForFacesHeadMovePause', 'AcknowledgeObject'),
                              'rea:curieux', None, vary=True),
+    'maintenance': Reaction((), 'rea:curieux', 'Un petit nettoyage me ferait du bien, quand tu voudras.'),
     # Cube play (cube_play.py).
     'cube_seen': Reaction(('ReactToNewBlockSmall', 'ReactToNewBlockBig', 'OnboardingReactToCube'), 'rea:curieux',
                           'Oh, un cube !', vary=True),
@@ -166,13 +205,41 @@ class TriggerLibrary:
         weights = [max(float(e.get('Weight', 1.0)), 0.0) or 1.0 for e in default]
         return self.rng.choices(default, weights)[0]['Name']
 
+    def variants(self, trigger, head_deg=None):
+        """Playable clip weights, so the session can avoid repeats across trigger groups."""
+        if self._groups is None:
+            self._load()
+        entries = self._groups.get(trigger) or []
+        if head_deg is not None:
+            fitting = [e for e in entries if not e.get('UseHeadAngle')
+                       or e.get('HeadAngleMin_Deg', -90) <= head_deg <= e.get('HeadAngleMax_Deg', 90)]
+            entries = fitting or entries
+        entries = [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries
+        return {e['Name']: max(float(e.get('Weight', 1.0)), .001) for e in entries}
 
-def choose(situation, library=None, head_deg=None):
+
+def choose(situation, library=None, head_deg=None, *, chooser=None, moods=None, stage='adulte', traits=None):
     """(clip name or None, fallback sequence, phrase) for a companion situation."""
     reaction = REACTIONS[situation]
     rng = getattr(library, 'rng', None) or random
-    spoken = rng.choice(reaction.speak) if reaction.speak else None
+    spoken = (chooser.choose(situation + ':phrase', reaction.speak, moods, stage) if reaction.vary and chooser
+              else rng.choice(reaction.speak)) if reaction.speak else None
+    if reaction.sequence:
+        return reaction.sequence, reaction.fallback, spoken or reaction.phrase
     if library is not None:
+        if reaction.vary and chooser and hasattr(library, 'variants'):
+            variants = {}
+            for trigger in reaction.triggers:
+                variants.update(library.variants(trigger, head_deg))
+            if variants:
+                for name in variants:
+                    lower = name.lower()
+                    trait = ('joueur' if any(word in lower for word in ('play', 'dance', 'fist', 'win'))
+                             else 'prudent' if any(word in lower for word in ('shiver', 'shy', 'scared'))
+                             else 'affectueux' if any(word in lower for word in ('greet', 'face', 'bonjour'))
+                             else 'curieux')
+                    variants[name] *= (traits or {}).get(trait, 1.0)
+                return chooser.choose(situation + ':clip', variants, moods, stage), reaction.fallback, spoken
         triggers = list(reaction.triggers)
         if reaction.vary:
             rng.shuffle(triggers)
@@ -240,6 +307,9 @@ class TapDetector:
     SETTLE = 0.6         # s of stillness required after the robot moved itself
 
     def __init__(self):
+        self.reset()
+
+    def reset(self):
         self.baseline = None
         self.still_since = None
         self.last_tap = -1e9
@@ -275,6 +345,16 @@ BATTERY_CURVE = ((3.45, 0), (3.55, 5), (3.60, 10), (3.65, 18), (3.70, 28), (3.75
                  (3.85, 63), (3.90, 72), (3.95, 80), (4.00, 87), (4.05, 93), (4.10, 98), (4.15, 100))
 
 
+def gentle_touch(accel, gyro):
+    """Classify a detected still contact from IMU samples, without side effects."""
+    if not accel or not gyro or len(accel) != 3 or len(gyro) != 3:
+        return False
+    if any(type(v) not in (int, float) or not math.isfinite(v) for v in (*accel, *gyro)):
+        return False
+    return (max(abs(v) for v in gyro) <= .4
+            and abs(math.sqrt(sum(v * v for v in accel)) - 9810.) <= 2500.)
+
+
 def battery_percent(voltage):
     """Estimated charge in % from the off-charger voltage, or None when unknown."""
     if type(voltage) not in (int, float) or not 0 < voltage < 10:
@@ -288,3 +368,70 @@ def battery_percent(voltage):
         if v0 <= voltage <= v1:
             return round(p0 + (p1 - p0) * (voltage - v0) / (v1 - v0))
     return None
+
+
+# Shared semantic mapping for the session voice planner; unknown reactions stay curious.
+SPEECH_SITUATIONS = {
+    **dict.fromkeys(('greet', 'greet_known', 'greet_unknown', 'first_face', 'reunion',
+                     'reunion_known', 'sign_greet', 'face', 'face_greet', 'face_known', 'robot_greeting',
+                     'face_known_calm', 'acquainted'), 'greeting'),
+    **dict.fromkeys(('game_win', 'cube_win', 'sign_praise', 'high_five_happy'), 'game_won'),
+    **dict.fromkeys(('game_encourage', 'cube_sad'), 'game_lost'),
+    **dict.fromkeys(('game_invite', 'sign_play', 'fun', 'gift_show', 'face_play', 'face_known_play',
+                     'face_known_replay', 'cube_invite'), 'hungry_for_play'),
+    **dict.fromkeys(('sleep', 'tired', 'game_sleep', 'battery_low', 'battery_critical', 'idle_on_charger'), 'tired'),
+    **dict.fromkeys(('falling', 'picked_up', 'upside_down', 'on_back', 'on_face', 'on_left', 'on_right',
+                     'hand_wary', 'too_close_scared', 'too_close_wary', 'stranger_shy', 'cliff',
+                     'stuck_left', 'stuck_right', 'stuck_over'), 'scared'),
+    **dict.fromkeys(('robot_shaken', 'robot_dizzy', 'cube_startle', 'game_wake', 'game_body_wake', 'startle', 'first_face', 'motion', 'obstacle', 'poked'), 'surprised'),
+    **dict.fromkeys(('robot_annoyed', 'touch_annoyed', 'too_close_annoyed', 'cube_again', 'game_grumble'), 'angry'),
+    'colour_found': 'colour_found',
+}
+
+
+def voice_emotion(situation):
+    from .parole import EMOTIONS
+    emotion = EMOTIONS.get(SPEECH_SITUATIONS.get(situation, situation), 'curiosité')
+    if situation == 'first_face':
+        emotion = 'surprise'
+    if situation in ('touch_happy', 'gift_show', 'fun', 'cube_colour', 'put_down'):
+        emotion = 'joie'
+    return {'curiosité': 'curiosite', 'colère': 'colere'}.get(emotion, emotion)
+
+
+# Provisional: three minutes between isolated caresses, pending hardware validation.
+PROVISIONAL_CARESS_PRAISE_INTERVAL_S = 180.0
+
+
+class CaressPraise:
+    """Pure contact gate: wait for silence before rewarding a gentle isolated touch.
+
+    IMU contacts cannot identify the exact head/back location. Repeated taps still
+    reach the existing touch path; only their additional praise is suppressed.
+    """
+    ISOLATION_S = 3.0
+
+    def __init__(self):
+        self.last_touch = None
+        self.pending = None
+        self.last_praise = None
+        self.last_caress = None
+
+    def touch(self, now, *, gentle):
+        isolated = self.last_touch is None or now - self.last_touch > self.ISOLATION_S
+        self.last_touch = now
+        self.pending = now if gentle and isolated else None
+
+    def step(self, now, *, blocked=False):
+        if blocked:
+            self.pending = None
+            self.last_touch = now
+            return False
+        if self.pending is None or now - self.pending <= self.ISOLATION_S:
+            return False
+        self.pending = None
+        self.last_caress = now
+        if self.last_praise is not None and now - self.last_praise < PROVISIONAL_CARESS_PRAISE_INTERVAL_S:
+            return False
+        self.last_praise = now
+        return True

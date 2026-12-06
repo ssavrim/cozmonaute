@@ -10,7 +10,8 @@ s'inspirant des méthodes publiques de l'animation de personnages et des contrai
 - **Situation** : la personne installe Cozmonaute sans avoir préparé les ressources de son application Cozmo.
 - **Ce qu'on voit** : Cozmo a tout de même un regard vivant, des réactions, des sons et des jeux ; rien ne manque à la
   naissance, au compagnon ni aux jeux. Les ressources de l'application, si elles sont préparées, restent un supplément.
-- **Existe** : 4 animations et 3 sons propres très simples ; visage procédural de PyCozmo. **À faire** : une
+- **Existe** : séquences et sons propres, visage procédural de PyCozmo, replis sans catalogue modulés par le stade et
+  les humeurs. **À faire** : une
   bibliothèque propre qui couvre toutes les réactions.
 - **Étape** : en parallèle des étapes 1 à 4.
 
@@ -19,21 +20,29 @@ s'inspirant des méthodes publiques de l'animation de personnages et des contrai
 - **Situation** : Cozmo réagit plusieurs fois au même événement (une tape, un visage, une victoire).
 - **Ce qu'on voit** : la réaction est reconnaissable mais jamais identique : rythme, amplitude, petits détails et son
   varient un peu à chaque fois.
-- **À faire** : variantes et variation tirée au hasard dans des bornes. **Étape** : 4.
+- **Existe** : choix des clips et phrases sans répétition immédiate lorsqu’il existe plusieurs variantes ; variations
+  bornées du rythme, du visage, de l’amplitude et du son des séquences propres. **Étape** : 4.
 
 ## N3. L'expression suit l'humeur et l'âge
 
 - **Situation** : la même réaction jouée dans des états différents.
 - **Ce qu'on voit** : plus vive et ample quand Cozmo est joyeux ou joueur, plus lente et retenue quand il est fatigué ou
   prudent ; plus maladroite et plus aiguë au stade bébé.
-- **À faire** : modulation des animations et des sons par les humeurs, le tempérament et le stade. **Étape** : 4.
+- **Existe** : variantes pondérées par humeurs, stade et traits ; paramètres des séquences propres modulés dans les
+  bornes, bébé sans phrases et réactions nocturnes discrètes. **À faire** : validation perceptive. **Étape** : 4.
 
 ## N4. Sa voix sans mots
 
 - **Situation** : Cozmo exprime une émotion par le son (joie, tristesse, surprise, colère, peur, fatigue, curiosité).
 - **Ce qu'on voit et entend** : de petites vocalisations, à la manière des robots de cinéma, dont on reconnaît l'émotion
   sans explication ; elles accompagnent les yeux et les mouvements, parfaitement synchronisées.
-- **À faire** : synthèse de vocalisations par émotion, adaptées au haut-parleur. **Étape** : 4.
+- **Existe** : sept contours émotionnels synthétisés, identité vocale persistante par robot, synchronisation du pic
+  de l’enveloppe sonore avec un changement des yeux ou le début d’une commande de tête/bras
+  à une trame près (hors clip trop court), réglage des vocalisations dans « Sa voix, ses mots » du Compagnon
+  et Arrêt commun. Première série réelle du 30 novembre : les sept émotions et le babillage sont joués ;
+  après comparaison, le niveau d’essai de 30 % est jugé convenable et propre sur joie, curiosité et fatigue.
+  **À faire** : lisibilité des émotions, synchronisation perçue et mesures physiques du haut-parleur.
+  Validation physique complète à poursuivre. **Étape** : 4.
 
 ## N5. Des transitions sans à-coups
 
@@ -41,20 +50,32 @@ s'inspirant des méthodes publiques de l'animation de personnages et des contrai
   plus important).
 - **Ce qu'on voit** : aucun saut du visage, aucun mouvement sec : les yeux et la tête glissent d'un état à l'autre ; une
   interruption est nette mais pas brutale ; le son ne hache jamais.
-- **À faire** : couches (fond, regard, réaction), mélanges et retour au fond. **Étape** : 4.
+- **Existe** : interpolation douce des paramètres du visage dans les réactions procédurales et anticipations.
+  **À faire** : couches (fond, regard, réaction), mélanges entre clips et retour au fond. **Étape** : 4.
 
 ## N6. Il annonce ce qu'il va faire et réagit au résultat
 
 - **Situation** : avant une action (aller vers un cube, chercher, jouer) et après son issue.
 - **Ce qu'on voit** : il regarde d'abord la cible et se prépare (anticipation), puis se réjouit ou se désole selon le
   résultat.
-- **À faire** : anticipation et réaction ajoutées aux actions du compagnon. **Étape** : 4.
+- **Existe** : anticipation visuelle et réaction d’issue, avec événement d’humeur correspondant, pour la recherche
+  du cube et le retour au chargeur ; Arrêt annule l’anticipation. **À faire** : étendre aux autres actions. **Étape** : 4.
 
-## N7. Créer ou modifier une animation ou un son
+## N7. Demander et conserver une expression personnelle
 
-- **Situation** : la personne veut une animation ou un son à elle (une danse, un salut, un cri de victoire).
-- **Ce qu'on voit** : dans l'interface, elle compose visage, yeux, tête, bras, lumières et son sur une ligne de temps,
-  choisit des courbes (doux, rebond, élan), génère un son à partir d'une émotion et d'une hauteur, prévisualise sur un
-  robot simulé puis sur Cozmo ; les limites du robot sont respectées automatiquement.
-- **Existe** : créations (assemblage de morceaux d'animations, points clés de tête, de bras et de lumières, sons à
-  variantes). **À faire** : points clés du visage, courbes, sons synthétisés, aperçu. **Étape** : 4.
+- **Situation** : la personne veut un salut ou une petite danse à rejouer.
+- **Ce qu’on voit** : dans Studio → Demander, elle décrit son idée, vérifie les étapes,
+  les lance ou les enregistre dans Créations. La liste propose Jouer, Exporter en .json,
+  Supprimer avec confirmation et Importer un fichier .json. Aucun import ne lance le robot.
+- **Existe** : séquences bornées, stockage local atomique, validation identique à la
+  proposition, lecture par la protection commune et Arrêt prioritaire. Les modules et
+  recettes de composition historiques restent conservés ; l’éditeur et le panneau de
+  parole ont quitté l’interface. La parole se demande dans une séquence.
+- **Expressions** : bibliothèque Animations / Sons utilisable sans assistant, recherche,
+  favoris issus du catalogue disponible et « Tout voir ». Toucher une carte la joue.
+  Les roues restent soumises au consentement existant, au sol et sous surveillance.
+  Sans ressources d’origine, les expressions et sons inclus restent disponibles.
+- **À faire** : qualification physique complète des sons, mouvements, interruptions
+  et transitions. Les essais historiques des recettes restent documentés dans les
+  Validation physique complète à poursuivre.
+- **Étape** : 4.

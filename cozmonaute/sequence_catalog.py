@@ -66,7 +66,7 @@ def _validate(document):
         _number(document['silence_samples'], 0, ROBOT_SAMPLE_RATE, integer=True)
         _number(document['level'], 0, 32767, integer=True)
     else:
-        _require(kind in ('animation', 'lifecycle'), 'Type de séquence inconnu.')
+        _require(kind in ('animation', 'lifecycle', 'companion'), 'Type de séquence inconnu.')
         _keys(document, common + ('face_renderer', 'tracks'), ('lifecycle',))
         _require(document['face_renderer'] in ('procedural', 'rectangles'), 'Rendu de visage inconnu.')
         tracks = document['tracks']

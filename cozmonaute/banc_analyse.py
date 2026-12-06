@@ -1,45 +1,35 @@
-"""Offline analysis of a cube bench session (docs/specs/protocoles-evaluation.md, « Banc des cubes »).
+"""Pure cube signal classifiers shared by streaming recognition.
 
-Reads a session exported by the interface (JSON) or kept in the data folder (JSON Lines) and prints, per gesture, the
-rate of each radio message and the statistics of the accelerometer, then the confusion matrix of the two proposed
-classifiers and the protocol's criterion for each situation:
-
-- « événements » uses only what the robot computes (tapped, face up changed, moved, stopped);
-- « accéléromètre » adds the raw stream (ObjectAccel), cut into movements between two rests.
-
-The thresholds of the classifiers are those of the protocol (PARAMS). They are set on a tuning session, then frozen
-before the test session, whose trials are new; a file given with --parametres replaces them (and makes a new protocol).
-
-    python -m cozmonaute.banc_analyse ~/.local/share/cozmo-console/bancs/banc-cubes-….jsonl
+Thresholds remain provisional; no collection, session analysis or command line
+measurement tool is shipped. Only validated external thresholds may enable
+additional gestures in gestes_cube.
 """
-import argparse
-from collections import Counter
-import json
 import math
-from pathlib import Path
-import statistics
-import sys
 
-from .banc_cubes import GESTURE_LABELS, SIGNALS, read_session
+GESTURE_LABELS = {
+    'immobile': 'immobile',
+    'tape': 'tapé',
+    'secoue': 'secoué',
+    'retourne': 'retourné sur une autre face',
+    'glisse': 'glissé sans le lever',
+    'souleve': 'soulevé de 5 cm puis reposé',
+    'lache': 'lâché de 2 cm',
+    'manipulation': 'manipulation ordinaire',
+}
 
 
 SITUATIONS = ('tape', 'secoue', 'retourne', 'glisse', 'souleve', 'lache')
-# Priority when one trial shows several movements: the most specific first.
+
+
 PRIORITY = ('lache', 'retourne', 'secoue', 'tape', 'souleve', 'glisse')
+
+
 UNDECIDED = 'indetermine'          # something moved, no situation recognised
+
+
 NOTHING = 'immobile'
 
-# Criterion of the protocol.
-RECALL_MIN = .9
-PRECISION_MIN = .9
-FALSE_PER_10_MIN = 1.0
-MANIPULATION_MIN_S = 600.0
-TRIALS_MIN = 40                    # 2 people × 20 trials
-PEOPLE_MIN = 2
-TRIALS_PER_PERSON_MIN = 20
 
-# Proposed thresholds, in multiples of the gravity measured on the session (unit-free). Provisional: set on a
-# tuning session, then frozen before the test trials.
 PARAMS = {
     'repos_ecart': .08,            # a sample is at rest when its norm is within this of 1 g
     'repos_angle_deg': 4.0,        # ...and its direction moved less than this since the previous sample
@@ -55,12 +45,6 @@ PARAMS = {
     'souleve_rapport': 1.5,        # vertical peak / horizontal peak of the dynamic acceleration
     'refractaire_s': 1.0,          # two taps or two face changes closer than this count once
 }
-
-
-def usable(trial):
-    if trial.get('rejete'):
-        return False
-    return trial.get('fin') == 'termine' or (trial.get('geste') == 'manipulation' and trial.get('fin') == 'duree_max')
 
 
 def _vec(sample):
@@ -88,13 +72,6 @@ def _angle(a, b):
     return math.degrees(math.acos(cos))
 
 
-def gravity(document):
-    """The norm of gravity in the unit of the stream: median norm of all raw samples of the session."""
-    norms = [_norm(v) for t in document.get('essais', []) if usable(t)
-             for s in t.get('signaux', []) if s.get('type') == 'ObjectAccel' and (v := _vec(s)) is not None]
-    return statistics.median(norms) if norms else None
-
-
 def likely_unit(g):
     if g is None:
         return None
@@ -103,8 +80,6 @@ def likely_unit(g):
             return unit
     return None
 
-
-# --- Classifiers -------------------------------------------------------------
 
 def _taps(samples, refractory):
     times, last = [], None
@@ -239,209 +214,3 @@ def decide(detections, moved):
         if label in labels:
             return label
     return UNDECIDED if moved else NOTHING
-
-
-# --- Report ------------------------------------------------------------------
-
-def _percentile(values, q):
-    if not values:
-        return None
-    values = sorted(values)
-    return values[min(len(values) - 1, int(round(q * (len(values) - 1))))]
-
-
-def _r(value, digits=3):
-    return round(value, digits) if value is not None else None
-
-
-def signal_statistics(trials, g):
-    by_label = {}
-    for trial in trials:
-        by_label.setdefault(trial['geste'], []).append(trial)
-    result = {}
-    for label, group in by_label.items():
-        durations = [t.get('duree_s') or 0 for t in group]
-        rates = {}
-        for kind in SIGNALS:
-            values = [t['comptes'].get(kind, 0) / t['duree_s'] for t in group if t.get('duree_s')]
-            rates[kind] = _r(statistics.mean(values), 2) if values else None
-        intervals, steps, peaks, stops = [], [], [], []
-        for t in group:
-            last = {}
-            moved_at = None
-            peak = None
-            for s in t.get('signaux', []):
-                kind = s.get('type')
-                if kind == 'ObjectAccel':
-                    key = s.get('object_id')
-                    if key in last:
-                        intervals.append((s['t'] - last[key][0]) * 1000)
-                        steps.append((s.get('timestamp', 0) - last[key][1]) % 2 ** 32)
-                    last[key] = (s['t'], s.get('timestamp', 0))
-                    v = _vec(s)
-                    if v is not None and g:
-                        peak = max(peak or 0.0, _norm(v) / g)
-                elif kind == 'ObjectMoved' and moved_at is None:
-                    moved_at = s['t']
-                elif kind == 'ObjectStoppedMoving' and moved_at is not None:
-                    stops.append(s['t'] - moved_at)
-                    moved_at = None
-            if peak is not None:
-                peaks.append(peak)
-        result[label] = {
-            'essais': len(group), 'duree_moyenne_s': _r(statistics.mean(durations), 2),
-            'personnes': sorted({t.get('personne') or '?' for t in group}),
-            'debits_par_s': rates,
-            'accel_intervalle_ms': {'mediane': _r(_percentile(intervals, .5), 1),
-                                    'p95': _r(_percentile(intervals, .95), 1)},
-            'accel_pas_horodatage_robot': _r(_percentile(steps, .5), 1),
-            'accel_max_g': {'mediane': _r(_percentile(peaks, .5), 2), 'max': _r(max(peaks), 2) if peaks else None},
-            'changements_face_moyen': _r(statistics.mean(t.get('changements_face', 0) for t in group), 2),
-            'tapes_moyen': _r(statistics.mean(t.get('tapes', 0) for t in group), 2),
-            'mouvement_vers_arret_s': _r(_percentile(stops, .5), 2),
-        }
-    return result
-
-
-def evaluate(trials, classify):
-    """Confusion matrix on the gesture trials, false detections during ordinary manipulation, and the verdicts."""
-    labels = SITUATIONS + (NOTHING,)
-    predicted_all = SITUATIONS + (UNDECIDED, NOTHING)
-    matrix = {true: {pred: 0 for pred in predicted_all} for true in labels}
-    answers = []
-    for trial in trials:
-        if trial['geste'] not in labels:
-            continue
-        answer = decide(*classify(trial.get('signaux', [])))
-        matrix[trial['geste']][answer] += 1
-        answers.append((trial['geste'], answer, trial.get('personne') or ''))
-    manipulation_s, false = 0.0, {label: 0 for label in SITUATIONS}
-    for trial in trials:
-        if trial['geste'] != 'manipulation':
-            continue
-        manipulation_s += trial.get('duree_s') or 0
-        for _, label in classify(trial.get('signaux', []))[0]:
-            false[label] += 1
-    situations = {}
-    for label in SITUATIONS:
-        true_positive = matrix[label][label]
-        actual = sum(matrix[label].values())
-        claimed = sum(matrix[true][label] for true in labels)
-        recall = true_positive / actual if actual else None
-        precision = true_positive / claimed if claimed else None
-        per_10 = false[label] / manipulation_s * 600 if manipulation_s else None
-        people = Counter(p for true, _, p in answers if true == label and p)
-        entry = {'essais': actual, 'personnes': len(people), 'rappel': _r(recall), 'precision': _r(precision),
-                 'essais_par_personne': dict(people), 'intempestifs': false[label],
-                 'intempestifs_par_10_min': _r(per_10, 2)}
-        passed = (recall is not None and recall >= RECALL_MIN and precision is not None
-                  and precision >= PRECISION_MIN and per_10 is not None and per_10 <= FALSE_PER_10_MIN)
-        if label == 'souleve':
-            pair = [(t, a) for t, a, _ in answers if t in ('souleve', 'glisse')]
-            lifted = [a for t, a in pair if t == 'souleve']
-            said = [t for t, a in pair if a == 'souleve']
-            entry['contre_glisse'] = {
-                'rappel': _r(lifted.count('souleve') / len(lifted)) if lifted else None,
-                'precision': _r(said.count('souleve') / len(said)) if said else None}
-            pair_ok = (lifted and said and lifted.count('souleve') / len(lifted) >= RECALL_MIN
-                       and said.count('souleve') / len(said) >= PRECISION_MIN)
-            passed = passed and bool(pair_ok)
-        complete = (actual >= TRIALS_MIN
-                    and sum(count >= TRIALS_PER_PERSON_MIN for count in people.values()) >= PEOPLE_MIN
-                    and manipulation_s >= MANIPULATION_MIN_S)
-        if not complete:
-            entry['verdict'] = 'non conclu'
-        elif passed:
-            entry['verdict'] = 'retenu'
-        else:
-            entry['verdict'] = 'abandonné' if label == 'souleve' else 'non retenu'
-        situations[label] = entry
-    return {'matrice': matrix, 'situations': situations, 'manipulation_s': round(manipulation_s, 1)}
-
-
-def analyse(document, params=None):
-    params = {**PARAMS, **(params or {})}
-    trials = [t for t in document.get('essais', []) if usable(t)]
-    g = gravity(document)
-    excluded = len(document.get('essais', [])) - len(trials)
-    return {'essais': len(trials), 'exclus': excluded, 'tronques': sum(1 for t in trials if t.get('ignores')),
-            'gravite': _r(g, 4), 'unite_probable': likely_unit(g), 'parametres': params,
-            'par_geste': signal_statistics(trials, g),
-            'classifieurs': {
-                'evenements': evaluate(trials, lambda samples: classify_events(samples, params)),
-                'accelerometre': evaluate(trials, lambda samples: classify_accel(samples, g, params)),
-            }}
-
-
-def _fmt(value, suffix=''):
-    return '—' if value is None else f'{value}{suffix}'
-
-
-def text_report(report):
-    lines = [f"Essais retenus : {report['essais']} (écartés ou interrompus : {report['exclus']}, "
-             f"tronqués : {report['tronques']})",
-             f"Gravité mesurée : {_fmt(report['gravite'])} (unité probable : {_fmt(report['unite_probable'])})", '']
-    lines.append('Débits par geste (messages par seconde)')
-    short = {'ObjectMoved': 'Moved', 'ObjectStoppedMoving': 'Stopped', 'ObjectUpAxisChanged': 'UpAxis',
-             'ObjectAccel': 'Accel', 'ObjectTapped': 'Tapped', 'ObjectTapFiltered': 'TapFilt',
-             'ObjectConnectionState': 'Connex'}
-    lines.append('  {:<14}{:>7}'.format('geste', 'essais') + ''.join(f'{short[k]:>9}' for k in SIGNALS))
-    for label, stats in report['par_geste'].items():
-        lines.append('  {:<14}{:>7}'.format(label, stats['essais'])
-                     + ''.join(f"{_fmt(stats['debits_par_s'][k]):>9}" for k in SIGNALS))
-    lines.append('')
-    lines.append('Accéléromètre et événements par geste')
-    for label, stats in report['par_geste'].items():
-        interval = stats['accel_intervalle_ms']
-        lines.append(f"  {label} : intervalle {_fmt(interval['mediane'], ' ms')} (p95 {_fmt(interval['p95'], ' ms')}), "
-                     f"pas d’horodatage robot {_fmt(stats['accel_pas_horodatage_robot'])}, "
-                     f"pic {_fmt(stats['accel_max_g']['mediane'], ' g')} (max {_fmt(stats['accel_max_g']['max'], ' g')}), "
-                     f"faces {stats['changements_face_moyen']}, tapes {stats['tapes_moyen']}, "
-                     f"bougé → arrêté {_fmt(stats['mouvement_vers_arret_s'], ' s')}, "
-                     f"personnes {', '.join(stats['personnes'])}")
-    for name, title in (('evenements', 'Classifieur « événements » (signaux calculés par le robot)'),
-                        ('accelerometre', 'Classifieur « accéléromètre » (flux brut et tapes)')):
-        result = report['classifieurs'][name]
-        lines += ['', title, '  Matrice de confusion (lignes : geste fait ; colonnes : réponse)']
-        columns = list(next(iter(result['matrice'].values())).keys())
-        lines.append('  {:<12}'.format('') + ''.join(f'{c[:9]:>10}' for c in columns))
-        for true, row in result['matrice'].items():
-            lines.append('  {:<12}'.format(true) + ''.join(f'{row[c]:>10}' for c in columns))
-        lines.append(f"  Manipulation ordinaire : {result['manipulation_s'] / 60:.1f} min")
-        for label, entry in result['situations'].items():
-            counts = ', '.join(f'{person} : {count}' for person, count in sorted(entry['essais_par_personne'].items()))
-            extra = ''
-            if 'contre_glisse' in entry:
-                extra = (f", contre glissé : rappel {_fmt(entry['contre_glisse']['rappel'])}, "
-                         f"précision {_fmt(entry['contre_glisse']['precision'])}")
-            lines.append(f"  {GESTURE_LABELS[label]} : {entry['verdict']} — {entry['essais']} essais, "
-                         f"{entry['personnes']} personne(s) ({counts or 'aucune identifiée'}), rappel {_fmt(entry['rappel'])}, "
-                         f"précision {_fmt(entry['precision'])}, intempestifs "
-                         f"{_fmt(entry['intempestifs_par_10_min'])} par 10 min{extra}")
-    lines += ['', f'Critère : rappel ≥ {RECALL_MIN}, précision ≥ {PRECISION_MIN}, au plus {FALSE_PER_10_MIN:g} '
-                  f'déclenchement intempestif par 10 min ; « non conclu » sous {TRIALS_MIN} essais, '
-                  f'{PEOPLE_MIN} personnes avec chacune au moins {TRIALS_PER_PERSON_MIN} essais par geste '
-                  f'ou {MANIPULATION_MIN_S / 60:.0f} min de manipulation.']
-    return '\n'.join(lines)
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description='Analyse d’une séance du banc des cubes.')
-    parser.add_argument('fichier', type=Path, help='séance exportée (.json) ou gardée localement (.jsonl)')
-    parser.add_argument('--parametres', type=Path, help='seuils figés (JSON) à la place des seuils proposés')
-    parser.add_argument('--json', action='store_true', help='rapport complet en JSON')
-    args = parser.parse_args(argv)
-    params = json.loads(args.parametres.read_text(encoding='utf-8')) if args.parametres else None
-    if params is not None and (not isinstance(params, dict) or set(params) - set(PARAMS)):
-        parser.error('paramètres inconnus : ' + ', '.join(sorted(set(params) - set(PARAMS))))
-    report = analyse(read_session(args.fichier), params)
-    if args.json:
-        json.dump(report, sys.stdout, ensure_ascii=False, indent=2)
-        print()
-    else:
-        print(text_report(report))
-    return 0
-
-
-if __name__ == '__main__':
-    sys.exit(main())

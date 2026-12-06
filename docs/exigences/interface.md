@@ -4,7 +4,9 @@
 pas de CDN). Étude : [`personnage.md`](../faisabilite/personnage.md).*
 
 ### IHM-01 — États visibles
-L'espace Compagnon doit afficher les humeurs, les besoins et le tempérament, avec des libellés en français.
+L’espace Compagnon doit montrer trois besoins (Repos, Jeu, Soins) et une phrase d’humeur en français,
+sans jauge rouge ni tableau de mesures. Les liens Son journal et Lui apprendre restent visibles
+dans les deux premiers écrans à 390 × 844 ; la page doit mesurer moins de 2 500 px.
 - Cas : K1, K4, A2 · Priorité : P2 · Vérification : T, I
 - Faisabilité : F ([personnage](../faisabilite/personnage.md)) · Spec : [etats-personnage](../specs/etats-personnage.md)
 
@@ -20,13 +22,14 @@ est gardé dans la mémoire du robot.
 - Cas : A1, B3 · Priorité : P2 · Vérification : T
 - Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : [memoire](../specs/memoire.md#vie--naissance-retrouvailles-nom)
 
-### IHM-04 — Bouton « Bravo »
-L'interface doit offrir un bouton « Bravo » qui félicite la dernière action.
+### IHM-04 — Féliciter
+L'interface doit offrir un bouton « Féliciter » qui félicite la dernière action.
 - Cas : K3 · Priorité : P2 · Vérification : T
 - Faisabilité : F ([personnage](../faisabilite/personnage.md)) · Spec : —
 
 ### IHM-05 — Journal de vie et progrès
-Une page doit montrer le journal de vie, l'âge, le stade, les compétences acquises et depuis quand.
+Son journal doit montrer le journal de vie, l’âge, le stade, la naissance, les mots et les compétences
+acquises en mots simples, sans tableau de mesures techniques.
 - Cas : L6, H3, L1 · Priorité : P3 · Vérification : T, I
 - Faisabilité : F ([memoire-assistant](../faisabilite/memoire-assistant.md)) · Spec : —
 
@@ -42,17 +45,12 @@ L'interface doit lancer les jeux débloqués et donner le signal « c'est bon »
 - Faisabilité : F ([cubes](../faisabilite/cubes.md)) · Spec : —
 
 ### IHM-08 — Enregistrer des gestes
-L'interface doit guider l'enregistrement des gestes (démonstrations, essai, suppression).
+Lui apprendre doit guider l’enregistrement des gestes (démonstrations, essai, suppression).
 - Cas : C3 · Priorité : P2 · Vérification : T, I
 - Faisabilité : M ([vision](../faisabilite/vision.md)) · Spec : —
 
 ### IHM-09 — Apprendre et voir les signes
-L'interface doit guider l'apprentissage d'un signe (ce qu'il déclenche, 3 à 5 démonstrations, essai), lister les signes
+Lui apprendre doit guider l’apprentissage d’un signe (ce qu'il déclenche, 3 à 5 démonstrations, essai), lister les signes
 appris, permettre de les supprimer, et afficher le signe reconnu ou la question de confirmation.
 - Cas : M1, M2 · Priorité : P2 · Vérification : T, I
-- Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —
-
-### IHM-10 — Lettres épelées
-L'interface doit afficher les lettres reconnues au fur et à mesure et permettre de corriger le mot.
-- Cas : M4 · Priorité : P3 · Vérification : T
 - Faisabilité : F ([langue-des-signes](../faisabilite/langue-des-signes.md)) · Spec : —

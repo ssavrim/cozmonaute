@@ -29,7 +29,7 @@ implémenté au-delà de ce qui est marqué « existe ». État au 24 novembre 2
 | [`personnage.md`](personnage.md) | PERS | humeurs, tempérament, besoins, caprices, félicitations, habituation |
 | [`cycle-de-vie.md`](cycle-de-vie.md) | VIE | naissance, âge et stades, parole, rythme, anniversaires, absence, vacances |
 | [`interactions.md`](interactions.md) | INT | personnes, mains, toucher, cadeaux, nom, autre Cozmo |
-| [`cubes.md`](cubes.md) | CUB | réactions, lumières, manipulation, poussée, empilement |
+| [`cubes.md`](cubes.md) | CUB | réactions, lumières, manipulation et acquis corporels |
 | [`jeux.md`](jeux.md) | JEU | jeux existants et nouveaux |
 | [`monde.md`](monde.md) | MON | objets vus, connus, déplacés ; repère |
 | [`memoire.md`](memoire.md) | MEM | mémoire par robot, journal de vie, assistant, effacement |

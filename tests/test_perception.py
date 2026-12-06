@@ -1,13 +1,28 @@
 """Charger pose from marker sightings: best pose candidate, calibration constants."""
 import math
 import unittest
+from unittest.mock import Mock
 
 import cv2
 import numpy as np
 
 from cozmonaute.markers import rectangle_pose_candidates
 from cozmonaute.perception import (CHARGER_MARKER_MM, DEFAULT_CALIBRATION, MARKER_TO_DOCK_MM, Sighting,
-                                  charger_dock_pose)
+                                  charger_dock_pose, detect_markers)
+
+
+class CloseCubeDetectionTests(unittest.TestCase):
+    def test_default_search_keeps_distant_markers_even_when_a_near_cube_is_visible(self):
+        from PIL import Image
+        native = {'match': {'accepted': True, 'name': 'MARKER_LIGHTCUBEI_FRONT'},
+                  'corners_xy': [(40, 40), (80, 40), (80, 80), (40, 80)]}
+        distant = {'match': {'accepted': True, 'name': 'MARKER_LIGHTCUBEJ_FRONT'},
+                   'corners_xy': [(160, 80), (200, 80), (200, 120), (160, 120)]}
+        catalog = Mock()
+        catalog.detect.side_effect = [{'observations': [native]}, {'observations': [distant]}]
+        result = detect_markers(catalog, Image.new('L', (320, 240)))
+        self.assertEqual({row['match']['name'] for row in result['observations']},
+                         {'MARKER_LIGHTCUBEI_FRONT', 'MARKER_LIGHTCUBEJ_FRONT'})
 
 
 def sighting(normals, x=-24.2, y=0.0):

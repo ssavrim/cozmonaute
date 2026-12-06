@@ -21,115 +21,150 @@
   <script defer src="/settings.js"></script>
   <script defer src="/voices.js"></script>
   <script defer src="/memory.js"></script>
-  <script defer src="/bench.js"></script>
   <script defer src="/media.js"></script>
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/" aria-label="Accueil"><img class="brand-mark" src="/console-mark.svg" alt="" width="44" height="44"><span><span class="brand-name" data-app-name></span><small data-app-tagline></small></span></a>
+  <a class="brand" href="/" aria-label="Accueil"><img class="brand-mark" src="/console-mark.svg" alt="" width="44" height="44"><span><span class="brand-name" data-app-name></span><span class="brand-robot-name" data-robot-name>Cozmo</span><small data-app-tagline></small></span></a>
+  <nav class="activity-nav" aria-label="Activités du compagnon">
+    <button class="btn activity active" data-view="companion" aria-current="page"><span class="activity-icon icon-companion" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="4"></rect><path d="M9 10v2m6-2v2"></path></svg></span><span><strong>Compagnon</strong><small>Observer et interagir</small></span></button>
+    <button class="btn activity" data-view="explore"><span class="activity-icon icon-explore" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"></path></svg></span><span><strong>Explorer</strong><small>Prendre les commandes</small></span></button>
+    <button class="btn activity" data-view="jeux"><span class="activity-icon icon-cubes" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10"></path></svg></span><span><strong>Jeux</strong><small>Choisir et jouer</small></span></button>
+    <button class="btn activity" data-view="studio"><span class="activity-icon icon-studio" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 17V5l9-2v12M10 8l9-2"></path><circle cx="7" cy="17" r="3"></circle><circle cx="16" cy="15" r="3"></circle></svg></span><span><strong>Studio</strong><small>Demander et créer</small></span></button>
+  </nav>
   <div class="top-actions">
     <div class="status">
 <i id="dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10.5 10.5 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path class="slash" d="M3.5 3.5l17 17"/></svg></i><span id="status" class="sr-only" role="status">Déconnecté</span>
 </div>
     <div id="battery-badge" class="battery-badge" title="Batterie estimée à partir de la tension" hidden><span class="battery-icon" aria-hidden="true"><span id="battery-fill"></span></span><span id="battery-text" class="sr-only">—</span></div>
     <a id="settings-open" href="/settings" data-view-link="settings" class="btn btn-ghost settings-open" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></a>
-    <button id="theme-toggle" type="button" class="btn btn-ghost theme-toggle"></button>
+
     <button id="stop" class="btn stop btn-error" data-command disabled aria-label="Arrêt"><span class="stop-icon" aria-hidden="true"></span><span class="stop-label">Arrêt</span></button>
   </div>
 </header>
 <main class="app-shell">
-  <section class="hero" aria-label="État de Cozmo">
-    <span class="hero-face robot-face" aria-hidden="true"><span class="eyes" id="hero-eyes" data-state="off"><span class="eye"></span><span class="eye"></span></span></span>
-    <div class="hero-copy" role="status">
-      <p id="hero-title" class="hero-title">Cozmo n’est pas connecté</p>
-      <p id="welcome-message">Connecte ce PC au Wi-Fi de Cozmo, puis lance la connexion.</p>
-    </div>
-    <div class="hero-actions">
-      <button id="hero-action" class="btn btn-primary hero-action">Connecter Cozmo</button>
-      <button id="disconnect" hidden class="btn btn-ghost btn-sm">Déconnecter</button>
-
-    </div>
-  </section>
+  <div id="hero-slot-default"></div>
   <div id="error" class="error alert alert-error alert-soft" role="alert" hidden></div>
-  <nav class="activity-nav" aria-label="Activités de Cozmo">
-    <button class="btn activity active" data-view="companion" aria-current="page"><span class="activity-icon icon-companion" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="4"></rect><path d="M9 10v2m6-2v2"></path></svg></span><span><strong>Compagnon</strong><small>Observer et interagir</small></span></button>
-    <button class="btn activity" data-view="explore"><span class="activity-icon icon-explore" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"></path></svg></span><span><strong>Explorer</strong><small>Prendre les commandes</small></span></button>
-    <button class="btn activity" data-view="cubes"><span class="activity-icon icon-cubes" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10"></path></svg></span><span><strong>Cubes</strong><small>Connecter et jouer</small></span></button>
-    <button class="btn activity" data-view="studio"><span class="activity-icon icon-studio" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 17V5l9-2v12M10 8l9-2"></path><circle cx="7" cy="17" r="3"></circle><circle cx="16" cy="15" r="3"></circle></svg></span><span><strong>Studio</strong><small>Voix et animations</small></span></button>
-  </nav>
+
   <div class="workspace" id="workspace" data-view="companion" data-online="false">
 
     <div class="activity-content">
       <section class="view" id="view-companion" data-view-panel="companion">
-        <div class="view-heading"><div>
-<h1>Mon compagnon<span>.</span>
-</h1>
-<p>Observe ce que Cozmo découvre et interagis avec lui.</p>
+        <h1 class="sr-only" tabindex="-1">Mon compagnon</h1>
+        <div class="companion-layout"><div class="camera-slot" id="camera-slot-companion"><div class="robot-panel" id="robot-panel"><section class="camera" aria-label="Caméra du compagnon">
+<svg class="need-symbols" aria-hidden="true" width="0" height="0"><defs>
+<symbol id="mood-sun" viewBox="0 0 48 48"><circle cx="24" cy="24" r="9"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M10 38l4-4M34 14l4-4"/></symbol>
+<symbol id="mood-moon" viewBox="0 0 48 48"><path d="M30 7a18 18 0 1 0 11 29A16 16 0 0 1 30 7z"/></symbol>
+<symbol id="mood-sleep" viewBox="0 0 48 48"><path d="M22 14a14 14 0 1 0 12 22 12 12 0 0 1-12-22zM27 7h8l-8 9h8M37 20h7l-7 7h7"/></symbol>
+<symbol id="mood-game" viewBox="0 0 48 48"><path d="M15 13h18c7 0 11 6 12 14l1 6c1 7-6 9-10 4l-4-5H16l-4 5c-4 5-11 3-10-4l1-6c1-8 5-14 12-14zM15 19v9M10.5 23.5h9"/><circle cx="32" cy="20" r="1.6"/><circle cx="37" cy="26" r="1.6"/></symbol>
+<symbol id="mood-drop" viewBox="0 0 48 48"><path d="M24 5c8 11 13 18 13 25a13 13 0 0 1-26 0c0-7 5-14 13-25zM18 30a6 6 0 0 0 5 6"/></symbol>
+<symbol id="mood-clean" viewBox="0 0 48 48"><path d="M20 8l4 12 12 4-12 4-4 12-4-12-12-4 12-4zM37 6l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+</defs></svg><div class="feed" id="companion-feed"><img id="image" width="320" height="240" alt="Image de la caméra du robot" hidden>
+<button id="camera-empty" type="button" aria-label="Toucher pour voir par ses yeux : activer la caméra"><span class="eyes" id="camera-eyes" data-state="off" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span><span id="camera-placeholder">Toucher pour voir par ses yeux</span></button>
+<div id="camera-effects" class="camera-effects" aria-hidden="true">
+<img id="camera-echo" alt="" aria-hidden="true"><div class="camera-smudges"></div><div class="camera-lids"></div><div class="camera-zz">z <span>z</span> <b>Z</b></div>
+<div class="camera-confetti"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="camera-hearts"><span>♥</span><span>♥</span><span>♥</span></div>
+<div class="camera-stars"><span>✦</span><span>✧</span><span>✦</span></div>
+<div class="camera-vignette"></div><div class="camera-warm"></div><div class="camera-wipe"></div>
+<div id="camera-faces" class="camera-faces"></div>
+<div class="camera-pause"><svg viewBox="0 0 48 48"><path d="M16 12v24M32 12v24"/></svg></div>
+<div class="camera-help">Retourne-moi !</div>
+<div class="camera-low-battery"><svg viewBox="0 0 48 32"><rect x="3" y="6" width="35" height="20" rx="4"/><path d="M44 13v6M10 12v8"/></svg></div>
 </div></div>
-        <section class="feature feature-accent" data-needs-robot><div class="feature-copy">
-<span class="feature-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"></path></svg></span><div>
-<h2>Mode compagnon</h2>
-<p id="companion-state" role="status">Mode compagnon désactivé</p>
-</div>
-</div>
-<button id="companion" class="btn btn-neutral" data-command disabled>Activer</button></section>
-        <div class="companion-layout">
-        <div class="camera-slot" id="camera-slot-companion">
-<div class="robot-panel" id="robot-panel"><section class="camera panel card bg-base-100">
-        <div class="section-head flex gap-4">
-<div><h2>Caméra</h2></div>
-<button id="camera" class="btn btn-sm" data-command disabled>Activer</button>
-</div>
-        <div class="feed">
-<img id="image" alt="Image de la caméra du robot" hidden><div id="camera-empty">
-<span class="viewfinder"></span><p id="camera-placeholder">Connecte Cozmo pour voir sa caméra.</p>
-</div>
-</div>
-        <div class="feedfoot">
-<span><i id="camera-dot" class="live"></i> CAMÉRA DE COZMO</span><span id="camera-status">En attente</span>
-</div>
+<div class="camera-topbar"><button id="camera" type="button" class="camera-tag" data-command disabled><i id="camera-dot" class="live" aria-hidden="true"></i><span id="camera-status" role="status" aria-live="polite">En pause</span></button><details class="voice-help"><summary aria-label="Micro : ouvrir les options d’écoute" title="Micro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></summary><div><p id="listen-help" class="description">Dis « <span data-robot-name>Cozmo</span> », « viens » ou « on joue ? » pour l’appeler en mode compagnon. Aussi : « bonjour », « cherche », « compagnon » ou « arrête ».</p>
+<p id="listen-status" class="inline-status" role="status" aria-live="polite">Le micro du PC est utilisé uniquement après activation.</p>
+<p class="note">L’écoute s’arrête après une phrase ou avec « Arrêter l’écoute ». Pour « cherche », pose le robot au sol, dans un espace dégagé, loin des escaliers ; recherche limitée à 45 secondes.</p><p id="listen-privacy" class="note">Selon ton navigateur, la transcription peut être envoyée à un service externe.</p><button id="listen" data-command disabled class="btn">Activer le micro</button></div></details></div>
+<div class="camera-moods" aria-label="Ses besoins"><span id="mood-repos-info" class="mood-button mood-info" role="img" aria-label="Repos : état inconnu" title="Repos : état inconnu"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#mood-sun"/></svg></span><button hidden id="mood-repos" type="button" class="mood-button" data-level="ok" aria-label="Repos : état inconnu" title="Repos : état inconnu"><svg viewBox="0 0 48 48" aria-hidden="true"><use id="need-repos-icon" href="#mood-sun"/></svg><span class="mood-badge" aria-hidden="true"></span></button><button id="mood-jeu" type="button" class="mood-button" data-level="ok" aria-label="Jeu : état inconnu" title="Jeu : état inconnu"><svg viewBox="0 0 48 48" aria-hidden="true"><use id="need-jeu-icon" href="#mood-game"/></svg><span class="mood-badge" aria-hidden="true"></span></button><button id="life-maintenance" type="button" class="mood-button" data-level="ok" aria-label="Soins : état inconnu" title="Soins : état inconnu"><svg viewBox="0 0 48 48" aria-hidden="true"><use id="need-entretien-icon" href="#mood-clean"/></svg><span class="mood-badge" aria-hidden="true"></span></button></div><p id="life-care-status" class="camera-feedback" role="status" aria-live="polite"></p>
+</section></div></div><div id="hero-slot-companion"><section class="hero" id="robot-hero" aria-label="État du compagnon">
+    <span class="hero-face robot-face" aria-hidden="true"><span class="eyes" id="hero-eyes" data-state="off"><span class="eye"></span><span class="eye"></span></span></span>
+    <div class="hero-copy" role="status">
+      <p id="hero-title" class="hero-title"><span data-robot-name>Cozmo</span> n’est pas connecté</p>
+      <p id="companion-state" class="inline-status" hidden>Le compagnon démarre dès la connexion</p>
+      <p id="welcome-message">Connecte ce PC au Wi-Fi de <span data-robot-name>Cozmo</span>, puis lance la connexion.</p>
+      <p id="hero-context" class="inline-status" hidden></p>
+    </div>
+    <div class="hero-actions">
+      <button id="hero-action" class="btn btn-primary hero-action">Connecter <span data-robot-name>Cozmo</span></button>
+
+
+
+    </div>
+  </section></div><nav class="companion-links" aria-label="Faire connaissance">
+              <a href="/#journal" data-view-link="journal"><strong>Son journal</strong><small id="journal-summary">Son histoire et ses mots</small><span aria-hidden="true">›</span></a>
+              <a href="/#teach" data-view-link="teach"><strong>Lui apprendre</strong><small>visage, geste, couleur</small><span aria-hidden="true">›</span></a>
+            </nav></div>
       </section>
-</div>
-        </div>
-        <div class="companion-controls">
-        <section id="life-invite" class="panel inner-panel card bg-base-100 life-invite" aria-labelledby="life-invite-title" data-needs-robot hidden><h2 id="life-invite-title">Cozmo vient de naître</h2>
-<p class="description">Il découvre le monde, sa tête, son bras, les visages. Donne-lui un nom, puis fais connaissance : enregistre ton visage pour qu’il te reconnaisse.</p>
+      <section class="view companion-subpage" id="view-journal" data-view-panel="journal" hidden>
+        <a class="btn btn-ghost companion-back" href="/#companion" data-view-link="companion">‹ Compagnon</a>
+        <div class="view-heading"><h1 tabindex="-1">Son journal<span>.</span></h1></div>
+        <p id="journal-status" class="note" role="status">Ses souvenirs restent sur cet ordinateur.</p>
+        <section class="panel card bg-base-100"><h2>Son histoire</h2>
+          <dl class="journal-life"><div><dt>Âge</dt><dd id="sense-age">—</dd></div><div><dt>Stade</dt><dd id="sense-stage">—</dd></div><div><dt>Naissance</dt><dd id="sense-birth">—</dd></div><div><dt>Aujourd’hui</dt><dd id="sense-day">—</dd></div></dl>
+          <p id="sense-stage-next" class="note"></p>  <h3 class="memory-section">Journal de vie</h3>
+  <p id="memory-milestones-empty" class="note">Sa naissance, ses rencontres, ses changements de stade et ses anniversaires s’inscrivent ici.</p>
+  <ul id="memory-milestones" class="memory-list" hidden></ul>
+
+        </section>
+        <section class="panel inner-panel card bg-base-100">  <h2>Ce qu’on a fait ensemble</h2>
+  <p id="memory-episodes-empty" class="note">Aucun épisode disponible pour le moment.</p>
+  <ul id="memory-episodes" class="memory-list memory-narrative" hidden></ul>
+  <h3 class="memory-section">Ce qu’il en pense</h3>
+  <p class="note">Ses impressions sont une interprétation de ses souvenirs.</p>
+  <p id="memory-reflections-empty" class="note">Pas encore assez de souvenirs pour une réflexion quotidienne.</p>
+  <ul id="memory-reflections" class="memory-list memory-narrative" hidden></ul>
+  <details class="disclosure collapse collapse-arrow"><summary class="collapse-title">Tous les souvenirs</summary><div class="collapse-content">
+  <ul id="memory-list" class="memory-list" hidden></ul>
+
+</div></details></section>
+        <section class="panel inner-panel card bg-base-100" aria-labelledby="his-voice-title">
+<h2 id="his-voice-title">Sa voix, ses mots</h2>
+<label class="media-toggle"><input id="voice-vocalizations" type="checkbox" class="checkbox checkbox-sm" disabled> Vocalisations émotionnelles</label>
+<p id="voice-stage" class="description">Progression vocale indisponible.</p>
+<p id="voice-last">Aucune parole signalée.</p>
+<p class="note">Des sons, puis des mots, des prénoms et de courtes phrases au fil de ses expériences. Ce vocabulaire ne prouve pas une compréhension du langage.</p>
+<h3>Les mots qu’il peut dire</h3><ul id="voice-words" class="event-list"></ul>
+<p id="voice-feedback" class="inline-status" role="status"></p>
+</section>
+        <section class="panel inner-panel card bg-base-100"><h2>Ce qu’il sait faire</h2><ul id="journal-skills" class="event-list"></ul></section>
+        <section class="panel inner-panel card bg-base-100"><div class="section-head flex gap-4"><div><h2>Activité récente</h2></div></div>
+<ul id="events" class="events"><li>En attente de connexion.</li></ul></section>
+      </section>
+      <section class="view companion-subpage" id="view-teach" data-view-panel="teach" hidden>
+        <a class="btn btn-ghost companion-back" href="/#companion" data-view-link="companion">‹ Compagnon</a>
+<section id="life-invite" class="panel inner-panel card bg-base-100 life-invite" aria-labelledby="life-invite-title" data-needs-robot hidden><h2 id="life-invite-title"><span data-robot-name>Cozmo</span> vient de naître</h2>
+<p class="description">Donne-lui un nom, puis fais connaissance.</p>
 <div id="life-invite-name" class="life-invite-row"><label class="field">Son nom<input id="life-name" maxlength="24" placeholder="Pixel, Bip, Nougat…" class="input" autocomplete="off"></label><button id="life-name-save" type="button" class="btn btn-primary">Donner ce nom</button></div>
 <div id="life-invite-meet" class="feature-actions flex flex-wrap gap-2"><button id="life-meet" type="button" class="btn">Faire connaissance</button></div>
 <p id="life-invite-status" class="inline-status" role="status" aria-live="polite"></p></section>
-        <section class="offline-card" data-offline-only><h2>Ton compagnon t’attend</h2><p>Une fois connecté, Cozmo réagit quand tu le touches ou le soulèves, reconnaît ton visage et retourne seul à son chargeur.</p></section>
-        <section class="panel inner-panel card bg-base-100 companion-senses" aria-labelledby="senses-title" data-needs-robot><div class="section-head flex gap-4"><div><h2 id="senses-title">Ce que Cozmo ressent</h2></div>
-<span id="companion-reacting" class="badge badge-warning" hidden>Réagit</span></div>
-<dl class="senses"><div><dt>Naissance</dt><dd id="sense-birth">—</dd></div><div><dt>Posture</dt><dd id="sense-posture">—</dd></div><div><dt>Batterie</dt><dd id="sense-battery">—</dd></div><div><dt>Chargeur</dt><dd id="sense-charger">—</dd></div><div><dt>Cube 1</dt><dd><span id="world-cube1">—</span> <small id="world-cube1-why"></small></dd></div><div><dt>Cube 2</dt><dd><span id="world-cube2">—</span> <small id="world-cube2-why"></small></dd></div><div><dt>Cube 3</dt><dd><span id="world-cube3">—</span> <small id="world-cube3-why"></small></dd></div><div><dt>Confiance</dt><dd><meter id="mood-confiance" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Confiance"></meter> <span id="mood-confiance-text">—</span> <small id="mood-confiance-cause"></small></dd></div><div><dt>Envie de jouer</dt><dd><meter id="mood-envie_de_jouer" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Envie de jouer"></meter> <span id="mood-envie_de_jouer-text">—</span> <small id="mood-envie_de_jouer-cause"></small></dd></div><div><dt>Sociabilité</dt><dd><meter id="mood-sociabilite" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Sociabilité"></meter> <span id="mood-sociabilite-text">—</span> <small id="mood-sociabilite-cause"></small></dd></div><div><dt>Calme</dt><dd><meter id="mood-calme" min="-1" max="1" low="-0.3" high="0.3" optimum="1" value="0" aria-label="Calme"></meter> <span id="mood-calme-text">—</span> <small id="mood-calme-cause"></small></dd></div></dl>
-<label class="media-toggle"><input id="companion-wheels" type="checkbox" class="checkbox checkbox-sm" checked data-command disabled> Peut se déplacer seul <small>(chercher autour de lui, retourner au chargeur)</small></label>
-<label class="media-toggle"><input id="companion-explore" type="checkbox" class="checkbox checkbox-sm" checked data-command disabled> Peut explorer <small>(se promener autour du chargeur, jouer avec les cubes)</small></label>
-<p class="note" data-advanced>Cozmo réagit quand on le soulève, le retourne, le pose sur le côté ou sur son chargeur, quand on le touche ou qu’on manipule un cube. Batterie basse : il le dit, puis retourne seul au chargeur s’il en connaît la position (il doit en être parti sans être soulevé). Les animations jouées n’utilisent pas les roues ; la protection de bord reste active, mais aucune carte des obstacles n’existe.</p></section>
-        <section class="panel inner-panel card bg-base-100" data-needs-robot><div class="section-head flex gap-4">
-<div><h2>Visages et suivi</h2></div>
-<span id="face-count" class="badge badge-soft badge-success">Aucun visage</span>
-</div>
-<p class="description">La tête suit les visages en hauteur. La recherche déplace aussi Cozmo.</p>
-<div class="feature-actions flex flex-wrap gap-2">
-<button id="vision" data-command disabled class="btn">Activer la détection</button><button id="autonomy" data-command disabled class="btn">Suivre le visage</button><button id="search" data-command disabled class="btn">Rechercher</button>
-</div>
-<p id="tracking-status" class="inline-status" role="status">Active d’abord la détection.</p>
-<p class="note">Pour la recherche, pose Cozmo au sol, dans un espace dégagé et loin des escaliers. Durée maximale : 45 secondes.</p>
-<details id="face-enroll" class="disclosure collapse collapse-arrow"><summary class="collapse-title">Enregistrer un visage</summary><div class="collapse-content">
-<label class="field">Nom<input id="face-name" maxlength="40" placeholder="Prénom" class="input"></label><div class="feature-actions flex flex-wrap gap-2">
+        <div class="view-heading"><h1 tabindex="-1">Lui apprendre<span>.</span></h1></div>
+        <section class="panel card bg-base-100"><details id="face-enroll" class="disclosure collapse collapse-arrow"><summary class="collapse-title">Faire connaissance</summary><div class="collapse-content">
+<label class="field">Ton prénom<input id="face-name" maxlength="40" placeholder="Prénom" class="input"></label><div class="feature-actions flex flex-wrap gap-2">
 <button id="enroll" data-command disabled class="btn">Enregistrer le visage</button><button id="clear-faces" data-command disabled class="btn">Effacer les visages</button>
 </div>
 <p id="enroll-status" class="inline-status" role="status" aria-live="polite"></p>
-<p class="note">Quelques images du visage et son nom sont conservés sur ce PC. Un visage que Cozmo ne connaît pas n’est jamais enregistré. La reconnaissance est expérimentale et peut se tromper.</p>
-</div></details></section>
-        </div>
-        </div>
-        <div class="two-columns" data-needs-robot>
-<section class="panel inner-panel card bg-base-100"><div class="section-head flex gap-4"><div><h2>Commandes vocales</h2></div></div>
-<p class="description">« Bonjour », « cherche », « compagnon » ou « arrête ».</p>
-<button id="listen" data-command disabled class="btn">Activer le micro</button><p id="listen-status" class="inline-status">Le micro du PC est utilisé uniquement après activation.</p>
-<p class="note">Selon ton navigateur, la transcription peut être envoyée à un service externe.</p></section><section class="panel inner-panel card bg-base-100"><div class="section-head flex gap-4"><div><h2>Activité récente</h2></div></div>
-<ul id="events" class="events"><li>En attente de connexion.</li></ul></section>
-</div>
+<p class="note">Quelques images du visage et ton prénom sont conservés sur ce PC. Un visage qu’il ne connaît pas n’est jamais enregistré. La reconnaissance est expérimentale et peut se tromper.</p>
+</div></details><p id="teach-face-status" class="inline-status" role="status"></p></section>
+        <section class="panel inner-panel card bg-base-100 hands-card" aria-labelledby="hands-title">
+<h2 id="hands-title">Un geste, un signe, une couleur</h2>
+<p id="hands-models" role="status">Détecteur pas encore chargé.</p>
+
+<p id="hands-seen">Aucune main signalée.</p>
+<p class="note">Quelques gestes et signes personnels, pas une traduction de la LSF. Reste face à <span data-robot-name>Cozmo</span>, les mains dans le champ. Arrêt reste prioritaire.</p>
+<div id="hands-confirmation" hidden><p id="hands-question" role="status"></p><div class="feature-actions flex flex-wrap gap-2"><button id="hands-yes" class="btn">Oui</button><button id="hands-no" class="btn">Non</button></div></div>
+<label class="field">Ton prénom<input id="hands-person" class="input" maxlength="40" autocomplete="off" placeholder="Prénom"></label>
+<details id="hands-teach" class="disclosure collapse collapse-arrow"><summary class="collapse-title">Apprendre un geste ou un signe</summary><div class="collapse-content">
+<label class="field">Type<select id="hands-kind" class="select"><option value="gesture">Geste</option><option value="sign">Signe personnel</option></select></label>
+<label class="field">Nom du geste ou du signe<input id="hands-label" class="input" maxlength="60" list="hands-suggestions" placeholder="stop, viens, JOUER…"></label><datalist id="hands-suggestions"><option value="stop"></option><option value="viens"></option><option value="tourne"></option><option value="BONJOUR"></option><option value="JOUER"></option><option value="BRAVO"></option></datalist>
+<label class="field">Action associée<select id="hands-action" class="select"></select></label>
+<label class="media-toggle"><input id="hands-consent" type="checkbox" class="checkbox checkbox-sm"> Je consens à conserver uniquement les points de mes mains pour cet apprentissage, sur ce PC, sans vidéo ni image. Je peux les effacer ci-dessous.</label>
+<p class="note">Enregistre 3 à 5 démonstrations distinctes, après chaque compte à rebours de 3 secondes. Pour un signe, refais-le ensuite pour l’autovérification.</p>
+<div class="feature-actions flex flex-wrap gap-2"><button id="hands-start" class="btn">Commencer l’apprentissage</button><button id="hands-sample" class="btn" disabled>Enregistrer une démonstration</button><button id="hands-check" class="btn" disabled>Refaire le signe pour vérifier</button><button id="hands-finish" class="btn" disabled>Terminer et mémoriser</button></div>
+</div></details><p id="hands-feedback" class="inline-status" role="status" aria-live="polite"></p>
+<h3>Gestes et signes appris</h3><ul id="hands-vocabulary" class="hands-vocabulary"></ul>
+
+<details class="disclosure collapse collapse-arrow"><summary class="collapse-title">Apprendre une couleur</summary><div class="collapse-content"><label class="field">Nom de la couleur<input id="hands-colour" class="input" maxlength="60" list="colour-suggestions" placeholder="rouge"></label><datalist id="colour-suggestions"><option value="rouge"></option><option value="vert"></option><option value="bleu"></option><option value="jaune"></option><option value="blanc"></option></datalist><label class="media-toggle"><input id="colour-consent" type="checkbox" class="checkbox checkbox-sm"> Je consens à mémoriser cette couleur localement, sous le prénom ci-dessus, sous forme de statistiques, sans image ni vidéo, effaçables.</label><p>Montre-lui l’objet, immobile devant sa caméra couleur, puis lance l’apprentissage.</p><button id="hands-colour-save" class="btn">Montre-lui l’objet</button><p id="colour-feedback" class="inline-status" role="status" aria-live="polite"></p><ul id="hands-colours" class="hands-vocabulary"></ul></div></details>
+</section>
       </section>
       <section class="view" id="view-explore" data-view-panel="explore" hidden>
         <div class="view-heading"><div>
@@ -140,10 +175,10 @@
         <div class="explore-layout">
         <div class="camera-slot" id="camera-slot-explore"></div>
         <div class="explore-controls">
-        <section class="offline-card" data-offline-only><h2>Prêt à piloter</h2><p>Connecte Cozmo pour le conduire, bouger sa tête et son bras, et voir à travers sa caméra.</p></section>
+        <section class="offline-card" data-offline-only><h2>Prêt à piloter</h2><p>Relie <span data-robot-name>Cozmo</span> pour le conduire, bouger sa tête et son bras, et voir à travers sa caméra.</p></section>
         <section class="panel inner-panel drive-panel card bg-base-100" data-needs-robot><div class="section-head flex gap-4"><div>
 <h2>À tes commandes</h2>
-<p class="description">Maintiens une direction pour déplacer Cozmo.</p>
+<p class="description">Maintiens une direction pour le déplacer.</p>
 </div></div>
 <div class="direction">
 <button data-drive="forward" aria-label="Avancer" disabled class="btn">↑</button><div>
@@ -153,136 +188,145 @@
 <p class="hint">Utilise aussi les touches fléchées du clavier</p>
 <div class="charger-actions flex flex-wrap gap-2"><button id="charger-exit" class="btn btn-sm" disabled>Descendre du chargeur</button><button id="charger-return" class="btn btn-sm" disabled>Retour au chargeur</button></div>
 <p id="charger-status" class="note" aria-live="polite"></p>
-<label class="slider">Vitesse <span><output id="speed-value">40</output> mm/s</span><input id="speed" type="range" min="10" max="80" value="40" class="range range-sm"></label><div class="separator"></div>
-<label class="slider">Tête <span><output id="head-value">0</output>°</span><input id="head" data-command type="range" min="-25" max="44" value="0" disabled class="range range-sm"></label><label class="slider">Bras <span><output id="lift-value">32</output> mm</span><input id="lift" data-command type="range" min="32" max="92" value="32" disabled class="range range-sm"></label></section>
+<label class="slider" for="speed">Vitesse <span><output id="speed-value">40</output> mm/s</span><input id="speed" type="range" min="10" max="80" value="40" class="range range-sm"></label><div class="separator"></div>
+<label class="slider" for="head">Tête <span><output id="head-value">0</output>°</span><input id="head" data-command type="range" min="-25" max="44" value="0" disabled class="range range-sm"></label><label class="slider" for="lift">Bras <span><output id="lift-value">32</output> mm</span><input id="lift" data-command type="range" min="32" max="92" value="32" disabled class="range range-sm"></label></section>
         </div>
         </div>
+      <section class="panel inner-panel card bg-base-100 face-search" data-needs-robot><div class="section-head flex flex-wrap gap-4">
+<div><h2>Chercher un visage</h2></div>
+<span id="face-count" class="badge badge-soft badge-success">Aucun visage</span>
+</div>
+<p class="description">La tête suit les visages en hauteur. La recherche déplace aussi <span data-robot-name>Cozmo</span>.</p>
+<div class="feature-actions flex flex-wrap gap-2">
+<button id="vision" data-command disabled class="btn">Activer la détection</button><button id="autonomy" data-command disabled class="btn">Suivre le visage</button><button id="search" data-command disabled class="btn">Rechercher</button>
+</div>
+<p id="tracking-status" class="inline-status" role="status">Active d’abord la détection.</p>
+<p id="gaze-status" class="inline-status" role="status">Il regarde : aucune cible signalée.</p>
+<p class="note">Pour la recherche, pose <span data-robot-name>Cozmo</span> au sol, dans un espace dégagé et loin des escaliers. Durée maximale : 45 secondes.</p>
+</section>
       </section>
-      <section class="view" id="view-cubes" data-view-panel="cubes" hidden>
+      <section class="view" id="view-jeux" data-view-panel="jeux" hidden>
         <div class="view-heading"><div>
-<h1>Les cubes<span>.</span>
+<h1>Les jeux<span>.</span>
 </h1>
-<p>Connecte un cube et donne-lui de la couleur.</p>
 </div></div>
-        <section class="offline-card" data-offline-only><h2>Les cubes attendent Cozmo</h2><p>Connecte Cozmo, puis tapote un cube pour le réveiller : vous pourrez jouer à Feu vert et changer ses couleurs.</p></section>
-        <section class="panel inner-panel card bg-base-100" data-needs-robot><div class="section-head flex gap-4">
-<div><h2>Cubes et objets</h2></div>
-<span class="badge badge-soft badge-success">Bluetooth</span>
-</div>
-<p id="cube-summary" class="description">Tapote un cube pour le réveiller et le détecter.</p>
-<div id="cube-controls" class="cube-controls"></div>
-<details class="disclosure collapse collapse-arrow" data-advanced><summary class="collapse-title">Détails de détection</summary><div class="collapse-content">
-<p id="objects" class="description">Aucun objet détecté.</p>
-<p class="note">Tapote un cube pour le réveiller. Sur ce robot, connecter un autre cube remplace la connexion en cours.</p>
-</div></details></section>
-        <section id="cube-bench" class="panel inner-panel card bg-base-100 cube-bench" aria-labelledby="bench-title" data-advanced>
-          <div class="section-head flex gap-4"><div>
-<h2 id="bench-title">Banc de mesure des cubes</h2>
-<p class="description">Pour l’étape 0 de la feuille de route : enregistre tout ce que les cubes envoient par radio pendant un geste, essai par essai. Choisis le geste, démarre, fais le geste, puis arrête.</p>
-</div></div>
-          <div class="bench-form">
-<label class="field" for="bench-gesture">Geste de l’essai<select id="bench-gesture" class="select"></select></label>
-<label class="field" for="bench-person">Personne <small>(facultatif, ex. A ou B)</small><input id="bench-person" class="input" maxlength="40" autocomplete="off"></label>
-<label class="field" for="bench-note">Note <small>(facultatif, ex. éclairage)</small><input id="bench-note" class="input" maxlength="40" autocomplete="off"></label>
-</div>
-          <label class="media-toggle"><input id="bench-accel" type="checkbox" class="checkbox checkbox-sm" checked> Recevoir l’accéléromètre brut <small>(environ 33 mesures par seconde et par cube, seulement pendant l’essai)</small></label>
-          <div class="feature-actions flex flex-wrap gap-2">
-<button id="bench-start" class="btn btn-primary" disabled>Démarrer l’essai</button><button id="bench-stop" class="btn btn-primary" disabled hidden>Arrêter l’essai</button>
-</div>
-          <p id="bench-status" class="inline-status" role="status" aria-live="polite">Connecte Cozmo et un cube pour mesurer.</p>
-          <div class="bench-table-wrap"><table class="bench-table" aria-label="Messages reçus">
-<thead><tr><th scope="col">Message</th><th scope="col">Essai</th><th scope="col">Débit</th><th scope="col">Séance</th></tr></thead>
-<tbody id="bench-counts"></tbody>
-</table></div>
-          <details class="disclosure collapse collapse-arrow" id="bench-trials-details"><summary class="collapse-title" id="bench-trials-title">Essais de la séance</summary><div class="collapse-content">
-<p id="bench-session" class="description">Aucun essai pour l’instant.</p>
-<ol id="bench-trials" class="event-list bench-trials"></ol>
-</div></details>
-          <div class="feature-actions flex flex-wrap gap-2">
-<button id="bench-export" class="btn" disabled>Exporter la séance (JSON)</button><button id="bench-reject" class="btn btn-ghost" disabled>Écarter le dernier essai</button><button id="bench-new" class="btn btn-ghost" disabled>Nouvelle séance</button>
-</div>
-          <p class="note">Rien n’est enregistré hors des essais, et le compagnon se comporte comme d’habitude. Chaque essai terminé est gardé sur cet ordinateur, dans le dossier <code>cozmo-console/bancs</code> de tes données ; le bouton Arrêt et une déconnexion terminent l’essai en cours. Analyse : <code>python -m cozmonaute.banc_analyse</code> et le fichier exporté.</p>
-        </section>
-        <section class="panel inner-panel cube-game card bg-base-100" aria-labelledby="game-title" data-needs-robot>
-          <div class="section-head flex gap-4"><div>
-<h2 id="game-title">Feu vert</h2>
-<p class="description">Six essais : attends le vert, puis tapote le cube. Bleu : patiente. Rouge : trop tôt ou trop tard.</p>
-</div></div>
-          <label class="field" for="game-cube">Cube de la partie</label><select id="game-cube" disabled class="select"><option value="">Connecte un cube pour jouer</option></select>
-          <p id="game-status" class="game-signal" role="status" aria-live="polite">Connecte un cube pour jouer.</p>
-          <p id="game-score" class="game-score">0 / 6 réussis</p>
-          <p id="game-prerequisite" class="note">Connecte Cozmo puis un cube pour jouer.</p>
-          <div class="feature-actions flex flex-wrap gap-2">
-<button id="game-start" class="btn btn-primary" disabled>Démarrer la partie</button><button id="game-stop" disabled class="btn">Arrêter la partie</button>
-</div>
-          <p class="note" data-advanced>Ce jeu ne commande aucun déplacement. Le signal du cube fait foi ; les temps affichés sont indicatifs. Le bouton Arrêt interrompt aussi le jeu.</p>
-        <details class="disclosure collapse collapse-arrow" id="game-options"><summary class="collapse-title">Difficulté et progression</summary><div class="collapse-content">
-<label class="field" for="game-level">Difficulté</label><select id="game-level" class="select"><option value="auto">Automatique</option></select>
-          <p id="game-level-note" class="note">En automatique, deux parties réussies rapprochent le délai ; deux parties difficiles le prolongent.</p>
-          <p id="game-progress" class="description">Aucune partie terminée.</p>
-          <p id="game-storage" class="note">Progression locale sur cet ordinateur.</p>
-          <details class="disclosure collapse collapse-arrow"><summary class="collapse-title">Mes dernières parties</summary><div class="collapse-content"><ol id="game-history" class="event-list"><li>Aucune partie terminée.</li></ol></div></details>
-          </div></details><details class="disclosure collapse collapse-arrow" id="game-result-details"><summary class="collapse-title">Voir les essais</summary><div class="collapse-content">
-<ol id="game-results" class="game-results" aria-label="Résultats des essais"></ol>
-          </div></details></section>
-        <section class="panel inner-panel card bg-base-100" data-needs-robot><div class="section-head flex gap-4"><div><h2>Lumières de Cozmo</h2></div></div>
-<div class="swatches">
-<button data-color="red" aria-label="Rouge" title="Rouge" disabled class="btn"></button><button data-color="green" aria-label="Vert" title="Vert" disabled class="btn"></button><button data-color="blue" aria-label="Bleu" title="Bleu" disabled class="btn"></button><button data-color="white" aria-label="Blanc" title="Blanc" disabled class="btn"></button><button data-color="off" class="btn off" disabled>Éteindre</button>
-</div></section>
-      </section>
+        <div id="game-list" data-needs-robot>
+        <div class="game-grid" role="group" aria-label="Choisis un jeu">
+          <button type="button" class="btn game-choice" data-game="feu_vert"><span class="game-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/></svg></span><strong>Feu vert</strong><span>Tapote dès que le cube passe au vert.</span><small>1 cube</small></button>
+          <button type="button" class="btn game-choice" data-game="memoire_cubes"><span class="game-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><strong>Mémoire</strong><span>Rejoue la suite de lumières.</span><small>3 cubes</small></button>
+        </div>
+        <p id="game-list-note" class="note"><span data-robot-name>Cozmo</span> prépare les cubes tout seul.</p>
+        </div>
+        <div id="game-screen" data-needs-robot hidden>
+          <button id="game-back" type="button" class="btn btn-ghost">‹ Jeux</button>
+          <section class="panel inner-panel cube-game card bg-base-100" id="game-stage" data-needs-robot aria-labelledby="game-title">
+            <h2 id="game-title">Feu vert</h2>
+            <span id="game-end-face" class="robot-face" aria-hidden="true" hidden><span class="eyes" data-state="happy"><span class="eye"></span><span class="eye"></span></span></span>
+            <div id="game-used-cubes" class="game-used-cubes" aria-label="Cubes utilisés"></div>
+            <p id="game-score" class="game-score"></p>
+            <ol id="game-results" class="game-results" aria-label="Résultats des essais"></ol>
+            <div class="game-summary">
+            <p id="game-status" class="game-signal" role="status" aria-live="polite"></p>
+            <p id="game-light-error" class="note" role="status"></p>
+            <p id="game-record" class="note"></p>
+            <div class="game-actions">
+              <button id="game-start" type="button" class="btn btn-primary game-play" disabled>Rejouer</button>
+              <button id="game-change" type="button" class="btn btn-ghost" hidden>Changer de jeu</button>
+              <a id="game-check-cubes" class="btn btn-ghost" href="/settings#cubes" data-view-link="settings" data-settings-target="cubes" hidden>Vérifier les cubes</a>
+            </div>
+            </div>
+            <p id="game-rules" class="note">Attends le vert, puis tapote le cube.</p>
+          </section>
+        </div>
+        <section class="offline-card" data-offline-only><h2>Les jeux attendent <span data-robot-name>Cozmo</span></h2><p>Connecte <span data-robot-name>Cozmo</span> pour jouer ensemble.</p></section>
+
+</section>
       <section class="view" id="view-studio" data-view-panel="studio" hidden>
-        <div class="view-heading"><div>
-<h1>Le studio<span>.</span>
-</h1>
-<p>Fais parler Cozmo ou lance une animation.</p>
-</div></div>
-        <p class="offline-banner" data-offline-only>Tu peux parcourir les animations et préparer une demande. Connecte Cozmo pour les jouer.</p>
-        <div class="studio-basics">
-<section class="panel inner-panel card bg-base-100"><div class="section-head flex gap-4"><div><h2>Faire parler Cozmo</h2></div></div>
-<div class="speech-fields"><label class="field">Texte à dire<input id="speech-text" maxlength="140" placeholder="Bonjour !" class="input"></label><label class="field">Voix<select id="voice-variant" data-command disabled class="select"><option value="fr">Française</option>
-<option value="fr+m3">Grave</option>
-<option value="fr+f3">Aiguë</option>
-<option value="fr+croak">Rauque</option></select></label></div><button id="speak" class="btn btn-primary" data-command disabled>Dire le texte</button><p class="note" id="speech-help">Vérification de la voix de texte…</p>
-<details class="disclosure collapse collapse-arrow" id="voice-options"><summary class="collapse-title">Réglages de la voix</summary><div class="collapse-content">
-<label class="slider">Volume du haut-parleur <span><output id="volume-value">Non réglé</output></span><input id="volume" data-command type="range" min="0" max="100" value="25" disabled class="range range-sm"></label><p class="note">Dernière valeur envoyée ; le volume actuel du robot ne peut pas être lu.</p>
-<p class="note">La parole utilise eSpeak NG sur cet ordinateur. Installe-le puis recharge la page pour activer le texte.</p>
-</div></details></section>
+        <div class="view-heading"><div><h1>Le studio<span>.</span></h1><p>Une idée, une expression, une création à rejouer.</p></div></div>
+        <p class="offline-banner" data-offline-only>Tu peux parcourir les expressions et préparer une demande. Connecte <span data-robot-name>Cozmo</span> pour les jouer.</p>
+        <div class="studio-tabs" role="tablist" aria-label="Studio">
+          <button id="studio-tab-ask" type="button" class="btn" role="tab" aria-selected="true" aria-controls="studio-panel-ask" data-studio-tab="ask">Demander</button>
+          <button id="studio-tab-expressions" type="button" class="btn" role="tab" aria-selected="false" aria-controls="studio-panel-expressions" tabindex="-1" data-studio-tab="expressions">Expressions</button>
+          <button id="studio-tab-creations" type="button" class="btn" role="tab" aria-selected="false" aria-controls="studio-panel-creations" tabindex="-1" data-studio-tab="creations">Créations</button>
+        </div>
+        <div id="studio-panel-ask" role="tabpanel" aria-labelledby="studio-tab-ask">
+          <p id="llm-availability" class="note" role="status">Recherche de l’assistant…</p>
+          <div class="studio-request-layout" id="studio-request-layout">
+            <form id="studio-request-form" class="panel card bg-base-100 language-studio" hidden>
+              <label class="field studio-prompt" for="studio-request">Que doit faire <span data-robot-name>Cozmo</span> ?</label>
+              <textarea id="studio-request" class="textarea" rows="4" maxlength="2000" required placeholder="Dis bonjour, puis cherche un visage…" aria-describedby="studio-request-help"></textarea>
+              <div class="studio-examples" role="group" aria-label="Exemples de demandes">
+                <button type="button" class="btn btn-ghost" data-studio-example="Joue l’expression Bonjour, lève la tête et dis Coucou !">Un petit bonjour</button>
+                <button type="button" class="btn btn-ghost" data-studio-example="Fais une petite danse joyeuse avec la tête, les bras et les lumières.">Danse joyeuse</button>
+                <button type="button" class="btn btn-ghost" data-studio-example="Cherche mon visage pendant huit secondes, puis joue un son de bonjour.">Cherche-moi</button>
+              </div>
+              <button id="studio-run" type="submit" class="btn btn-primary" disabled>Proposer les étapes</button>
+              <p id="studio-request-help" class="note">Au sol, dans un espace dégagé et sous surveillance. Une recherche de visage active la caméra ; les images restent sur cet ordinateur.</p>
+            </form>
+            <div class="studio-proposal-area">
+              <p id="studio-plan-empty" class="studio-plan-empty">Rien ne bouge avant « Lancer ».</p>
+              <section id="studio-plan" class="panel card bg-base-100" aria-labelledby="studio-plan-name" hidden>
+                <h2 id="studio-plan-name" tabindex="-1"></h2><ol id="studio-plan-steps" class="studio-plan-steps"></ol>
+                <div class="studio-plan-actions"><button id="studio-launch" type="button" class="btn btn-primary" disabled>Lancer</button><button id="studio-save" type="button" class="btn">Enregistrer dans mes créations</button><button id="studio-change" type="button" class="btn btn-ghost">Changer ma demande</button></div>
+                <p class="note">Déplacements courts et lents, distance et angle non garantis. Attentes limitées ; un visage non trouvé interrompt la suite. Aucune image caméra n’est transmise à l’assistant. Arrêt annule aussi l’analyse.</p>
+              </section>
+            </div>
+          </div>
+          <button id="studio-stop" type="button" class="btn" hidden>Annuler la demande ou la séquence</button>
+          <p id="studio-message" class="inline-status" role="status" aria-live="polite"></p>
+        </div>
+        <div id="studio-panel-expressions" role="tabpanel" aria-labelledby="studio-tab-expressions" hidden>
         <section class="panel inner-panel card bg-base-100 media-browser" aria-labelledby="media-title"><div class="section-head flex gap-4"><div><h2 id="media-title">Expressions et sons</h2><p class="description">Clique sur une carte pour la jouer.</p></div>
 <div class="join media-tabs" role="tablist" aria-label="Type"><button type="button" class="btn btn-sm join-item btn-active" data-media-tab="animations" role="tab" aria-selected="true">Animations</button><button type="button" class="btn btn-sm join-item" data-media-tab="sounds" role="tab" aria-selected="false">Sons</button></div></div>
 <div class="media-filters"><label class="media-search"><span class="sr-only">Rechercher</span><input id="media-search" type="search" class="input input-sm" placeholder="Rechercher : joyeux, cube, réveil…" autocomplete="off"></label>
 <label class="media-toggle" id="media-motion-field"><input id="media-motion" type="checkbox" class="checkbox checkbox-sm"> Autoriser les roues <small>(au sol, sous surveillance)</small></label></div>
+<div class="section-head"><h3 id="media-list-title">Favoris</h3><button id="media-all" class="btn btn-ghost" type="button">Tout voir</button></div>
 <div id="media-groups" class="media-chips" role="group" aria-label="Catégories"></div>
 <p id="media-count" class="note media-count">Chargement…</p>
 <ul id="media-list" class="media-grid"></ul>
 <button id="media-more" type="button" class="btn btn-sm media-more" hidden>Afficher plus</button>
 <p id="media-status" class="inline-status" aria-live="polite"></p></section>
-      </div>
-<section class="panel inner-panel language-studio card bg-base-100" aria-labelledby="studio-request-title">
-  <div class="section-head flex gap-4"><div><h2 id="studio-request-title">À toi de lui demander</h2>
-  <p class="description">Décris ce que Cozmo doit faire, il enchaîne les actions.</p></div></div>
-  <p id="llm-availability" class="note" role="status">Recherche d’un moteur LLM sur cet ordinateur…</p>
-  <form id="studio-request-form" hidden>
-    <label class="field" for="studio-request">Ta demande</label>
-    <textarea id="studio-request" class="textarea" rows="3" maxlength="2000" required placeholder="Avance, tourne à gauche, cherche un visage et dis « Coucou ça va ? »" aria-describedby="studio-request-help"></textarea>
-    <p id="studio-request-help" class="note">Au sol, dans un espace dégagé et sous surveillance. Une recherche de visage active la caméra ; les images restent sur cet ordinateur.</p>
-    <label class="field" id="studio-cube-field" hidden>Cube de la séquence<select id="studio-cube" class="select"><option value="">Sans cube</option></select></label>
-    <div class="feature-actions flex flex-wrap gap-2"><button id="studio-run" type="submit" class="btn btn-primary" disabled>Exécuter la demande</button><button id="studio-stop" type="button" class="btn" hidden>Arrêter</button></div>
-  </form>
-  <p id="studio-message" class="inline-status" role="status" aria-live="polite"></p>
-  <div id="studio-plan" hidden><h3 id="studio-plan-name"></h3><ol id="studio-plan-steps" class="studio-plan-steps"></ol></div>
-  <p id="studio-run-status" class="inline-status" role="status" aria-live="polite"></p>
-  <a href="/settings#llm" data-view-link="settings" data-settings-target="llm" class="btn btn-ghost btn-sm">Configurer le moteur dans Réglages</a>
 
-</section>
-        </section>
+        </div>
+        <div id="studio-panel-creations" role="tabpanel" aria-labelledby="studio-tab-creations" hidden>
+          <div class="section-head"><h2>Mes créations</h2><button id="studio-import" type="button" class="btn">Importer un fichier .json</button><input id="studio-import-file" type="file" accept=".json,application/json" hidden></div>
+          <p class="note">Les séquences enregistrées depuis l’assistant, prêtes à rejouer. Un import ne lance rien.</p>
+          <ul id="studio-creations" class="studio-creations"></ul>
+          <p id="studio-creations-message" class="inline-status" role="status" aria-live="polite"></p>
+        </div>
+        <p id="studio-run-status" class="inline-status" role="status" aria-live="polite"></p>
+      </section>
       <section class="view settings-view" id="view-settings" data-view-panel="settings" hidden>
-        <div class="view-heading"><div><h1>Les réglages<span>.</span></h1><p>Connexion, voix, moteur LLM, mémoire et informations techniques de Cozmo.</p></div></div>
+        <div class="view-heading"><div><h1>Les réglages<span>.</span></h1><p>Connexion, voix, moteur LLM, mémoire et informations techniques de <span data-robot-name>Cozmo</span>.</p></div></div>
         <div class="settings-tabs" role="tablist" aria-label="Sections des réglages">
           <button id="settings-tab-connection" type="button" class="btn settings-tab" role="tab" aria-selected="true" aria-controls="settings-panel-connection" tabindex="0" data-settings-tab="connection">Connexion</button>
           <button id="settings-tab-voice" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-voice" tabindex="-1" data-settings-tab="voice">Voix</button>
           <button id="settings-tab-llm" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-llm" tabindex="-1" data-settings-tab="llm">Moteur LLM</button>
           <button id="settings-tab-memory" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-memory" tabindex="-1" data-settings-tab="memory">Mémoire</button>
+          <button id="settings-tab-meeting" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-meeting" tabindex="-1" data-settings-tab="meeting">Rencontre</button>
           <button id="settings-tab-robot" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-robot" tabindex="-1" data-settings-tab="robot">Informations</button>
+          <button id="settings-tab-games" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-games" tabindex="-1" data-settings-tab="games">Jeux</button>
+          <button id="settings-tab-cubes" type="button" class="btn settings-tab" role="tab" aria-selected="false" aria-controls="settings-panel-cubes" tabindex="-1" data-settings-tab="cubes">Cubes</button>
+        </div>
+        <div id="settings-panel-games" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-games" data-settings-panel="games" hidden>
+        <details class="disclosure collapse collapse-arrow" id="game-options" open><summary class="collapse-title">Difficulté et progression</summary><div class="collapse-content">
+<label class="field" for="game-level">Difficulté</label><select id="game-level" class="select"><option value="auto">Automatique</option></select>
+          <p id="game-level-note" class="note">En automatique, deux parties réussies rapprochent le délai ; deux parties difficiles le prolongent.</p>
+          <p id="game-progress" class="description">Aucune partie terminée.</p>
+          <p id="game-storage" class="note">Progression locale sur cet ordinateur.</p>
+          <details class="disclosure collapse collapse-arrow"><summary class="collapse-title">Mes dernières parties</summary><div class="collapse-content"><ol id="game-history" class="event-list"><li>Aucune partie terminée.</li></ol></div></details>
+          </div></details>
+        </div>
+        <div id="settings-panel-cubes" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-cubes" data-settings-panel="cubes" hidden>
+        <details class="disclosure collapse collapse-arrow" id="cube-settings" data-needs-robot open><summary class="collapse-title">Réglages des cubes</summary><div class="collapse-content">
+          <p id="cube-summary" class="description"></p>
+          <div id="cube-controls" class="cube-controls"></div>
+          <button id="game-diagnose" type="button" class="btn">Diagnostiquer les trois cubes</button>
+          <p id="game-cubes-diagnostic" role="status"></p>
+          <h3>Lumières de <span data-robot-name>Cozmo</span></h3><div class="swatches">
+            <button data-color="red" aria-label="Rouge" title="Rouge" disabled class="btn"></button><button data-color="green" aria-label="Vert" title="Vert" disabled class="btn"></button><button data-color="blue" aria-label="Bleu" title="Bleu" disabled class="btn"></button><button data-color="white" aria-label="Blanc" title="Blanc" disabled class="btn"></button><button data-color="off" class="btn off" disabled>Éteindre</button>
+          </div>
+        </div></details>
         </div>
         <div id="settings-panel-connection" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-connection" data-settings-panel="connection">
         <section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-robot-title">
@@ -296,21 +340,24 @@
             <button id="wifi-refresh" type="button" class="btn btn-ghost btn-sm">Actualiser les réseaux</button>
             <p id="wifi-networks-status" class="note" role="status" aria-live="polite">Recherche des réseaux Cozmo visibles depuis cet ordinateur…</p>
             <label class="field" for="wifi-password">Mot de passe Wi-Fi<input id="wifi-password" class="input" type="password" maxlength="64" autocomplete="new-password" aria-describedby="wifi-password-help"></label>
-            <p id="wifi-password-help" class="note">Le mot de passe apparaît sur l’écran de Cozmo. Laisse ce champ vide pour conserver celui enregistré pour ce réseau.</p>
+            <p id="wifi-password-help" class="note">Le mot de passe apparaît sur l’écran de <span data-robot-name>Cozmo</span>. Laisse ce champ vide pour conserver celui enregistré pour ce réseau.</p>
             <label class="media-toggle"><input id="wifi-clear-password" type="checkbox" class="checkbox checkbox-sm"> Effacer le mot de passe enregistré</label>
             <div class="feature-actions flex flex-wrap gap-2"><button id="connection-save" type="submit" class="btn btn-primary" disabled>Enregistrer la connexion</button></div>
           </form>
           <p id="connection-config-status" class="inline-status" role="status" aria-live="polite"></p>
           <div class="wifi-activation">
-            <h3>Rejoindre le Wi-Fi de Cozmo</h3>
+            <h3>Rejoindre le Wi-Fi de <span data-robot-name>Cozmo</span></h3>
             <p id="wifi-help" class="note">Enregistrer les réglages ne change pas de réseau. Ce bouton connecte l’ordinateur au Wi-Fi du robot ; depuis un téléphone, l’accès à la console peut être interrompu.</p>
             <button id="wifi-connect" type="button" class="btn" disabled>Se connecter au Wi-Fi</button>
             <p id="wifi-status" class="inline-status" role="status" aria-live="polite"></p>
           </div>
         </section>
+        <div class="settings-disconnect"><button id="disconnect" hidden class="btn btn-ghost">Déconnecter <span data-robot-name>Cozmo</span></button></div>
         </div>
         <div id="settings-panel-voice" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-voice" data-settings-panel="voice" hidden>
-<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-voice-title"><h2 id="settings-voice-title">Voix de Cozmo</h2>
+<label class="slider" for="volume">Volume du haut-parleur <span><output id="volume-value">Non réglé</output></span><input id="volume" data-command type="range" min="0" max="100" value="25" disabled class="range range-sm"></label><p class="note">Dernière valeur envoyée ; le volume actuel du robot ne peut pas être lu.</p>
+
+<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-voice-title"><h2 id="settings-voice-title">Voix de <span data-robot-name>Cozmo</span></h2>
 <p class="description">eSpeak NG est léger et déjà installé sur beaucoup de systèmes. Piper donne une voix plus naturelle : les voix se téléchargent une fois, puis fonctionnent sans connexion.</p>
   <form id="voice-form">
     <label class="field">Moteur<select id="voice-engine" class="select"><option value="espeak">eSpeak NG</option><option value="piper">Piper</option></select></label>
@@ -321,7 +368,7 @@
       <label class="field">Voix Piper<select id="voice-piper" class="select"></select></label>
       <label class="field">Hauteur et timbre<select id="voice-preset" class="select"></select></label>
     </div>
-    <div class="feature-actions flex flex-wrap gap-2"><button id="voice-test" type="button" class="btn" disabled>Écouter sur Cozmo</button></div>
+    <div class="feature-actions flex flex-wrap gap-2"><button id="voice-test" type="button" class="btn" disabled>Écouter sur <span data-robot-name>Cozmo</span></button></div>
   </form>
   <p id="voice-status" class="inline-status" role="status" aria-live="polite"></p>
   <div id="voice-download" hidden>
@@ -351,22 +398,21 @@
 </section>
         </div>
         <div id="settings-panel-memory" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-memory" data-settings-panel="memory" hidden>
-<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-memory-title"><h2 id="settings-memory-title">Mémoire de Cozmo</h2>
-<p class="description">Ce que Cozmo vit reste sur cet ordinateur, dans un fichier par robot : contacts, visites, parties, cubes pris hors de sa vue. Un assistant branché sur le serveur MCP <code>cozmonaute-memoire</code> peut la lire, jamais l’écrire.</p>
+<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-memory-title"><h2 id="settings-memory-title">Mémoire et vie privée</h2><a class="btn btn-ghost" href="/#journal" data-view-link="journal">Ouvrir son journal ›</a>
+<p class="description">Ses souvenirs restent sur cet ordinateur, dans un fichier par robot. Un assistant autorisé peut les lire, jamais les modifier.</p>
   <p id="memory-status" class="note" role="status"></p>
-  <h3>Souvenirs récents</h3>
-  <ul id="memory-list" class="memory-list" hidden></ul>
   <h3 class="memory-section">Son nom</h3>
   <p id="memory-born" class="note"></p>
-  <div class="life-invite-row"><label class="field">Nom de Cozmo<input id="memory-name" maxlength="24" placeholder="Pixel, Bip, Nougat…" class="input" autocomplete="off" disabled></label><button id="memory-name-save" type="button" class="btn" disabled>Enregistrer le nom</button></div>
+  <div class="life-invite-row"><label class="field">Son nom<input id="memory-name" maxlength="24" placeholder="Pixel, Bip, Nougat…" class="input" autocomplete="off" disabled></label><button id="memory-name-save" type="button" class="btn" disabled>Enregistrer le nom</button></div>
   <p id="memory-name-status" class="inline-status" role="status" aria-live="polite"></p>
-  <h3 class="memory-section">Journal de vie</h3>
-  <p id="memory-milestones-empty" class="note">Sa naissance, son premier visage, les personnes rencontrées s’inscrivent ici.</p>
-  <ul id="memory-milestones" class="memory-list" hidden></ul>
+  <h3 class="memory-section">Vacances</h3>
+  <p class="note" id="memory-holidays-help">Pendant les vacances, le temps ne compte pas : son âge et ses besoins restent en pause. Au retour, il reprend tranquillement, sans reproche.</p>
+  <label class="media-toggle"><input id="memory-holidays" type="checkbox" class="checkbox checkbox-sm" aria-describedby="memory-holidays-help" disabled> Activer les vacances</label>
+  <p id="memory-holidays-status" class="inline-status" role="status" aria-live="polite"></p>
   <h3 class="memory-section">Assistant</h3>
   <label class="media-toggle"><input id="memory-share-names" type="checkbox" class="checkbox checkbox-sm" disabled> Partager les noms avec l’assistant <small>(sinon il ne voit que « personne 1 », « personne 2 »…)</small></label>
   <h3 class="memory-section">Effacer</h3>
-  <p class="note">Effacer les visages enregistrés efface aussi tout ce que Cozmo sait de ces personnes.</p>
+  <p class="note">Effacer les visages enregistrés efface aussi tout ce qu’il sait de ces personnes.</p>
   <div class="memory-erase">
     <label class="field">Une personne<select id="memory-person" class="select" disabled></select></label>
     <button id="memory-erase-person" type="button" class="btn" disabled>Oublier cette personne</button>
@@ -377,12 +423,44 @@
   <p id="memory-erase-status" class="inline-status" role="status" aria-live="polite"></p>
 </section>
         </div>
+        <div id="settings-panel-meeting" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-meeting" data-settings-panel="meeting" hidden>
+<section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-meeting-title">
+  <h2 id="settings-meeting-title">Rencontrer un autre Cozmo</h2>
+  <p class="description">Exploratoire : chaque robot garde son Cozmonaute. Relie les deux ordinateurs par un réseau local distinct de leur connexion au robot. Les rencontres sont désactivées par défaut.</p>
+  <p class="note" id="meeting-privacy">Seuls des messages d’appairage, de présence (alias générique « Cozmo », stade, humeur neutre), de visibilité déclarée et de salut sont échangés avec le pair choisi. Aucun prénom, nom personnalisé, visage, image ou souvenir personnel. Un compteur de familiarité reste sur cet ordinateur.</p>
+  <form id="meeting-config-form" aria-describedby="meeting-privacy">
+    <div class="memory-erase">
+      <label class="field">Interface locale (adresse IPv4)<input id="meeting-interface" class="input" placeholder="192.0.2.10" autocomplete="off" required disabled></label>
+      <label class="field">Port local<input id="meeting-port" class="input" type="number" min="1" max="65535" value="41060" required disabled></label>
+      <label class="field">Adresse IPv4 de l’autre Cozmonaute<input id="meeting-peer" class="input" placeholder="192.0.2.10" autocomplete="off" required disabled></label>
+      <label class="field">Port de l’autre Cozmonaute<input id="meeting-peer-port" class="input" type="number" min="1" max="65535" value="41061" required disabled></label>
+    </div>
+    <p class="note">Choisis l’adresse exacte de l’interface réseau locale de cet ordinateur, puis celle du pair. Sur l’autre écran, inverse les adresses et les ports. Aucune découverte automatique.</p>
+    <div class="feature-actions flex flex-wrap gap-2">
+      <button id="meeting-enable" class="btn" type="submit" disabled>Activer et lancer l’appairage</button>
+      <button id="meeting-disable" class="btn" type="button" disabled>Désactiver les rencontres</button>
+    </div>
+  </form>
+  <p id="meeting-status" class="inline-status" role="status" aria-live="polite">Rencontres désactivées.</p>
+  <h3 class="memory-section">Comparer les deux écrans</h3>
+  <p class="note">Vérifie que le même code apparaît des deux côtés, puis recopie-le et confirme sur chaque écran. S’ils diffèrent, désactive les rencontres et recommence.</p>
+  <p>Code de comparaison : <strong id="meeting-code">—</strong></p>
+  <form id="meeting-pair-form" class="life-invite-row">
+    <label class="field">Code vérifié sur l’autre écran<input id="meeting-code-entry" class="input" autocomplete="off" maxlength="32" required disabled></label>
+    <button id="meeting-pair" class="btn" type="submit" disabled>Confirmer le code comparé</button>
+  </form>
+  <h3 class="memory-section">Sur la même table</h3>
+  <p class="note">Après appairage, clique des deux côtés lorsque les robots se font face. C’est ta déclaration, pas une détection visuelle. Le salut reste sur place et soumis aux protections. Arrêt ou déconnexion ferme la rencontre ; un nouvel appairage est nécessaire.</p>
+  <button id="meeting-seen" class="btn" type="button" disabled>Je vois l’autre Cozmo</button>
+  <p id="meeting-feedback" class="inline-status" role="status" aria-live="polite"></p>
+</section>
+        </div>
         <div id="settings-panel-robot" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-robot" data-settings-panel="robot" hidden>
       <section class="telemetry panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-info-title"><div class="section-head flex gap-4">
 <div><h2 id="settings-info-title">Informations robot</h2></div>
 <span id="firmware" class="subtle">Firmware —</span>
 </div>
-        <p id="robot-info-status" class="description" role="status">Connecte Cozmo pour recevoir ses informations.</p>
+        <p id="robot-info-status" class="description" role="status">Connecte <span data-robot-name>Cozmo</span> pour recevoir ses informations.</p>
         <div class="metrics">
 <div>
 <span>Batterie</span><strong id="battery">— <small>V</small></strong>
@@ -413,15 +491,13 @@
         </div></details>
       </section>
         <section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-interface-title">
-          <h2 id="settings-interface-title">Options d’affichage</h2>
-          <p class="description">Le mode avancé affiche les détails radio des cubes et les notes techniques supplémentaires. Ce choix reste enregistré dans ce navigateur.</p>
-          <button id="mode-toggle" type="button" class="btn mode-toggle" aria-pressed="false">Mode avancé</button>
+          <h2 id="settings-interface-title">Options d’affichage</h2><div class="display-theme"><span>Thème</span><button id="theme-toggle" type="button" class="btn btn-ghost theme-toggle"></button></div>
         </section>
         </div>
       </section>
     </div>
   </div>
-  <footer><span>Fait pour explorer avec Cozmo <button id="install-app" type="button" class="btn btn-sm install-app" hidden>Installer l’appli</button></span><span>Projet non officiel, non affilié à Anki ni à Digital Dream Labs ; Cozmo est une marque de son propriétaire. Les jeux originaux et la synthèse vocale originale restent en développement.</span></footer>
+  <footer class="app-footer"><p>Compagnon pour Cozmo · Projet non officiel</p><details class="footer-legal"><summary>À propos et mentions légales</summary><p>Projet non affilié à Anki ni à Digital Dream Labs. Cozmo est une marque de son propriétaire. Les jeux et la voix d’origine restent en développement.</p></details><button id="install-app" type="button" class="btn btn-sm install-app" hidden>Installer l’appli</button></footer>
 </main>
 </body>
 </html>

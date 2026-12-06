@@ -76,6 +76,6 @@ figés jusqu'au retour.
 
 ### VIE-13 — Découvrir son corps
 Dans des moments calmes des premiers jours, Cozmo doit essayer de petits mouvements de tête et de bras et en observer
-l'effet (caméra, accéléromètre) ; les essais de roues n'arrivent qu'avec l'apprentissage moteur (étape 7).
+l’effet dans la télémétrie ; les essais corporels autonomes ne commandent que la tête et le bras.
 - Cas : H1 · Priorité : P3 · Vérification : T, R
 - Faisabilité : F ([cubes](../faisabilite/cubes.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)

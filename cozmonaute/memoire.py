@@ -15,7 +15,7 @@ import threading
 import time
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 4
 MAX_DATA_BYTES = 4096
 MAX_SUBJECT = 100
 MAX_TEXT = 500
@@ -26,7 +26,7 @@ MAX_EVENTS = 50000
 
 # Closed list of the events worth remembering, with their importance (0 to 1).
 EVENT_TYPES = {
-    'objet_deplace_hors_vue': .5, 'cube_retrouve': .4, 'cube_perdu': .5, 'jeu_fini': .6,
+    'objet_deplace_hors_vue': .5, 'cube_retrouve': .4, 'cube_perdu': .5, 'jeu_fini': .6, 'jeu_solo': .4,
     'visage_vu': .3, 'personne_partie': .2, 'touche': .2, 'souleve': .3, 'retourne': .4,
     'retour_chargeur': .3, 'humeur': .2, 'naissance': 1., 'anniversaire': .9, 'stade': .9,
     'competence': .8, 'personne_connue': .8, 'retrouvailles': .7,
@@ -34,7 +34,7 @@ EVENT_TYPES = {
 # How each event reads, for the interface and the assistant.
 EVENT_LABELS = {
     'objet_deplace_hors_vue': 'cube déplacé hors de ma vue', 'cube_retrouve': 'cube retrouvé',
-    'cube_perdu': 'cube introuvable', 'jeu_fini': 'partie terminée', 'visage_vu': 'visage vu',
+    'cube_perdu': 'cube introuvable', 'jeu_fini': 'partie terminée', 'jeu_solo': 'jeu en solo terminé', 'visage_vu': 'visage vu',
     'personne_partie': 'personne partie', 'touche': 'touché', 'souleve': 'soulevé', 'retourne': 'retourné',
     'retour_chargeur': 'retour au chargeur', 'humeur': 'humeur', 'naissance': 'naissance',
     'anniversaire': 'anniversaire', 'stade': 'nouveau stade', 'competence': 'nouvelle compétence',
@@ -45,9 +45,18 @@ PERSON_PREFIX = 'personne:'
 FACT_NATURES = ('observation', 'deduction', 'interpretation')
 FACT_SOURCES = ('robot', 'cozmonaute', 'personne', 'assistant')
 MILESTONE_TYPES = ('naissance', 'premier_visage', 'premier_cube', 'anniversaire', 'stade', 'competence', 'personne')
-LIFE_FIELDS = ('naissance_a', 'nom', 'stade', 'stade_depuis', 'vacances_depuis', 'heure_coucher')
+LIFE_FIELDS = ('naissance_a', 'nom', 'stade', 'stade_depuis', 'vacances_depuis', 'heure_coucher', 'vacances_cumul_s',
+               'oubli_avant', 'activite_vacances_cumul_s')
 ERASE_SCOPES = ('tout', 'personne', 'personnes', 'avant')
 
+_HAND_SCHEMA = """
+CREATE TABLE modeles_mains (
+    kind TEXT NOT NULL, label TEXT NOT NULL, owner TEXT NOT NULL, created_at TEXT NOT NULL,
+    action TEXT NOT NULL, landmarks TEXT NOT NULL, PRIMARY KEY (kind, label, owner));
+CREATE TABLE vocabulaire_couleurs (
+    owner TEXT PRIMARY KEY, created_at TEXT NOT NULL, statistiques TEXT NOT NULL);
+"""
+_BASE_TABLES = ('evenements', 'faits', 'etats', 'vie', 'jalons')
 _SCHEMA = """
 CREATE TABLE evenements (
     id INTEGER PRIMARY KEY, a TEXT NOT NULL, type TEXT NOT NULL, sujet TEXT,
@@ -60,13 +69,15 @@ CREATE TABLE faits (
     nature TEXT NOT NULL, source TEXT NOT NULL, confiance REAL NOT NULL,
     cree_a TEXT NOT NULL, confirme_a TEXT NOT NULL, preuves TEXT NOT NULL DEFAULT '[]', expire_a TEXT,
     UNIQUE (sujet, predicat));
-CREATE TABLE etats (nom TEXT PRIMARY KEY, valeur REAL NOT NULL, age REAL NOT NULL, enregistre_a TEXT NOT NULL);
+CREATE TABLE etats (nom TEXT PRIMARY KEY, valeur REAL NOT NULL, age REAL NOT NULL, enregistre_a TEXT NOT NULL,
+    donnees TEXT);
 CREATE TABLE vie (
     id INTEGER PRIMARY KEY CHECK (id = 1), naissance_a TEXT, nom TEXT, stade TEXT, stade_depuis TEXT,
-    vacances_depuis TEXT, heure_coucher TEXT);
+    vacances_depuis TEXT, heure_coucher TEXT, vacances_cumul_s REAL NOT NULL DEFAULT 0, oubli_avant TEXT,
+    activite_vacances_cumul_s REAL NOT NULL DEFAULT 0);
 CREATE TABLE jalons (id INTEGER PRIMARY KEY, a TEXT NOT NULL, type TEXT NOT NULL, sujet TEXT, texte TEXT NOT NULL);
-"""
-_TABLES = ('evenements', 'faits', 'etats', 'vie', 'jalons')
+""" + _HAND_SCHEMA
+_TABLES = _BASE_TABLES + ('modeles_mains', 'vocabulaire_couleurs')
 
 
 def default_root():
@@ -157,6 +168,9 @@ class Memoire:
         self._queue = None
         self._worker = None
         self._opening = 0
+        self._episodes_cache = None
+        self._reflection_cache = None
+        self._view_generation = 0
 
     # Opening and closing
 
@@ -178,6 +192,10 @@ class Memoire:
                 path = self.root / (robot + '.sqlite')
                 try:
                     db = self._connect(path)
+                except MigrationError as exc:
+                    self.state = 'closed'
+                    self.message = 'Migration de la mémoire impossible : {}'.format(exc)
+                    raise
                 except (sqlite3.DatabaseError, UnsupportedMemory) as exc:
                     aside = path.with_name('{}.invalide-{}.sqlite'.format(robot, int(self.clock())))
                     for suffix in ('', '-wal', '-shm'):
@@ -220,6 +238,36 @@ class Memoire:
                 if path != ':memory:':
                     db.execute('PRAGMA journal_mode = WAL')
                 db.executescript('BEGIN;' + _SCHEMA + 'PRAGMA user_version = {};COMMIT;'.format(SCHEMA_VERSION))
+            elif version in (1, 2, 3) and set(_BASE_TABLES) <= tables:
+                # Validate and back up before touching the user's known schema.
+                try:
+                    if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+                        raise sqlite3.DatabaseError('quick_check')
+                    backup_path = Path(path).with_suffix('.v{}.sqlite'.format(version))
+                    if not backup_path.exists():
+                        fd = os.open(backup_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+                        os.close(fd)
+                        try:
+                            with sqlite3.connect(str(backup_path)) as backup:
+                                db.backup(backup)
+                        except Exception:
+                            backup_path.unlink(missing_ok=True)
+                            raise
+                    db.execute('BEGIN IMMEDIATE')
+                    if version == 1:
+                        self._migrate_v1(db)
+                    if version <= 2:
+                        self._migrate_v2(db)
+                    self._migrate_v3(db)
+                    db.execute('COMMIT')
+                except Exception as exc:
+                    try:
+                        if db.in_transaction:
+                            db.execute('ROLLBACK')
+                    finally:
+                        # Even a failed rollback must not enter the invalid-file recovery path.
+                        # Closing this connection below also rolls back an unfinished transaction.
+                        raise MigrationError(str(exc)) from exc
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise UnsupportedMemory('version {}'.format(version))
             elif db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
@@ -232,6 +280,39 @@ class Memoire:
             db.close()
             raise
         return db
+
+    @staticmethod
+    def _migrate_v1(db):
+        db.execute('ALTER TABLE vie ADD COLUMN vacances_cumul_s REAL NOT NULL DEFAULT 0')
+        db.execute('ALTER TABLE etats ADD COLUMN donnees TEXT')
+        db.execute('PRAGMA user_version = 2')
+
+    @staticmethod
+    def _migrate_v2(db):
+        db.execute('ALTER TABLE vie ADD COLUMN oubli_avant TEXT')
+        db.execute('ALTER TABLE vie ADD COLUMN activite_vacances_cumul_s REAL NOT NULL DEFAULT 0')
+        # Legacy files have no reference counter: avoid subtracting holidays predating their last activity.
+        db.execute('UPDATE vie SET activite_vacances_cumul_s = vacances_cumul_s')
+        db.execute('PRAGMA user_version = 3')
+
+    @staticmethod
+    def _migrate_v3(db):
+        # executescript commits implicitly; keep the caller's transaction intact.
+        for statement in _HAND_SCHEMA.split(';'):
+            if statement.strip():
+                db.execute(statement)
+        db.execute('PRAGMA user_version = 4')
+
+    @staticmethod
+    def _note_activity(db, at):
+        """Save the holiday counter at the latest activity reference, before inserting its row."""
+        latest = Memoire._latest(db)
+        if latest is None or from_iso(at) >= latest:
+            row = db.execute('SELECT vacances_cumul_s, vacances_depuis FROM vie WHERE id = 1').fetchone()
+            if row:
+                # Include the part of an active holiday already elapsed at this reference.
+                baseline = row[0] + (max(0.0, from_iso(at) - from_iso(row[1])) if row[1] else 0.0)
+                db.execute('UPDATE vie SET activite_vacances_cumul_s = ? WHERE id = 1', (baseline,))
 
     def close(self, wait=True, token=None):
         """Write what is pending, then close. Without wait, the worker closes on its own.
@@ -262,7 +343,7 @@ class Memoire:
                 with self.lock:
                     try:
                         item(db)
-                    except sqlite3.Error as exc:
+                    except Exception as exc:
                         if db.in_transaction:
                             db.execute('ROLLBACK')
                         self.message = 'Écriture en mémoire impossible : {}'.format(exc)
@@ -310,8 +391,12 @@ class Memoire:
         if source not in EVENT_SOURCES:
             raise ValueError('Source inconnue')
         row = (iso(self.clock()), kind, _subject(subject), _json(data), source, EVENT_TYPES[kind])
-        self._submit(lambda db: db.execute(
-            'INSERT INTO evenements (a, type, sujet, donnees, source, importance) VALUES (?, ?, ?, ?, ?, ?)', row))
+        def write(db):
+            db.execute('BEGIN')
+            self._note_activity(db, row[0])
+            db.execute('INSERT INTO evenements (a, type, sujet, donnees, source, importance) VALUES (?, ?, ?, ?, ?, ?)', row)
+            db.execute('COMMIT')
+        self._submit(write)
 
     def events(self, limit=20, kind=None, since=None, subject=None):
         """The latest events, newest first."""
@@ -347,11 +432,14 @@ class Memoire:
     def people(self):
         """The person subjects that the memory holds, in label order."""
         rows = self._read(' UNION '.join('SELECT DISTINCT sujet FROM ' + table + ' WHERE substr(sujet, 1, ?) = ?'
-                                         for table in ('evenements', 'faits', 'jalons')) + ' ORDER BY sujet',
+                                         for table in ('evenements', 'faits', 'jalons')) +
+                          ' UNION SELECT DISTINCT owner AS sujet FROM modeles_mains'
+                          ' UNION SELECT owner AS sujet FROM vocabulaire_couleurs ORDER BY sujet',
                           (len(PERSON_PREFIX), PERSON_PREFIX) * 3)
         return [row['sujet'] for row in rows]
 
-    def set_fact(self, subject, predicate, value, nature, source, confidence, evidence=(), expires=None):
+    def set_fact(self, subject, predicate, value, nature, source, confidence, evidence=(), expires=None, *,
+                 once=False, view_generation=None):
         """Create or update the fact (subject, predicate). An interpretation never replaces
         an observation or a deduction."""
         subject = _subject(subject)
@@ -369,8 +457,16 @@ class Memoire:
                iso(expires) if expires is not None else None)
 
         def write(db):
+            if view_generation is not None and view_generation != (self._opening, self._view_generation):
+                return
+            if view_generation is not None and any(
+                    not db.execute('SELECT 1 FROM evenements WHERE id = ?', (ident,)).fetchone()
+                    for ident in evidence):
+                return
             existing = db.execute('SELECT nature FROM faits WHERE sujet = ? AND predicat = ?',
                                   (subject, predicate)).fetchone()
+            if existing and once:
+                return
             if existing and nature == 'interpretation' and existing[0] != 'interpretation':
                 return
             db.execute(
@@ -388,10 +484,280 @@ class Memoire:
             row['valeur'], row['preuves'] = json.loads(row['valeur']), json.loads(row['preuves'])
         return rows
 
+    def episodic(self, *, wait=True):
+        """Lazy internal views over at most 100 events; callers mask before display.
+
+        Cache validity includes the robot, remaining evidence and civil UTC day.
+        Only completed UTC days are persisted once per subject/day. Today's
+        interpretation stays transient, never fed back as event evidence.
+        """
+        from .episodes import as_fact, daily_reflection, segment_episodes
+        from datetime import datetime, timezone
+        import copy
+
+        if wait:
+            self.flush()
+        # A writer may erase or change robots between two independent reads.
+        with self.lock:
+            generation = (self._opening, self._view_generation)
+            now = self.clock()
+            rows = self.events(limit=100)
+            total = self.count()
+            robot = self.robot
+        day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+        key = (robot, generation, day, total, tuple((e['id'], e['a']) for e in rows))
+        cached = self._episodes_cache
+        if cached is None or cached[0] != key:
+            views = segment_episodes(rows, now=now, total_count=total)
+            self._episodes_cache = (key, views)
+        else:
+            views = cached[1]
+        # Partition by the recorded subject: never infer a person from proximity.
+        groups = {}
+        existing = {(r['sujet'], r['predicat']) for r in self._read(
+            "SELECT sujet, predicat FROM faits WHERE predicat LIKE 'reflexion:%'")}
+        for row in rows:
+            subject = row['sujet'] if is_person(row['sujet']) else 'episodes'
+            groups.setdefault((subject, row['a'][:10]), []).append(row)
+        transient = []
+        for (subject, evidence_day), evidence in groups.items():
+            predicate = 'reflexion:' + evidence_day
+            if evidence_day > day or (evidence_day < day and (subject, predicate) in existing):
+                continue
+            reflection = daily_reflection(evidence, now=now, day=evidence_day, complete=(total == len(rows)))
+            if reflection['sources']:
+                if evidence_day == day:
+                    reflection.update(subject=subject, date=max(e['a'] for e in evidence), transient=True)
+                    transient.append(reflection)
+                else:
+                    self.set_fact(predicate=predicate, once=True, view_generation=generation,
+                                  **as_fact(reflection, subject=subject))
+        if wait:
+            self.flush()
+        if generation != (self._opening, self._view_generation):
+            return {'episodes': [], 'reflections': []}
+        facts = self._read("SELECT sujet, predicat, valeur, nature, source, confiance, confirme_a, preuves "
+                           "FROM faits WHERE predicat LIKE 'reflexion:%' AND nature = 'interpretation' "
+                           "ORDER BY predicat DESC, confirme_a DESC, id DESC LIMIT 100")
+        reflection_key = (key, tuple((f['sujet'], f['predicat'], f['valeur'], f['preuves'], f['confirme_a'])
+                                     for f in facts))
+        reflection_cached = self._reflection_cache
+        if generation != (self._opening, self._view_generation):
+            return {'episodes': [], 'reflections': []}
+        if reflection_cached and reflection_cached[0] == reflection_key:
+            return {'episodes': copy.deepcopy(views),
+                    'reflections': copy.deepcopy(reflection_cached[1])}
+        reflections = transient
+        for fact in facts:
+            value = json.loads(fact['valeur'])
+            sources = json.loads(fact['preuves'])
+            if not isinstance(value, dict) or value.get('view_version') != 1 or not sources or len(sources) > 100:
+                continue
+            # Reconstruct only from retained original evidence, not from fact prose.
+            marks = ','.join('?' for _ in sources)
+            evidence = self._read('SELECT id, a, type, sujet, donnees, source FROM evenements '
+                                  'WHERE id IN (' + marks + ')', sources)
+            if len(evidence) != len(sources):
+                continue
+            for row in evidence:
+                row['donnees'] = json.loads(row['donnees'])
+            reflection = daily_reflection(evidence, now=now, day=value['day'],
+                                          complete=value.get('complete', False))
+            reflection.update(subject=fact['sujet'], date=fact['confirme_a'],
+                              confidence=fact['confiance'], source=fact['source'])
+            reflections.append(reflection)
+        self._reflection_cache = (reflection_key, copy.deepcopy(reflections))
+        if generation != (self._opening, self._view_generation):
+            return {'episodes': [], 'reflections': []}
+        return {'episodes': copy.deepcopy(views), 'reflections': reflections}
+
+    def save_voice(self, personality, vocabulary, enabled=True):
+        """Versioned voice facts; names belong to their person and follow erasure.
+
+        One word per fact avoids the normal fact size cap without weakening it.
+        The transaction replaces vocabulary and identity together.
+        """
+        from dataclasses import asdict
+        from .parole import Vocabulary
+        from .vocalises import Personality
+        personality = Personality(**personality)
+        vocabulary = Vocabulary.from_dict(vocabulary)
+        if type(enabled) is not bool:
+            raise ValueError('Réglage vocal invalide.')
+        now = iso(self.clock())
+        values = [('voix', 'identite_vocale', {'version': 1, 'personality': asdict(personality),
+                                             'enabled': enabled})]
+        for index, word in enumerate(vocabulary.words):
+            subject = word.person_id if word.category == 'name' and is_person(word.person_id) else 'voix'
+            value = asdict(word)
+            if word.category == 'name':
+                if not is_person(subject):
+                    raise ValueError('Sujet du prénom invalide.')
+                # Names live only in subjects, which the read-only server masks.
+                value = {'exposures': word.exposures, 'first_use': word.first_use,
+                         'last_use': word.last_use, 'repetitions': int(word.repeated)}
+            values.append((subject, f'vocabulaire_vocal:{index:05d}', value))
+
+        def word_key(subject, value):
+            word = self._voice_word(subject, value)
+            return word['category'], word['person_id'], word['text']
+
+        def write(db):
+            db.execute('BEGIN')
+            # Match words by identity and text, not their changing list index.
+            # Exposures and settings must not make old learning survive erasure.
+            previous = {}
+            for row in db.execute("SELECT sujet, predicat, valeur, cree_a FROM faits WHERE "
+                                  "predicat LIKE 'vocabulaire_vocal:%' OR "
+                                  "(sujet = 'voix' AND predicat = 'identite_vocale')"):
+                try:
+                    value = json.loads(row[2])
+                except (ValueError, TypeError):
+                    continue
+                if row[1] == 'identite_vocale':
+                    if isinstance(value, dict) and 'version' in value and value['version'] != 1:
+                        raise ValueError('Version de voix inconnue : mémoire conservée.')
+                    key = ('identity',)
+                else:
+                    try:
+                        key = word_key(row[0], value)
+                    except (ValueError, TypeError, KeyError):
+                        continue
+                previous[key] = row[3]
+            rows = []
+            for subject, predicate, value in values:
+                key = ('identity',) if predicate == 'identite_vocale' else word_key(subject, value)
+                rows.append((subject, predicate, _json(value), 'observation', 'cozmonaute',
+                             1., previous.get(key, now), now, '[]'))
+            db.execute("DELETE FROM faits WHERE predicat LIKE 'vocabulaire_vocal:%' OR "
+                       "(sujet = 'voix' AND predicat = 'identite_vocale')")
+            db.executemany('INSERT INTO faits (sujet, predicat, valeur, nature, source, confiance, cree_a,'
+                           ' confirme_a, preuves) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
+            db.execute('COMMIT')
+        self._submit(write)
+
+    @staticmethod
+    def _voice_word(subject, value):
+        from .parole import Vocabulary
+        if not isinstance(value, dict):
+            raise ValueError('Mot mémorisé invalide.')
+        if is_person(subject):
+            # Also read older name facts, without trusting their duplicated name.
+            value = {'text': subject[len(PERSON_PREFIX):], 'category': 'name', 'person_id': subject,
+                     'exposures': value['exposures'], 'first_use': value['first_use'],
+                     'last_use': value['last_use'],
+                     'repeated': bool(value['repetitions']) if 'repetitions' in value else value['repeated']}
+        return Vocabulary.from_dict({'version': 1, 'words': [value]}).to_dict()['words'][0]
+
+    def load_voice(self):
+        from .parole import Vocabulary
+        from .vocalises import Personality
+        rows = self._read("SELECT sujet, predicat, valeur FROM faits WHERE predicat LIKE 'vocabulaire_vocal:%' "
+                          "OR (sujet = 'voix' AND predicat = 'identite_vocale') ORDER BY predicat")
+        identity = next((json.loads(row['valeur']) for row in rows if row['predicat'] == 'identite_vocale'), None)
+        if identity is None:
+            return None
+        if (not isinstance(identity, dict) or type(identity.get('version')) is not int
+                or identity['version'] != 1 or type(identity.get('enabled')) is not bool):
+            raise ValueError('Version de voix inconnue.')
+        Personality(**identity['personality'])
+        vocabulary = Vocabulary.from_dict({'version': 1, 'words': [self._voice_word(row['sujet'], json.loads(row['valeur'])) for row in rows
+                                            if row['predicat'].startswith('vocabulaire_vocal:')]})
+        return {**identity, 'vocabulary': vocabulary.to_dict()}
+
+    def save_motor_learning(self, state):
+        """Atomically store bounded raw evidence in existing facts (schema unchanged).
+
+        Chunks obey the usual fact size limit. They are replaced together, so a
+        restart never replays a mixture of two versions of the learned model.
+        """
+        payload = _json(state, limit=262144)
+        chunks = [payload[i:i + 700] for i in range(0, len(payload), 700)]
+        now = iso(self.clock())
+        rows = [('corps', f'apprentissage:{i:04d}', _json(chunk), 'observation',
+                 'cozmonaute', 1., now, now, '[]') for i, chunk in enumerate(chunks)]
+
+        def write(db):
+            db.execute('BEGIN')
+            db.execute("DELETE FROM faits WHERE sujet = 'corps' AND predicat LIKE 'apprentissage:%'")
+            db.executemany('INSERT INTO faits (sujet, predicat, valeur, nature, source, confiance, cree_a,'
+                           ' confirme_a, preuves) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
+            db.execute('COMMIT')
+        self._submit(write)
+
+    def load_motor_learning(self):
+        chunks = [row['valeur'] for row in self.facts('corps')
+                  if row['predicat'].startswith('apprentissage:')]
+        return json.loads(''.join(chunks)) if chunks else None
+
+    def save_hand_template(self, kind, label, owner, action, landmarks, *, consent=False):
+        """Store validated landmark coordinates only, never camera or face data."""
+        if consent is not True:
+            raise ValueError('Ton consentement explicite est nécessaire pour cet apprentissage.')
+        from .gestes_mains import GestureClassifier
+        from .signes import SignClassifier
+        factories = {'gesture': GestureClassifier, 'sign': SignClassifier}
+        if kind not in factories or not isinstance(label, str) or not 0 < len(label) <= 60:
+            raise ValueError('Modèle de main invalide.')
+        owner = _subject(owner)
+        if not is_person(owner) or not isinstance(action, str) or len(action) > 60:
+            raise ValueError('Personne ou action invalide.')
+        model = factories[kind].from_dict(landmarks)
+        data = model.to_dict()
+        if set(data['templates']) != {label}:
+            raise ValueError('Un seul modèle est attendu.')
+        payload = _json(data, limit=1048576)
+        row = (kind, label, owner, iso(self.clock()), action, payload)
+        self._submit(lambda db: db.execute('INSERT OR REPLACE INTO modeles_mains VALUES (?, ?, ?, ?, ?, ?)', row))
+
+    def hand_templates(self, owner=None):
+        rows = self._read('SELECT * FROM modeles_mains' + (' WHERE owner = ?' if owner else '') +
+                          ' ORDER BY owner, kind, label', (owner,) if owner else ())
+        for row in rows:
+            row['landmarks'] = json.loads(row['landmarks'])
+        return rows
+
+    def delete_hand_template(self, kind, label, owner):
+        def write(db):
+            db.execute('DELETE FROM modeles_mains WHERE kind = ? AND label = ? AND owner = ?', (kind, label, owner))
+            self._compact_learning(db)
+        self._submit(write)
+
+    def _compact_learning(self, db):
+        db.execute('VACUUM')
+        if self.path is not None:
+            db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+
+    def save_colour_vocabulary(self, owner, data, *, consent=False, compact=False):
+        if consent is not True:
+            raise ValueError('Ton consentement explicite est nécessaire pour cet apprentissage.')
+        from .couleurs import ColourVocabulary
+        owner = _subject(owner)
+        if not is_person(owner):
+            raise ValueError('Personne invalide.')
+        vocabulary = ColourVocabulary.from_dict(data)
+        payload = _json(vocabulary.to_dict(), limit=262144)
+        row = (owner, iso(self.clock()), payload)
+        def write(db):
+            if vocabulary.names:
+                db.execute('INSERT INTO vocabulaire_couleurs VALUES (?, ?, ?) '
+                           'ON CONFLICT(owner) DO UPDATE SET statistiques = excluded.statistiques', row)
+            else:
+                db.execute('DELETE FROM vocabulaire_couleurs WHERE owner = ?', (owner,))
+            if compact:
+                self._compact_learning(db)
+        self._submit(write)
+
+    def colour_vocabularies(self):
+        rows = self._read('SELECT * FROM vocabulaire_couleurs ORDER BY owner')
+        for row in rows:
+            row['statistiques'] = json.loads(row['statistiques'])
+        return rows
+
     # Character states
 
-    def save_states(self, states):
-        """states: {name: (value, age_seconds)}; replaces what was saved."""
+    def save_states(self, states, details=None):
+        """states: {name: (value, age_seconds)}; replaces saved character states together."""
         rows = []
         for name, (value, age) in states.items():
             if not isinstance(name, str) or not 0 < len(name) <= MAX_SUBJECT:
@@ -399,13 +765,17 @@ class Memoire:
             if not -1 <= float(value) <= 1 or not float(age) >= 0:
                 raise ValueError('Valeur d’état invalide')
             rows.append((name, float(value), float(age)))
+        details = {name: _json(value, limit=262144) for name, value in (details or {}).items()}
+        if set(details) - {row[0] for row in rows}:
+            raise ValueError('Détails sans état')
         now = iso(self.clock())
 
         def write(db):
             db.execute('BEGIN')
-            db.execute('DELETE FROM etats')
-            db.executemany('INSERT INTO etats (nom, valeur, age, enregistre_a) VALUES (?, ?, ?, ?)',
-                           [row + (now,) for row in rows])
+            self._note_activity(db, now)
+            db.execute("DELETE FROM etats WHERE nom != 'jalons_effaces'")
+            db.executemany('INSERT OR REPLACE INTO etats (nom, valeur, age, enregistre_a, donnees) VALUES (?, ?, ?, ?, ?)',
+                           [row + (now, details.get(row[0])) for row in rows])
             db.execute('COMMIT')
         self._submit(write)
 
@@ -413,6 +783,11 @@ class Memoire:
         """{name: (value, age_seconds, saved_at_text)}"""
         return {row['nom']: (row['valeur'], row['age'], row['enregistre_a'])
                 for row in self._read('SELECT nom, valeur, age, enregistre_a FROM etats')}
+
+    def state_details(self, name):
+        """Full needs histories and decision budgets, saved atomically with numeric states."""
+        rows = self._read('SELECT donnees FROM etats WHERE nom = ?', (name,))
+        return json.loads(rows[0]['donnees']) if rows and rows[0]['donnees'] else None
 
     # Life and milestones
 
@@ -423,7 +798,11 @@ class Memoire:
     def set_life(self, **fields):
         if not fields or set(fields) - set(LIFE_FIELDS):
             raise ValueError('Champ de vie inconnu')
-        for value in fields.values():
+        for name, value in fields.items():
+            if name in ('vacances_cumul_s', 'activite_vacances_cumul_s'):
+                if type(value) not in (int, float) or not 0 <= value < float('inf'):
+                    raise ValueError('Durée de vacances invalide')
+                continue
             if value is not None and (not isinstance(value, str) or len(value) > MAX_SUBJECT):
                 raise ValueError('Valeur de vie invalide')
         names = sorted(fields)
@@ -440,11 +819,16 @@ class Memoire:
         life = self.life()
         return life is None or not life['naissance_a']
 
-    def add_milestone(self, kind, text, subject=None):
+    def add_milestone(self, kind, text, subject=None, at=None):
         if kind not in MILESTONE_TYPES or not isinstance(text, str) or not 0 < len(text) <= MAX_TEXT:
             raise ValueError('Jalon invalide')
-        row = (iso(self.clock()), kind, _subject(subject), text)
-        self._submit(lambda db: db.execute('INSERT INTO jalons (a, type, sujet, texte) VALUES (?, ?, ?, ?)', row))
+        row = (iso(self.clock()) if at is None else iso(from_iso(at)), kind, _subject(subject), text)
+        def write(db):
+            db.execute('BEGIN')
+            self._note_activity(db, row[0])
+            db.execute('INSERT INTO jalons (a, type, sujet, texte) VALUES (?, ?, ?, ?)', row)
+            db.execute('COMMIT')
+        self._submit(write)
 
     def milestones(self):
         return self._read('SELECT a, type, sujet, texte FROM jalons ORDER BY a, id')
@@ -454,10 +838,32 @@ class Memoire:
     def forget(self):
         """Apply the retention rules now (also done when the memory opens)."""
         now = self.clock()
-        self._submit(lambda db: self._forget(db, now))
+        def write(db):
+            # Also invalidate snapshots read while this asynchronous operation
+            # was queued but its transaction had not run yet.
+            self._view_generation += 1
+            self._episodes_cache = self._reflection_cache = None
+            self._forget(db, now)
+        with self.lock:
+            self._view_generation += 1
+            self._episodes_cache = self._reflection_cache = None
+            self._submit(write)
 
     def _forget_locked(self, now):
         self._forget(self.db, now)
+
+    @staticmethod
+    def _invalidate_views(db):
+        # Delete session-owned reflections entirely if any source disappeared.
+        # Other view producers retain their existing affected_view_facts contract.
+        for ident, value, evidence in db.execute("SELECT id, valeur, preuves FROM faits "
+                                                "WHERE predicat LIKE 'reflexion:%'").fetchall():
+            parsed = json.loads(value)
+            if not isinstance(parsed, dict) or parsed.get('view_version') != 1:
+                continue
+            if any(not db.execute('SELECT 1 FROM evenements WHERE id = ?', (i,)).fetchone()
+                   for i in json.loads(evidence)):
+                db.execute('DELETE FROM faits WHERE id = ?', (ident,))
 
     @staticmethod
     def _forget(db, now):
@@ -467,6 +873,7 @@ class Memoire:
         db.execute('DELETE FROM evenements WHERE id IN (SELECT id FROM evenements ORDER BY importance ASC, a ASC'
                    ' LIMIT max(0, (SELECT COUNT(*) FROM evenements) - ?))', (MAX_EVENTS,))
         db.execute('DELETE FROM faits WHERE expire_a IS NOT NULL AND expire_a < ?', (iso(now),))
+        Memoire._invalidate_views(db)
         for fact_id, evidence in db.execute("SELECT id, preuves FROM faits WHERE nature = 'deduction'").fetchall():
             ids = json.loads(evidence)
             if ids:
@@ -489,32 +896,60 @@ class Memoire:
         if scope == 'avant' and type(before) not in (int, float):
             raise ValueError('Date manquante')
         done = threading.Event()
+        erased_at = iso(self.clock())
 
         def write(db):
             try:
+                self._view_generation += 1
+                self._episodes_cache = self._reflection_cache = None
                 db.execute('BEGIN')
                 if scope == 'tout':
                     for table in _TABLES:
                         db.execute('DELETE FROM ' + table)
+                    db.execute('INSERT INTO vie (id, oubli_avant) VALUES (1, ?)', (erased_at,))
                 elif scope == 'personne':
+                    for table in ('modeles_mains', 'vocabulaire_couleurs'):
+                        db.execute('DELETE FROM ' + table + ' WHERE owner = ?', (subject,))
                     for table in ('evenements', 'faits', 'jalons'):
                         db.execute('DELETE FROM ' + table + ' WHERE sujet = ?', (subject,))
                 elif scope == 'personnes':
+                    for table in ('modeles_mains', 'vocabulaire_couleurs'):
+                        db.execute('DELETE FROM ' + table)
                     for table in ('evenements', 'faits', 'jalons'):
                         db.execute('DELETE FROM ' + table + " WHERE substr(sujet, 1, ?) = ?",
                                    (len(PERSON_PREFIX), PERSON_PREFIX))
                 else:
                     limit = iso(before)
+                    for table in ('modeles_mains', 'vocabulaire_couleurs'):
+                        db.execute('DELETE FROM ' + table + ' WHERE created_at < ?', (limit,))
+                    db.execute('INSERT OR IGNORE INTO vie (id) VALUES (1)')
+                    db.execute('UPDATE vie SET oubli_avant = max(coalesce(oubli_avant, ?), ?) WHERE id = 1',
+                               (limit, limit))
                     db.execute('DELETE FROM evenements WHERE a < ?', (limit,))
-                    db.execute('DELETE FROM faits WHERE cree_a < ?', (limit,))
+                    db.execute("DELETE FROM faits WHERE cree_a < ? AND NOT "
+                               "(sujet = 'voix' AND predicat = 'identite_vocale')", (limit,))
+                    erased = [(row[0], row[1]) for row in db.execute(
+                        'SELECT type, sujet FROM jalons WHERE a < ?', (limit,))]
                     db.execute('DELETE FROM jalons WHERE a < ?', (limit,))
+                    previous = db.execute("SELECT donnees FROM etats WHERE nom = 'jalons_effaces'").fetchone()
+                    metadata = json.loads(previous[0]) if previous else {}
+                    signatures = {tuple(item) for item in metadata.get('signatures', [])}
+                    signatures.update(erased)
+                    metadata = {'before': max(before, metadata.get('before', before)),
+                                'signatures': list(signatures)}
+                    db.execute('INSERT OR REPLACE INTO etats VALUES (?, ?, ?, ?, ?)',
+                               ('jalons_effaces', 0, 0, iso(self.clock()), _json(metadata, limit=262144)))
+                self._invalidate_views(db)
                 db.execute('COMMIT')
                 db.execute('VACUUM')
                 if self.path is not None:
                     db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
             finally:
                 done.set()
-        self._submit(write)
+        with self.lock:
+            self._view_generation += 1
+            self._episodes_cache = self._reflection_cache = None
+            self._submit(write)
         if wait and not done.wait(timeout):
             raise TimeoutError('Effacement trop long')
 
@@ -525,3 +960,7 @@ class MemoryClosed(RuntimeError):
 
 class UnsupportedMemory(Exception):
     pass
+
+
+class MigrationError(RuntimeError):
+    """A known memory could not be upgraded; leave it in place and retry later."""

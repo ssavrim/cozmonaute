@@ -19,6 +19,83 @@ class Robot:
     def connect(self, ip): self.actions.append(('connect', ip))
 
 
+class GamePlayHttpTests(unittest.TestCase):
+    def test_play_by_name_over_http_without_a_listening_socket(self):
+        import io
+        from types import SimpleNamespace
+
+        class Request:
+            def __init__(self, data):
+                self.input = io.BytesIO(data)
+                self.output = bytearray()
+
+            def makefile(self, mode, buffering=None):
+                return self.input
+
+            def sendall(self, data):
+                self.output.extend(data)
+
+        robot = Robot()
+        for name in ('feu_vert', 'memoire_cubes', 'reveille_moi'):
+            with self.subTest(name=name):
+                data = json.dumps({'name': name}).encode()
+                request = Request(b'POST /api/command/game_play HTTP/1.0\r\n'
+                                  b'Host: 127.0.0.1:41000\r\nContent-Type: application/json\r\n'
+                                  + f'Content-Length: {len(data)}\r\n\r\n'.encode() + data)
+                with tempfile.TemporaryDirectory() as directory:
+                    handler = make_handler(robot, planner=SequencePlanner(Path(directory) / 'llm.json'),
+                                           settings=ConnectionSettings(Path(directory) / 'connection.json'))
+                    handler(request, ('127.0.0.1', 41001),
+                            SimpleNamespace(server_address=('127.0.0.1', 41000)))
+                self.assertIn(b'200 OK', request.output)
+                self.assertIn(b'{"ok": true}', request.output)
+                self.assertEqual(robot.actions[-1], ('game_play', {'name': name}))
+
+
+class LeanHttpTests(unittest.TestCase):
+    def test_removed_routes_and_retained_skills_without_a_listening_socket(self):
+        import io
+        from types import SimpleNamespace
+
+        class Request:
+            def __init__(self, data):
+                self.input, self.output = io.BytesIO(data), bytearray()
+            def makefile(self, mode, buffering=None):
+                return self.input
+            def sendall(self, data):
+                self.output.extend(data)
+
+        robot = Robot()
+        with tempfile.TemporaryDirectory() as directory:
+            handler = make_handler(robot, planner=SequencePlanner(Path(directory) / 'llm.json'),
+                                   settings=ConnectionSettings(Path(directory) / 'connection.json'))
+            def request(method, path):
+                body = b'{}' if method == 'POST' else b''
+                wire = Request(f'{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:41000\r\nOrigin: http://127.0.0.1:41000\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n'.encode() + body)
+                handler(wire, ('127.0.0.1', 41001), SimpleNamespace(server_address=('127.0.0.1', 41000)))
+                head, result = bytes(wire.output).split(b'\r\n\r\n', 1)
+                return int(head.split()[1]), json.loads(result)
+            for method, path in (('POST', '/api/learning/body'), ('POST', '/api/learning/push'),
+                                 ('POST', '/api/learning/stacking'), ('GET', '/api/cube-bench'),
+                                 ('GET', '/api/cube-bench/export'), ('POST', '/api/cube-bench/start'),
+                                 ('POST', '/api/cube-bench/stop'), ('POST', '/api/cube-bench/reject'),
+                                 ('POST', '/api/cube-bench/new'), ('GET', '/api/monde'),
+                                 ('POST', '/api/hands/fingerspell')):
+                with self.subTest(path=path):
+                    self.assertEqual(request(method, path)[0], 404)
+            self.assertEqual(robot.actions, [])
+            facts = {'apprentissage': {'competences': [{'nom': 'corps_head', 'depuis': 12.}]},
+                     'regard': {'follower': 'driving', 'target_kind': 'cube'}}
+            with patch.object(robot, 'status', return_value={'phase': 'connected', **facts}):
+                code, body = request('GET', '/api/status')
+            self.assertEqual(code, 200)
+            self.assertEqual(body['phase'], 'connected')
+            for key, value in facts.items():
+                self.assertEqual(body[key], value)
+            for removed in ('monde', 'bench', 'stacking'):
+                self.assertNotIn(removed, body)
+
+
 class HttpTests(unittest.TestCase):
     def setUp(self):
         self.robot = Robot()
@@ -58,6 +135,178 @@ class HttpTests(unittest.TestCase):
         c.request('POST', '/api/command/stop', body=json.dumps({}), headers=headers)
         r = c.getresponse(); code = r.status; r.read(); c.close()
         return code
+
+    def test_rich_memory_keeps_natures_and_erasure_result(self):
+        from cozmonaute.memoire import Memoire
+        from cozmonaute.robot import RobotSession
+        session = RobotSession(memoire=Memoire(Path(self.resources.name) / 'memoire'))
+        session.closed.set(); session.watchdog.join(timeout=1)
+        self.addCleanup(session.close)
+        session.memoire.open(0x1234)
+        session.memoire.record('jeu_fini', subject='personne:Léa', data={'jeu': 'feu_vert', 'gagne': False})
+        session.memoire.flush()
+        self.robot.memory_view = session.memory_view
+        self.robot.memory_erase = session.memory_erase
+        code, result = self.json_request('GET', '/api/memory')
+        self.assertEqual(code, 200)
+        episode, reflection = result['episodes'][0], result['reflections'][0]
+        self.assertEqual((episode['nature'], episode['outcome']), ('déduction', 'lost'))
+        self.assertIn('started_at', episode)
+        self.assertEqual(reflection['nature'], 'interprétation')
+        self.assertTrue(reflection['transient'])
+        self.assertNotIn('Léa', json.dumps([episode, reflection], ensure_ascii=False))
+        self.assertEqual(self.json_request('POST', '/api/memory/erase', {'portee': 'tout'}, 'https://evil.example')[0], 403)
+        code, result = self.json_request('POST', '/api/memory/erase', {'portee': 'tout'})
+        self.assertEqual((code, result['episodes'], result['reflections']), (200, [], []))
+
+    def test_meeting_routes_require_same_origin_and_forward_explicit_commands(self):
+        state = {'enabled': False, 'paired': False, 'state': 'off', 'visual_detection': False}
+        with patch.object(self.robot, 'status', return_value={'phase': 'disconnected', 'rencontre': state}):
+            self.assertEqual(self.json_request('GET', '/api/meeting'), (200, state))
+            self.assertEqual(self.robot.actions, [])
+        commands = [('interface', {'interface': '127.0.0.1', 'port': 41080}),
+                    ('settings', {'enabled': True, 'interface': '127.0.0.1', 'port': 41080,
+                                  'peer_address': '127.0.0.1', 'peer_port': 41081}),
+                    ('code', {}), ('pair', {'code': '123456'}), ('seen', {}),
+                    ('settings', {'enabled': False})]
+        for operation, data in commands:
+            with self.subTest(operation=operation, data=data):
+                path = '/api/meeting/' + operation
+                with patch.object(self.robot, 'command', return_value=state) as command:
+                    self.assertEqual(self.json_request('POST', path, data, 'https://evil.example')[0], 403)
+                    command.assert_not_called()
+                    self.assertEqual(self.json_request('POST', path, data), (200, state))
+                    command.assert_called_once_with('rencontre_' + operation, data)
+        with patch.object(self.robot, 'command') as command:
+            self.assertEqual(self.json_request('POST', '/api/meeting/unknown', {})[0], 404)
+            command.assert_not_called()
+        from cozmonaute.rencontre import ProtocolError
+        from cozmonaute.robot import RobotError
+        for error in (ProtocolError('code_mismatch'), RobotError('Arrêt actif.')):
+            with patch.object(self.robot, 'command', side_effect=error):
+                self.assertEqual(self.json_request('POST', '/api/meeting/pair', {'code': '000000'}),
+                                 (400, {'error': str(error)}))
+
+    def test_cube_color_and_game_routes_forward_session_commands(self):
+        routes = [('/api/cubes/color', 'cube_color', {'object_id': 7, 'color': 'blue'}),
+                  *[('/api/games/start', 'game_start', {'game': game, 'object_id': 7})
+                    for game in ('feu_vert', 'cache_cache', 'reveille_moi', 'suite_couleurs')],
+                  ('/api/games/start', 'game_start', {'game': 'memoire_cubes'}),
+                  ('/api/command/cubes_diagnostic', 'cubes_diagnostic', {'explicit': True}),
+                  ('/api/command/game_play', 'game_play', {'name': 'memoire_cubes'}),
+                  ('/api/games/ready', 'game_ready', {}),
+                  ('/api/games/color', 'game_color', {'color': 'red'}),
+                  ('/api/games/stop', 'game_stop', {})]
+        for path, action, body in routes:
+            with self.subTest(path=path, body=body):
+                before = len(self.robot.actions)
+                self.assertEqual(self.json_request('POST', path, body, 'https://evil.example')[0], 403)
+                self.assertEqual(len(self.robot.actions), before)
+                self.assertEqual(self.json_request('POST', path, body), (200, {'ok': True}))
+                self.assertEqual(self.robot.actions[-1], (action, body))
+        with patch.object(self.robot, 'command', side_effect=ValueError('Choisissez un cube connecté.')):
+            code, body = self.json_request('POST', '/api/games/start', {'object_id': 999})
+            self.assertEqual((code, body), (400, {'error': 'Choisissez un cube connecté.'}))
+        with patch.object(self.planner, 'cancel') as cancel:
+            self.json_request('POST', '/api/games/stop', {})
+            cancel.assert_called_once()
+
+    def test_voice_status_has_only_sayable_words_with_persisted_dates(self):
+        from types import SimpleNamespace
+        from cozmonaute.parole import Vocabulary, Word
+        self.robot.lock = threading.RLock()
+        self.robot.vocabulary = Vocabulary((Word('bonjour', exposures=3),
+            Word('Léa', category='name', person_id='personne:Léa', exposures=4),
+            Word('bleu', category='colour', exposures=1)))
+        facts = {'voix': [{'predicat': 'vocabulaire_vocal:00000', 'valeur': {'text': 'bonjour'},
+                           'cree_a': '2026-11-22T10:00:00Z'}],
+                 'personne:Léa': [{'predicat': 'vocabulaire_vocal:00001', 'valeur': {'exposures': 4},
+                                  'cree_a': '2026-11-25T10:00:00Z'}]}
+        self.robot.memoire = SimpleNamespace(is_open=True, facts=lambda subject: facts[subject])
+        voice = {'vocalisations': True, 'stade': 'prenoms', 'vocabulaire': 2,
+                 'derniere_parole': {'type': 'word', 'texte': 'bonjour', 'emotion': 'joie'}}
+        with patch.object(self.robot, 'status', return_value={'phase': 'connected', 'voix': voice}):
+            code, result = self.json_request('GET', '/api/status')
+            self.assertEqual(code, 200)
+            self.assertEqual([w['texte'] for w in result['voix']['mots']], ['bonjour', 'Léa'])
+            self.assertEqual(result['voix']['mots'][0]['depuis'], '2026-11-22T10:00:00Z')
+            self.assertEqual(result['voix']['mots'][1]['depuis'], '2026-11-25T10:00:00Z')
+            self.assertEqual(result['voix']['derniere_parole'], voice['derniere_parole'])
+            self.robot.memoire.is_open = False
+            self.assertIsNone(self.json_request('GET', '/api/status')[1]['voix']['mots'][0]['depuis'])
+        self.assertEqual(self.json_request('POST', '/api/command/voice_settings', {'vocalisations': False})[0], 200)
+        self.assertEqual(self.robot.actions[-1], ('voice_settings', {'vocalisations': False}))
+
+    def test_status_keeps_known_skills_and_driving(self):
+        facts = {'apprentissage': {'competences': [{'nom': 'corps_head', 'depuis': 12.}]},
+                 'regard': {'follower': 'driving', 'target_kind': 'cube'}}
+        with patch.object(self.robot, 'status', return_value={'phase': 'connected', **facts}):
+            code, body = self.json_request('GET', '/api/status')
+        self.assertEqual(code, 200)
+        for key, value in facts.items():
+            self.assertEqual(body[key], value)
+
+    def test_hands_routes_preserve_consent_owner_and_self_check(self):
+        identity = {'person': 'Léa', 'label': 'JOUER', 'consent': True}
+        commands = [*(('gesture_' + suffix, dict(identity)) for suffix in
+                       ('enroll_start', 'enroll_sample', 'enroll_finish', 'delete')),
+                    ('sign_enroll_start', dict(identity, action='JOUER')),
+                    ('sign_enroll_sample', dict(identity, self_check=True)),
+                    ('sign_enroll_finish', identity),
+                    ('sign_delete', identity),
+                    ('sign_confirm', {'yes': True}), ('sign_confirm', {'yes': False}),
+                    ('colour_learn', dict(identity, label='rouge')),
+                    ('colour_delete', {'person': 'Léa', 'label': 'rouge'})]
+        for action, data in commands:
+            with self.subTest(action=action):
+                before = len(self.robot.actions)
+                path = '/api/hands/' + action
+                self.assertEqual(self.json_request('POST', path, data, 'https://evil.example')[0], 403)
+                self.assertEqual(len(self.robot.actions), before)
+                self.assertEqual(self.json_request('POST', path, data), (200, {'ok': True}))
+                self.assertEqual(self.robot.actions[-1], (action, data))
+        before = len(self.robot.actions)
+        self.assertEqual(self.json_request('POST', '/api/hands/drive', {})[0], 404)
+        self.assertEqual(len(self.robot.actions), before)
+        with patch.object(self.robot, 'command', side_effect=ValueError('Consentement nécessaire.')):
+            self.assertEqual(self.json_request('POST', '/api/hands/colour_learn', {}),
+                             (400, {'error': 'Consentement nécessaire.'}))
+
+    def test_hands_status_keeps_model_reason_and_confirmation(self):
+        hands = {'disponible': False, 'raison': 'Modèles absents.', 'confirmation': 'Tu as signé JOUER ?',
+                 'couleurs': [{'personne': 'personne:Léa', 'nom': 'rouge', 'confiance': .4}]}
+        with patch.object(self.robot, 'status', return_value={'phase': 'connected', 'mains': hands}):
+            self.assertEqual(self.json_request('GET', '/api/status')[1]['mains'], hands)
+
+    def test_hands_status_preserves_sign_owners(self):
+        rows = [{'nom': 'A', 'action': 'recognize', 'personne': owner, 'type': kind}
+                for owner in ('personne:Léa', 'personne:Alice') for kind in ('sign',)]
+        hands = {'signes': rows}
+        self.robot.lock = threading.RLock()
+        self.robot.hand_templates = {
+            (row['personne'], row['type'], row['nom']):
+                {'owner': row['personne'], 'kind': row['type'], 'label': row['nom']} for row in rows}
+        with patch.object(self.robot, 'status', return_value={'phase': 'connected', 'mains': hands}):
+            self.assertEqual(self.json_request('GET', '/api/status')[1]['mains']['signes'], rows)
+
+    def test_name_call_route_forwards_only_the_call_and_preserves_session_errors(self):
+        path = '/api/command/called_by_name'
+        self.assertEqual(self.json_request('POST', path, {}, 'https://evil.example')[0], 403)
+        self.assertEqual(self.robot.actions, [])
+        self.assertEqual(self.json_request('POST', path, {'transcript': 'private words'}), (200, {'ok': True}))
+        self.assertEqual(self.robot.actions, [('called_by_name', {})])
+        from cozmonaute.robot import RobotError
+        with patch.object(self.robot, 'command', side_effect=RobotError('Active le mode compagnon.')):
+            self.assertEqual(self.json_request('POST', path, {}), (400, {'error': 'Active le mode compagnon.'}))
+
+    def test_gaze_status_preserves_target_and_follower(self):
+        for kind, follower in [('face', 'head'), ('motion', 'eyes'),
+                                ('cube', 'body'), (None, None)]:
+            gaze = {'target_kind': kind, 'follower': follower, 'point': [.2, .8]}
+            with self.subTest(kind=kind), patch.object(self.robot, 'status', return_value={'phase': 'connected', 'regard': gaze}):
+                code, body = self.json_request('GET', '/api/status')
+                self.assertEqual(code, 200)
+                self.assertEqual(body['regard'], gaze)
 
     def test_network_access_accepts_only_declared_machine_names(self):
         from cozmonaute.__main__ import LOOPBACK_NAMES, host_name, host_port
@@ -99,49 +348,6 @@ class HttpTests(unittest.TestCase):
         response.read()
         self.assertEqual(self.robot.actions, [])
 
-    def test_cube_bench_routes(self):
-        import time
-        from cozmonaute.banc_cubes import CubeBench
-        from cozmonaute.robot import RobotSession
-        from test_robot import FakeRobot
-        session = RobotSession()
-        self.addCleanup(session.close)
-        session.bench = CubeBench(Path(self.resources.name) / 'bancs')
-        session._bench_code_value = None
-        for name in ('bench_view', 'bench_start', 'bench_stop', 'bench_reject', 'bench_new_session', 'bench_export'):
-            setattr(self.robot, name, getattr(session, name))
-
-        def call(method, path, body=None, origin=None):
-            c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
-            headers = {'Host': f'127.0.0.1:{self.port}', 'Content-Type': 'application/json'}
-            if origin:
-                headers['Origin'] = origin
-            c.request(method, path, body=None if body is None else json.dumps(body), headers=headers)
-            r = c.getresponse(); data = r.read(); c.close()
-            return r.status, r.getheader('Content-Disposition'), data
-        status, _, body = call('GET', '/api/cube-bench')
-        self.assertEqual((status, json.loads(body)['enregistrement']), (200, False))
-        status, _, body = call('POST', '/api/cube-bench/start', {'geste': 'tape'})
-        self.assertEqual((status, json.loads(body)['error']), (400, 'Robot non connecté.'))
-        session.client, session.phase = FakeRobot(), 'connected'
-        session.state_at = time.monotonic()
-        session.cube_connections = {1: {'type': 'Block_LIGHTCUBE1', 'factory_id': 1}}
-        self.assertEqual(call('POST', '/api/cube-bench/start', {'geste': 'tape'}, 'https://example.com')[0], 403)
-        self.assertFalse(session.bench.recording)
-        status, _, body = call('POST', '/api/cube-bench/start', {'geste': 'tape', 'personne': 'A'})
-        self.assertEqual((status, json.loads(body)), (200, {'numero': 1}))
-        self.assertTrue(json.loads(call('GET', '/api/cube-bench')[2])['enregistrement'])
-        status, _, body = call('POST', '/api/cube-bench/stop', {})
-        self.assertEqual((status, json.loads(body)['seance']['total_essais']), (200, 1))
-        status, disposition, body = call('GET', '/api/cube-bench/export')
-        self.assertEqual(status, 200)
-        self.assertRegex(disposition, r'^attachment; filename="banc-cubes-[0-9a-f-]+\.json"$')
-        self.assertEqual(json.loads(body)['essais'][0]['personne'], 'A')
-        self.assertEqual(json.loads(call('POST', '/api/cube-bench/reject', {})[2]), {'numero': 1})
-        self.assertEqual(call('POST', '/api/cube-bench/reject', {})[0], 400)
-        status, _, body = call('POST', '/api/cube-bench/new', {})
-        self.assertEqual((status, json.loads(body)['seance']['total_essais']), (200, 0))
-
     def test_other_origin_and_host_rejected(self):
         self.assertEqual(self.request(f'127.0.0.1:{self.port}', 'https://example.com'), 403)
         self.assertEqual(self.request('example.com'), 403)
@@ -149,14 +355,14 @@ class HttpTests(unittest.TestCase):
 
     def test_self_contained_interface_assets_are_served(self):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
-        for path in ('/', '/settings', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/bench.js', '/style.css', '/console-mark.svg',
+        for path in ('/', '/settings', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/style.css', '/console-mark.svg',
                      '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                      '/icons/maskable-512.png', '/icons/apple-touch-icon.png'):
             c.request('GET', path)
             response = c.getresponse()
             self.assertEqual(response.status, 200)
             self.assertGreater(len(response.read()), 100)
-        for path in ('/cozmo-icon.png', '/avenir-heavy.otf', '/avenir-medium.otf', '/fonts/OFL-Inter.txt'):
+        for path in ('/cozmo-icon.png', '/avenir-heavy.otf', '/avenir-medium.otf', '/fonts/OFL-Inter.txt', '/bench.js'):
             c.request('GET', path)
             response = c.getresponse()
             self.assertEqual(response.status, 404)
@@ -220,6 +426,46 @@ class HttpTests(unittest.TestCase):
         c.close()
         return result
 
+    def test_life_commands_and_memory_rhythm(self):
+        from cozmonaute.memoire import Memoire, iso
+        from cozmonaute.robot import RobotSession
+        session = RobotSession(memoire=Memoire(Path(self.resources.name) / 'memoire'))
+        session.closed.set(); session.watchdog.join(timeout=1)
+        self.addCleanup(session.close)
+        for name in ('memory_view', 'start_holidays', 'stop_holidays', 'praise', 'declare_maintenance', 'status'):
+            setattr(self.robot, name, getattr(session, name))
+        for path in ('holidays', 'praise', 'maintenance'):
+            body = {'enabled': True} if path == 'holidays' else {}
+            self.assertEqual(self.json_request('POST', '/api/memory/' + path, body, 'https://example.com')[0], 403)
+            code, result = self.json_request('POST', '/api/memory/' + path, body)
+            self.assertEqual(code, 400)
+            self.assertIn('Connecte Cozmo', result['error'])
+        session.memoire.open(0x1234)
+        session.memoire.set_life(naissance_a=iso(session.memoire.clock()))
+        session.memoire.flush()
+        session.life = session.memoire.life()
+        session._life_tick(force=True)
+        code, result = self.json_request('GET', '/api/memory')
+        self.assertEqual(code, 200)
+        self.assertEqual(result['rythme']['stade'], 'bebe')
+        for invalid in ({}, {'enabled': 'false'}, {'enabled': 1}):
+            self.assertEqual(self.json_request('POST', '/api/memory/holidays', invalid)[0], 400)
+        for enabled in (True, False):
+            code, result = self.json_request('POST', '/api/memory/holidays', {'enabled': enabled})
+            self.assertEqual(code, 200)
+            self.assertEqual(result['rythme']['vacances'], enabled)
+            self.assertEqual(bool(session.memoire.life()['vacances_depuis']), enabled)
+        confidence_before = session.besoins.confidence()
+        code, result = self.json_request('POST', '/api/memory/praise', {})
+        self.assertEqual(code, 200)
+        self.assertIn('renforcement', result)
+        self.assertGreater(result['renforcement'], confidence_before)
+        session.besoins.needs['entretien'] = .2
+        code, result = self.json_request('POST', '/api/memory/maintenance', {})
+        self.assertEqual(code, 200)
+        self.assertGreater(result['entretien']['valeur'], .2)
+        self.assertIn('nettoyage', result['entretien']['cause'])
+
     def test_llm_configuration_is_same_origin_and_masks_key(self):
         data = {'provider': 'api', 'base_url': 'http://localhost:1234/v1', 'model': 'test', 'api_key': 'secret-test'}
         code, _ = self.json_request('POST', '/api/llm', data, 'https://example.com')
@@ -232,6 +478,52 @@ class HttpTests(unittest.TestCase):
         code, result = self.json_request('GET', '/api/llm')
         self.assertEqual(code, 200)
         self.assertNotIn('secret-test', json.dumps(result))
+
+    def test_studio_proposal_does_not_dispatch_and_can_launch_after_review(self):
+        from test_llm import document
+        self.planner.configure({'provider': 'api', 'base_url': 'http://localhost:1234/v1', 'model': 'test'})
+        with patch.object(self.planner, '_api', return_value=json.dumps(document())), patch.object(self.robot, 'command') as command:
+            code, result = self.json_request('POST', '/api/studio/plan', {'text': 'Dis bonjour'})
+            self.assertEqual(code, 200)
+            self.assertEqual(result['program'], document())
+            command.assert_not_called()
+            code, _ = self.json_request('POST', '/api/command/program_start', {'program': result['program']})
+            self.assertEqual(code, 200)
+            command.assert_called_once()
+        self.assertEqual(self.json_request('POST', '/api/studio/plan', {'text': 'Bonjour'}, 'https://example.com')[0], 403)
+
+    def test_old_cubes_and_games_urls_redirect_to_games_hash(self):
+        for path in ('/cubes', '/jeux'):
+            connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=3)
+            connection.request('GET', path)
+            response = connection.getresponse()
+            self.assertEqual(response.status, 302)
+            self.assertEqual(response.getheader('Location'), '/#jeux')
+            response.read()
+            connection.close()
+
+    def test_studio_assets_prefill_valid_timelines(self):
+        from cozmonaute.editeur import parse_timeline
+        for name in ('rea:bonjour', 'rea:curieux', 'rea:reveil', 'rea:sommeil'):
+            code, result = self.json_request('POST', '/api/studio/asset', {'name': name})
+            self.assertEqual(code, 200, result)
+            self.assertTrue(parse_timeline(result).tracks['face'])
+        code, result = self.json_request('POST', '/api/studio/asset', {'name': 'rea:bonjour', 'op': 'sound'})
+        self.assertEqual(code, 200)
+        self.assertEqual(result['tracks']['sound'][0]['sound'], 'rea:bonjour')
+        self.assertEqual(result['tracks']['face'], [])
+        self.assertEqual(self.json_request('POST', '/api/studio/asset', {'name': '../bad'})[0], 400)
+
+    def test_studio_copies_never_reuse_an_existing_creation_name(self):
+        code, first = self.json_request('POST', '/api/studio/asset', {'name': 'rea:bonjour'})
+        self.assertEqual(code, 200, first)
+        taken = {first['name']}
+        original = self.robot.media.creations.get
+        self.robot.media.creations.get = lambda kind, name: {} if name in taken else original(kind, name)
+        code, second = self.json_request('POST', '/api/studio/asset', {'name': 'rea:bonjour'})
+        self.assertEqual(code, 200, second)
+        self.assertNotEqual(first['name'], second['name'])
+        self.assertRegex(second['name'], r'^[a-z0-9_]{1,40}$')
 
     def test_studio_run_validates_then_dispatches_and_stop_cancels_planning(self):
         from test_llm import document
@@ -441,3 +733,97 @@ class CreationHttpTests(unittest.TestCase):
                            ('/api/creations/sound/hello.mp3', 400), ('/api/creations/sound/..%2Fx.wav', 400),
                            ('/api/creations/sound/hello', 400)):
             self.assertEqual(self.call('GET', path)[0], code, path)
+
+
+class EditorHttpTests(CreationHttpTests):
+    """Use the real session's offline creation commands through ephemeral HTTP."""
+
+    def setUp(self):
+        super().setUp()
+        from cozmonaute.robot import RobotSession
+        # Keep the test's isolated media store; no robot connection is required.
+        self.robot._command = lambda action, data, **kw: RobotSession._command(self.robot, action, data, **kw)
+        self.robot.command = lambda action, data: self.robot._command(action, data)
+
+    def timeline(self):
+        return {'version': 2, 'kind': 'animation', 'name': 'editor', 'label': 'Salut',
+                'duration_ms': 2000, 'tracks': {
+                    'face': [{'at_ms': 0, 'params': {'height': .8}, 'ease': 'doux'}],
+                    'head': [{'at_ms': 1000, 'angle_deg': 100, 'ease': 'élan'}],
+                    'lift': [{'at_ms': 1000, 'height_mm': 200, 'ease': 'rebond'}],
+                    'lights': [{'at_ms': 0, 'color': [0, 120, 80], 'ease': 'linear'}],
+                    'sound': [{'at_ms': 200, 'voice': {'emotion': 'joie', 'intensity': .6, 'pitch_hz': 430}}]}}
+
+    def test_editor_preview_save_load_and_json_download(self):
+        import base64
+        document = self.timeline()
+        code, _, raw = self.call('POST', '/api/creations/preview', {'document': document})
+        self.assertEqual(code, 200, raw)
+        preview = json.loads(raw)
+        self.assertGreater(len(preview['frames']), 2)
+        self.assertEqual(base64.b64decode(preview['frames'][0]['image'])[:8], b'\x89PNG\r\n\x1a\n')
+        self.assertTrue(any('Tête' in message for message in preview['messages']))
+        self.assertLessEqual(max(f['head_deg'] for f in preview['frames']), 44)
+        self.assertLessEqual(max(f['lift_mm'] for f in preview['frames']), 92)
+        code, _, raw = self.call('POST', '/api/creations/save', {'document': document})
+        self.assertEqual(code, 200, raw)
+        saved = json.loads(raw)
+        self.assertEqual(saved['tracks']['head'][0]['angle_deg'], 44)
+        self.assertEqual(saved['tracks']['head'][0]['ease'], 'élan')
+        self.assertEqual(self.call('POST', '/api/creations/load', {'name': 'editor'})[0], 200)
+        loaded = json.loads(self.call('POST', '/api/creations/load', {'name': 'editor'})[2])
+        self.assertEqual(loaded, saved)
+        self.assertEqual(json.loads(self.call('GET', '/api/creations/animation/editor.json')[2]), saved)
+        self.assertEqual(len(json.loads(self.call('GET', '/api/creations')[2])['animations']), 1)
+        self.assertEqual(self.call('POST', '/api/creations/load', {'name': 'absent'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/creations/load', {'name': '../x'})[0], 400)
+
+    def test_editor_accepts_large_documents_and_bounds_all_routes(self):
+        from cozmonaute.creations import MAX_DOCUMENT_BYTES
+        document = self.timeline()
+        document['tracks']['face'] = [{'at_ms': round(i * 1000 / 30), 'params': {'height': .5 + i / 200}, 'ease': 'doux'} for i in range(60)]
+        body = {'document': document}
+        self.assertGreater(len(json.dumps(body)), 4096)
+        for route in ('preview', 'save'):
+            self.assertEqual(self.call('POST', '/api/creations/' + route, body)[0], 200)
+        from cozmonaute.sequences import face_params
+        large = self.timeline()
+        large['duration_ms'] = 30000
+        large['tracks']['face'] = [{'at_ms': round(i * 1000 / 15),
+            'parameters': [i / 1000, *face_params()[1:]], 'ease': 'doux'} for i in range(400)]
+        self.assertGreater(len(json.dumps(large)), 65536)
+        self.assertEqual(self.call('POST', '/api/creations/save', {'document': large})[0], 200)
+        self.assertEqual(self.call('POST', '/api/creations', large)[0], 200)
+        # The original save route now has the same cap as the document store.
+        self.assertEqual(self.call('POST', '/api/creations', document)[0], 200)
+        for route in ('preview', 'save', 'load', 'play', 'sound'):
+            code, _, raw = self.call('POST', '/api/creations/' + route, {'padding': 'x' * MAX_DOCUMENT_BYTES})
+            self.assertEqual(code, 400, raw)
+            self.assertIn('volumineuse', json.loads(raw)['error'])
+        for route in ('preview', 'save'):
+            self.assertEqual(self.call('POST', '/api/creations/' + route, {'document': {'version': 999}})[0], 400)
+
+    def test_editor_sound_is_validated_robot_rate_wav(self):
+        from io import BytesIO
+        import wave
+        code, headers, raw = self.call('POST', '/api/creations/sound', {'emotion': 'joie', 'intensity': .6, 'pitch_hz': 430})
+        self.assertEqual(code, 200, raw)
+        self.assertEqual(headers['Content-Type'], 'audio/wav')
+        with wave.open(BytesIO(raw)) as audio:
+            self.assertEqual((audio.getnchannels(), audio.getframerate(), audio.getsampwidth()), (1, 22320, 2))
+            self.assertGreater(audio.getnframes(), 0)
+        self.assertEqual(self.call('POST', '/api/creations/sound', {'emotion': 'inconnue'})[0], 400)
+
+    def test_editor_routes_keep_origin_protection_and_play_error(self):
+        for action in ('preview', 'load', 'save', 'play', 'sound'):
+            with patch.object(self.robot, 'command') as command:
+                c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
+                c.request('POST', '/api/creations/' + action, '{}',
+                          {'Content-Type': 'application/json', 'Origin': 'https://evil.example'})
+                response = c.getresponse()
+                self.assertEqual(response.status, 403)
+                response.read(); c.close(); command.assert_not_called()
+        from cozmonaute.robot import RobotError
+        with patch.object(self.robot, 'command', side_effect=RobotError('Robot non connecté.')) as command:
+            self.assertEqual(self.call('POST', '/api/creations/play', {'document': self.timeline()})[0], 400)
+            command.assert_called_once_with('creation_play', {'document': self.timeline()})

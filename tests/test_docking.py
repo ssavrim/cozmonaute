@@ -1,5 +1,6 @@
 """Retour au chargeur par odométrie : mémoire du chargeur, approche, marche arrière."""
 import math
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -15,6 +16,7 @@ class DockRobot:
         self.conn = SimpleNamespace(CONNECTED=3, state=3, sent=[])
         self.conn.send = self.conn.sent.append
         self.robot_status = ON_CHARGER
+        self.cliff_raw = 920
         self.battery_voltage = 4.0
         self.commands = []
         self.pose = SimpleNamespace(position=SimpleNamespace(x=0.0, y=0.0), origin_id=1,
@@ -33,6 +35,12 @@ class DockRobot:
     def drive_wheels(self, left, right): self.commands.append(('drive', left, right))
     def stop_all_motors(self): self.commands.append(('stop',))
     def cancel_anim(self): self.commands.append(('cancel',))
+    def request_cliff_protection(self):
+        from pycozmo.protocol_encoder import EnableStopOnCliff
+        self.conn.send(EnableStopOnCliff(enable=True))
+        receipt = threading.Event()
+        receipt.set()
+        return receipt
     def disconnect(self): self.conn.state = 0
     def stop(self): pass
 
@@ -90,6 +98,9 @@ class DockingFixture:
         self.session.client = self.client
         self.session.phase = 'connected'
         self.session.state_at = self.now
+        self.session.cliff_guard_requested_at = self.now - .1
+        self.session.cliff_guard_receipt = threading.Event()
+        self.session.cliff_guard_receipt.set()
         self.session.charger_present = self.session.charger_candidate = True
 
     def tearDown(self):
@@ -228,6 +239,9 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
                                 (lambda: self.client.place(60, 0, 0, PICKED_UP), 'soulevé'),
                                 (lambda: [self.tick(1.0) for _ in range(10)], 'Délai'),
                                 (lambda: self.session.command('stop', {}), 'Arrêt')):
+            # A previous near-platform abort restored protection; receive its state.
+            self.now += .03
+            self.session.state_at = self.now
             self.remember_charger()
             self.client.place(100, 0, 0)
             self.session.command('return_to_charger', {})
@@ -299,11 +313,11 @@ class CompanionRechargeTests(DockingFixture, unittest.TestCase):
         self.assertEqual(self.session.docking['phase'], 'approach')
         self.assertTrue(self.session.brain.enabled)
 
-    def test_no_drive_when_wheels_are_not_allowed(self):
+    def test_obsolete_wheel_setting_does_not_prevent_automatic_return(self):
         self.session.command('companion_settings', {'wheels': False})
         self.companion_tick(3.5)
-        self.assertIsNone(self.session.docking)
-        self.assertEqual(self.reactions, ['battery_critical'])
+        self.assertIsNotNone(self.session.docking)
+        self.assertTrue(self.session.companion_wheels)
 
     def test_thresholds_are_adjustable_and_validated(self):
         self.session.command('companion_settings', {'battery_low': 4.0, 'battery_critical': 3.9})
@@ -457,8 +471,12 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
             if self.session.charger_search is None:
                 break
         self.assertIn('seat', phases)
+        self.assertIn('backup', phases)
+        self.assertIn('seated', phases)
         self.assertIn('Contact du chargeur perdu : nouvel essai', self.events())
         self.assertEqual(self.session.charger_search_result['state'], 'completed', self.events())
+        self.assertFalse(any(type(p).__name__ == 'EnableStopOnCliff' and not p.enable
+                             for p in self.client.conn.sent))
 
     def test_pitched_back_aborts_the_backup(self):
         self.seen = [self.charger(1)] * 3

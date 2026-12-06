@@ -14,6 +14,10 @@ interface Telemetry {
 }
 
 interface CompanionStatus {
+  rest_return?: {active: boolean; error?: string | null};
+  pause_reason?: string | null;
+  stopped?: boolean;
+  paused?: boolean;
   enabled?: boolean;
   reason?: string;
   reacting?: boolean;
@@ -30,6 +34,7 @@ interface CompanionStatus {
 }
 
 interface VisionStatus {
+  boxes?: {name: string; x: number; y: number; width: number; height: number; remaining_s: number}[];
   enabled: boolean;
   faces: number;
   name?: string | null;
@@ -46,6 +51,11 @@ interface GameRoundResult {
 }
 
 interface GameStatus {
+  preparation?: {name: string; state: string; message: string} | null;
+  name?: string;
+  phrase?: string;
+  light_error?: string | null;
+  colors?: string[];
   state?: string;
   active?: boolean;
   reason?: string;
@@ -55,6 +65,7 @@ interface GameStatus {
   score?: number;
   best_ms?: number | null;
   results?: GameRoundResult[];
+  level?: number;
   level_label?: string;
   response_s?: number;
 }
@@ -130,7 +141,53 @@ interface LifeStatus {
   reunion_days: number | null;
 }
 
+interface LifeRhythm {
+  phase?: string;
+  age: string;
+  stade_label: string;
+  explication: string;
+  phase_label: string;
+  vacances: boolean;
+  jeux_debloques?: string[];
+}
+interface NeedsStatus {
+  repos?: {valeur: number; cause: string};
+  jeu?: {valeur: number; cause: string};
+  entretien?: {valeur: number; cause: string};
+}
+interface HandsStatus {
+  disponible?: boolean; raison?: string; mains_vues?: number; geste?: string | null;
+  dernier_signe?: string | null;
+  confirmation?: string | null;
+  apprentissage?: {type: string; nom: string; demonstrations: number; autoverifie: boolean} | null;
+  gestes?: {nom: string; action: string; personne: string; type: 'gesture' | 'sign'}[];
+  signes?: {nom: string; action: string; personne: string; type: 'gesture' | 'sign'}[];
+  couleurs?: {nom: string; personne: string; confiance: number}[];
+}
+interface KnownMotorSkill { nom: string; depuis?: number | null; }
+/** Skills shown in Son journal; acquisition dates come from measured body discovery. */
+interface LearningStatus { competences?: KnownMotorSkill[]; }
+interface VoiceStatus {
+  vocalisations: boolean; stade: string; vocabulaire: number;
+  mots?: {texte: string; depuis?: string | null; premiere_parole?: number | null}[];
+  derniere_parole?: {type: string; texte?: string; emotion?: string} | null;
+}
+interface MeetingStatus {
+  enabled: boolean; paired: boolean; state: string; code?: string | null;
+  local_confirmed?: boolean; interface?: string | null; port?: number | null;
+  peer?: string | null; peer_port?: number | null; meetings: number;
+  familiar: boolean; error?: string | null; visual_detection: false;
+}
 interface Status {
+  camera_effects?: {shaken: boolean; reward?: {kind: 'win' | 'hearts'; id: number; remaining_s: number} | null};
+  cubes_multi?: {confirmed: boolean; diagnostic_running: boolean; last_result: string; cubes: {number: number; connected: boolean; state: string}[]};
+  rencontre?: MeetingStatus;
+  voix?: VoiceStatus | null;
+  apprentissage?: LearningStatus;
+  mains?: HandsStatus;
+  regard?: {follower?: 'eyes' | 'head' | 'body' | 'driving' | null; target_kind?: string | null; point?: number[]};
+  vie?: LifeRhythm | null;
+  besoins?: NeedsStatus | null;
   phase: string;
   lifecycle?: string;
   lifecycle_variant?: 'wake' | 'reunion' | 'birth' | 'sleep' | null;
@@ -144,6 +201,7 @@ interface Status {
   progress?: ProgressStatus;
   docking?: MoveStatus;
   charger_exit?: MoveStatus;
+  charger_search?: MoveStatus;
   navigation?: {active?: boolean};
   llm?: {running?: boolean};
   auto_connect?: {enabled?: boolean; paused?: boolean};
@@ -154,17 +212,7 @@ interface Status {
   volume_percent?: number | null;
   objects?: RobotObject[];
   cubes?: CubeLink[];
-  world?: Partial<Record<'cube1' | 'cube2' | 'cube3', CubeKnowledge>>;
   events?: {message: string}[];
-}
-
-/** What Cozmo knows about one cube (cozmonaute/monde.py, `where`). */
-interface CubeKnowledge {
-  etat: 'observe' | 'connu' | 'deplace' | 'inconnu';
-  repere_valide: boolean;
-  depuis_s: number | null;
-  raison: string;
-  phrase: string;
 }
 
 interface MediaItem {
@@ -194,6 +242,7 @@ interface SpeechRecognitionResultEvent extends Event {
 }
 
 interface SpeechRecognizer {
+  processLocally?: boolean;
   lang: string;
   interimResults: boolean;
   continuous: boolean;
@@ -216,6 +265,8 @@ interface Window {
   consolePost(path: string, data?: unknown, options?: PostOptions): Promise<any>;
   mediaCatalog?: Catalog;
   mediaBrowser?: {load(data: Catalog): void; setEnabled(enabled: boolean): void};
+  animationEditor?: {renderStatus(status: Status): void; cancel(): void; fromProposal(step: ProgramStep): void};
   sequenceStudio?: {cancelPending(): void; renderStatus(status: Status): void; offline(): void};
+  memoryJournal?: {refresh(): void};
   connectionSettings?: {openTab(name?: string, focus?: boolean): void; renderStatus(status: Status): void};
 }

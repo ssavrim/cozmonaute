@@ -6,7 +6,7 @@
 ### SEC-01 — Un seul contrôle pour tout mouvement
 Cozmonaute doit faire passer toute commande de roues, de tête, de bras, d'accostage ou d'animation avec mouvement de
 roues par la protection commune (`MotionGate`) ; aucun autre code ne les envoie.
-- Cas : D2, D3, B7, C1, C2, C3, E5, E6, E7, H1, G1, G2, I4 · Priorité : P1 · Vérification : T, I
+- Cas : D2, D3, B7, C1, C2, C3, E5, H1, G1, G2, I4 · Priorité : P1 · Vérification : T, I
 - Faisabilité : F ([robot-capacites](../faisabilite/robot-capacites.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
 
 ### SEC-02 — Arrêt prioritaire et verrou
@@ -24,7 +24,7 @@ Cozmonaute doit couper les roues si un mouvement n'est pas renouvelé dans les 0
 ### SEC-04 — Contrôles pendant le mouvement
 Cozmonaute doit arrêter un mouvement en cours sur soulèvement, chute, retournement, vide détecté, état du robot de plus
 de 0,6 s, ou observation guidante de plus de 1,5 s, et donner la raison.
-- Cas : D3, B7, C1, E6, E7, J2 · Priorité : P1 · Vérification : T, R
+- Cas : D3, B7, C1, J2 · Priorité : P1 · Vérification : T, R
 - Faisabilité : F ([robot-capacites](../faisabilite/robot-capacites.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
 
 ### SEC-05 — Bords connus
@@ -49,7 +49,7 @@ chargeur, et proposer ou lancer le retour au chargeur (existe).
 Cozmonaute doit appliquer les limites de vitesse, de distance et de durée de chaque origine (interface, séquence,
 compagnon, animation, apprentissage), les plus strictes pour l'apprentissage (40 mm/s, 100 mm, 3 s, sol connu, 20 essais
 et 10 min par séance).
-- Cas : H1, E6, E7, D3, I4 · Priorité : P1 · Vérification : T
+- Cas : H1, D3, I4 · Priorité : P1 · Vérification : T
 - Faisabilité : F ([cubes](../faisabilite/cubes.md)) · Spec : [protection-mouvements](../specs/protection-mouvements.md)
 
 ### SEC-09 — Approche d'une personne

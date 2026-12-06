@@ -21,6 +21,7 @@ import time
 from urllib.parse import quote
 
 from .memoire import EVENT_LABELS, PERSON_PREFIX, SCHEMA_VERSION, default_root, is_person, iso, names_shared
+from .episodes import daily_reflection, public_view, segment_episodes
 
 
 MAX_LIMIT = 100
@@ -130,21 +131,29 @@ class MemoryReader:
 
     # Rows
 
-    def _event(self, row, shared):
+    @staticmethod
+    def _people(db):
+        return [r[0] for r in db.execute(' UNION '.join('SELECT DISTINCT sujet FROM ' + table
+                + " WHERE sujet LIKE 'personne:%'" for table in ('evenements', 'faits', 'jalons')))]
+
+    def _public(self, value, shared, people):
+        return public_view(value, share_names=shared, people=people, aliases=self._aliases)
+
+    def _event(self, row, shared, people=()):
         try:
             data = json.loads(row['donnees'])
         except ValueError:
             data = {}
-        return {'id': row['id'], 'date': row['a'], 'type': row['type'],
+        return self._public({'id': row['id'], 'date': row['a'], 'type': row['type'],
                 'libelle': EVENT_LABELS.get(row['type'], row['type'].replace('_', ' ')),
-                'sujet': self._mask(row['sujet'], shared), 'donnees': data, 'source': row['source'],
-                'nature': 'observation', 'confiance': 1.0, 'importance': row['importance']}
+                'sujet': row['sujet'], 'donnees': data, 'source': row['source'],
+                'nature': 'observation', 'confiance': 1.0, 'importance': row['importance']}, shared, people)
 
-    def _fact(self, row, shared):
-        return {'id': row['id'], 'sujet': self._mask(row['sujet'], shared), 'predicat': row['predicat'],
+    def _fact(self, row, shared, people=()):
+        return self._public({'id': row['id'], 'sujet': row['sujet'], 'predicat': row['predicat'],
                 'valeur': json.loads(row['valeur']), 'nature': row['nature'], 'source': row['source'],
                 'confiance': row['confiance'], 'date': row['confirme_a'], 'cree_a': row['cree_a'],
-                'preuves': json.loads(row['preuves']), 'expire_a': row['expire_a']}
+                'preuves': json.loads(row['preuves']), 'expire_a': row['expire_a']}, shared, people)
 
     def _live_facts(self, db, where='', args=()):
         now = iso(self.clock())
@@ -152,6 +161,49 @@ class MemoryReader:
                           + ' ORDER BY sujet, predicat', (now, *args)).fetchall()
 
     # Tools
+
+    def episodes(self, limit=20, robot=None):
+        """Derived episodes over a bounded evidence window, never observations."""
+        limit = _limit(limit)
+        shared, db = self._shared(), self._open(robot)
+        try:
+            rows = [dict(r) for r in db.execute('SELECT * FROM evenements ORDER BY a DESC, id DESC LIMIT 100')]
+            for row in rows:
+                row['donnees'] = json.loads(row['donnees'])
+            total = db.execute('SELECT COUNT(*) FROM evenements').fetchone()[0]
+            views = segment_episodes(rows, now=self.clock(), total_count=total)
+            return self._public([dict(v, date=v['ended_at']) for v in reversed(views[-limit:])],
+                                shared, self._people(db))
+        finally:
+            db.close()
+
+    def reflections(self, limit=20, robot=None):
+        """Stored daily interpretations with dates and original source event ids."""
+        limit = _limit(limit)
+        shared, db = self._shared(), self._open(robot)
+        try:
+            facts = db.execute("SELECT * FROM faits WHERE predicat LIKE 'reflexion:%' "
+                               "AND nature = 'interpretation' AND (expire_a IS NULL OR expire_a >= ?) "
+                               "ORDER BY predicat DESC, confirme_a DESC, id DESC LIMIT ?", (iso(self.clock()), limit)).fetchall()
+            views = []
+            for fact in facts:
+                value, sources = json.loads(fact['valeur']), json.loads(fact['preuves'])
+                if not isinstance(value, dict) or value.get('view_version') != 1 or not sources or len(sources) > 100:
+                    continue
+                marks = ','.join('?' for _ in sources)
+                rows = [dict(r) for r in db.execute('SELECT * FROM evenements WHERE id IN (' + marks + ')', sources)]
+                if len(rows) != len(sources):
+                    continue
+                for row in rows:
+                    row['donnees'] = json.loads(row['donnees'])
+                view = daily_reflection(rows, now=self.clock(), day=value['day'], share_names=shared,
+                                        complete=value.get('complete', False))
+                view.update(subject=fact['sujet'], date=fact['confirme_a'], source=fact['source'],
+                            confidence=fact['confiance'])
+                views.append(view)
+            return self._public(views, shared, self._people(db))
+        finally:
+            db.close()
 
     def recent(self, limit=20, type=None, robot=None):
         """The latest events, newest first."""
@@ -162,7 +214,8 @@ class MemoryReader:
         try:
             rows = db.execute('SELECT * FROM evenements' + (' WHERE type = ?' if type else '')
                               + ' ORDER BY a DESC, id DESC LIMIT ?', ((type,) if type else ()) + (limit,)).fetchall()
-            return [self._event(row, shared) for row in rows]
+            people = self._people(db)
+            return [self._event(row, shared, people) for row in rows]
         finally:
             db.close()
 
@@ -174,7 +227,8 @@ class MemoryReader:
         real = self._unmask(subject, shared)
         db = self._open(robot)
         try:
-            return [self._fact(row, shared) for row in self._live_facts(db, ' AND sujet = ?', (real,))]
+            people = self._people(db)
+            return [self._fact(row, shared, people) for row in self._live_facts(db, ' AND sujet = ?', (real,))]
         finally:
             db.close()
 
@@ -195,8 +249,9 @@ class MemoryReader:
                 'SELECT * FROM evenements' + (' WHERE a >= ?' if since else ''), (since,) if since else ())}
             facts = {row['id']: row for row in self._live_facts(db, ' AND cree_a >= ?' if since else '',
                                                                 (since,) if since else ())}
+            people = self._people(db)
             for ident, row in events.items():
-                data = json.loads(row['donnees']) if row['donnees'] else {}
+                data = self._event(row, shared, people)['donnees']
                 subject = self._mask(row['sujet'], shared) or ''
                 text = ' '.join((EVENT_LABELS.get(row['type'], ''), row['type'].replace('_', ' '),
                                  subject.replace(':', ' '), _words(data)))
@@ -204,13 +259,13 @@ class MemoryReader:
             for ident, row in facts.items():
                 subject = self._mask(row['sujet'], shared)
                 text = ' '.join((subject.replace(':', ' '), row['predicat'].replace('_', ' '),
-                                 _words(json.loads(row['valeur'])), row['nature']))
+                                 _words(self._fact(row, shared, people)['valeur']), row['nature']))
                 index.execute('INSERT INTO t VALUES (?, ?, ?)', ('fait', ident, text))
             match = ' '.join('"{}"*'.format(word) for word in words)
             hits = index.execute('SELECT sorte, ref FROM t WHERE t MATCH ? ORDER BY rank LIMIT ?',
                                  (match, limit)).fetchall()
-            return [dict(self._event(events[ref], shared), sorte='evenement') if kind == 'evenement'
-                    else dict(self._fact(facts[ref], shared), sorte='fait') for kind, ref in hits]
+            return [dict(self._event(events[ref], shared, people), sorte='evenement') if kind == 'evenement'
+                    else dict(self._fact(facts[ref], shared, people), sorte='fait') for kind, ref in hits]
         finally:
             index.close()
             db.close()
@@ -257,7 +312,15 @@ def build_server(reader):
         """What the robot believes about a subject: cube1, cube2, cube3, chargeur, or a person (personne:N)."""
         return r.facts(sujet, robot)
 
-    for tool in (memory_robots, memory_recent, memory_search, memory_facts):
+    def memory_episodes(limit: int = 20, robot: str | None = None) -> list[dict]:
+        """Episodes derived from at most 100 events, with sources, date, nature and confidence."""
+        return r.episodes(limit, robot)
+
+    def memory_reflections(limit: int = 20, robot: str | None = None) -> list[dict]:
+        """Daily interpretations saved by the session; never present these as observations."""
+        return r.reflections(limit, robot)
+
+    for tool in (memory_robots, memory_recent, memory_search, memory_facts, memory_episodes, memory_reflections):
         server.add_tool(_report_errors(tool, errors.ToolError))
     return server
 

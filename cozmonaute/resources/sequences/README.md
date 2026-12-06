@@ -35,7 +35,8 @@ les sons synthétisés. Il ne contient aucune donnée extraite des animations An
 ```
 
 - `kind: animation` expose la séquence dans le catalogue public ; `lifecycle`
-  réserve son usage au cycle de vie. Le champ `lifecycle` relie une séquence à
+  réserve son usage au cycle de vie et `companion` aux réactions de session
+  (spectacle cadeau, réponse au nom), sans entrée dans le Studio. Le champ `lifecycle` relie une séquence à
   `wake`, `sleep`, `reunion` ou `birth:<variante>` ; les variantes de naissance
   sont découvertes à partir de ce champ. L’alias historique `rea:naissance`
   est déclaré dans l’index, avec la transition `birth`.

@@ -13,6 +13,7 @@ class GameClient:
         self.calls = []
         self.conn = SimpleNamespace(CONNECTED=3, state=3, send=self.sent.append)
         self.robot_status = 0
+        self.cliff_raw = 920
         self.battery_voltage = 4.0
     def set_cube_lights(self, object_id, states, **kwargs):
         from pycozmo.protocol_encoder import CubeId, CubeLights
@@ -160,8 +161,26 @@ class GameSessionTests(unittest.TestCase):
             self.assertTrue(self.session.game.active)
             self.session.command('game_stop', {})
 
+    def test_holding_or_moving_cozmo_does_not_stop_a_game(self):
+        # User feedback of 5 December 2026: playing with Cozmo in the hand is normal.
+        for flags in (0x8, 0x4000, 0x4008):
+            self.client.robot_status = flags
+            self.start()
+            self.session._on_state(self.client)
+            self.assertTrue(self.session.game.active)
+            self.session.command('game_stop', {})
+
+    def test_only_a_lasting_fall_stops_a_game(self):
+        self.start()
+        self.client.robot_status = 0x20
+        self.session._game_tick(self.now, advance=False)
+        self.assertTrue(self.session.game.active)
+        self.session.game_falling_since -= 1
+        self.session._game_tick(self.now, advance=False)
+        self.assertEqual(self.session.game.state, 'cancelled')
+
     def test_prerequisites_reject_without_starting(self):
-        for flags in (0x8, 0x20, 0x1008, 0x4000):
+        for flags in (0x20,):
             self.client.robot_status = flags
             with self.assertRaises(RobotError): self.start()
         self.client.robot_status = 0
@@ -176,7 +195,8 @@ class GameSessionTests(unittest.TestCase):
 
     def test_fresh_state_safety_interrupts_before_next_tick(self):
         self.start()
-        self.client.robot_status = 0x8
+        self.session.game_falling_since = -1e9
+        self.client.robot_status = 0x20
         self.session._on_state(self.client)
         self.assertEqual(self.session.game.state, 'cancelled')
 

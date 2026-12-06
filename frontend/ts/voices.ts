@@ -43,14 +43,6 @@
     return select('voice-engine').value === 'piper'
       ? `piper:${select('voice-piper').value}:${select('voice-preset').value}` : 'espeak:' + select('voice-espeak').value;
   }
-  function fillStudio() {
-    const variant = select('voice-variant');
-    if (!variant || !data) return;
-    const voices = data;
-    variant.replaceChildren(...data.espeak.map(v => option(v.id, 'eSpeak · ' + v.name)),
-      ...installed(voices).flatMap(voice => voices.presets.map(p => option(`piper:${voice.id}:${p.id}`, `${voice.name} · ${p.name}`))));
-    variant.value = current;
-  }
   const ICONS: Record<'download' | 'retry' | 'trash', string> = {
     download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>',
     retry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg>',
@@ -116,7 +108,6 @@
         : voices.length ? 'Piper : disponible.' : 'Piper : disponible, aucune voix téléchargée.');
     $<HTMLButtonElement>('voice-test').disabled = !connected || busy;
     $('voice-catalog').replaceChildren(...data.catalog.map(row));
-    fillStudio();
   }
   async function refresh() {
     try {
@@ -164,8 +155,8 @@
     choose();
   };
   $<HTMLButtonElement>('voice-test').onclick = async () => {
-    busy = true; $<HTMLButtonElement>('voice-test').disabled = true; say('Cozmo prépare sa voix…');
-    try { await api('/api/command/speech', {text:'Coucou ! Je suis Cozmo. Tu veux jouer avec moi ?'}); say(''); }
+    busy = true; $<HTMLButtonElement>('voice-test').disabled = true; say(`${robotName()} prépare sa voix…`);
+    try { await api('/api/command/speech', {text:`Coucou ! Je suis ${robotName()}. Tu veux jouer avec moi ?`}); say(''); }
     catch (error) { say((error as Error).message); }
     busy = false; refresh();
   };

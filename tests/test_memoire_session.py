@@ -74,7 +74,7 @@ class SessionMemoryTests(unittest.TestCase):
             s._game_tick(time.monotonic())
         self.assertEqual(self.events(), [('jeu_fini', None)])
         self.assertEqual(s.memoire.events(limit=1)[0]['donnees'], {'jeu': 'feu_vert', 'score': 5, 'manches': 6,
-                                                                   'niveau': 1})
+                                                                   'niveau': 1, 'gagne': True})
 
     def test_clearing_the_faces_forgets_the_people_only(self):
         s = self.session

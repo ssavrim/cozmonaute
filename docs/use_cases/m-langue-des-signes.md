@@ -17,7 +17,8 @@ remplace jamais un interprète. Étude : [`langue-des-signes.md`](../faisabilite
   qui lui sont adressés (personne tournée vers lui, regard vers lui).
 - **Sécurité** : FINI ou STOP arrête comme le bouton Arrêt, sans lever le verrou ; VIENS reste dans les limites de la
   protection commune.
-- **À faire** : tout. **Étape** : 6.
+- **Existe en session, à valider avec des personnes sourdes signantes** :
+  [reconnaissance personnelle, commandes et limites](../specs/mains-signes-session.md). Interface à raccorder. **Étape** : 6.
 - **Faisabilité** : M — 10 à 20 signes appris avec la personne, jusqu'à environ 1 m, à mesurer ; comprendre la LSF en
   général : hors périmètre.
 
@@ -31,24 +32,20 @@ remplace jamais un interprète. Étude : [`langue-des-signes.md`](../faisabilite
   donner à Cozmo son signe nominal, et enregistrer le sien pour qu'il la salue (M1).
 - **Données** : seuls les points des mains et du corps sont gardés, pas la vidéo, localement, avec l'accord de la
   personne ; effaçables.
-- **À faire** : tout. **Étape** : 6.
+- **Existe en session, à valider avec des personnes sourdes signantes** :
+  [reconnaissance personnelle, commandes et limites](../specs/mains-signes-session.md). Interface à raccorder. **Étape** : 6.
 - **Faisabilité** : M — apprentissage sur quelques démonstrations, d'après les résultats publiés pour les gestes
   personnalisés.
 
-## M3. Il remarque qu'on lui signe
+## M3. Il remarque qu’on lui signe
 
 - **Situation** : quelqu'un commence à signer face à Cozmo pendant qu'il fait autre chose.
 - **Ce qu'on voit** : il s'arrête, lève la tête vers la personne pour cadrer ses mains et son visage, et la regarde
   signer (yeux attentifs) ; si les mains sortent du champ, il recule un peu ou relève la tête, et l'interface le dit.
 - **Accessibilité** : c'est l'équivalent de « l'appeler par son nom » (B8) pour une personne qui ne parle pas.
-- **À faire** : tout. **Étape** : 6.
+- **Existe en session, à valider avec des personnes sourdes signantes** : mouvement soutenu et adressé,
+  caméra immobile, offres de main exclues ; si les roues roulent déjà, une main candidate adressée provoque
+  d’abord une pause bornée pour confirmer le mouvement caméra immobile. Sans confirmation, la pause expire.
+  Cette interruption motrice est refusée pendant une partie active ;
+  [reconnaissance personnelle, commandes et limites](../specs/mains-signes-session.md). Interface à raccorder. **Étape** : 6.
 - **Faisabilité** : M — cadrage par une caméra posée sur la table qui regarde vers le haut.
-
-## M4. Épeler avec l'alphabet (exploratoire)
-
-- **Situation** : la personne épelle un mot avec l'alphabet de la LSF (dactylologie), par exemple un prénom, tout près
-  de Cozmo.
-- **Ce qu'on voit** : Cozmo affiche les lettres reconnues dans l'interface, une à une, et la personne corrige si besoin.
-- **Limites** : lettres sans mouvement seulement, main à moins de 40 cm ; un usage d'appoint, pas une conversation.
-- **À faire** : tout. **Étape** : exploratoire, après l'étape 6.
-- **Faisabilité** : M pour les lettres statiques de près ; épeler vite ou de loin : N.

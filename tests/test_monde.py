@@ -24,6 +24,18 @@ class CubeWorldTests(unittest.TestCase):
     def state(self, now):
         return self.world.state(CUBE, now)
 
+    def test_failed_relocalisation_keeps_loss_identity_and_new_displacement_changes_it(self):
+        self.world.frame_lost(10)
+        loss_id = self.world.frame_loss_id
+        self.world.start_relocalisation()
+        self.world.relocalisation_failed()
+        self.assertEqual(self.world.frame_loss_id, loss_id)
+        self.assertEqual(self.world.relocalisation(20)['perdu_a'], 10)
+        self.assertEqual(self.world.relocalisation(20)['etat'], 'perdu')
+        self.world.frame_lost(30)
+        self.assertNotEqual(self.world.frame_loss_id, loss_id)
+        self.assertEqual(self.world.relocalisation(30)['perdu_a'], 10)
+
     def test_never_seen(self):
         answer = self.world.where(CUBE, 10)
         self.assertEqual((answer['etat'], answer['position'], answer['phrase']), ('inconnu', None, 'Je ne l’ai pas vu.'))

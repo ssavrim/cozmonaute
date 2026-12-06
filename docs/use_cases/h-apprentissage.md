@@ -4,22 +4,21 @@
 
 ## H1. Découvrir son corps
 
-- **Situation** : les premiers jours (après A1), dans des moments calmes.
-- **Ce qu'on voit** : Cozmo essaie de petits mouvements de tête et de bras, regarde l'effet, recommence ; il roule de
-  quelques centimètres sur le sol déjà connu.
-- **Sécurité** : essais d'apprentissage, la catégorie la plus bridée de la protection commune.
-- **Étape** : 4 pour la tête et le bras ; 7 pour les roues.
+- **Situation** : les premiers jours, dans des moments calmes.
+- **Ce qu’on voit** : de petits mouvements de tête et de bras, sans roues en autonomie.
+- **Sécurité** : chaque essai passe par la protection commune, avec un budget de 20 essais et 10 min, un espacement d’au moins 8 s et Arrêt prioritaire. Une posture hors des bornes est préparée par petits pas protégés et comptés, sans score de calibration.
+- **Existe en session, à valider sur robot** : le cerveau propose la découverte, la télémétrie permet d’ajuster le modèle corporel local par robot. Le budget épuisé ou expiré supprime les propositions. Voir le [contrat de session](../specs/corps-session.md).
 
 ## H2. Apprendre une couleur montrée
 
 - **Situation** : la personne montre un objet d'une couleur et la nomme dans l'interface.
 - **Ce qu'on voit** : il la retrouve ensuite sur d'autres objets, et s'en réjouit ; il se trompe parfois au début.
-- **Étape** : 6.
+- **Existe en session, à valider sur robot** : apprentissage consenti des statistiques en couleur, reconnaissance
+  près de la main (sinon au centre), après nouvelle présentation et réaction avec délai ; [commandes et limites](../specs/mains-signes-session.md).
+  Interface à raccorder. **Étape** : 6.
 - **Faisabilité** : M — balance des blancs et éclairage font varier les teintes ; vocabulaire réduit aux couleurs qui
   passent le protocole.
 
-## H3. Voir ses progrès
+## H3. Lire ses acquis dans Son journal
 
-- **Ce qu'on voit** : dans l'interface, ce que Cozmo sait faire et depuis quand (pousser à la bonne distance, couleurs
-  reconnues, personnes connues).
-- **Étape** : 7.
+Son journal présente les acquis corporels en mots simples, avec leur date lorsqu’elle est connue. Il conserve aussi les mots et les jalons de vie. Il n’annonce aucune compétence de poussée ou d’empilement. Les couleurs et les personnes se gèrent dans « Lui apprendre ».

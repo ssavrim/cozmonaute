@@ -1,20 +1,52 @@
 # Feuille de route : un Cozmo plus réaliste
 
-*Document de planification, écrit le 24 novembre 2026. Les spécifications détaillées sont dans [`docs/specs/`](specs/) ;
-les gestes, les couleurs, l'apprentissage moteur et l'empilement auront la leur après les mesures de l'étape 0.*
-
-*Avancement au 27 novembre 2026 : étape 1 dans le code (humeurs, mémoire par robot, modèle du monde des cubes, réaction
-« encore ! » après un redémarrage), à valider sur le robot ; étape 3 dans le code (événements mémorisés, serveur MCP en
-lecture seule `cozmonaute-memoire`, onglet Mémoire des Réglages, retrouvailles après plus de 2 jours d'absence) ;
-de l'étape 4, la naissance (une fois par robot, en mode compagnon), le premier visage et le nom de Cozmo, puis les
-visages connus (salut par le prénom, dernier jeu proposé) et inconnus (timidité puis confiance pendant la visite, rien
-d'enregistré), la mise en scène de « faire connaissance » et le salut de plusieurs personnes, à valider sur le robot ;
-de l’étape 0, le banc des signaux du cube (enregistrement par essai dans la vue Cubes, export, analyse hors ligne avec le
-critère du protocole), prêt pour les mesures sur le robot, et le modèle du monde garde déjà, sans réaction, qu’un cube
-s’est arrêté et quelle face est en haut. Les sections « Ce qui existe déjà » et « Ce que l'on
-ne sait pas » décrivent l'état du 24 novembre.*
+La variante courante privilégie Compagnon, Lui apprendre, Feu vert, Mémoire, Explorer et Studio. Les étapes ci-dessous décrivent des pistes de validation physique ; elles ne promettent pas des outils disponibles dans l’application. La découverte du corps reste autonome, pour la tête et le bras seulement, sous la protection commune.
 
 ## Idée directrice
+
+*Raccordement regard et personnes du 28 novembre 2026 : D1/D2 passent par le sélecteur de regard et `ReactiveFace`
+dans la session, avec priorité aux clips et au son, relais protégés et statut `regard`. B6 alterne les visages et
+s’attarde sur les personnes familières sans changer les salutations. B7 offre un spectacle propre sans chenilles,
+attend une réaction et le mémorise. B8 expose `called_by_name` pour la tâche navigateur ; C4 dépend du calme et des
+tapes récentes. Les parties concurrentes et les changements de couleur du cube utilisé sont refusés ; la longueur
+maximale de Suite de couleurs figure dans le statut. Tests synthétiques et scénario caméra simulateur ajoutés ;
+latence visible, continuité sonore et seuils comportementaux restent à mesurer sur robot. D3 reste hors périmètre.
+Voir le [contrat de session](specs/regard-personnes-session.md).*
+
+*Corrections du raccordement : reconnaissance lente conservée pour les personnes, suivi demandé par le cerveau
+arbitré avec les relais du regard, petites différences réservées aux yeux et repos caméra après les mouvements de
+tête/bras. Les appels du nom se renouvellent, expirent et empêchent le rendormissement pendant l’attente ; les
+couleurs d’un cadeau sont restaurées avant le démarrage d’un jeu. Régressions couvertes par les tests de session.*
+
+*Complément cubes du 28 novembre 2026 : E1 découverte par type et par robot, E2 choix de couleur persistant avec
+réaction joyeuse, E3 flux de reconnaissance et sursaut ; gestes supplémentaires fermés sans rapport externe de seuils validés.
+F2 Cache-cache, F3 Réveille-moi et F4 Suite de couleurs reliés aux commandes et à la boucle de session : lumières,
+réactions, entrées exclusives du cube de jeu, résultats mémorisés, humeurs et besoins, invitations selon le stade.
+D4 reçoit les changements factuels du modèle du monde ; G3 invalide le repère après déplacement et recherche le
+chargeur par regards et rotations protégées, sans accostage. Tests de session et scénarios
+simulateur ajoutés. Revue de câblage : entrées filtrées par capacité et cube, priorité E4/secousse, flux brut de reconnaissance réservé à l’activité en cours, annulation silencieuse, couleurs restaurées, jeux partagés distingués des solos et relocalisation bornée
+après les interactions ; mesures et validation sur robot encore nécessaires. Les seuils de secousse, d’absence et
+d’incertitude restent provisoires ; la force physique de secousse n’est pas encore estimée. Détails et commandes dans
+[`cubes-jeux-session.md`](specs/cubes-jeux-session.md).*
+
+*Complément du 28 novembre 2026 : vie, besoins et expression reliés au compagnon. Migration SQLite 1/2 → 3 sur place ;
+humeurs et besoins sauvegardés ensemble ; stades sans régression, premiers événements, anniversaires, rythme local,
+absence et vacances persistantes ; jeux avancés autonomes verrouillés selon le stade, repos et tempérament influençant les choix.
+Variantes sans répétition immédiate, modulation bornée des séquences propres, transitions du visage, anticipation
+et résultat pour la recherche du cube et le retour au chargeur. Les champs `vie` et `besoins` et les méthodes de soins
+sont prêts pour l’interface. Anniversaires manqués rattrapés à leur date, limite d’effacement persistée,
+vacances terminées exclues de l’absence et animations bonjour/curieux conservées. Tests de session et test de reconnexion sur simulateur ajoutés ; validation physique
+et interface encore à faire. Reprise de revue : sommeil nocturne sans boucle, retour de repos distinct et borné,
+caprices consommés au choix effectif, fatigue cumulée sur une heure, jeux partagés terminés comptés une fois quel que soit
+leur résultat (le jeu en solo satisfait le besoin de jeu sans accélérer la croissance), entretien limité à une demande douce, commandes
+manuelles indépendantes du stade. Un besoin de jeu bas encourage le jeu sans bloquer l’exploration ; seul
+un manque de repos limite l’activité. Soins sans mémoire ouverte refusés explicitement ; retrouvailles testées
+séparément pour bébé et enfant. Compétences optionnelles pour la progression tant que leur acquisition n’est
+pas reliée ; intentions annulées à l’arrêt, au retrait des roues ou à la déconnexion, bras modulé entre 32 et 48 mm.
+Revues suivantes : jalons calculés depuis la mémoire persistante, rattrapage calendaire borné par l’effacement ;
+calculs de vie hors du verrou du robot ; migration précédée d’un contrôle et d’une copie v1/v2, échec conservant
+l’original ; sommeil nocturne aussi batterie pleine ; priorité des réactions fixes et silence des replis conservés.
+La déconnexion sauvegarde humeurs et besoins avant de suspendre les écritures de vie.*
 
 Un personnage réaliste **remarque**, **se souvient**, **apprend** et **réagit selon son histoire**. Ses réactions
 dépendent d'états qui durent et de ce dont il se souvient, pas seulement de délais de répétition : après plusieurs
@@ -111,12 +143,12 @@ Vérifié dans le code au 24 novembre 2026 :
   définie ; lecture par MCP. [`memoire.md`](specs/memoire.md)
 - **Protection commune** : un seul contrôle pour toute action qui bouge le robot, avec arrêt prioritaire et
   interruption sur observations périmées. [`protection-mouvements.md`](specs/protection-mouvements.md)
-- **Cubes** : secoué, retourné, lâché, et peut-être soulevé, si le banc d'essai montre que ces situations se
+- **Cubes** : secoué, retourné, lâché, et peut-être soulevé, si la validation physique montre que ces situations se
   distinguent. Piles : seulement après une position 3D des cubes validée, avec des contre-exemples.
 - **Gestes** : 5 à 8 gestes statiques (dont la main tendue), enrôlement personnalisé, seuil de rejet. Spécification
   après l'étape 0.
 - **Langue des signes** : 10 à 20 signes isolés de LSF appris avec la personne, signes adressés à Cozmo seulement,
-  cadrage de la personne ; lettres de l'alphabet en exploratoire ; avec MediaPipe pour les points des mains et du corps
+  cadrage de la personne ; lettres de l'alphabet en exploratoire ; avec points des mains locaux via OpenCV DNN ; corps et lèvres restent à faire
   (voir [`faisabilite/langue-des-signes.md`](faisabilite/langue-des-signes.md) et
   [`faisabilite/mediapipe.md`](faisabilite/mediapipe.md)).
 - **Animations et sons propres** : un moteur d'expression (format, courbes, visage par points clés, couches,
@@ -128,25 +160,19 @@ Vérifié dans le code au 24 novembre 2026 :
   une mémoire rangée par robot.
 - **Couleurs** : apprentissage progressif d'un vocabulaire (une couleur reconnue, puis retrouvée dans d'autres
   situations).
-- **Apprendre son corps** : d'abord une poussée courte du cube ; l'empilement reste exploratoire, découpé en
-  sous-compétences.
-
-Les protocoles et seuils de toutes les évaluations sont dans
-[`protocoles-evaluation.md`](specs/protocoles-evaluation.md).
+- **Découvrir son corps** : petits essais autonomes de tête et de bras, protégés et sous budget ; validation physique à poursuivre.
 
 ## Étapes
 
 | # | Étape | Sortie vérifiable |
 |---|-------|-------------------|
-| 0 | Mesures : visages, main tendue et gestes sur la caméra du robot ; banc des signaux du cube ; latences, fréquences et débits ; charge de calcul ; précision des poses | rapport de mesures ; seuils des étapes 1 à 6 confirmés ; go/no-go gestes ; liste des signaux de cube utilisables ; coefficients d'incertitude |
+| 0 | Mesures : visages, main tendue et gestes sur la caméra du robot ; validation externe des signaux du cube ; latences, fréquences et débits ; charge de calcul ; précision des poses | rapport de mesures ; seuils des étapes 1 à 6 confirmés ; go/no-go gestes ; liste des signaux de cube utilisables ; coefficients d'incertitude |
 | 1 | Boucle complète v1 : états du personnage, mémoire minimale, modèle du monde des cubes | après redémarrage, une expérience passée modifie une décision du compagnon (scénarios de `boucle-continuite.md`) |
 | 2 | Modèle du monde v1 | « Je l'ai vu ici il y a 2 min ; il a bougé depuis ; je dois le chercher » : aucune position affirmée qui n'a pas été vue ; invalidation au soulèvement et au changement de repère |
 | 3 | Mémoire v1 + outils MCP de lecture | l'assistant retrouve un événement avec sa source, sa date et sa confiance ; effacement vérifié dans sa portée ; une interprétation n'est jamais relue comme une observation |
 | 4 | Réactions vivantes : signaux du cube validés à l'étape 0, visages connus et inconnus, regard qui suit (après le mode « visage réactif » de PyCozmo), premier éveil, stades, parole, besoins, caprices, tempérament, nouveaux jeux ; suivre en roulant après la protection commune | chaque signal retenu déclenche sa réaction, déclenchements intempestifs sous le seuil ; les yeux suivent un doigt avec un retard mesuré sous 250 ms |
 | 5 | Piles : position 3D des cubes, puis relation « sur » | pile de 2 détectée ; contre-exemples (alignés dans l'image mais éloignés, cube tenu au-dessus d'un autre) rejetés aux seuils fixés |
 | 6 | Gestes statiques personnalisés ; vocabulaire de couleurs ; quelques signes de LSF (co-conçus avec des personnes sourdes) | évaluation sur une autre séance que l'enrôlement, avec gestes inconnus, mouvements de main ordinaires et plusieurs éclairages ; signes reconnus et rejetés aux seuils, au plus 1 réaction à tort par 10 min de conversation entre personnes |
-| 7 | Poussée courte apprise | le modèle appris bat une règle fixe sur des essais nouveaux ; déplacement du cube mesuré par la caméra ; essais bornés en nombre et en durée |
-| 8 | Empilement (exploratoire), compétence par compétence : approche, alignement, prise, pose, vérification | chaque sous-compétence validée avant la suivante ; arrêt du chantier possible à chaque palier |
 | 9 | Mémoire épisodique riche, réflexion de l'assistant (marquée comme interprétation) ; extraction vers PyCozmo | modules stables déplacés avec leurs tests |
 
 Aucune étape n'est sans risque : dès que les roues bougent, la protection commune s'applique. Les étapes 1 à 4
@@ -203,3 +229,7 @@ Pistes de conception ; elles ne valident pas leur transfert sur Cozmo.
 - [Imitation en un essai](https://arxiv.org/abs/1802.01557) : bras PR2 et Sawyer, avec apprentissage préalable.
 - [Suivi de la main MediaPipe](https://research.google/blog/on-device-real-time-hand-tracking-with-mediapipe/)
 - [Filtre de permanence des objets](https://arxiv.org/abs/2403.08231)
+
+Suivi de vérification vague 3 : avis du monde limités aux changements récents en période éveillée, délai propre
+aux avis et relocalisation bornée sans bloquer la vie au repos. Jalon premier cube unique, repli sur seuils
+provisoires si le fichier est invalide et assertions mémoire/humeur ajoutées aux scénarios des trois jeux.

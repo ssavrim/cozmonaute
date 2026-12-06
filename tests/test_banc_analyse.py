@@ -1,15 +1,10 @@
-"""Offline analysis of a cube bench session, on synthetic trials."""
-import io
-import json
+"""Shared cube classifiers, on synthetic signals without recordings."""
 import math
 import random
-import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 
 from cozmonaute import banc_analyse
-from cozmonaute.banc_analyse import analyse, classify_accel, classify_events, decide
+from cozmonaute.banc_analyse import classify_accel, classify_events, decide
 
 G = 9.81
 STEP = .03
@@ -78,30 +73,6 @@ def gesture(name, rng):
     return trial.signals
 
 
-def session(people=('A', 'B'), per_person=20, manipulation_s=610.0, manipulation=None, rng=None):
-    rng = rng or random.Random(4)
-    trials, number = [], 0
-    for person in people:
-        for name in banc_analyse.SITUATIONS + ('immobile',):
-            for _ in range(per_person if name != 'immobile' else 3):
-                number += 1
-                signals = gesture(name, rng)
-                trials.append({'numero': number, 'geste': name, 'personne': person, 'fin': 'termine',
-                               'duree_s': signals[-1]['t'] + STEP, 'signaux': signals,
-                               'comptes': {k: sum(1 for s in signals if s['type'] == k) for k in banc_analyse.SIGNALS},
-                               'changements_face': sum(1 for s in signals if s['type'] == 'ObjectUpAxisChanged'),
-                               'tapes': sum(1 for s in signals if s['type'] == 'ObjectTapped')})
-    t = Trial(rng)
-    t.rest(manipulation_s)
-    for at in manipulation or ():
-        t.signals.append({'t': at, 'type': 'ObjectTapped', 'object_id': 1, 'timestamp': 0, 'num_taps': 1})
-    t.signals.sort(key=lambda s: s['t'])
-    trials.append({'numero': number + 1, 'geste': 'manipulation', 'personne': 'A', 'fin': 'termine',
-                   'duree_s': manipulation_s, 'signaux': t.signals,
-                   'comptes': {k: sum(1 for s in t.signals if s['type'] == k) for k in banc_analyse.SIGNALS}})
-    return {'format': 'cozmonaute.banc-cubes', 'version': 1, 'seance': None, 'essais': trials}
-
-
 class ClassifierTests(unittest.TestCase):
     def test_each_synthetic_gesture_is_recognised_from_the_stream(self):
         rng = random.Random(1)
@@ -123,113 +94,3 @@ class ClassifierTests(unittest.TestCase):
         signals.append({'t': fall + .03, 'type': 'ObjectTapped', 'num_taps': 1})
         signals.sort(key=lambda s: s['t'])
         self.assertEqual([label for _, label in classify_accel(signals, G)[0]], ['lache'])
-
-
-class ReportTests(unittest.TestCase):
-    def test_complete_session_meets_the_criterion_with_the_stream_only(self):
-        report = analyse(session())
-        self.assertEqual((report['gravite'] > 9.5, report['unite_probable']), (True, 'm/s²'))
-        accel = report['classifieurs']['accelerometre']['situations']
-        for name in banc_analyse.SITUATIONS:
-            with self.subTest(name):
-                self.assertEqual(accel[name]['verdict'], 'retenu', accel[name])
-                self.assertEqual(accel[name]['essais'], 40)
-        events = report['classifieurs']['evenements']['situations']
-        self.assertEqual((events['tape']['verdict'], events['retourne']['verdict']), ('retenu', 'retenu'))
-        self.assertEqual(events['secoue']['verdict'], 'non retenu')
-        self.assertEqual(events['souleve']['verdict'], 'abandonné')
-        stats = report['par_geste']['secoue']
-        self.assertAlmostEqual(stats['accel_intervalle_ms']['mediane'], 30, delta=1)
-        self.assertEqual(stats['accel_pas_horodatage_robot'], 30)
-        self.assertEqual(stats['personnes'], ['A', 'B'])
-        self.assertGreater(stats['debits_par_s']['ObjectAccel'], 30)
-
-    def test_short_sessions_and_one_person_are_not_conclusive(self):
-        report = analyse(session(people=('A',), per_person=10, manipulation_s=60))
-        for entry in report['classifieurs']['accelerometre']['situations'].values():
-            self.assertEqual(entry['verdict'], 'non conclu')
-
-    def test_false_taps_during_ordinary_manipulation_fail_the_tap(self):
-        report = analyse(session(manipulation=(10.0, 100.0, 300.0)))
-        tap = report['classifieurs']['accelerometre']['situations']['tape']
-        self.assertEqual((tap['intempestifs'], tap['verdict']), (3, 'non retenu'))
-        self.assertAlmostEqual(tap['intempestifs_par_10_min'], 3 / 610 * 600, places=2)
-
-    @staticmethod
-    def tap_trials(counts):
-        trials = []
-        for person, count in counts.items():
-            for _ in range(count):
-                trials.append({'geste': 'tape', 'personne': person, 'fin': 'termine', 'duree_s': 2.,
-                               'signaux': [{'t': 1., 'type': 'ObjectTapped'}],
-                               'comptes': {kind: int(kind == 'ObjectTapped') for kind in banc_analyse.SIGNALS}})
-        trials.append({'geste': 'manipulation', 'duree_s': 600., 'fin': 'termine', 'signaux': [],
-                       'comptes': {kind: 0 for kind in banc_analyse.SIGNALS}})
-        return trials
-
-    def test_each_of_two_people_needs_twenty_trials_per_gesture(self):
-        for counts, expected in (({'A': 39, 'B': 1}, 'non conclu'),
-                                 ({'A': 20, 'B': 19, 'C': 1}, 'non conclu'),
-                                 ({'A': 40, '': 20}, 'non conclu'),
-                                 ({'A': 20, 'B': 20}, 'retenu'),
-                                 ({'A': 20, 'B': 20, 'C': 1}, 'retenu')):
-            with self.subTest(counts=counts):
-                result = banc_analyse.evaluate(self.tap_trials(counts), classify_events)['situations']['tape']
-                self.assertEqual(result['verdict'], expected)
-
-    def test_rejected_or_interrupted_trials_do_not_complete_a_persons_twenty(self):
-        for invalid in ({'rejete': True}, {'fin': 'arret'}):
-            with self.subTest(invalid=invalid):
-                trials = self.tap_trials({'A': 21, 'B': 20})
-                trials[-2].update(invalid)
-                report = analyse({'essais': trials})
-                result = report['classifieurs']['evenements']['situations']['tape']
-                self.assertEqual(result['essais'], 40)
-                self.assertEqual(result['verdict'], 'non conclu')
-
-    def test_lifted_is_abandoned_when_it_looks_like_slid(self):
-        document = session()
-        rng = random.Random(9)
-        for trial in document['essais']:
-            if trial['geste'] == 'souleve':
-                trial['signaux'] = gesture('glisse', rng)
-        lifted = analyse(document)['classifieurs']['accelerometre']['situations']['souleve']
-        self.assertEqual(lifted['verdict'], 'abandonné')
-        self.assertEqual(lifted['contre_glisse']['rappel'], 0)
-
-    def test_rejected_and_interrupted_trials_are_left_out(self):
-        document = session(per_person=1, manipulation_s=5)
-        document['essais'][0]['rejete'] = True
-        document['essais'][1]['fin'] = 'arret'
-        report = analyse(document)
-        self.assertEqual(report['exclus'], 2)
-        self.assertEqual(report['essais'], len(document['essais']) - 2)
-
-    def test_command_line_reads_both_file_forms_and_frozen_parameters(self):
-        document = session(per_person=2, manipulation_s=30)
-        with tempfile.TemporaryDirectory() as folder:
-            exported = Path(folder) / 'seance.json'
-            exported.write_text(json.dumps(document), encoding='utf-8')
-            lines = Path(folder) / 'seance.jsonl'
-            lines.write_text('\n'.join([json.dumps({'type': 'seance', 'id': 'x'})]
-                                       + [json.dumps({'type': 'essai', **t}) for t in document['essais']]
-                                       + [json.dumps({'type': 'rejet', 'numero': 1}), '{"cut']), encoding='utf-8')
-            params = Path(folder) / 'seuils.json'
-            params.write_text(json.dumps({'secoue_ecart': .4}), encoding='utf-8')
-            out = io.StringIO()
-            with redirect_stdout(out):
-                banc_analyse.main([str(exported)])
-            self.assertIn('Matrice de confusion', out.getvalue())
-            self.assertIn('secoué', out.getvalue())
-            out = io.StringIO()
-            with redirect_stdout(out):
-                banc_analyse.main([str(lines), '--json', '--parametres', str(params)])
-            report = json.loads(out.getvalue())
-            self.assertEqual((report['exclus'], report['parametres']['secoue_ecart']), (1, .4))
-            params.write_text(json.dumps({'inconnu': 1}), encoding='utf-8')
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                banc_analyse.main([str(lines), '--parametres', str(params)])
-
-
-if __name__ == '__main__':
-    unittest.main()

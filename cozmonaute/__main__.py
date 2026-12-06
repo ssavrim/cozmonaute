@@ -4,6 +4,7 @@ import json
 import mimetypes
 import re
 import signal
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ from .llm import SequencePlanner
 from .settings import ConnectionSettings
 
 STATIC = Path(__file__).parent / 'static'
-STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/bench.js', '/studio.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
+STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/studio.js', '/editor.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
 
@@ -81,7 +82,37 @@ def local_names(bind):
 def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, settings=None):
     allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
     planner = planner if planner is not None else SequencePlanner()
+    robot.stop_callback = planner.cancel
     settings = settings if settings is not None else ConnectionSettings()
+
+    def memory_view(view=None):
+        return {**(robot.memory_view() if view is None else view), 'rythme': robot.status().get('vie')}
+
+    def voice_view(status):
+        """Enrich the local voice status with dated, sayable vocabulary."""
+        if status is None or not hasattr(robot, 'vocabulary'):
+            return status
+        from .memoire import MemoryClosed
+        with robot.lock:
+            words = tuple(robot.vocabulary.words)
+            memory = robot.memoire
+            dates = {}
+            if memory.is_open:
+                try:
+                    for subject in {'voix', *(w.person_id for w in words if w.person_id)}:
+                        for fact in memory.facts(subject):
+                            if fact['predicat'].startswith('vocabulaire_vocal:'):
+                                value = fact['valeur']
+                                if not isinstance(value, dict):
+                                    continue
+                                category = 'name' if subject != 'voix' else value.get('category', 'word')
+                                text = subject.removeprefix('personne:') if subject != 'voix' else value.get('text')
+                                dates[(subject, category, text)] = fact['cree_a']
+                except MemoryClosed:
+                    pass
+            return {**status, 'mots': [{'texte': w.text,
+                    'depuis': dates.get((w.person_id or 'voix', w.category, w.text)),
+                    'premiere_parole': w.first_use} for w in words if w.sayable]}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -97,7 +128,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
             try:
                 self.end_headers()
                 self.wfile.write(data)
@@ -110,9 +141,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             path = urlparse(self.path).path
             if path == '/api/status':
                 status = robot.status()
+                status['voix'] = voice_view(status.get('voix'))
                 status['auto_connect'] = auto.snapshot() if auto else {'enabled': False}
                 status['llm'] = {'running': planner.running}
                 self.reply(200, status)
+            elif path == '/api/meeting':
+                self.reply(200, robot.status().get('rencontre', {}))
             elif path == '/api/diagnostics':
                 self.reply(200, robot.diagnostics())
             elif path == '/api/llm':
@@ -120,16 +154,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             elif path == '/api/settings':
                 self.reply(200, settings.snapshot())
             elif path == '/api/memory':
-                self.reply(200, robot.memory_view())
-            elif path == '/api/cube-bench':
-                self.reply(200, robot.bench_view())
-            elif path == '/api/cube-bench/export':
-                try:
-                    document, filename = robot.bench_export()
-                except RobotError as exc:
-                    return self.reply(500, {'error': str(exc)})
-                self.reply(200, json.dumps(document, ensure_ascii=False, allow_nan=False).encode(),
-                           'application/json', {'Content-Disposition': f'attachment; filename="{filename}"'})
+                self.reply(200, memory_view())
             elif path == '/api/settings/wifi/networks':
                 self.reply(200, settings.wifi_networks())
             elif path == '/api/voices':
@@ -145,6 +170,17 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     self.reply(200, robot.media.cube_symbol(int(path[-5])), 'image/png')
                 except ValueError as exc:
                     self.reply(404, {'error': str(exc)})
+            elif path == '/api/studio/creations' or path.startswith('/api/studio/creations/'):
+                try:
+                    if path == '/api/studio/creations':
+                        self.reply(200, robot.media.studio_creations.list())
+                    else:
+                        ident = path.removeprefix('/api/studio/creations/').removesuffix('.json')
+                        document = robot.media.studio_creations.get(ident)
+                        self.reply(200, json.dumps(document, ensure_ascii=False).encode('utf-8'),
+                                   'application/json', headers={'Content-Disposition': 'attachment; filename="creation-' + ident + '.json"'})
+                except ValueError as exc:
+                    self.reply(400, {'error': str(exc)})
             elif path == '/api/creations':
                 try:
                     self.reply(200, robot.media.creations.list())
@@ -155,9 +191,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             elif path == '/api/camera':
                 with robot.lock:
                     image = robot.image
+                    robot.camera_viewed_at = time.monotonic()
                 self.reply(200 if image else 404, image or b'', 'image/jpeg')
             elif path == '/manifest.webmanifest':
                 self.reply(200, json.dumps(web_manifest(), ensure_ascii=False).encode(), 'application/manifest+json')
+            elif path in ('/cubes', '/jeux'):
+                self.reply(302, b'', headers={'Location': '/#jeux'})
             elif path in STATIC_FILES:
                 name = 'index.html' if path in ('/', '/settings') else path[1:]
                 try:
@@ -174,11 +213,14 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             parts = path[len('/api/creations/'):].split('/')
             stem, _, fmt = parts[-1].rpartition('.')
             if len(parts) != 2 or parts[0] not in ('sound', 'animation') or NAME_RE.fullmatch(stem) is None \
-                    or fmt not in ('bin', 'wav') or (parts[0] == 'sound' and fmt == 'bin'):
+                    or fmt not in ('bin', 'wav', 'json') or (parts[0] == 'sound' and fmt == 'bin'):
                 return self.reply(400, {'error': 'Export invalide.'})
             media = robot.media
-            if media.creations.get(parts[0], stem) is None:
+            document = media.creations.get(parts[0], stem)
+            if document is None:
                 return self.reply(404, {'error': 'Création inconnue.'})
+            if fmt == 'json':
+                return self.reply(200, document, headers={'Content-Disposition': f'attachment; filename="{stem}.json"'})
             try:
                 data, filename, content_type = media.export_creation(parts[0], stem, fmt)
             except CreationError as exc:
@@ -199,7 +241,14 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             try:
                 size = int(self.headers.get('Content-Length', '0'))
                 path = urlparse(self.path).path
-                limit = 16384 if path in ('/api/program/validate', '/api/command/program_start', '/api/command/navigate', '/api/llm', '/api/studio/run') else 65536 if path == '/api/creations' else 4096
+                from .creations import MAX_DOCUMENT_BYTES
+                creation_routes = ('/api/creations', '/api/creations/preview', '/api/creations/load',
+                                   '/api/creations/save', '/api/creations/play', '/api/creations/sound')
+                limit = MAX_DOCUMENT_BYTES if path in creation_routes else 16384 if path in ('/api/program/validate', '/api/command/program_start', '/api/command/navigate', '/api/llm', '/api/studio/run', '/api/studio/plan') else 4096
+                if path in ('/api/studio/creations/save', '/api/studio/creations/import'):
+                    # JSON strings can escape every byte of an imported file.
+                    from .programs import MAX_DOCUMENT_BYTES as STUDIO_BYTES
+                    limit = STUDIO_BYTES * 6 + 1024
                 if size < 0 or size > limit:
                     raise ValueError('Requête trop volumineuse.')
                 data = json.loads(self.rfile.read(size))
@@ -207,6 +256,35 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     raise ValueError('Objet JSON requis.')
                 if path == '/api/program/validate':
                     return self.reply(200, compile_program(data.get('program')).summary())
+                elif path in ('/api/creations/preview', '/api/creations/load', '/api/creations/save', '/api/creations/play'):
+                    action = 'creation_' + path.rsplit('/', 1)[-1]
+                    result = robot.command(action, data)
+                    if action == 'creation_preview':
+                        import base64
+                        from io import BytesIO
+                        from .sequences import procedural_image
+                        for frame in result['frames']:
+                            stream = BytesIO()
+                            procedural_image(parameters=frame['parameters']).save(stream, format='PNG')
+                            frame['image'] = base64.b64encode(stream.getvalue()).decode('ascii')
+                    return self.reply(200, result if result is not None else {'ok': True})
+                elif path == '/api/creations/sound':
+                    from io import BytesIO
+                    import wave
+                    from .editeur import parse_timeline
+                    from .vocalises import Personality, synthesize
+                    timeline = parse_timeline({'version': 2, 'kind': 'animation', 'name': 'listen',
+                        'duration_ms': 3000, 'tracks': {'sound': [{'at_ms': 0, 'voice': data}]}})
+                    voice = dict(timeline.tracks['sound'][0].value['voice'])
+                    pitch = voice.pop('pitch_hz')
+                    clip = synthesize(personality=Personality(base_pitch=pitch), **voice)
+                    stream = BytesIO()
+                    with wave.open(stream, 'wb') as audio:
+                        audio.setnchannels(1)
+                        audio.setsampwidth(2)
+                        audio.setframerate(clip.sample_rate)
+                        audio.writeframes((clip.samples * .6).astype('<i2').tobytes())
+                    return self.reply(200, stream.getvalue(), 'audio/wav')
                 elif path == '/api/creations':
                     recipe = robot.media.parse_creation(data)
                     robot.media.creations.save(data)
@@ -220,20 +298,30 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     if auto:
                         auto.set_ip(settings.robot_ip)
                     return self.reply(200, result)
-                elif path == '/api/cube-bench/start':
-                    return self.reply(200, robot.bench_start(data))
-                elif path == '/api/cube-bench/stop':
-                    return self.reply(200, robot.bench_stop())
-                elif path == '/api/cube-bench/reject':
-                    return self.reply(200, robot.bench_reject())
-                elif path == '/api/cube-bench/new':
-                    return self.reply(200, robot.bench_new_session())
+                elif path.startswith('/api/meeting/'):
+                    operation = path.rsplit('/', 1)[-1]
+                    if operation not in ('settings', 'interface', 'code', 'pair', 'seen'):
+                        return self.reply(404, {'error': 'Commande de rencontre inconnue.'})
+                    result = robot.command('rencontre_' + operation, data)
+                    return self.reply(200, result)
                 elif path == '/api/memory/erase':
-                    return self.reply(200, robot.memory_erase(data))
+                    return self.reply(200, memory_view(robot.memory_erase(data)))
                 elif path == '/api/memory/sharing':
-                    return self.reply(200, robot.memory_share(data))
+                    return self.reply(200, memory_view(robot.memory_share(data)))
+                elif path == '/api/memory/holidays':
+                    if type(data.get('enabled')) is not bool:
+                        raise ValueError('Indique si les vacances sont activées.')
+                    if data['enabled']:
+                        robot.start_holidays()
+                    else:
+                        robot.stop_holidays()
+                    return self.reply(200, memory_view())
+                elif path == '/api/memory/praise':
+                    return self.reply(200, {'renforcement': robot.praise()})
+                elif path == '/api/memory/maintenance':
+                    return self.reply(200, robot.declare_maintenance('nettoyage'))
                 elif path == '/api/memory/name':
-                    return self.reply(200, robot.memory_name(data))
+                    return self.reply(200, memory_view(robot.memory_name(data)))
                 elif path == '/api/settings/wifi/connect':
                     if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
                         raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')
@@ -258,6 +346,59 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 elif path == '/api/voices/install':
                     robot.media.speech.downloads.start(data.get('voice'))
                     return self.reply(200, {'started': data.get('voice')})
+                elif path == '/api/studio/asset':
+                    from .sequence_catalog import CATALOG
+                    from .sequences import ANIMATIONS, SOUNDS
+                    from .editeur import parse_timeline
+                    name = data.get('name')
+                    kind = data.get('op', 'face')
+                    if not isinstance(name, str) or kind not in ('face', 'sound') or name not in (SOUNDS if kind == 'sound' else ANIMATIONS):
+                        raise ValueError('Animation ou son inconnu.')
+                    source = CATALOG.sound(name) if kind == 'sound' else CATALOG.sequence(name)
+                    tracks = {'face': [], 'head': [], 'lift': [], 'lights': [], 'sound': []}
+                    if kind == 'sound':
+                        tracks['sound'] = [{'at_ms': 0, 'ease': 'step', 'sound': name, 'volume': .6}]
+                    else:
+                        for key in source['tracks'].get('face', []):
+                            params = key['params']
+                            if source['face_renderer'] == 'rectangles':
+                                params = {'height': max(.05, params.get('openness', 1)),
+                                          'look': params.get('offset', 0) / 16}
+                            tracks['face'].append({'at_ms': key['at_ms'], 'ease': 'linear', 'params': params})
+                        for track, field in (('head', 'angle_deg'), ('lift', 'height_mm')):
+                            tracks[track] = [{'at_ms': k['at_ms'], 'ease': 'linear', field: k[field]}
+                                             for k in source['tracks'].get(track, [])]
+                        tracks['lights'] = [{'at_ms': k['at_ms'], 'ease': 'step',
+                                             'color': [0, min(255, k['level'] * 40), min(255, k['level'] * 40)]}
+                                            for k in source['tracks'].get('lights', [])]
+                        if source['tracks'].get('sound') and name in SOUNDS:
+                            tracks['sound'] = [{'at_ms': 0, 'ease': 'step', 'sound': name, 'volume': .6}]
+                    end = max((k['at_ms'] for keys in tracks.values() for k in keys), default=1000)
+                    # Each copy gets its own free name, so saving never overwrites another creation.
+                    base = ('copie_' + re.sub(r'[^a-z0-9_]+', '_', name.lower().split(':')[-1]).strip('_'))[:33] or 'copie'
+                    copy_name, suffix = base, 1
+                    while robot.media.creations.get('animation', copy_name) is not None:
+                        suffix += 1
+                        copy_name = base[:40 - len(str(suffix)) - 1] + '_' + str(suffix)
+                    document = {'version': 2, 'kind': 'animation', 'name': copy_name,
+                                'label': source['label'], 'duration_ms': min(30000, end + 1000), 'tracks': tracks}
+                    return self.reply(200, parse_timeline(document, known_sound=lambda value: value in SOUNDS).to_document())
+                elif path in ('/api/studio/creations/save', '/api/studio/creations/import'):
+                    expected = 'json' if path.endswith('/import') else 'program'
+                    if set(data) != {expected}:
+                        raise ValueError('Champs de création invalides.')
+                    raw = data['json'] if expected == 'json' else json.dumps(data['program'], ensure_ascii=False)
+                    return self.reply(200, robot.media.studio_creations.save(raw))
+                elif path in ('/api/studio/creations/delete', '/api/studio/creations/play'):
+                    if set(data) != {'id'}:
+                        raise ValueError('Identifiant de création requis.')
+                    if path.endswith('/delete'):
+                        return self.reply(200, {'deleted': robot.media.studio_creations.delete(data['id'])})
+                    document = robot.media.studio_creations.get(data['id'])
+                    robot.command('program_start', {'program': document})
+                    return self.reply(200, {'ok': True})
+                elif path == '/api/studio/plan':
+                    return self.reply(200, planner.run(robot, data, launch=False))
                 elif path == '/api/studio/run':
                     return self.reply(200, planner.run(robot, data))
                 elif path == '/api/connect':
@@ -273,10 +414,31 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                         auto.disconnect()
                     else:
                         robot.disconnect()
+                elif path in ('/api/cubes/color', '/api/games/start', '/api/games/stop',
+                              '/api/games/ready', '/api/games/color'):
+                    action = {'/api/cubes/color': 'cube_color', '/api/games/start': 'game_start',
+                              '/api/games/stop': 'game_stop', '/api/games/ready': 'game_ready',
+                              '/api/games/color': 'game_color'}[path]
+                    if action == 'game_stop':
+                        planner.cancel()
+                    robot.command(action, data)
+                elif path.startswith('/api/hands/'):
+                    action = path.rsplit('/', 1)[-1]
+                    if action not in ('gesture_enroll_start', 'gesture_enroll_sample', 'gesture_enroll_finish',
+                                      'gesture_delete', 'sign_enroll_start', 'sign_enroll_sample',
+                                      'sign_enroll_finish', 'sign_delete', 'sign_confirm',
+                                      'colour_learn', 'colour_delete'):
+                        return self.reply(404, {'error': 'Commande de mains inconnue.'})
+                    robot.command(action, data)
+                elif path == '/api/command/called_by_name':
+                    robot.command('called_by_name', {})
                 elif path.startswith('/api/command/'):
                     if path.rsplit('/', 1)[-1] in ('stop', 'program_stop'):
                         planner.cancel()
-                    robot.command(path.rsplit('/', 1)[-1], data)
+                    result = robot.command(path.rsplit('/', 1)[-1], data)
+                    # The moon tap needs the wording: already resting, already on the way…
+                    if path == '/api/command/return_to_charger' and isinstance(result, dict) and result.get('message'):
+                        return self.reply(200, {'ok': True, 'message': result['message']})
                 else:
                     return self.reply(404, {'error': 'Introuvable.'})
                 self.reply(200, {'ok': True})
@@ -318,7 +480,7 @@ def main():
                              '« Déconnecter » suspend ce comportement jusqu’à la prochaine connexion manuelle.')
     parser.add_argument('--robot-ip', help='Adresse du robot (prioritaire sur l’adresse enregistrée dans Réglages).')
     parser.add_argument('--companion', action='store_true',
-                        help='Activer le mode compagnon dès que le robot est connecté et réveillé.')
+                        help='Option historique ignorée : le compagnon démarre toujours automatiquement.')
     parser.add_argument('--allow-host', action='append', default=[], metavar='NOM',
                         help='Nom ou adresse supplémentaire accepté dans l’en-tête Host (répétable).')
     parser.add_argument('--resources', nargs='?', const=str(Path(__file__).resolve().parents[1] / 'resources'),
@@ -338,7 +500,6 @@ def main():
     RobotSession.CARRIED_HOME_FILE = os.path.join(os.path.expanduser('~'), '.cache', 'cozmo-console',
                                                   'carried-home.json')
     robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()))
-    robot.companion_wanted = args.companion
     loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
     allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
     auto = None

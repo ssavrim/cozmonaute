@@ -15,10 +15,9 @@ ensuite autour ; il se réjouit de trouver, boude brièvement s'il abandonne (au
 - Faisabilité : F ([monde](../faisabilite/monde.md)) · Spec : [modele-monde](../specs/modele-monde.md)
 
 ### JEU-03 — Réveille-moi
-Cozmo doit faire semblant de dormir ; secouer un cube le réveille d'autant plus vite que la secousse est forte ; trop
-de réveils rapprochés le font grogner.
-- Cas : F3 · Priorité : P3 · Vérification : T, M
-- Faisabilité : M ([cubes](../faisabilite/cubes.md)) · Spec : —
+Exigence retirée le 4 décembre 2026 après essai utilisateur. Aucun lancement ni proposition.
+Le module pur et les anciens épisodes et réflexions restent lisibles ; les réactions
+ordinaires aux secousses du corps sont conservées.
 
 ### JEU-04 — Suite de couleurs
 Cozmo doit allumer les cubes dans un ordre qui s'allonge à chaque manche ; la personne tape les cubes dans le même
