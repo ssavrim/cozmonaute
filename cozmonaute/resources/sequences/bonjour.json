@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:bonjour",
-  "label": "Bonjour · yeux et lumières",
+  "label": "Hello · eyes and lights",
   "kind": "animation",
   "face_renderer": "rectangles",
   "tracks": {

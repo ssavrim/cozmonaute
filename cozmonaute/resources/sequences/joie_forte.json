@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:joie_forte",
-  "label": "Grande joie · visage, bras et son",
+  "label": "Great joy · face, arm and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "tracks": {

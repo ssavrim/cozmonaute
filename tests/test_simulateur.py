@@ -1,7 +1,7 @@
-"""Simulateur : Cozmonaute se connecte au robot simulé par UDP, comme à un vrai Cozmo.
+"""Simulator: Cozmonaute connects to the simulated robot over UDP, just like a real Cozmo.
 
-Chaque test démarre son propre simulateur sur sa propre adresse de boucle locale
-(127.0.0.2, 127.0.0.3…), puisque PyCozmo vise toujours le port 5551.
+Each test starts its own simulator on a separate loopback address
+(127.0.0.2, 127.0.0.3...), since PyCozmo always targets port 5551.
 """
 import json
 import math

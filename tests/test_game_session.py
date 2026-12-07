@@ -226,7 +226,7 @@ class GameSessionTests(unittest.TestCase):
         self.session._game_tick(self.now)
         self.assertEqual(self.session.game.state, 'finished')
         self.assertIsNotNone(self.session.game_light_error)
-        self.assertIn('non envoyée', self.session.game.reason)
+        self.assertIn('not sent', self.session.game.reason)
 
     def test_cube_replaced_and_old_disconnect_cannot_remove_new_cube(self):
         from pycozmo.protocol_encoder import ObjectConnectionState

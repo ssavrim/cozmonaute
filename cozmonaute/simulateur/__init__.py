@@ -1,4 +1,4 @@
-"""Simulated Cozmo robot, reached over UDP exactly like a real one (see docs/simulateur.md)."""
+"""Simulated Cozmo robot, reached over UDP exactly like a real one (see docs/simulator.md)."""
 from .monde import World, Table, Charger, Cube
 from .simulateur import SimulatedCozmo, Command, DEFAULT_SERIAL, FIRMWARE_VERSION
 from .rendu import MarkerTemplates

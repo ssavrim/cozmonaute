@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:cadeau",
-  "label": "Petit spectacle · danse sans chenilles, lumières et son",
+  "label": "Little show · dance without wheels, lights and sound",
   "kind": "companion",
   "face_renderer": "procedural",
   "tracks": {

@@ -4,8 +4,9 @@ When enabled, a background thread checks the session every few seconds. If the
 console is disconnected, failed to connect, or lost the robot (powered off,
 out of range), and the robot answers on its network, it connects again. A
 disconnection requested by the user pauses this until the next manual
-connection, so "Déconnecter" keeps its meaning.
+connection, so "Disconnect" keeps its meaning.
 """
+from cozmonaute.i18n import _
 import shutil
 import subprocess
 import threading
@@ -90,7 +91,7 @@ class AutoConnector:
             try:
                 self.tick()
             except Exception as exc:          # never let the watcher die
-                self.last_result = 'erreur : ' + (str(exc) or type(exc).__name__)
+                self.last_result = _('Error: {error}', error=(str(exc) or type(exc).__name__))
 
     def tick(self):
         with self._lock:
@@ -106,7 +107,7 @@ class AutoConnector:
         elif self.lost_since is None:
             self.lost_since = now
         if phase == 'lost' and now - self.lost_since < self.LOST_GRACE:
-            self.last_result = 'liaison interrompue : attente de reprise'
+            self.last_result = _('Connection interrupted: waiting to resume')
             return
         if phase in ('connected', 'connecting', 'disconnecting'):
             if phase == 'connected':
@@ -116,7 +117,7 @@ class AutoConnector:
             return
         ip = self.ip
         if not self.reachable(ip):
-            self.last_result = 'robot injoignable'
+            self.last_result = _('Robot unreachable')
             self.next_at = now + self.MIN_DELAY
             return
         if self.paused or ip != self.ip:
@@ -133,6 +134,6 @@ class AutoConnector:
         self.next_at = now + delay
         try:
             self.session.connect(ip)
-            self.last_result = 'connexion lancée'
+            self.last_result = _('Connection started')
         except Exception as exc:
             self.last_result = str(exc) or type(exc).__name__

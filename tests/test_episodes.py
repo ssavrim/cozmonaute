@@ -117,7 +117,7 @@ class SegmentationTests(unittest.TestCase):
     def test_feeling_uses_only_recorded_mood_values(self):
         rows = [game(1, 10), event(2, 'humeur', 11, data={'humeur': 'calme', 'valeur': -.7})]
         feeling = self.episodes(rows)[0]['feeling']
-        self.assertEqual(feeling['label'], 'agité')
+        self.assertEqual(feeling['label'], 'restless')
         self.assertEqual(feeling['sources'], [2])
         self.assertEqual(feeling['nature'], DEDUCTION)
         self.assertLessEqual(feeling['confidence'], .5)
@@ -128,7 +128,7 @@ class SegmentationTests(unittest.TestCase):
                 event(3, 'humeur', 12, data={'calme': .01}),
                 event(4, 'humeur', 13, data={'calme': float('nan')})]
         feeling = self.episodes(rows)[0]['feeling']
-        self.assertEqual(feeling['label'], 'neutre')
+        self.assertEqual(feeling['label'], 'neutral')
         self.assertEqual(feeling['sources'], [3])
 
     def test_gift_mood_does_not_imply_a_feeling(self):
@@ -242,7 +242,7 @@ class ReflectionTests(unittest.TestCase):
     def test_french_summary_has_counts_outcome_nature_and_sources(self):
         rows = [event(1, 'visage_vu', 0, LEA), game(2, 10, name='feu_vert', won=True), game(3, 20)]
         reflection = self.reflection(rows, share_names=True)
-        self.assertEqual(reflection['text'], 'Aujourd’hui, j’ai joué deux fois avec Léa et j’ai perdu au Cache-cache.')
+        self.assertEqual(reflection['text'], 'Today, I played twice with Léa and I lost at Hide and Seek.')
         self.assertEqual(reflection['nature'], INTERPRETATION)
         self.assertEqual(reflection['sources'], [2, 3])
 
@@ -251,8 +251,8 @@ class ReflectionTests(unittest.TestCase):
         serialized = json.dumps(result, ensure_ascii=False)
         self.assertNotIn('Léa', serialized)
         self.assertNotIn('Noé', serialized)
-        self.assertIn('avec la personne 1', result['text'])
-        self.assertIn('avec la personne 2', result['text'])
+        self.assertIn('with person 1', result['text'])
+        self.assertIn('with person 2', result['text'])
         self.assertEqual(result['sources'], [1, 2])
 
     def test_name_consent_must_be_boolean_true(self):
@@ -263,7 +263,7 @@ class ReflectionTests(unittest.TestCase):
     def test_unknown_game_text_cannot_leak_a_person_or_invent_a_loss_label(self):
         reflection = self.reflection([game(1, name='Léa est formidable')])
         self.assertNotIn('Léa', reflection['text'])
-        self.assertNotIn('perdu', reflection['text'])
+        self.assertNotIn('lost', reflection['text'])
         self.assertEqual(reflection['sources'], [1])
 
     def test_anonymous_group_and_solo_games_do_not_inherit_names(self):
@@ -271,21 +271,21 @@ class ReflectionTests(unittest.TestCase):
                 game(3, 2, person=LEA, shared=False)]
         reflection = self.reflection(rows, share_names=True)
         self.assertNotIn('Léa', reflection['text'])
-        self.assertIn('à un jeu partagé', reflection['text'])
-        self.assertIn('en solo', reflection['text'])
+        self.assertIn('at a shared game', reflection['text'])
+        self.assertIn('on my own', reflection['text'])
 
     def test_missing_result_does_not_imply_a_loss(self):
         reflection = self.reflection([game(1, won=None)])
-        self.assertNotIn('perdu', reflection['text'])
-        self.assertNotIn('gagné', reflection['text'])
+        self.assertNotIn('lost', reflection['text'])
+        self.assertNotIn('won', reflection['text'])
 
     def test_only_selected_days_game_evidence_is_counted(self):
         rows = [game(1, -1), game(2, 0), game(3, DAY), event(4, 'humeur', 1, data={'calme': .7})]
         reflection = self.reflection(rows)
-        self.assertIn('une fois', reflection['text'])
+        self.assertIn('once', reflection['text'])
         self.assertEqual(reflection['sources'], [2])
         yesterday = self.reflection(rows, day='2026-12-01')
-        self.assertTrue(yesterday['text'].startswith('Le 2026-12-01, '))
+        self.assertTrue(yesterday['text'].startswith('On 2026-12-01, '))
         self.assertEqual(yesterday['sources'], [1])
 
     def test_local_day_uses_injected_timezone(self):
@@ -295,25 +295,25 @@ class ReflectionTests(unittest.TestCase):
 
     def test_empty_day_is_lack_of_evidence_not_inactivity(self):
         reflection = self.reflection([])
-        self.assertEqual(reflection['text'], 'Aujourd’hui, je n’ai pas assez de souvenirs pour résumer cette journée.')
+        self.assertEqual(reflection['text'], "Today, I don't have enough memories to summarize this day.")
         self.assertEqual(reflection['confidence'], 0.)
         self.assertEqual(reflection['sources'], [])
-        self.assertNotIn('rien fait', reflection['text'])
+        self.assertNotIn('done nothing', reflection['text'])
 
     def test_visit_and_synthetic_learning_sleep_wording_is_limited_to_evidence(self):
         seen = self.reflection([event(1, 'visage_vu', person=LEA)], share_names=True)
-        self.assertEqual(seen['text'], 'Aujourd’hui, j’ai vu Léa.')
+        self.assertEqual(seen['text'], 'Today, I saw Léa.')
         learned = self.reflection([event(2, 'apprentissage_debut')])
-        self.assertIn('séance d’apprentissage a été enregistrée', learned['text'])
-        self.assertNotIn('appris', learned['text'])
+        self.assertIn('learning session was recorded', learned['text'])
+        self.assertNotIn('learned', learned['text'])
         slept = self.reflection([event(3, 'sommeil_debut')])
-        self.assertIn('un début de sommeil a été enregistré', slept['text'])
-        self.assertNotIn('dormi', slept['text'])
+        self.assertIn('a sleep beginning was recorded', slept['text'])
+        self.assertNotIn('slept', slept['text'])
 
     def test_mood_on_next_day_does_not_invent_a_learning_session(self):
         rows = [event(1, 'competence', -1), event(2, 'humeur', 1, data={'calme': .5})]
         self.assertEqual(self.reflection(rows)['sources'], [])
-        self.assertNotIn('apprentissage', self.reflection(rows)['text'])
+        self.assertNotIn('learning', self.reflection(rows)['text'])
 
     def test_determinism_and_no_input_mutation(self):
         rows = [event(1, 'visage_vu', person=LEA), game(2, 10), game(3, 20, won=True)]
@@ -406,7 +406,7 @@ class MemoryCompatibilityTests(unittest.TestCase):
         episodes = segment_episodes(rows, now=NOW)
         self.assertFalse(old_ids.intersection(i for ep in episodes for i in ep['sources']))
         self.assertIsNone(recall_person(rows, LEA, now=NOW)['last_visit']['value'])
-        self.assertNotIn('perdu', daily_reflection(rows, now=NOW)['text'])
+        self.assertNotIn('lost', daily_reflection(rows, now=NOW)['text'])
 
 
 class ReviewRegressionTests(unittest.TestCase):
@@ -488,9 +488,9 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertLessEqual(answer['last_shared_game']['confidence'], .5)
         reflection = daily_reflection(rows, now=NOW, total_count=memory.count())
         self.assertFalse(reflection['complete'])
-        self.assertTrue(reflection['text'].startswith('D’après mes souvenirs incomplets, '))
-        self.assertIn('j’ai joué au moins 100 fois', reflection['text'])
-        self.assertNotIn('perdu', reflection['text'])
+        self.assertTrue(reflection['text'].startswith('From my incomplete memories, '))
+        self.assertIn('I played at least 100 times', reflection['text'])
+        self.assertNotIn('lost', reflection['text'])
         self.assertTrue(all(not ep['complete'] for ep in segment_episodes(
             rows, now=NOW, complete=False)))
         self.assertFalse(recall_person([], LEA, now=NOW, complete=False)['complete'])
@@ -511,15 +511,15 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertEqual(len(memory.facts(LEA)), 1)
 
     def test_loss_wording_for_each_game_excludes_cube_interactions(self):
-        phrases = {'feu_vert': 'au Feu vert', 'cache_cache': 'au Cache-cache',
-                   'reveille_moi': 'à Réveille-moi', 'suite_couleurs': 'à la Suite de couleurs'}
+        phrases = {'feu_vert': 'at Green Light', 'cache_cache': 'at Hide and Seek',
+                   'reveille_moi': 'at Wake Me Up', 'suite_couleurs': 'at Color Sequence'}
         for name, phrase in phrases.items():
             with self.subTest(name=name):
                 reflection = daily_reflection([game(1, name=name)], now=NOW)
-                self.assertIn('j’ai perdu ' + phrase + '.', reflection['text'])
+                self.assertIn('I lost ' + phrase + '.', reflection['text'])
         for name in ('inspect', 'tap', 'pounce', 'push', 'carry', 'roll'):
             with self.subTest(name=name):
-                self.assertNotIn('perdu', daily_reflection([game(1, name=name)], now=NOW)['text'])
+                self.assertNotIn('lost', daily_reflection([game(1, name=name)], now=NOW)['text'])
                 self.assertEqual(recall_person([game(1, name=name)], LEA, now=NOW)[
                     'recently_lost_games']['value'], [])
 
@@ -557,6 +557,17 @@ class ReviewRegressionTests(unittest.TestCase):
                 event(3, 'humeur', 2, data={'spectacle': 'cadeau', 'sequence': 'rea:cadeau'})]
         self.assertTrue(all(ep['feeling'] is None for ep in segment_episodes(rows, now=NOW)))
         self.assertIsNone(recall_person(rows, LEA, now=NOW)['last_shared_game']['value'])
+
+
+class ReflectionLanguageTests(unittest.TestCase):
+    def test_reflection_keeps_original_french_wording(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        i18n.set_language('fr')
+        rows = [game(1, 10), game(2, 20, won=True)]
+        reflection = daily_reflection(rows, now=NOW, share_names=True)
+        self.assertEqual(reflection['text'],
+                         'Aujourd’hui, j’ai joué deux fois avec Léa et j’ai perdu au Cache-cache.')
 
 
 if __name__ == '__main__':

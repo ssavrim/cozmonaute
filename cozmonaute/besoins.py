@@ -4,13 +4,15 @@ Pure decision module (no I/O, no robot, no threads; time passed as an argument;
 state serializable to a JSON dict so the session can save it in the memory table etats).
 
 Conforms to:
-- docs/use_cases/k-soins-besoins.md (K1 needs, K2 whims, K3 praise, K4 temperament,
+- docs/use-cases/k-care-needs.md (K1 needs, K2 whims, K3 praise, K4 temperament,
   K5 absence without guilt, K6 holidays)
-- docs/use_cases/README.md (principles: no death, no illness, no guilt, no punishment,
+- docs/use-cases/README.md (principles: no death, no illness, no guilt, no punishment,
   reversible, honest, local, safe; Stop always wins)
-- docs/specs/etats-personnage.md
-- docs/exigences/personnage.md (PERS-03 to PERS-07, PERS-09)
+- docs/specs/character-states.md
+- docs/requirements/character.md (PERS-03 to PERS-07, PERS-09)
 """
+from cozmonaute.i18n import _, N_
+from cozmonaute import i18n
 from collections import deque
 from dataclasses import dataclass
 import json
@@ -21,9 +23,9 @@ from typing import Any, Callable, Dict, Optional, Tuple
 # Primary needs (K1, PERS-04)
 NEEDS = ('repos', 'jeu', 'entretien')
 LABELS = {
-    'repos': 'Repos',
-    'jeu': 'Jeu',
-    'entretien': 'Entretien',
+    'repos': N_('Rest'),
+    'jeu': N_('Play'),
+    'entretien': N_('Care'),
 }
 # Aliases for needs
 NEED_ALIASES = {
@@ -136,13 +138,13 @@ PRAISE_PREFERENCE_MAX = 1.0
 PRAISE_DECAY_PER_SECOND = 1.0 / 1800.0
 PRAISE_ACTIVITY_WINDOW_SECONDS = 5.0
 
-# Temperament traits (K4, PERS-03, docs/specs/etats-personnage.md)
+# Temperament traits (K4, PERS-03, docs/specs/character-states.md)
 TRAITS = ('affectueux', 'joueur', 'curieux', 'prudent')
 LABELS_TRAITS = {
-    'affectueux': 'Affectueux',
-    'joueur': 'Joueur',
-    'curieux': 'Curieux',
-    'prudent': 'Prudent',
+    'affectueux': N_('Affectionate'),
+    'joueur': N_('Playful'),
+    'curieux': N_('Curious'),
+    'prudent': N_('Cautious'),
 }
 TRAIT_ALIASES = {
     'calm': 'affectueux',
@@ -163,46 +165,45 @@ TRAIT_WEIGHT_STRENGTH = 0.25
 PERSISTED_FLAG_THRESHOLD = 0.5
 
 TRAIT_EXPLANATIONS = {
-    'affectueux': 'Nourri par les félicitations et la proximité partagée',
-    'joueur': 'Nourri par les parties de jeu régulières',
-    'curieux': 'Nourri par les explorations et les découvertes',
-    'prudent': 'Nourri par les précautions et les manipulations répétées',
+    'affectueux': N_('Nurtured by praise and shared closeness'),
+    'joueur': N_('Nurtured by regular games'),
+    'curieux': N_('Nurtured by exploration and discoveries'),
+    'prudent': N_('Nurtured by care and repeated handling'),
 }
 
-# Events: (need_effects, (singular_fr, plural_fr))
-# All user-facing text uses typographic apostrophes (’), never straight apostrophes (')
+# Events: (need_effects, (singular message, plural message))
 EVENTS: Dict[str, Tuple[Dict[str, float], Tuple[str, str]]] = {
-    'repos': ({'repos': 0.4}, ('sommeil sur le chargeur', 'sommeils sur le chargeur')),
-    'sommeil_chargeur': ({'repos': 0.4}, ('sommeil sur le chargeur', 'sommeils sur le chargeur')),
-    'sieste': ({'repos': 0.3}, ('sieste', 'siestes')),
-    'activite_longue': ({'repos': -0.25, 'entretien': -0.05}, ('longue activité', 'longues activités')),
-    'partie_jouee': ({'jeu': 0.25}, ('partie jouée', 'parties jouées')),
-    'jeu_gagne': ({'jeu': 0.3}, ('partie gagnée', 'parties gagnées')),
-    'jeu_perdu': ({'jeu': 0.2}, ('partie jouée', 'parties jouées')),
-    'cube_manipule': ({'jeu': 0.1}, ('cube manipulé', 'cubes manipulés')),
-    'jeu_long': ({'repos': -0.15, 'jeu': 0.15}, ('longue partie', 'longues parties')),
-    'invitation_acceptee': ({'jeu': 0.1}, ('invitation acceptée', 'invitations acceptées')),
-    'entretien': ({'entretien': 0.5}, ('entretien', 'entretiens')),
-    'etalonnage': ({'entretien': 0.4}, ('étalonnage', 'étalonnages')),
-    'nettoyage': ({'entretien': 0.4}, ('nettoyage', 'nettoyages')),
-    'reparation': ({'entretien': 0.5}, ('réparation', 'réparations')),
-    'roues_bloquees': ({'entretien': -0.2}, ('blocage de roue', 'blocages de roues')),
-    'secousse': ({'entretien': -0.1}, ('secousse', 'secousses')),
-    'souleve': ({'entretien': -0.05}, ('soulèvement', 'soulèvements')),
-    'touche': ({'repos': -0.02}, ('tape', 'tapes')),
-    'caresse': ({}, ('caresse', 'caresses')),
-    'visage_vu': ({}, ('visage vu', 'visages vus')),
-    'exploration': ({}, ('exploration', 'explorations')),
-    'decouverte': ({}, ('découverte', 'découvertes')),
-    'cube_retrouve': ({}, ('cube retrouvé', 'cubes retrouvés')),
-    'nouveaute': ({}, ('nouveauté', 'nouveautés')),
-    'visage_inconnu': ({}, ('visage inconnu', 'visages inconnus')),
-    'retourne': ({'repos': -0.02}, ('retournement', 'retournements')),
-    'sursaut': ({}, ('sursaut', 'sursauts')),
-    'felicitation': ({}, ('félicitation', 'félicitations')),
-    'bravo': ({}, ('félicitation', 'félicitations')),
-    'caprice_cede': ({}, ('caprice accepté', 'caprices acceptés')),
-    'caprice_ignore': ({}, ('caprice ignoré', 'caprices ignorés')),
+    'repos': ({'repos': 0.4}, (N_('sleep on the charger'), N_('sleeps on the charger'))),
+    'sommeil_chargeur': ({'repos': 0.4}, (N_('sleep on the charger'), N_('sleeps on the charger'))),
+    'sieste': ({'repos': 0.3}, (N_('nap'), N_('naps'))),
+    'activite_longue': ({'repos': -0.25, 'entretien': -0.05}, (N_('long activity'), N_('long activities'))),
+    'partie_jouee': ({'jeu': 0.25}, (N_('game played'), N_('games played'))),
+    'jeu_gagne': ({'jeu': 0.3}, (N_('game won'), N_('games won'))),
+    'jeu_perdu': ({'jeu': 0.2}, (N_('game played'), N_('games played'))),
+    'cube_manipule': ({'jeu': 0.1}, (N_('cube handled'), N_('cubes handled'))),
+    'jeu_long': ({'repos': -0.15, 'jeu': 0.15}, (N_('long game'), N_('long games'))),
+    'invitation_acceptee': ({'jeu': 0.1}, (N_('invitation accepted'), N_('invitations accepted'))),
+    'entretien': ({'entretien': 0.5}, (N_('maintenance'), N_('maintenance sessions'))),
+    'etalonnage': ({'entretien': 0.4}, (N_('calibration'), N_('calibrations'))),
+    'nettoyage': ({'entretien': 0.4}, (N_('cleaning'), N_('cleanings'))),
+    'reparation': ({'entretien': 0.5}, (N_('repair'), N_('repairs'))),
+    'roues_bloquees': ({'entretien': -0.2}, (N_('wheel jam'), N_('wheel jams'))),
+    'secousse': ({'entretien': -0.1}, (N_('shake'), N_('shakes'))),
+    'souleve': ({'entretien': -0.05}, (N_('pickup'), N_('pickups'))),
+    'touche': ({'repos': -0.02}, (N_('tap'), N_('taps'))),
+    'caresse': ({}, (N_('stroke'), N_('strokes'))),
+    'visage_vu': ({}, (N_('face seen'), N_('faces seen'))),
+    'exploration': ({}, (N_('exploration'), N_('explorations'))),
+    'decouverte': ({}, (N_('discovery'), N_('discoveries'))),
+    'cube_retrouve': ({}, (N_('cube found'), N_('cubes found'))),
+    'nouveaute': ({}, (N_('novelty'), N_('novelties'))),
+    'visage_inconnu': ({}, (N_('unknown face'), N_('unknown faces'))),
+    'retourne': ({'repos': -0.02}, (N_('turnover'), N_('turnovers'))),
+    'sursaut': ({}, (N_('startle'), N_('startles'))),
+    'felicitation': ({}, (N_('praise'), N_('praises'))),
+    'bravo': ({}, (N_('praise'), N_('praises'))),
+    'caprice_cede': ({}, (N_('whim accepted'), N_('whims accepted'))),
+    'caprice_ignore': ({}, (N_('whim ignored'), N_('whims ignored'))),
 }
 
 # Events that feed temperament traits (K4, PERS-03)
@@ -419,7 +420,7 @@ class Besoins:
             best_event = max(counts, key=lambda e: (counts[e] * abs(EVENTS[e][0].get(canonical, 0.0)), e))
             singular, plural = EVENTS[best_event][1]
             c = counts[best_event]
-            return f"{c} {plural if c > 1 else singular}"
+            return _('{count} {event}', count=c, event=i18n._(plural if c > 1 else singular))
 
         canonical_trait = TRAIT_ALIASES.get(name, name)
         if canonical_trait in TRAITS:
@@ -432,7 +433,7 @@ class Besoins:
                 if best_event in EVENTS:
                     singular, plural = EVENTS[best_event][1]
                     c = counts[best_event]
-                    return f"Nourri par {c} {plural if c > 1 else singular}"
+                    return _('Nurtured by {count} {event}', count=c, event=i18n._(plural if c > 1 else singular))
             return None
 
         return None
@@ -442,7 +443,7 @@ class Besoins:
     def _expire_trait(self, trait: str, now: float) -> None:
         evidence = self.trait_evidence[trait]
         while evidence and now - evidence[0][0] >= TRAIT_WINDOW_SECONDS:
-            _, _, delta = evidence.popleft()
+            _unused, _unused, delta = evidence.popleft()
             self.traits_values[trait] = max(TRAIT_BASELINE, self.traits_values[trait] - delta)
 
     def _bump_trait(self, trait: str, delta: float, now: float,
@@ -457,7 +458,7 @@ class Besoins:
         while q and q[0][0] <= cutoff:
             q.popleft()
 
-        current_day = sum(d for _, d in q)
+        current_day = sum(d for _unused, d in q)
         available = max(0.0, MAX_TRAIT_CHANGE_PER_DAY - current_day)
         allowed = min(delta, available, TRAIT_MAX - self.traits_values[trait])
         if allowed > 0.0:
@@ -508,7 +509,7 @@ class Besoins:
         while self.whim_responses and now - self.whim_responses[0][0] >= ROLLING_DAY_SECONDS:
             self.whim_responses.popleft()
         budget = max(0.0, MAX_WHIM_TENDENCY_CHANGE_PER_DAY
-                     - sum(change for _, change in self.whim_responses))
+                     - sum(change for _unused, change in self.whim_responses))
         step = min(abs(delta), budget)
         target = max(WHIM_TENDENCY_MIN, min(WHIM_TENDENCY_MAX,
                      self.whim_tendency + (step if delta > 0 else -step)))
@@ -601,7 +602,7 @@ class Besoins:
             if act_clean not in ('repos', 'dormir', 'chargeur', 'recharge', 'sleep', 'find_charger', 'leave_charger'):
                 whim_obj = Whim(
                     refused=True,
-                    reason='Trop fatigué pour cette activité, besoin de repos',
+                    reason=_('Too tired for this activity, needs rest'),
                     preference='repos'
                 )
                 if commit:
@@ -614,7 +615,7 @@ class Besoins:
             if act_clean not in ('calme', 'repos', 'sleep', 'recharge', 'find_charger', 'leave_charger', 'chargeur'):
                 whim_obj = Whim(
                     refused=True,
-                    reason='Trop agité pour le moment, besoin d’un instant de calme',
+                    reason=_('Too restless right now, needs a quiet moment'),
                     preference='calme'
                 )
                 if commit:
@@ -626,7 +627,7 @@ class Besoins:
             if act_clean not in ('jeu', 'play', 'play_cube', 'cube'):
                 whim_obj = Whim(
                     refused=True,
-                    reason='Envie irrésistible de jouer plutôt',
+                    reason=_('An irresistible wish to play instead'),
                     preference='jeu'
                 )
                 if commit:
@@ -636,7 +637,7 @@ class Besoins:
         # Legacy pure callers may still model a care refusal. The live companion uses
         # advisory maintenance until the interface has a reachable care action.
         if not maintenance_advisory and self.needs['entretien'] < NEED_LOW_THRESHOLD:
-            whim_obj = Whim(refused=True, reason='Besoin d’un entretien ou d’un nettoyage avant de continuer',
+            whim_obj = Whim(refused=True, reason=_('Needs maintenance or cleaning before continuing'),
                             preference='entretien')
             if commit:
                 self._record_whim(now)
@@ -647,7 +648,7 @@ class Besoins:
         if mood_play < MOOD_PLAY_REFUSAL_THRESHOLD and act_clean in ('jeu', 'play', 'play_cube'):
             whim_obj = Whim(
                 refused=True,
-                reason='Pas envie de jouer pour l’instant',
+                reason=_('Not in the mood to play right now'),
                 preference='repos'
             )
             if commit:
@@ -655,7 +656,7 @@ class Besoins:
             return whim_obj
 
         # 6. Spontaneous whim / attention craving without urgent physical need (K2, PERS-06)
-        # Requires person presence: "jamais quand personne n'est là"
+        # Requires a person to be present.
         if not person_present:
             return None
 
@@ -668,7 +669,7 @@ class Besoins:
                 self.last_spontaneous_whim_at = now
             whim_obj = Whim(
                 refused=False,
-                reason='Petite envie d’attention spontanée',
+                reason=_('A little spontaneous wish for attention'),
                 preference='attention'
             )
             if commit:
@@ -694,7 +695,7 @@ class Besoins:
         trait = TRAIT_ALIASES.get(trait, trait)
         counts: Dict[str, int] = {}
         now = self.holiday_started_at if self.vacances else self.clock()
-        for at, event, _ in self.trait_evidence.get(trait, ()):
+        for at, event, _unused in self.trait_evidence.get(trait, ()):
             if now - at < TRAIT_WINDOW_SECONDS:
                 counts[event] = counts.get(event, 0) + 1
         if not counts:
@@ -702,7 +703,7 @@ class Besoins:
         event = max(counts, key=lambda name: (counts[name], name))
         singular, plural = EVENTS[event][1]
         count = counts[event]
-        return f'Nourri par {count} {plural if count > 1 else singular}'
+        return _('Nurtured by {count} {event}', count=count, event=i18n._(plural if count > 1 else singular))
 
     def trait_weights(self) -> Dict[str, float]:
         """Small relative decision multipliers; equal traits all give one.

@@ -1,118 +1,96 @@
-# 5. Le Studio
+# 5. Studio
 
-[← Explorer](04-explorer.md) · [Sommaire](README.md) · [Réglages et mémoire →](06-reglages-memoire.md)
+[← Explore](04-explore.md) · [Contents](README.md) · [Settings and memory →](06-settings-and-memory.md)
 
-Le **Studio** a trois onglets : **Demander**, **Expressions** et **Créations**.
-Décris une petite séquence en français, joue une expression ou retrouve une idée
-que tu as enregistrée. Rien ne part vers Cozmo avant **Lancer** ou **Jouer**.
+**Studio** has three tabs: **Ask**, **Expressions** and **Creations**. Describe a short sequence in plain words, play an expression, or find an idea you saved. Nothing goes to Cozmo before you touch **Run** or **Play**.
 
-## Demander
+## Ask
 
-![Demander sur téléphone : une demande et les exemples.](img/05-studio-mobile.png)
+![Ask on a phone: a request field and the Suggest steps button.](img/05-studio-phone.png)
 
-*① Ta demande. ② Proposer les étapes. Tu peux aussi toucher un exemple pour remplir la demande.*
+*① Your request. ② Suggest steps. You can also touch an example (such as "A little hello") to fill in the request.*
 
-1. Écris ce que Cozmo doit faire, par exemple : *« Joue un bonjour, lève la tête et dis “Coucou !” »* (2 000 caractères au plus), ou touche un exemple.
-2. Touche **Proposer les étapes**. L’assistant prépare et valide les étapes sans rien lancer ; cela fonctionne aussi sans robot relié.
-3. Relis les étapes et leurs limites : déplacements courts et lents, distance et angle non garantis, attentes limitées dans le temps ; un visage non trouvé interrompt la suite.
-4. Touche **Lancer** pour les exécuter sur Cozmo connecté et éveillé, ou **Enregistrer dans mes créations** pour les conserver sans les lancer.
-5. **Changer ma demande** ramène à la saisie. Modifier la demande annule la proposition précédente.
+1. Write what Cozmo should do, for example: *"Play a hello, raise your head and say 'Hi there!'"* (2,000 characters at most), or touch an example.
+2. Touch **Suggest steps**. The assistant prepares and checks the steps without running anything. This also works when no robot is connected.
+3. Read the steps and their limits: short and slow moves, distance and angle not guaranteed, waits limited in time; a face that is not found interrupts what follows.
+4. Touch **Run** to execute them on a connected, awake Cozmo, or **Save to my creations** to keep them without running.
+5. **Change my request** takes you back to the text. Editing the request cancels the previous suggestion.
 
-![Demande et proposition côte à côte sur ordinateur.](img/05-studio-bureau.png)
+![Request and suggestion side by side on a desktop.](img/05-studio-desktop.png)
 
-*① Ta demande. ② Proposer les étapes. ③ Lancer. ④ Enregistrer dans mes créations.*
+*① Your request. ② Suggest steps. ③ Run. ④ Save to my creations.*
 
-![La proposition sur téléphone, avec ses trois actions.](img/05-studio-proposition-mobile.png)
+![The suggestion on a phone, with its three actions.](img/05-studio-suggestion-phone.png)
 
-*① Lancer. ② Enregistrer dans mes créations. ③ Changer ma demande.*
+*① Run. ② Save to my creations. ③ Change my request.*
 
-![La proposition dans le thème sombre.](img/05-studio-sombre.png)
+![The suggestion in the dark theme.](img/05-studio-phone-dark.png)
 
-**Arrêt**, toujours visible, annule la séquence, la préparation des cubes et
-l’analyse en cours. Une réponse tardive ne lance rien. Le compagnon se met en
-pause pendant une séquence et reprend seul ensuite ; après Arrêt, utilise
-**Reprendre** dans Compagnon pour lui permettre de bouger à nouveau.
+*The suggestion in the dark theme.*
 
-Seules des étapes connues sont exécutées : roues, tête, bras, parole, recherche de
-visage, attentes, lumières, expressions et sons. Limites : **128 étapes et 60 secondes**.
-La parole utilise [la voix choisie dans les réglages](06-reglages-memoire.md#la-voix).
+**Stop**, always visible, cancels the sequence, the preparation of the cubes and the analysis in progress. A late answer never starts anything. The Companion pauses during a sequence and resumes by itself afterwards; after Stop, use **Resume** on the Companion page to let him move again.
 
-> **Attention.** Fais jouer une séquence **au sol, dans un espace dégagé et sous surveillance**. La protection de mouvement s’applique, comme pour le pilotage. Une recherche de visage active la caméra ; les images restent sur cet ordinateur.
+Only known steps are executed: wheels, head, arm, speech, face search, waits, lights, expressions and sounds. Limits: **128 steps and 60 seconds**. Speech uses [the voice chosen in Settings](06-settings-and-memory.md#voice).
 
-### Les cubes se préparent tout seuls
+> **Warning.** Play a sequence **on the floor, in a clear space and under supervision**. The motion protection applies, as for driving. A face search turns the camera on; the images stay on this computer.
 
-Décris les cubes dans ta demande, par exemple : *« Allume le cube 2 en bleu,
-attends que je le tapote, puis allume le cube 3 en vert. »* L’assistant choisit les
-numéros des cubes dans les étapes ; sans numéro, un cube connecté est utilisé.
-Au lancement, l’application connecte les cubes nécessaires et les fait clignoter
-pendant deux secondes pour que tu les reconnaisses. Aucun sélecteur n’est nécessaire.
+### The cubes prepare themselves
 
-Si un cube manque, un message indique lequel réveiller. Secoue-le, puis touche à
-nouveau **Lancer** ou **Jouer**. La recherche est limitée dans le temps et Arrêt
-l’annule aussi. Ces règles s’appliquent également aux créations importées.
+Describe the cubes in your request, for example: *"Light cube 2 in blue, wait until I tap it, then light cube 3 in green."* The assistant picks the cube numbers in the steps; with no number, a connected cube is used. When you run it, the app connects the cubes it needs and makes them blink for two seconds so that you can recognise them. No selector is needed.
 
-### Si l’assistant est indisponible
+If a cube is missing, a message says which one to wake. Shake it, then touch **Run** or **Play** again. The search is limited in time and Stop cancels it too. These rules also apply to imported creations.
 
-Une phrase le signale dans Demander. **Expressions** et **Créations** restent
-accessibles : aucun assistant n’est nécessaire pour jouer ce qui est déjà prêt.
-L’icône des réglages dans la navigation ouvre **Réglages → Moteur LLM** :
+### If the assistant is unavailable
 
-- **Automatique** : utilise une commande installée et connectée, puis l’API configurée selon disponibilité.
-- **Claude** ou **Codex** : la commande doit être installée sur l’ordinateur qui lance Cozmonaute et déjà authentifiée dans un terminal.
-- **API LLM** : protocole compatible OpenAI ou Anthropic, adresse de base, modèle et clé si besoin (facultative pour un serveur local).
+A sentence says so in Ask. **Expressions** and **Creations** stay available: no assistant is needed to play what is already there. The Settings icon in the navigation opens **Settings → LLM engine**:
 
-![Réglages de l’assistant.](img/05-reglages-moteur-bureau.png)
+- **Automatic**: uses an installed and signed-in command, then the configured API, depending on availability.
+- **Claude** or **Codex**: the command must be installed on the computer that runs Cozmonaute and already signed in from a terminal.
+- **LLM API**: OpenAI-compatible or Anthropic protocol, base URL, model and a key if needed (optional for a local server).
 
-*① Le moteur. ② Enregistrer les réglages.*
+![Settings for the assistant.](img/05-settings-llm-desktop.png)
 
-> **Attention.** Installé sur ton ordinateur ne veut pas dire « fonctionne sans Internet » : **ta demande est envoyée au moteur que tu as choisi**, qui peut utiliser Internet. **Aucune image de la caméra** ne lui est transmise. La clé API est gardée sur ton ordinateur et n’est jamais renvoyée au navigateur. Aucune clé ni aucun modèle ne sont fournis par Cozmonaute.
+*① The engine. ② Save settings.*
+
+> **Warning.** Installed on your computer does not mean "works offline": **your request is sent to the engine you chose**, which may use the Internet. **No camera image** is sent to it. The API key is kept on your computer and never sent back to the browser. Cozmonaute provides no key and no model.
 
 ## Expressions
 
-![La bibliothèque Expressions sur ordinateur.](img/05-studio-expressions-bureau.png)
+![The Expressions library on a desktop.](img/05-studio-expressions-desktop.png)
 
-*① Rechercher. ② Tout voir, pour parcourir le catalogue complet.*
+*① Search. ② See all, to browse the whole catalog.*
 
-Choisis **Animations** ou **Sons**, puis **touche une carte pour la jouer**. La
-courte grille **Favoris** propose des entrées présentes dans ton catalogue.
-**Tout voir** ouvre la bibliothèque complète ; la recherche retrouve aussi les
-entrées au-delà des favoris. Sans ressources d’origine, les expressions et sons
-inclus restent disponibles.
+Choose **Animations** or **Sounds**, then **touch a card to play it**. The short **Favorites** grid offers entries present in your catalog. **See all** opens the full library; search also finds entries beyond the favorites. Without the original resources, the included expressions and sounds stay available.
 
-![Expressions sur téléphone.](img/05-studio-expressions-mobile.png)
+![Expressions on a phone.](img/05-studio-expressions-phone.png)
 
-Les roues ne bougent que si tu coches **Autoriser les roues**, au sol et sous
-surveillance. La lecture demande un Cozmo connecté et attend la fin d’une autre
-activité. Pour lui faire dire une phrase, demande-la dans une séquence de
-l’onglet Demander. Le **volume du haut-parleur** se trouve dans **Réglages → Voix** ;
-il indique la dernière valeur envoyée, car le volume actuel ne peut pas être lu.
+*Expressions on a phone.*
 
-## Créations
+The wheels only move if you tick **Allow wheels**, on the floor and under supervision. Playing needs a connected Cozmo and waits for any other activity to end. To make him say a sentence, ask for it in a sequence in the Ask tab. The **speaker volume** is in **Settings → Voice**; it shows the last value sent, because the current volume cannot be read back.
 
-![Les créations de l’assistant sur ordinateur.](img/05-studio-creations-bureau.png)
+## Creations
 
-*① Jouer. ② Exporter. ③ Importer un fichier .json.*
+![The assistant creations on a desktop.](img/05-studio-creations-desktop.png)
 
-La liste contient uniquement les séquences de l’assistant que tu as enregistrées
-ou importées. Chaque carte donne le **nom**, le **nombre d’étapes** et la **date**.
+*① Play. ② Export. ③ Import a .json file.*
 
-- **Jouer** prépare les cubes puis lance les étapes sur Cozmo éveillé et connecté, avec la même protection des mouvements et Arrêt.
-- **Exporter** télécharge un fichier **.json** que tu peux garder ou partager.
-- **Supprimer** demande une confirmation dans la carte : **Supprimer** efface la création ; **Annuler** la conserve.
-- **Importer un fichier .json** ouvre le choix de fichier. L’application le valide avec exactement les mêmes règles qu’une proposition, puis l’ajoute à la liste **sans rien lancer**. Un fichier invalide est refusé avec un message.
+The list only holds the assistant sequences you saved or imported. Each card gives the **name**, the **number of steps** and the **date**.
 
-![Les créations sur téléphone.](img/05-studio-creations-mobile.png)
+- **Play** prepares the cubes, then runs the steps on a connected, awake Cozmo, with the same motion protection and Stop.
+- **Export** downloads a **.json** file that you can keep or share.
+- **Delete** asks for a confirmation in the card: **Delete** erases the creation; **Cancel** keeps it.
+- **Import a .json file** opens the file chooser. The app checks it with exactly the same rules as a suggestion, then adds it to the list **without running anything**. An invalid file is refused with a message.
 
-![Confirmation de suppression dans la carte.](img/05-studio-supprimer-mobile.png)
+![The creations on a phone.](img/05-studio-creations-phone.png)
 
-Le Studio garde **100 créations au plus**, chaque fichier faisant **64 Kio au plus**.
-Un nom déjà utilisé reçoit un suffixe ; une importation ne remplace jamais une
-création existante. Les fichiers restent dans le dossier local de données
-`~/.local/share/cozmo-console/creations/studio/` (ou sous `XDG_DATA_HOME` ou
-`COZMO_CREATIONS` si ces chemins sont personnalisés).
+*Creations on a phone.*
 
-Les anciennes animations composées manuellement restent sur disque, dans leurs
-dossiers historiques. Elles n’apparaissent plus dans cette liste. Le Studio ne
-présente plus d’éditeur ni de panneau de texte parlé.
+![Delete confirmation in the card.](img/05-studio-delete-phone.png)
 
-[← Explorer](04-explorer.md) · [Sommaire](README.md) · [Réglages et mémoire →](06-reglages-memoire.md)
+*Deleting asks for a confirmation.*
+
+Studio keeps **100 creations at most**, each file being **64 KiB at most**. A name already used gets a suffix; an import never replaces an existing creation. The files stay in the local data folder `~/.local/share/cozmo-console/creations/studio/` (or under `XDG_DATA_HOME` or `COZMO_CREATIONS` if you customised them).
+
+Old hand-composed animations stay on disk in their historical folders. They no longer appear in this list. Studio has no editor and no spoken-text panel any more.
+
+[← Explore](04-explore.md) · [Contents](README.md) · [Settings and memory →](06-settings-and-memory.md)

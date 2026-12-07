@@ -37,7 +37,7 @@ class HumeursTests(unittest.TestCase):
             self.clock.now += 1
             self.h.apply('touche')
         self.assertAlmostEqual(self.h.values()['calme'], -.64)
-        self.assertEqual(self.h.cause('calme'), '8 tapes')
+        self.assertEqual(self.h.cause('calme'), '8 taps')
 
     def test_a_repeated_reward_weighs_nothing_at_once(self):
         self.assertEqual(self.h.apply('cube_retrouve'), {'confiance': .2})
@@ -58,7 +58,7 @@ class HumeursTests(unittest.TestCase):
         for _ in range(3):
             self.h.apply('cube_perdu')
         self.h.apply('retour_chargeur_rate')
-        self.assertEqual(self.h.cause('confiance'), '3 recherches de cube ratées')
+        self.assertEqual(self.h.cause('confiance'), '3 failed cube searches')
         self.clock.now += 3601
         self.assertEqual(self.h.cause('confiance'), None)     # outside the window (the value has decayed too)
 
@@ -138,14 +138,14 @@ class BrainMoodTests(unittest.TestCase):
     def test_hesitates_before_playing_when_unsure(self):
         brain = self.brain()
         actions = brain.step(observe(1.0, cube_seen=True, mood={'confiance': -.4},
-                                     mood_cause={'confiance': '3 recherches de cube ratées'}))
+                                     mood_cause={'confiance': '3 failed cube searches'}))
         self.assertEqual(actions, [('react', 'hesitate'), ('play_cube',)])
-        self.assertEqual(brain.reason, 'J’hésite (3 recherches de cube ratées)')
+        self.assertEqual(brain.reason, 'I hesitate (3 failed cube searches)')
 
     def test_gives_up_for_a_while_when_very_unsure(self):
         brain = self.brain()
         self.assertEqual(brain.step(observe(1.0, cube_seen=True, mood={'confiance': -.7})), [('react', 'hesitate')])
-        self.assertTrue(brain.reason.startswith('Je n’ose pas'))
+        self.assertTrue(brain.reason.startswith("I don't dare"))
         self.assertNotIn(('play_cube',), brain.step(observe(50.0, cube_seen=True)))
         self.assertIn(('play_cube',), brain.step(observe(62.0, cube_seen=True)))
 
@@ -168,7 +168,7 @@ class BrainMoodTests(unittest.TestCase):
         brain.next_explore_at, brain.next_idle_at = 0.0, 1e9
         self.assertEqual(brain.step(observe(1.0, poked=True, mood={'calme': -.6})), [('react', 'too_close_annoyed')])
         self.assertEqual(brain.step(observe(100.0, mood={'calme': -.3})), [])        # still agitated: no wandering
-        self.assertTrue(brain.reason.startswith('Je me calme'))
+        self.assertTrue(brain.reason.startswith("I'm calming down"))
         self.assertEqual(brain.step(observe(200.0, mood={'calme': -.1})), [('explore',)])
 
     def test_agitation_stops_looking_for_people(self):
@@ -231,7 +231,7 @@ class SessionMoodTests(unittest.TestCase):
             session._on_poked(None, None)
         self.assertLess(session.humeurs.values()['calme'], 0)
         self.assertLess(session.status()['companion']['mood']['calme'], 0)
-        self.assertEqual(session.status()['companion']['mood_cause']['calme'], '1 tape')
+        self.assertEqual(session.status()['companion']['mood_cause']['calme'], '1 tap')
 
     def test_reactions_that_are_mood_events(self):
         session = self.session()
@@ -263,10 +263,14 @@ class SessionMoodTests(unittest.TestCase):
             with patch.object(session, '_start_lifecycle'):
                 session.connect()
                 deadline = time.monotonic() + 3
-                while not session.memoire.is_open and time.monotonic() < deadline:
+                restored = False
+                while time.monotonic() < deadline:
+                    with session.lock:
+                        restored = session.memoire.is_open and not session.memory_opening
+                    if restored:
+                        break
                     time.sleep(.01)
-            self.assertTrue(session.memoire.is_open)
-            time.sleep(.1)
+            self.assertTrue(restored, 'The connection must finish restoring memory before changing moods.')
 
         connect()
         session._mood_event('retourne')
@@ -278,6 +282,18 @@ class SessionMoodTests(unittest.TestCase):
         session.humeurs.reset()
         connect()
         self.assertAlmostEqual(session.humeurs.values()['calme'], -.2, places=2)
+
+
+class MoodLanguageTests(unittest.TestCase):
+    def test_marked_event_labels_translate_when_read(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        moods = Humeurs(clock=lambda: 0., wall=lambda: 0.)
+        moods.apply('cube_perdu')
+        i18n.set_language('en')
+        self.assertEqual(moods.cause('confiance'), '1 failed cube search')
+        i18n.set_language('fr')
+        self.assertEqual(moods.cause('confiance'), '1 recherche de cube ratée')
 
 
 if __name__ == '__main__':

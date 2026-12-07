@@ -207,7 +207,7 @@ class VocalisesTests(unittest.TestCase):
             folder = Path(tmp) / 'ecoute'
             result = subprocess.run([sys.executable, str(script), str(folder), '--variants', '1', '--seed', '3'],
                                     capture_output=True, text=True, check=True)
-            self.assertIn('8 fichiers WAV', result.stdout)
+            self.assertIn('8 WAV files', result.stdout)
             metadata = json.loads((folder / 'reperes.json').read_text(encoding='utf-8'))
             self.assertEqual(len(metadata['clips']), 8)
             for cue in metadata['clips']:

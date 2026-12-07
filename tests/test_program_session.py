@@ -125,10 +125,10 @@ class ProgramSessionTests(unittest.TestCase):
             self.start([{'op': 'backpack', 'color': 'blue'}, {'op': 'head', 'degrees': 10}])
             self.assertTrue(self.session.program.active)
             self.session.command('program_stop', {})
-            with self.assertRaisesRegex(RobotError, 'chargeur'):
+            with self.assertRaisesRegex(RobotError, 'charger'):
                 self.start([{'op': 'head', 'degrees': 10}, {'op': 'drive', 'left': 20, 'right': 20, 'ms': 100}])
         self.client.robot_status = 0x1000 | 0x8
-        with self.assertRaisesRegex(RobotError, 'chargeur'):
+        with self.assertRaisesRegex(RobotError, 'charger'):
             self.start([{'op': 'backpack', 'color': 'blue'}])
 
     def test_mutual_exclusion_with_game_and_manual_commands(self):
@@ -194,7 +194,7 @@ class ProgramSessionTests(unittest.TestCase):
         self.start([{'op': 'search_face', 'ms': 5000}])
         self.tick(1003)
         self.assertFalse(self.session.program.active)
-        self.assertIn('image récente', self.session.program.reason)
+        self.assertIn('recent image', self.session.program.reason)
 
     def test_speech_synthesis_is_outside_lock_and_late_audio_is_discarded_after_stop(self):
         started, release = threading.Event(), threading.Event()

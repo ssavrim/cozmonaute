@@ -76,7 +76,7 @@ def _compute_variant_weight(
 
     mood_mult = 1.0
     if moods:
-        # Mood weights follow docs/specs/etats-personnage.md (1 + 0.5 * mood)
+        # Mood weights follow docs/specs/character-states.md (1 + 0.5 * mood)
         envie = moods.get('envie_de_jouer', 0.0)
         sociabilite = moods.get('sociabilite', 0.0)
         calme = moods.get('calme', 0.0)
@@ -234,7 +234,7 @@ def modulate_parameters(
     sociabilite = mood_dict.get('sociabilite', 0.0)
     calme = mood_dict.get('calme', 0.0)
 
-    # Base modulation from moods (docs/specs/animations-sons.md & etats-personnage.md)
+    # Base modulation from moods (docs/specs/animations-sounds.md & character-states.md)
     # Joy / wish to play: tempo 1.0 to 1.2, amplitude 1.0 to 1.2, pitch +0 to +2
     # Fatigue / need for rest: tempo 0.7 to 1.0, amplitude 0.7 to 1.0, pitch -2 to 0
     if envie >= 0.0:
@@ -421,28 +421,28 @@ INTENTION_ANTICIPATIONS: dict[str, Anticipation] = {
         face={'look': 0.6, 'height': 1.1},
         head_deg=15.0,
         duration_ms=450,
-        phrase='Où est le cube ?',
+        phrase='Où est le cube ?',  # spoken (French voice)
         voice_emotion='curiosite',
     ),
     'aller_chargeur': Anticipation(
         face={'lid': 0.35, 'droop': -8.0},
         head_deg=5.0,
         duration_ms=500,
-        phrase='Je vais recharger.',
+        phrase='Je vais recharger.',  # spoken (French voice)
         voice_emotion='fatigue',
     ),
     'jouer': Anticipation(
         face={'height': 1.2, 'lower': 0.3},
         head_deg=20.0,
         duration_ms=450,
-        phrase='On joue ?',
+        phrase='On joue ?',  # spoken (French voice)
         voice_emotion='joie',
     ),
     'chercher_visage': Anticipation(
         face={'height': 1.15, 'look': 0.0},
         head_deg=25.0,
         duration_ms=450,
-        phrase='Tu es où ?',
+        phrase='Tu es où ?',  # spoken (French voice)
         voice_emotion='curiosite',
     ),
     'explorer': Anticipation(

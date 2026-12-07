@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:sommeil",
-  "label": "Endormissement · visage, tête et son",
+  "label": "Falling asleep · face, head and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "lifecycle": "sleep",

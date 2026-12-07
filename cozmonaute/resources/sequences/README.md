@@ -1,23 +1,23 @@
-# Catalogue des séquences propres
+# Original sequence catalog
 
-Ce dossier contient les chorégraphies de Cozmonaute, indépendantes des ressources
-Anki. `catalogue.json` indexe les fichiers, dans l’ordre de présentation, et les
-alias. Chaque fichier décrit une séquence ou un signal sonore. Ils sont livrés
-avec le paquet Python et restent disponibles sans `--resources`.
+This folder contains Cozmonaute's choreography, independent of Anki resources.
+`catalogue.json` indexes the files in presentation order and their aliases.
+Each file describes a sequence or a sound signal. They ship with the Python
+package and remain available without `--resources`.
 
-Le modèle s’inspire des clips des `.bin` Anki : un identifiant et des pistes de
-points clés horodatés, avec une durée pour les mouvements. Les `.bin` locaux sont
-des conteneurs FlatBuffers, déjà lus par PyCozmo ; ce catalogue conserve des
-sources JSON éditables pour les visages propres (œil masqué, étincelle, etc.) et
-les sons synthétisés. Il ne contient aucune donnée extraite des animations Anki.
+The model follows the clips in Anki `.bin` files: an identifier and tracks of
+timestamped keyframes, with a duration for movements. Local `.bin` files are
+FlatBuffers containers already read by PyCozmo; this catalog keeps editable JSON
+sources for original faces (masked eye, sparkles, etc.) and synthesized sounds.
+It contains no data extracted from Anki animations.
 
-## Une séquence
+## A sequence
 
 ```json
 {
   "version": 1,
-  "id": "rea:exemple",
-  "label": "Un regard curieux",
+  "id": "rea:example",
+  "label": "A curious look",
   "kind": "animation",
   "face_renderer": "procedural",
   "tracks": {
@@ -34,58 +34,55 @@ les sons synthétisés. Il ne contient aucune donnée extraite des animations An
 }
 ```
 
-- `kind: animation` expose la séquence dans le catalogue public ; `lifecycle`
-  réserve son usage au cycle de vie et `companion` aux réactions de session
-  (spectacle cadeau, réponse au nom), sans entrée dans le Studio. Le champ `lifecycle` relie une séquence à
-  `wake`, `sleep`, `reunion` ou `birth:<variante>` ; les variantes de naissance
-  sont découvertes à partir de ce champ. L’alias historique `rea:naissance`
-  est déclaré dans l’index, avec la transition `birth`.
-- `face_renderer: procedural` utilise les paramètres `lid`, `lower`, `droop`,
-  `look`, `height`, `width`, `shift_x`, `shift_y`, les paramètres d’un œil dans
-  `left`/`right`, et `dark`, `hide_left`, `hide_right`, `offset_y`, `sparks`.
-  Les étincelles sont des triplets `[x, y, rayon]` sur l’image 128 × 32.
-  `rectangles` conserve les anciens visages simples (`openness`, `offset`).
-- Toutes les pistes sont triées par `at_ms`. La piste `face`, obligatoire,
-  commence à 0 ; les autres peuvent être absentes. Chaque point donne un état
-  complet du visage : les paramètres omis reprennent leur valeur neutre.
-- `head` donne un angle en degrés et `lift` une hauteur en millimètres, avec
-  `duration_ms`. Le mode `still` retire ces deux pistes, en gardant les yeux,
-  les lumières et le son. Aucune piste de chenilles n’est acceptée.
-- `tone` donne les fréquences initiale et finale et la durée `ms` ; `level`,
-  `vibrato`, `noise` et `seed` sont facultatifs. La graine rend le son reproductible.
-- `lights.level` conserve le niveau de bleu de la bibliothèque existante, de
-  0 à 255, appliqué aux cinq lumières du dos.
+- `kind: animation` exposes the sequence in the public catalog; `lifecycle`
+  reserves it for the life cycle and `companion` for session reactions
+  (a gift show or a response to his name), without an entry in Studio.
+  The `lifecycle` field links a sequence to `wake`, `sleep`, `reunion` or
+  `birth:<variant>`; birth variants are discovered from this field. The historical
+  alias `rea:naissance` is declared in the index with the `birth` transition.
+- `face_renderer: procedural` uses `lid`, `lower`, `droop`, `look`, `height`,
+  `width`, `shift_x`, `shift_y`, the parameters of one eye in `left`/`right`,
+  and `dark`, `hide_left`, `hide_right`, `offset_y`, `sparks`.
+  Sparkles are `[x, y, radius]` triples on the 128 × 32 image.
+  `rectangles` preserves the old simple faces (`openness`, `offset`).
+- All tracks are sorted by `at_ms`. The mandatory `face` track starts at 0;
+  the others may be absent. Each keyframe gives a complete face state:
+  omitted parameters return to their neutral values.
+- `head` gives an angle in degrees and `lift` a height in millimeters, with
+  `duration_ms`. The `still` mode removes these two tracks, keeping the eyes,
+  lights and sound. No wheel track is accepted.
+- `tone` gives the start and end frequencies and the duration `ms`; `level`,
+  `vibrato`, `noise` and `seed` are optional. The seed makes the sound reproducible.
+- `lights.level` preserves the existing library's blue level, from 0 to 255,
+  applied to the five backpack lights.
 
-Le lecteur vérifie le format, les pistes, les temps (0 à 30 s), les angles
-(−25° à 44,5°), les hauteurs (32 à 92 mm), les paramètres de visage et de son
-avant compilation. Les séquences procédurales utilisent la même grille de 33 ms
-que précédemment ; le transport lit les animations à 30 trames/s. Les deux
-visages rectangulaires conservent leurs horodatages historiques.
+The reader checks the format, tracks, times (0 to 30 s), angles (-25° to 44.5°),
+heights (32 to 92 mm), face parameters and sound parameters before compilation.
+Procedural sequences use the same 33 ms grid as before; transport plays animations
+at 30 frames/s. The two rectangular faces keep their historical timestamps.
 
-## Un signal sonore
+## A sound signal
 
-Les fichiers `signal_*.json`, de type `sound`, décrivent une suite de fréquences,
-le niveau, la durée d’une note, le silence entre notes et les durées d’attaque et
-de relâchement. Les durées y sont données en échantillons, à la fréquence audio
-du robot (22 320 Hz), pour conserver exactement les signaux historiques. Un
-signal et une animation peuvent partager un identifiant : les deux catalogues
-sont distincts.
+Files named `signal_*.json`, with type `sound`, describe a sequence of frequencies,
+the level, note duration, silence between notes, and attack and release durations.
+Times are in samples at the robot's audio rate (22,320 Hz), preserving the historical
+signals exactly. A signal and an animation may share an identifier: the two
+catalogs are separate.
 
-## Ajouter ou modifier
+## Adding or editing
 
-1. Modifier le JSON concerné, ou créer un fichier et ajouter son nom à `files`
-   dans `catalogue.json`. Aucune fonction Python de chorégraphie n’est nécessaire.
-2. Relancer l’application : l’index est chargé une fois au démarrage. Le
-   catalogue peut donc être inspecté sans rendre les images ni synthétiser le son.
-3. Exécuter les tests du catalogue, des médias et du cycle de vie avant un essai
-   sur le robot. Une erreur cite le fichier concerné.
+1. Edit the relevant JSON, or create a file and add its name to `files` in
+   `catalogue.json`. No Python choreography function is needed.
+2. Restart the application: the index is loaded once at startup. The catalog
+   can therefore be inspected without rendering images or synthesizing sound.
+3. Run the catalog, media and life cycle tests before trying it on the robot.
+   Errors cite the relevant file.
 
-`sequences.py` compile les pistes ; `sequence_render.py` dessine les visages et
-synthétise les tons ; `sequence_catalog.py` charge et valide les ressources.
-Les tests `sequences-v1-wire.json` figent les trames produites avant cette
-migration (révision `f86f5c1`). Si une chorégraphie change volontairement, ses
-empreintes de référence doivent être revues avec le rendu correspondant.
+`sequences.py` compiles the tracks; `sequence_render.py` draws faces and synthesizes
+tones; `sequence_catalog.py` loads and validates the resources.
+The `sequences-v1-wire.json` tests freeze frames produced before this migration
+(revision `f86f5c1`). When choreography changes intentionally, review its reference
+fingerprints alongside the corresponding rendering.
 
-Ce format conserve la lecture actuelle par points clés. Les courbes, les
-mélanges et la modulation décrits dans `docs/specs/animations-sons.md` restent
-des évolutions distinctes.
+This format preserves the current keyframe playback. Curves, blending and modulation
+described in `docs/specs/animations-sounds.md` remain separate developments.

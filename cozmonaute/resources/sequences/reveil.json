@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:reveil",
-  "label": "Réveil · visage, tête et son",
+  "label": "Wake · face, head and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "lifecycle": "wake",

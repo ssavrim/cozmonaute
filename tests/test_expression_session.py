@@ -179,8 +179,8 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
         s, now = self.s, time.monotonic()
         s.brain.start(now)
         for intended in (False, True):
-            for reason in ('Robot déconnecté', 'Liaison perdue', 'Robot soulevé ou bord détecté',
-                           'Télémétrie trop ancienne', 'Erreur interne', 'Repère de position changé'):
+            for reason in ('Robot disconnected', 'Link lost', 'Robot picked up or edge detected',
+                           'Telemetry too old', 'Internal error', 'Position frame changed'):
                 with self.subTest(reason=reason, intended=intended), \
                         patch.object(s, '_mood_event') as mood, patch.object(s, '_companion_react') as react:
                     s.docking = {'client': s.client, 'phase': 'reverse'}
@@ -195,7 +195,7 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
                 s.docking = {'client': s.client, 'phase': 'reverse'}
                 if intended:
                     s.intentions.add('aller_chargeur')
-                s._finish_docking('failed', 'Délai dépassé')
+                s._finish_docking('failed', 'Timed out')
                 mood.assert_called_once_with('retour_chargeur_rate', data=None)
 
     def test_disconnect_clears_intentions_before_controller_teardown(self):

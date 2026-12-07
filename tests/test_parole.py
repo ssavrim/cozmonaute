@@ -4,7 +4,7 @@ import json
 import random
 import unittest
 
-from cozmonaute import parole as p
+from cozmonaute import i18n, parole as p
 from cozmonaute.vie import Experience
 
 
@@ -306,6 +306,14 @@ class SerializationTests(unittest.TestCase):
         valid['words'] *= 2
         with self.assertRaises(ValueError):
             p.Vocabulary.from_dict(valid)
+
+
+class FrenchMessageTests(unittest.TestCase):
+    def test_validation_errors_are_translated(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+        with self.assertRaisesRegex(ValueError, 'Un seul mot est attendu'):
+            p._lexeme('deux mots')
 
 
 if __name__ == '__main__':

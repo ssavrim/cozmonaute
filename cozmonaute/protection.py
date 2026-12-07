@@ -1,9 +1,11 @@
 """Single transport boundary for motion, with explicit leases and a migration profile.
 
-The default policy implements protection-mouvements.md. Session adapters retain the
+The default policy implements motion-protection.md. Session adapters retain the
 existing controllers' checks and timing (see the documented migration deviations).
 Only a caller issuing a command or calling renew can extend a wheel lease.
 """
+from cozmonaute.i18n import _, N_
+from cozmonaute import i18n
 from collections import deque
 from dataclasses import dataclass, field, replace
 import math
@@ -32,30 +34,30 @@ LEARNING_SESSION_S = 600.0
 PRIORITIES = {'arret': 0, 'securite': 1, 'secousse': 1.5, 'redressement': 1.6, 'interface': 2, 'sequence': 3,
               'compagnon': 4, 'animation': 4, 'apprentissage': 5}
 REASONS = {
-    'stop_latched': 'Arrêt demandé : reprends explicitement les commandes.',
-    'disconnected': 'Liaison avec le robot perdue.',
-    'state_stale': 'État du robot trop ancien.',
-    'body_unsafe': 'Robot soulevé, en chute ou retourné.',
-    'cliff_unconfirmed': 'Protection de bord non confirmée.',
-    'cliff': 'Vide détecté.', 'edge': 'Mouvement trop proche d’un bord connu.',
-    'battery': 'Batterie critique : retour au chargeur uniquement.',
-    'wheels_disabled': 'Roues du compagnon désactivées.',
-    'speed_limit': 'Vitesse maximale dépassée.',
-    'distance_limit': 'Distance maximale du bail dépassée.',
-    'angle_limit': 'Angle maximal du bail dépassé.',
-    'duration_limit': 'Durée maximale du bail atteinte.',
-    'observation_stale': 'Observation guidant le mouvement trop ancienne.',
-    'unknown_floor': 'Sol déjà parcouru requis.',
-    'clearance': 'Espace libre de 150 mm requis.',
-    'learning_budget': 'Budget de la séance d’apprentissage épuisé.',
-    'learning_autonomous': 'La découverte autonome autorise seulement la tête et le bras.',
-    'busy': 'Un mouvement de priorité supérieure ou égale est en cours.',
-    'preempted': 'Mouvement interrompu par une demande prioritaire.',
-    'lease_expired': 'Bail de mouvement expiré.',
-    'finished': 'Mouvement terminé.', 'command_failed': 'Envoi du mouvement impossible.',
-    'stop_not_confirmed': 'Arrêt des moteurs non confirmé.',
-    'invalid': 'Demande de mouvement invalide.',
-    'check_failed': 'Vérification du mouvement impossible.',
+    'stop_latched': N_('Stop requested: explicitly resume the controls.'),
+    'disconnected': N_('Connection to the robot lost.'),
+    'state_stale': N_('Robot state too old.'),
+    'body_unsafe': N_('Robot picked up, falling or overturned.'),
+    'cliff_unconfirmed': N_('Cliff protection unconfirmed.'),
+    'cliff': N_('Cliff detected.'), 'edge': N_('Movement too close to a known edge.'),
+    'battery': N_('Critical battery: return to charger only.'),
+    'wheels_disabled': N_('Companion wheels disabled.'),
+    'speed_limit': N_('Maximum speed exceeded.'),
+    'distance_limit': N_('Maximum lease distance exceeded.'),
+    'angle_limit': N_('Maximum lease angle exceeded.'),
+    'duration_limit': N_('Maximum lease duration reached.'),
+    'observation_stale': N_('The observation guiding movement is too old.'),
+    'unknown_floor': N_('Previously traveled ground required.'),
+    'clearance': N_('150 mm of free space required.'),
+    'learning_budget': N_('Learning session budget exhausted.'),
+    'learning_autonomous': N_('Autonomous discovery allows only the head and arm.'),
+    'busy': N_('A movement of equal or higher priority is in progress.'),
+    'preempted': N_('Movement interrupted by a priority request.'),
+    'lease_expired': N_('Movement lease expired.'),
+    'finished': N_('Movement finished.'), 'command_failed': N_('Unable to send movement.'),
+    'stop_not_confirmed': N_('Motor stop unconfirmed.'),
+    'invalid': N_('Invalid movement request.'),
+    'check_failed': N_('Unable to check movement.'),
 }
 
 
@@ -203,14 +205,14 @@ class MotionGate:
 
     def _record(self, code, origin=None, *, revoked=False):
         entry = {'at': self.clock(), 'origin': origin, 'stopped_by': code,
-                 'reason': REASONS[code], 'revoked': revoked}
+                 'reason': i18n._(REASONS[code]), 'revoked': revoked}
         self.history.append(entry)
         if self.journal:
             self.journal(entry)
 
     def _refuse(self, code, origin):
         self._record(code, origin)
-        return Refusal(code, REASONS[code])
+        return Refusal(code, i18n._(REASONS[code]))
 
     @staticmethod
     def _bounded_limits(origin, limits):
@@ -485,7 +487,7 @@ class MotionGate:
             self.stop(target)
             now = self.clock()
             lease = Lease(origine, move, target, limits, now, now)
-            lease.stopped_by, lease.reason = 'stop_latched', REASONS['stop_latched']
+            lease.stopped_by, lease.reason = 'stop_latched', i18n._(REASONS['stop_latched'])
             return lease
         with self.lock:
             now = self.clock()
@@ -591,7 +593,7 @@ class MotionGate:
     def _finish(self, lease, reason, *, stop=True, abort_docking=True):
         if self.active is lease:
             self.active = None
-        lease.stopped_by, lease.reason = reason, REASONS[reason]
+        lease.stopped_by, lease.reason = reason, i18n._(REASONS[reason])
         confirmed = True
         if abort_docking and lease.motion.kind == 'packet' and type(lease.motion.value).__name__ == 'DockWithObject':
             try:
@@ -644,7 +646,7 @@ class MotionGate:
         target = self._resolve_client(target)
         reason = 'stop_latched' if latch else 'disconnected'
         if lease:
-            lease.stopped_by, lease.reason = reason, REASONS[reason]
+            lease.stopped_by, lease.reason = reason, i18n._(REASONS[reason])
         confirmed = True
         if target:
             if lease and lease.motion.kind == 'packet' and type(lease.motion.value).__name__ == 'DockWithObject':
@@ -677,7 +679,7 @@ class MotionGate:
         except Exception:
             if lease:
                 lease.stop_not_confirmed = True
-                lease.stopped_by, lease.reason = 'stop_not_confirmed', REASONS['stop_not_confirmed']
+                lease.stopped_by, lease.reason = 'stop_not_confirmed', i18n._(REASONS['stop_not_confirmed'])
             self._record('stop_not_confirmed', lease.origin if lease else None)
             raise
 
@@ -691,7 +693,7 @@ class MotionGate:
             except Exception:
                 if lease:
                     lease.stop_not_confirmed = True
-                    lease.stopped_by, lease.reason = 'stop_not_confirmed', REASONS['stop_not_confirmed']
+                    lease.stopped_by, lease.reason = 'stop_not_confirmed', i18n._(REASONS['stop_not_confirmed'])
                 self._record('stop_not_confirmed', origin)
                 try:
                     client.stop_all_motors()
@@ -828,19 +830,19 @@ class MotionGate:
     def prepare_self_right_clip(self, name, clip):
         """Trust only the original turtle clip loaded by the session, never a command."""
         if name != SELF_RIGHT_CLIP:
-            raise ValueError('Animation de redressement interdite.')
+            raise ValueError(_('Recovery animation forbidden.'))
         allowed = {'AnimBody', 'AnimHead', 'AnimLift', 'DisplayImage', 'OutputAudio', 'AnimBackpackLights'}
         if not self.has_wheels(clip):
-            raise ValueError('Chenilles absentes du redressement.')
+            raise ValueError(_('Tracks missing from recovery.'))
         for at, packets in clip.keyframes.items():
             if not math.isfinite(at) or not 0 <= at < SELF_RIGHT_MAX_S * 1000:
-                raise ValueError('Animation de redressement trop longue.')
+                raise ValueError(_('Recovery animation too long.'))
             for packet in packets:
                 if type(packet).__name__ not in allowed:
-                    raise ValueError('Piste de redressement interdite.')
+                    raise ValueError(_('Recovery track forbidden.'))
                 duration = getattr(packet, 'duration_ms', 0)
                 if not 0 <= duration <= SELF_RIGHT_MAX_S * 1000 - at:
-                    raise ValueError('Piste de redressement trop longue.')
+                    raise ValueError(_('Recovery track too long.'))
         self._self_right_clip = clip
         return clip
 

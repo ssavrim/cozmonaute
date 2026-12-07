@@ -214,7 +214,7 @@ class SelfRightingSessionTests(DockingFixture, unittest.TestCase):
 
     def assert_help_signal(self):
         self.assertEqual(self.session.self_righting.phase, 'help')
-        self.assertEqual(self.session.brain.reason, 'Retourne-moi s’il te plaît !')
+        self.assertEqual(self.session.brain.reason, 'Turn me over please!')
         clip = self.session._self_right_help_clip
         self.assertIsNotNone(clip)
         self.assertTrue(any(call.args[0] is clip for call in self.client.play_anim_ppclip.call_args_list))

@@ -96,7 +96,7 @@ class BodyLearningTests(unittest.TestCase):
         for model in state.progress()['corps'].values():
             self.assertFalse(model['calibre'])
             self.assertIsNone(model['depuis'])
-            self.assertIn('ne varie pas assez', model['raison'])
+            self.assertIn('does not vary enough', model['raison'])
             self.assertLess(model['erreur_ajustement_mediane'], 1e-10)
 
     def test_implausible_gains_and_tiny_observed_spread_are_not_calibrated(self):
@@ -113,7 +113,7 @@ class BodyLearningTests(unittest.TestCase):
             body.observe(BodyTrial('head', 0, target, 1), BodyObservation(head_deg=target), at=i)
         self.assertAlmostEqual(body.model('head')['gain'], 1.)
         self.assertFalse(body.model('head')['calibre'])
-        self.assertIn('ne varie pas assez', body.model('head')['raison'])
+        self.assertIn('does not vary enough', body.model('head')['raison'])
 
     def test_bounds_at_all_body_start_positions(self):
         for head in HEAD_BOUNDS_DEG:
@@ -169,7 +169,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(session.snapshot(140.)['essais_restants'], 0)
         with self.assertRaises(BudgetExceeded):
             session.begin(BodyTrial('lift', .3, .35, 1), now=140.)
-        self.assertIn('20 essais', session.snapshot(140.)['raison'])
+        self.assertIn('20 trials', session.snapshot(140.)['raison'])
 
     def test_time_cap_is_session_wall_time_and_gate_renewal_deadline(self):
         session = LearningSession(10.)
@@ -211,7 +211,7 @@ class BudgetTests(unittest.TestCase):
             self.assertTrue(session.motion_allowed(i + .5))
             self.assertFalse(session.motion_allowed(i + 1.))
             self.assertEqual(session.snapshot(i + 1.)['essais'], i + 1)
-        with self.assertRaisesRegex(BudgetExceeded, '20 essais'):
+        with self.assertRaisesRegex(BudgetExceeded, '20 trials'):
             session.begin(trial, now=20.)
 
     def test_provisional_clearance_boundary(self):
@@ -273,7 +273,7 @@ class StateAndProgressTests(unittest.TestCase):
         for actuator in ('lift', 'wheels'):
             self.assertFalse(progress['corps'][actuator]['calibre'])
             self.assertIsNone(progress['corps'][actuator]['depuis'])
-            self.assertIn('ne varie pas assez', progress['corps'][actuator]['raison'])
+            self.assertIn('does not vary enough', progress['corps'][actuator]['raison'])
         self.assertEqual(progress['corps']['head']['depuis'], 6.)
         json.dumps(progress, allow_nan=False)
 

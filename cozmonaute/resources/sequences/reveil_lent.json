@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:reveil_lent",
-  "label": "Réveil lent · visage, tête et son",
+  "label": "Slow wake · face, head and sound",
   "kind": "lifecycle",
   "face_renderer": "procedural",
   "lifecycle": "reunion",

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:naissance_etincelle",
-  "label": "La petite étincelle",
+  "label": "The little spark",
   "kind": "lifecycle",
   "face_renderer": "procedural",
   "lifecycle": "birth:etincelle",

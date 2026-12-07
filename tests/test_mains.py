@@ -136,7 +136,7 @@ class ModelTests(unittest.TestCase):
                 detector = HandDetector(directory)
                 self.assertFalse(detector.available)
                 self.assertEqual(detector.status, 'unavailable')
-                self.assertIn('indisponible', detector.reason)
+                self.assertIn('unavailable', detector.reason)
                 self.assertIn('modeles_mains.py', detector.reason)
                 self.assertEqual(detector.detect(np.zeros((240, 320), np.uint8), 1.), ())
             self.assertFalse(directory.exists())
@@ -166,7 +166,7 @@ class ModelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'SHA-256'):
                 download_model(spec, root / 'models')
             self.assertEqual(list((root / 'models').iterdir()), [])
-            with self.assertRaisesRegex(ValueError, 'Taille'):
+            with self.assertRaisesRegex(ValueError, 'Incorrect size'):
                 download_model(replace(spec, size=2), root / 'models')
             self.assertEqual(list((root / 'models').iterdir()), [])
 
@@ -300,7 +300,7 @@ class TrackingTests(unittest.TestCase):
                 self.assertTrue(detector.available)
                 self.assertTrue(detector.skipped)
                 self.assertEqual(detector._previous, ())
-                self.assertIn('ignorée', detector.reason)
+                self.assertIn('skipped', detector.reason)
                 self.assertFalse(detector._busy.locked())
                 detector._hand.side_effect = lambda image, crop, at: observation(at)
                 self.assertEqual(len(detector.detect(self.image, 1.1)), 1)
@@ -314,7 +314,7 @@ class TrackingTests(unittest.TestCase):
         detector._palm.forward.return_value = (np.zeros((1, 18)), np.zeros(1))
         self.assertEqual(detector.detect(self.image, 1.), ())
         self.assertTrue(detector.available)
-        self.assertIn('Dimensions', detector.reason)
+        self.assertIn('dimensions', detector.reason)
 
     def test_malformed_landmark_output_does_not_escape_detect(self):
         detector = self.detector
@@ -327,7 +327,7 @@ class TrackingTests(unittest.TestCase):
                     landmarks, confidence, np.array([[.8]]), np.zeros((1, 63)))
                 self.assertEqual(detector.detect(self.image, (detector._captured_at or 0.) + .1), ())
                 self.assertTrue(detector.available)
-                self.assertIn('ignorée', detector.reason)
+                self.assertIn('skipped', detector.reason)
 
     def test_invalid_frames_rejected(self):
         for image in (np.zeros((0, 20), np.uint8), np.zeros((10, 10, 4), np.uint8),

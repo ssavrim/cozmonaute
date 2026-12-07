@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:etude",
-  "label": "Regard attentif · visage et son",
+  "label": "Attentive look · face and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "tracks": {

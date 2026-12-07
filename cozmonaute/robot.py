@@ -32,6 +32,8 @@ from .event_journal import EventJournal, Level
 from .reactions import REACTIONS, battery_percent, gentle_touch
 from . import regard
 from . import gestes_mains, signes, couleurs
+from . import i18n
+from .i18n import _, N_
 
 # Provisional session limits; validate on the robot before claiming accuracy.
 PROVISIONAL_HAND_FPS = 3.0
@@ -154,7 +156,8 @@ class SessionMotionGate(MotionGate):
 
 
 def volts(value):
-    return '{:.2f} V'.format(value).replace('.', ',')
+    text = '{:.2f} V'.format(value)
+    return text.replace('.', ',') if i18n.language() == 'fr' else text
 
 
 def duration(seconds):
@@ -162,32 +165,32 @@ def duration(seconds):
 
 
 SITUATION_LABELS = {
-    'gift_show': 'petit spectacle', 'called_by_name': 'appel par mon nom',
-    'game_body_wake': 'réveil par une secousse du corps',
-    'touch_happy': 'touché, content', 'touch_annoyed': 'doucement',
-    'robot_shaken': 'secoué', 'robot_dizzy': 'étourdi', 'robot_annoyed': 'agacé par les secousses', 'robot_recovery': 'reprend ses esprits',
-    'robot_stunned': 'sonné dans la main', 'robot_groggy': 'groggy au sol',
-    'robot_groggy_strong': 'très groggy au sol',
-    'falling': 'chute', 'picked_up': 'soulevé', 'held': 'tenu dans les bras', 'put_down': 'reposé',
-    'upside_down': 'à l’envers', 'on_back': 'sur le dos', 'on_face': 'sur le nez', 'on_left': 'sur le côté',
-    'on_right': 'sur le côté', 'stuck_left': 'demande de l’aide', 'stuck_right': 'demande de l’aide',
-    'stuck_over': 'demande de l’aide', 'placed_on_charger': 'posé sur le chargeur', 'cliff': 'bord',
-    'poked': 'touché', 'cube': 'cube', 'cube_again': 'cube, encore', 'face': 'bonjour', 'motion': 'mouvement', 'battery_low': 'fatigue',
-    'battery_critical': 'batterie très basse', 'bored': 'petite vie', 'idle_on_charger': 'repos sur le chargeur',
-    'obstacle': 'obstacle', 'face_greet': 'coucou', 'face_track': 'je te regarde', 'face_play': 'on joue ?',
-    'attention': 'appel', 'fun': 'petite danse', 'explore_look': 'coup d’œil',
-    'too_close_scared': 'peur', 'too_close_wary': 'méfiance', 'too_close_annoyed': 'trop près',
-    'cube_seen': 'un cube !', 'cube_ready': 'prêt', 'cube_pounce': 'coup de bras', 'cube_win': 'joie',
-    'cube_sad': 'déception', 'cube_invite': 'tape le cube', 'cube_inspect': 'inspection', 'cube_lost': 'cube perdu',
-    'first_face': 'premier visage', 'reunion': 'retrouvailles', 'reunion_known': 'retrouvailles',
-    'face_known': 'bonjour par son prénom', 'face_known_play': 'on joue ?', 'face_known_replay': 'on rejoue ?',
-    'face_known_calm': 'bonjour tranquille', 'stranger_shy': 'timide', 'acquaintance_study': 'étude du visage',
-    'acquainted': 'enchanté',
-    'hand_curious': 'main tendue, curiosité', 'hand_wary': 'main tendue, prudence',
-    'high_five_happy': 'tape-m’en cinq réussi', 'high_five_timeout': 'tape-m’en cinq, une autre fois',
-    'sign_greet': 'bonjour en signe', 'sign_play': 'invitation à jouer en signe',
-    'sign_praise': 'bravo en signe', 'sign_yes': 'oui en signe', 'sign_no': 'non en signe',
-    'colour_found': 'couleur reconnue',
+    'gift_show': N_('little show'), 'called_by_name': N_('called by my name'),
+    'game_body_wake': N_('woken by a body shake'),
+    'touch_happy': N_('touched, happy'), 'touch_annoyed': N_('gently'),
+    'robot_shaken': N_('shaken'), 'robot_dizzy': N_('dizzy'), 'robot_annoyed': N_('annoyed by the shaking'), 'robot_recovery': N_('coming round'),
+    'robot_stunned': N_('stunned in the hand'), 'robot_groggy': N_('groggy on the ground'),
+    'robot_groggy_strong': N_('very groggy on the ground'),
+    'falling': N_('fall'), 'picked_up': N_('picked up'), 'held': N_('held in arms'), 'put_down': N_('put down'),
+    'upside_down': N_('upside down'), 'on_back': N_('on his back'), 'on_face': N_('on his face'), 'on_left': N_('on his side'),
+    'on_right': N_('on his side'), 'stuck_left': N_('asking for help'), 'stuck_right': N_('asking for help'),
+    'stuck_over': N_('asking for help'), 'placed_on_charger': N_('put on the charger'), 'cliff': N_('edge'),
+    'poked': N_('touched'), 'cube': N_('cube'), 'cube_again': N_('cube, again'), 'face': N_('hello'), 'motion': N_('movement'), 'battery_low': N_('tiredness'),
+    'battery_critical': N_('battery very low'), 'bored': N_('little life'), 'idle_on_charger': N_('resting on the charger'),
+    'obstacle': N_('obstacle'), 'face_greet': N_('hi there'), 'face_track': N_('looking at you'), 'face_play': N_('shall we play?'),
+    'attention': N_('call'), 'fun': N_('little dance'), 'explore_look': N_('quick look'),
+    'too_close_scared': N_('fear'), 'too_close_wary': N_('wariness'), 'too_close_annoyed': N_('too close'),
+    'cube_seen': N_('a cube!'), 'cube_ready': N_('ready'), 'cube_pounce': N_('lift swipe'), 'cube_win': N_('joy'),
+    'cube_sad': N_('disappointment'), 'cube_invite': N_('tap the cube'), 'cube_inspect': N_('inspection'), 'cube_lost': N_('cube lost'),
+    'first_face': N_('first face'), 'reunion': N_('reunion'), 'reunion_known': N_('reunion'),
+    'face_known': N_('hello by name'), 'face_known_play': N_('shall we play?'), 'face_known_replay': N_('play again?'),
+    'face_known_calm': N_('quiet hello'), 'stranger_shy': N_('shy'), 'acquaintance_study': N_('studying the face'),
+    'acquainted': N_('nice to meet you'),
+    'hand_curious': N_('hand held out, curiosity'), 'hand_wary': N_('hand held out, caution'),
+    'high_five_happy': N_('high five done'), 'high_five_timeout': N_('high five, another time'),
+    'sign_greet': N_('hello in sign'), 'sign_play': N_('invitation to play in sign'),
+    'sign_praise': N_('well done in sign'), 'sign_yes': N_('yes in sign'), 'sign_no': N_('no in sign'),
+    'colour_found': N_('colour recognised'),
 }
 
 
@@ -342,7 +345,7 @@ class RobotSession:
         self.cube_connections = {}
         self.cubes_multi_confirmed = False
         self.cubes_multi_diagnostic = None
-        self.cubes_multi_result = 'Diagnostic des trois cubes non effectué.'
+        self.cubes_multi_result = _('Three-cube check not run yet.')
         self.cubes_multi_reports = deque(maxlen=30)
         self.cube_reported_slots = {}
         self.cube_slots = SlotAllocator()
@@ -378,7 +381,7 @@ class RobotSession:
         self.cube_pending_moves = {}
         self.cube_shake_until = {}
         self.progress = progress if progress is not None else LocalProgress()
-        # The robot's own memory (docs/specs/memoire.md): RAM only unless the app gives a folder.
+        # The robot's own memory (docs/specs/memory.md): RAM only unless the app gives a folder.
         self.memoire = memoire if memoire is not None else Memoire()
         self._memory_aliases = {}
         self._rich_memory_snapshot = {**self.memoire.snapshot(), 'episodes': [], 'reflections': []}
@@ -386,7 +389,7 @@ class RobotSession:
         self._rich_memory_token = self._memory_view_token()
         self._init_meeting()
         self._init_hands()
-        # Its life (docs/use_cases/a-naissance-quotidien.md), read from the memory when it opens.
+        # Its life (docs/use-cases/a-birth-daily-life.md), read from the memory when it opens.
         self.memory_opening = False         # the memory of this connection is being opened and read
         self.life = None                    # {'naissance_a', 'nom'}, None until the memory was read
         self.newborn = False                # no birth in the memory: companion mode starts with the birth
@@ -396,7 +399,7 @@ class RobotSession:
         self.first_face_pending = False     # born, and no face seen yet
         self.reunion = None                 # {'days', 'people', 'slow_wake'}: a long absence, until a face is met
         self.lifecycle_variant = None       # what the current wake plays: 'wake', 'reunion' or 'birth'
-        # Character moods (docs/specs/etats-personnage.md), saved in the memory.
+        # Character moods (docs/specs/character-states.md), saved in the memory.
         self.mood_holiday_started = None
         self.mood_holiday_offset = 0.0
         self.humeurs = Humeurs(clock=lambda: (self.mood_holiday_started if self.mood_holiday_started is not None
@@ -578,7 +581,7 @@ class RobotSession:
             self.memoire.save_motor_learning({'learning': self.learning.to_dict()})
 
     def _restore_motor_learning(self):
-        self._stop_motor_sessions('Mémoire rechargée')
+        self._stop_motor_sessions(_('Memory reloaded'))
         self.learning = LearningState()
         if self.memoire.is_open:
             try:
@@ -586,7 +589,7 @@ class RobotSession:
                 if saved:
                     self.learning = LearningState.from_dict(saved['learning'])
             except (ValueError, KeyError, TypeError):
-                self.learning_reason = 'Souvenirs moteurs illisibles : nouvelles mesures nécessaires.'
+                self.learning_reason = _('Motor memories unreadable: new measurements needed.')
 
     def _learning_status(self, now):
         # Durable acquisition dates come only from measured body discovery.
@@ -614,17 +617,17 @@ class RobotSession:
 
     def _learning_open(self, mode, now):
         if self.learning_mode is not None:
-            raise RobotError('Une découverte est déjà en cours.')
+            raise RobotError(_('A discovery is already running.'))
         if self.motion.stop_latched:
-            raise RobotError('Arrêt demandé : reprends explicitement les commandes.')
+            raise RobotError(_('Stop requested: resume the controls explicitly.'))
         if self.learning_budget and self.learning_budget.reason(now) is not None:
             raise RobotError(self.learning_budget.reason(now))
         if self.learning_budget is None:
             if not self.motion.start_learning_session(autonomous=True):
-                raise RobotError('Un essai est encore en cours.')
+                raise RobotError(_('A trial is still running.'))
             self.learning_budget = LearningSession(now)
         elif not self.motion.start_learning_session(autonomous=True):
-            raise RobotError('Budget d’apprentissage indisponible.')
+            raise RobotError(_('Learning budget unavailable.'))
         self.learning_mode, self.learning_reason = mode, None
         self.learning_next_at = now
 
@@ -715,22 +718,22 @@ class RobotSession:
         if self.learning_mode is None:
             return
         if self.motion.stop_latched or not self.client or self.phase != 'connected':
-            self._stop_motor_sessions('Arrêt ou liaison perdue.', now)
+            self._stop_motor_sessions(_('Stop or link lost.'), now)
             return
         if run:
             lease = run['lease']
             if now < run['until']:
                 if not lease.active or not self.motion.renew(lease):
-                    self._stop_motor_sessions(lease.reason or 'Essai interrompu.', now)
+                    self._stop_motor_sessions(lease.reason or _('Trial interrupted.'), now)
                 return
             if lease.stop_not_confirmed:
-                self._stop_motor_sessions('Arrêt des moteurs non confirmé.', now)
+                self._stop_motor_sessions(_('Motor stop not confirmed.'), now)
                 return
             if not lease.active and lease.stopped_by not in ('duration_limit', 'learning_budget'):
                 self._stop_motor_sessions(lease.reason, now)
                 return
             if lease.active and not self.motion.finish(lease):
-                self._stop_motor_sessions('Arrêt des moteurs non confirmé.', now)
+                self._stop_motor_sessions(_('Motor stop not confirmed.'), now)
                 return
             try:
                 if not run.get('preparation'):
@@ -745,7 +748,7 @@ class RobotSession:
             self.learning_budget.finish(now=now)
             self.learning_trial = None
             self.learning_next_at = now + self.LEARNING_PAUSE_S
-            self.learning_reason = 'Essai mesuré.'
+            self.learning_reason = _('Trial measured.')
             self._save_motor_learning()
             self.learning_mode = None
             return
@@ -818,7 +821,7 @@ class RobotSession:
             index = next((i for i, (face, _) in enumerate(self.gaze_faces) if face.id == target.id), None)
             if index is None or not self.faces or index >= len(self.faces):
                 return False
-            _, _, width, _ = self.faces[index]
+            _x, _y, width, _h = self.faces[index]
             measure = width / self.face_width
             at = self.face_capture_at
             far = measure < .25
@@ -990,7 +993,7 @@ class RobotSession:
                 self.state_at is not None and time.monotonic() - self.state_at > self.TELEMETRY_TIMEOUT))
             if self.phase in ('connected', 'connecting') and not lost:
                 if self.connection_ip is not None and self.connection_ip != ip:
-                    raise RobotError('Une autre adresse est déjà utilisée. Déconnecte Cozmo avant de changer de robot.')
+                    raise RobotError(_('Another address is already in use. Disconnect Cozmo before switching robots.'))
                 return  # Repeated requests must not create a second client or fail a successful connection.
         if lost:
             # Close the obsolete transport before starting another one. Keep the
@@ -999,10 +1002,10 @@ class RobotSession:
         with self.lock:
             if self.phase == 'error':
                 if self.client is not None:
-                    raise RobotError('La tentative précédente se termine. Réessaie dans un instant.')
+                    raise RobotError(_('The previous attempt is ending. Try again in a moment.'))
                 self.phase = 'disconnected'
             if self.phase != 'disconnected':
-                raise RobotError('Déconnexion en cours. Attends sa fin avant de reconnecter Cozmo.')
+                raise RobotError(_('Disconnecting. Wait for it to finish before reconnecting Cozmo.'))
             self.connection_generation += 1
             # A new explicit connection restores the automatic defaults.
             self.companion_disabled_controls.clear()
@@ -1084,7 +1087,7 @@ class RobotSession:
                     if self._cliff_protection_ready():
                         break
                 if time.monotonic() >= protection_deadline:
-                    raise RobotError('Protection de bord non confirmée : reconnecte Cozmo.')
+                    raise RobotError(_('Edge protection not confirmed: reconnect Cozmo.'))
                 time.sleep(.02)
             with self.lock:
                 if self.client is not client or self.phase != 'connecting':
@@ -1099,21 +1102,21 @@ class RobotSession:
                 self.phase = 'connected'
                 # The first RobotState establishes the charger baseline.
                 self.charger_present = self.charger_candidate = None
-                self._event('Connexion établie ; protection de bord demandée')
+                self._event(_('Connected; edge protection requested'))
                 self.saved_cubes, self.saved_cubes_state = {}, 'reading'
                 threading.Thread(target=self._read_saved_cubes, args=(client,), daemon=True).start()
                 self.memory_opening = True
                 threading.Thread(target=self._open_memory, args=(client, generation), daemon=True).start()
                 if client.robot_status & (0x8 | 0x20):
                     self.pending_wake_after_put_down = True
-                    self._event('Réveil en attente : robot soulevé')
+                    self._event(_('Wake on hold: robot picked up'))
                 else:
                     self._start_lifecycle('wake', client)
         except Exception as exc:
             with self.lock:
                 if self.client is client and self.connection_generation == generation:
                     if type(exc).__name__ == 'ConnectionTimeout':
-                        self.error = 'Le robot ne répond pas. Vérifie son alimentation et son réseau Wi-Fi, puis réessaie.'
+                        self.error = _('The robot is not responding. Check his power and his Wi-Fi network, then try again.')
                     else:
                         self.error = str(exc) or type(exc).__name__
                     self.phase = 'error'
@@ -1144,7 +1147,7 @@ class RobotSession:
         try:
             token = self.memoire.open(serial)
         except Exception as exc:
-            self._event('Mémoire indisponible : {}'.format(type(exc).__name__))
+            self._event(_('Memory unavailable: {error}', error=type(exc).__name__))
             return
         with self.lock:
             life_generation = self.life_generation
@@ -1221,7 +1224,7 @@ class RobotSession:
         if not current:
             self.memoire.close(wait=False, token=token)
 
-    # --- Its life: birth, reunions, name (docs/use_cases/a-naissance-quotidien.md) ---
+    # --- Its life: birth, reunions, name (docs/use-cases/a-birth-daily-life.md) ---
 
     # VIE-10: after more than two days without a connection, the wake is slower and the first face a reunion.
     REUNION_AFTER = 2 * 86400.0
@@ -1245,9 +1248,9 @@ class RobotSession:
         if away >= self.REUNION_AFTER and not self.first_face_pending:
             self.reunion = {'days': away / 86400, 'people': people, 'slow_wake': False,
                             'level': absence.level, 'joy_scale': absence.joy_scale, 'greeting': absence.greeting}
-            self._event('Retrouvailles : {} jours sans se voir'.format(int(away // 86400)))
+            self._event(_('Reunion: {days} days apart', days=int(away // 86400)))
         elif self.newborn:
-            self._event('Mémoire neuve : le mode compagnon commencera par la naissance de Cozmo')
+            self._event(_("New memory: companion mode will start with Cozmo's birth"))
 
     def _wake_variant(self):
         """What a wake plays: the birth (once per robot, in companion mode), a slow wake after a long absence,
@@ -1276,10 +1279,10 @@ class RobotSession:
         try:
             self.memoire.set_life(naissance_a=born)
             self.memoire.record('naissance', data={'sequence': self.birth_sequence})
-            self.memoire.add_milestone('naissance', 'Premier éveil')
+            self.memoire.add_milestone('naissance', _('First awakening'))
         except MemoryClosed:
             pass
-        self._event('Cozmo est né : donne-lui un nom et fais connaissance')
+        self._event(_('Cozmo is born: give him a name and get acquainted'))
         self.pending_birth_sequences.pop(self.birth_sequence_robot, None)
         self._life_tick(force=True)
 
@@ -1383,7 +1386,7 @@ class RobotSession:
     def start_holidays(self):
         with self.lock:
             if self.life is None or not self.memoire.is_open:
-                raise ValueError('Connecte Cozmo pour préparer ses vacances.')
+                raise ValueError(_('Connect Cozmo to prepare his holidays.'))
             if not vie.is_on_holidays(self.life.get('vacances_depuis')):
                 self.life_generation += 1
                 self.life['vacances_depuis'] = vie.format_iso(self.memoire.clock())
@@ -1398,7 +1401,7 @@ class RobotSession:
     def stop_holidays(self):
         with self.lock:
             if self.life is None or not self.memoire.is_open:
-                raise ValueError('Connecte Cozmo pour terminer ses vacances.')
+                raise ValueError(_('Connect Cozmo to end his holidays.'))
             self.life_generation += 1
             fields = vie.end_holidays(self.life, self.memoire.clock())
             self.life.update(fields)
@@ -1415,7 +1418,7 @@ class RobotSession:
     def praise(self, activity=None):
         with self.lock:
             if not self.memoire.is_open or self.memory_opening:
-                raise ValueError('Connecte Cozmo pour le féliciter.')
+                raise ValueError(_('Connect Cozmo to praise him.'))
             self.besoins.tick(time.monotonic())
             boost = self.besoins.praise(activity)
             self._mood_event('felicitation', apply_needs=False)
@@ -1425,10 +1428,10 @@ class RobotSession:
 
     def declare_maintenance(self, action='entretien'):
         if action not in ('entretien', 'nettoyage', 'etalonnage', 'reparation'):
-            raise ValueError('Entretien inconnu.')
+            raise ValueError(_('Unknown maintenance.'))
         with self.lock:
             if not self.memoire.is_open or self.memory_opening:
-                raise ValueError('Connecte Cozmo pour déclarer un entretien.')
+                raise ValueError(_('Connect Cozmo to record maintenance.'))
             self._mood_event(action)
             self._save_moods(force=True)
             return self._needs_status()
@@ -1490,7 +1493,7 @@ class RobotSession:
         if situation == 'first_face':
             self.first_face_pending = False
             try:
-                self.memoire.add_milestone('premier_visage', 'Premier visage' + (' : ' + name if subject else ''),
+                self.memoire.add_milestone('premier_visage', _('First face: {name}', name=name) if subject else _('First face'),
                                            subject=subject)
             except MemoryClosed:
                 pass
@@ -1523,22 +1526,22 @@ class RobotSession:
         """Give Cozmo a name (or none), kept in the memory of this robot."""
         name = data.get('nom')
         if name is not None and not isinstance(name, str):
-            raise ValueError('Nom invalide.')
+            raise ValueError(_('Invalid name.'))
         name = ' '.join(name.split()) if name else ''
         if len(name) > self.NAME_MAX or not all(ch.isprintable() for ch in name):
-            raise ValueError('Un nom de 1 à {} caractères.'.format(self.NAME_MAX))
+            raise ValueError(_('A name of 1 to {max} characters.', max=self.NAME_MAX))
         m = self.memoire
         if not m.is_open:
-            raise ValueError('Connecte Cozmo pour lui donner un nom : chaque robot a le sien.')
+            raise ValueError(_('Connect Cozmo to give him a name: each robot has his own.'))
         try:
             m.set_life(nom=name or None)
             m.flush()
         except MemoryClosed as exc:
-            raise ValueError('Mémoire fermée : reconnecte Cozmo.') from exc
+            raise ValueError(_('Memory closed: reconnect Cozmo.')) from exc
         with self.lock:
             self.life_generation += 1
             self.life = dict(self.life or {'naissance_a': None}, nom=name or None)
-        self._event('Cozmo s’appelle maintenant ' + name if name else 'Cozmo n’a plus de nom')
+        self._event(_('Cozmo is now called {name}', name=name) if name else _('Cozmo no longer has a name'))
         return self.memory_view()
 
     def _read_saved_cubes(self, client):
@@ -1557,9 +1560,9 @@ class RobotSession:
                 return
             self.saved_cubes, self.saved_cubes_state = saved, state
             if saved:
-                self._event(f'Cubes enregistrés dans le robot : {len(saved)}')
+                self._event(_('Cubes saved in the robot: {count}', count=len(saved)))
             elif state == 'failed':
-                self._event('Cubes enregistrés illisibles ; choix automatique ordinaire',
+                self._event(_('Saved cubes unreadable; usual automatic choice'),
                             level=Level.WARN)
 
     CARRIED_HOME_MAX_GAP = 90.0
@@ -1607,7 +1610,7 @@ class RobotSession:
         self.charger_home = (pose.x_mm + rx * c - ry * s, pose.y_mm + rx * s + ry * c,
                              angle(pose.heading_rad + rh), pose.origin_id)
         self.charger_home_source = carried['source']
-        self._event('Position du chargeur gardée après la reconnexion')
+        self._event(_('Charger position kept after reconnecting'))
 
     def _watch_manual_edge(self, client):
         """Remember a drop met while driving by hand: the reading may flicker once stopped."""
@@ -1620,7 +1623,7 @@ class RobotSession:
                     and self.motion.has_forward_wheels(lease.motion)
                     and self.charger_exit is None and self.docking is None and self.charger_search is None):
                 self.manual_edge = True
-                self._event('Vide devant : pilotage arrêté, seul le recul reste possible')
+                self._event(_('Drop ahead: driving stopped, only reversing is possible'))
 
     def _on_state(self, client):
         with self.lock:
@@ -1676,7 +1679,7 @@ class RobotSession:
                     if unsafe_to_move and self.lifecycle in ('waking', 'sleeping'):
                         interrupted_wake = self.lifecycle == 'waking'
                         interrupted_sleep = self.lifecycle == 'sleeping'
-                        self._cancel_lifecycle('Transition interrompue : robot soulevé')
+                        self._cancel_lifecycle(_('Transition interrupted: robot picked up'))
                         self.pending_wake_after_put_down = interrupted_wake
                         self.pending_sleep_after_put_down = interrupted_sleep and bool(self.charger_candidate)
                     elif not unsafe_to_move and self.pending_wake_after_put_down:
@@ -1708,7 +1711,7 @@ class RobotSession:
                 self.charge_seen, self.charge_ended_at = False, None
                 if self.weak_return_pending:
                     self.weak_return_pending, self.weak_stay = False, True
-                    self._event('Retour rapide pour batterie faible : je charge plus longtemps cette fois')
+                    self._event(_('Quick return for low battery: I charge longer this time'))
             if charging:
                 self.charge_seen, self.charge_ended_at = True, None
             elif self.charge_seen and self.charge_ended_at is None:
@@ -1728,9 +1731,9 @@ class RobotSession:
         # A brief contact (the charger touched while docking) is not the longer charge that was due.
         self.weak_return_pending = self.weak_stay and stay < self.SHORT_STAY
         self.charge_seen, self.charge_ended_at, self.weak_stay = False, None, False
-        self._event('Chargeur quitté après {} sur le chargeur ({})'.format(
-            duration(stay), 'charge terminée' if finished else 'encore en charge' if self.departure['seen']
-            else 'aucune charge signalée'))
+        self._event(_('Left the charger after {duration} on it ({charge})', duration=duration(stay),
+                      charge=_('charge complete') if finished else _('still charging') if self.departure['seen']
+                      else _('no charge reported')))
 
     def _track_battery(self, on_charger, voltage, now):
         samples = self.battery_samples
@@ -1771,8 +1774,8 @@ class RobotSession:
             voltage = self._filtered_battery() if now - d['at'] < after + 5 else None
             d['voltages'][key] = round(voltage, 3) if voltage is not None else None
             if voltage is not None:
-                self._event('Batterie {:.0f} s après la descente du chargeur : {} (tension filtrée)'.format(
-                    after, volts(voltage)))
+                self._event(_('Battery {seconds} s after leaving the charger: {voltage} (filtered voltage)',
+                              seconds='{:.0f}'.format(after), voltage=volts(voltage)))
 
     def _battery_status(self, now):
         """What the companion decides on, for the validation: filtered voltage, this stay, the last departure."""
@@ -1794,8 +1797,8 @@ class RobotSession:
             d['low_return'] = {'after_s': off, 'voltage': self._filtered_battery()}
         if off is not None and off <= self.QUICK_RETURN and not self.weak_return_pending:
             self.weak_return_pending = True
-            self._event('Batterie faible {} après la descente du chargeur : la prochaine charge sera plus '
-                        'longue'.format(duration(off)))
+            self._event(_('Low battery {duration} after leaving the charger: the next charge will be longer',
+                          duration=duration(off)))
 
     def _return_data(self, now):
         """What the memory keeps of a return to the charger: the stay and the departure before it (diagnostics)."""
@@ -1841,8 +1844,9 @@ class RobotSession:
             self.besoins.record_activity(activity)
         changes = {} if self.besoins.vacances else self.humeurs.apply(event)
         if changes:
-            self._event('Humeur : ' + ', '.join('{} {:+.2f}'.format(MOOD_LABELS[name], delta)
-                                                for name, delta in changes.items()), level=Level.INFO)
+            self._event(_('Mood: {details}', details=', '.join(
+                '{} {:+.2f}'.format(i18n._(MOOD_LABELS[name]), delta)
+                for name, delta in changes.items())), level=Level.INFO)
 
     def _mood_presence(self, face, now):
         if not face:
@@ -1869,7 +1873,7 @@ class RobotSession:
         except MemoryClosed:
             saved = None
         except (ValueError, TypeError, KeyError):
-            self._event('État vocal invalide : vocabulaire réinitialisé.')
+            self._event(_('Invalid voice state: vocabulary reset.'))
             saved = None
         self._voice_pending = None
         self.last_utterance = None
@@ -2025,9 +2029,14 @@ class RobotSession:
 
     # People recognized this recently are still in view (recognition flickers from one frame to the next).
     PERSON_HOLD = 3.0
+    # spoken (French voice): the game names Cozmo says in the game invitation (reactions.py).
     GAME_LABELS = {'feu_vert': 'Feu vert', 'cache_cache': 'Cache-cache',
                    'reveille_moi': 'Réveille-moi', 'suite_couleurs': 'Suite de couleurs',
                    'memoire_cubes': 'Mémoire'}
+    # The same games in the journal and the interface messages.
+    GAME_NAMES = {'feu_vert': N_('Green Light'), 'cache_cache': N_('Hide and Seek'),
+                  'reveille_moi': N_('Wake Me Up'), 'suite_couleurs': N_('Color Sequence'),
+                  'memoire_cubes': N_('Memory')}
 
     def _labels_in_view(self, now):
         """The storable labels of the people in view: the largest face first, then the others recognized lately."""
@@ -2139,7 +2148,7 @@ class RobotSession:
         import secrets
         now = time.monotonic()
         if 'enabled' in data and type(data['enabled']) is not bool:
-            raise ValueError('Activation de rencontre invalide.')
+            raise ValueError(_('Invalid meeting activation.'))
         operation = data.get('action', 'settings') if action == 'rencontre' else action.removeprefix('rencontre_')
         if operation in ('disable', 'stop') or data.get('enabled') is False:
             self._disable_meeting()
@@ -2189,14 +2198,14 @@ class RobotSession:
             if not self.meeting_channel:
                 raise protocol.ProtocolError('not_paired')
             if self.motion.stop_latched:
-                raise RobotError('Arrêt actif : la rencontre reste interrompue.')
+                raise RobotError(_('Stop is on: the meeting stays interrupted.'))
             self.meeting = protocol.meeting_step(self.meeting, 'resume', now=now)
             self.meeting_seen_until = now + protocol.SIGHTING_WINDOW_S
             self._meeting_send('seen', {}, now)
             self.meeting = protocol.meeting_step(self.meeting, 'local_seen', now=now,
                                                  counter=self.meeting_channel.sent)
         elif operation not in ('code', 'status'):
-            raise ValueError('Commande de rencontre inconnue.')
+            raise ValueError(_('Unknown meeting command.'))
         return self._meeting_status()
 
     def _meeting_send(self, kind, data, now):
@@ -2305,7 +2314,7 @@ class RobotSession:
         try:
             self._refresh_memory_snapshot()
         except Exception:
-            logging.getLogger(__name__).exception('Échec du rafraîchissement des vues mémoire')
+            logging.getLogger(__name__).exception('Memory views refresh failed')
 
     def _memory_refresh_loop(self):
         while not self.closed.wait(self.MEMORY_REFRESH_PERIOD_S):
@@ -2369,20 +2378,20 @@ class RobotSession:
         scope = data.get('portee')
         m = self.memoire
         if not m.is_open:
-            raise ValueError('Connecte Cozmo pour effacer sa mémoire.')
+            raise ValueError(_('Connect Cozmo to erase his memory.'))
         subject = before = None
         if scope == 'personne':
             subject = data.get('sujet')
             if subject not in m.people():
-                raise ValueError('Personne inconnue de la mémoire.')
+                raise ValueError(_('Person unknown to the memory.'))
         elif scope == 'avant':
             try:
                 day = datetime.date.fromisoformat(str(data.get('avant')))
             except ValueError as exc:
-                raise ValueError('Date invalide.') from exc
+                raise ValueError(_('Invalid date.')) from exc
             before = datetime.datetime.combine(day, datetime.time()).timestamp()
         elif scope != 'tout':
-            raise ValueError('Portée inconnue.')
+            raise ValueError(_('Unknown scope.'))
         with self.lock:
             self.life_paused = True
             self.life_generation += 1
@@ -2413,7 +2422,7 @@ class RobotSession:
         try:
             m.erase(scope, subject=subject, before=before)
         except MemoryClosed as exc:
-            raise ValueError('Mémoire fermée : reconnecte Cozmo.') from exc
+            raise ValueError(_('Memory closed: reconnect Cozmo.')) from exc
         with self.lock:
             self.life_paused = False
             self._restore_voice(persist=scope != 'tout')
@@ -2438,19 +2447,19 @@ class RobotSession:
                 self.life = None
                 self.newborn = self.first_face_pending = False
                 self.reunion = None
-            self._event('Mémoire effacée : Cozmo repartira de sa naissance')
+            self._event(_('Memory erased: Cozmo will start again from his birth'))
         else:
-            self._event('Mémoire : ' + ('souvenirs d’une personne effacés' if scope == 'personne'
-                                        else 'souvenirs d’avant le ' + day.strftime('%d/%m/%Y') + ' effacés'))
+            self._event(_("Memory: one person's memories erased") if scope == 'personne'
+                        else _('Memory: memories from before {date} erased', date=day.strftime('%d/%m/%Y')))
         return self.memory_view()
 
     def memory_share(self, data):
         from .memoire import set_names_shared
         shared = data.get('noms')
         if type(shared) is not bool:
-            raise ValueError('Réglage invalide.')
+            raise ValueError(_('Invalid setting.'))
         if self.memoire.root is None:
-            raise ValueError('Cette mémoire ne garde rien sur le disque.')
+            raise ValueError(_('This memory keeps nothing on disk.'))
         set_names_shared(shared, self.memoire.root)
         with self.lock:
             self._clear_memory_snapshot()
@@ -2510,7 +2519,7 @@ class RobotSession:
                     return
                 # The previous cube's milestone can still be queued in the memory writer.
                 if not self.discovered_cubes and not any(m['type'] == 'premier_cube' for m in self.memoire.milestones()):
-                    self.memoire.add_milestone('premier_cube', 'Découverte du cube ' + subject[-1])
+                    self.memoire.add_milestone('premier_cube', _('Discovered cube {number}', number=subject[-1]))
                 self.memoire.set_fact(subject, 'decouvert', True, 'observation', 'robot', 1)
             except MemoryClosed:
                 return
@@ -2584,7 +2593,7 @@ class RobotSession:
         self.world_taken = {'at': now, 'name': name, 'count': count}
         if count >= 2:
             self.cube_tight_until = now + self.CUBE_TIGHT_FOR
-        self._event('Cube déplacé hors de ma vue : ' + self.world.where(name, now)['phrase'])
+        self._event(_('Cube moved out of my sight: {where}', where=self.world.where(name, now)['phrase']))
 
     def _world_record(self, kind):
         taken = self.world_taken
@@ -2666,24 +2675,24 @@ class RobotSession:
         request = NavigationRequest.parse(data)
         with self.lock:
             if self.program.active or self.game.active:
-                raise RobotError('Arrêtez la séquence ou la partie avant la navigation.')
+                raise RobotError(_('Stop the sequence or the game before navigating.'))
             if self.navigation_worker and self.navigation_worker.is_alive():
-                raise RobotError('La planification précédente se termine. Réessayez ensuite.')
+                raise RobotError(_('The previous planning is ending. Try again afterwards.'))
             now = time.monotonic()
             if request.session_reference != self.pose_reference:
-                raise RobotError('Relisez la référence de pose avant de déclarer ce trajet.')
+                raise RobotError(_('Read the pose reference again before declaring this route.'))
             problem = self._navigation_problem(now)
             if problem:
                 raise RobotError(reason_message(problem))
             pose = self._navigation_pose()
             if pose.origin_id != request.origin_id:
-                raise RobotError('Le référentiel de la carte ne correspond plus au robot.')
+                raise RobotError(_('The map frame no longer matches the robot.'))
             if not request.floor.point_clear(pose.point):
-                raise RobotError('La pose de départ rencontre une limite de la carte déclarée.')
+                raise RobotError(_('The start pose meets a limit of the declared map.'))
             self._stop_navigation('new_navigation')
-            self._stop_search('Navigation demandée')
+            self._stop_search(_('Navigation requested'))
             if not keep_companion:
-                self._stop_companion('Navigation demandée')
+                self._stop_companion(_('Navigation requested'))
             self.autonomy = False
             c = self.client
             c.cancel_anim()
@@ -2707,7 +2716,7 @@ class RobotSession:
             except RuntimeError:
                 self._stop_navigation('planner_start_failed', failed=True)
                 raise
-            self._event('Calcul du trajet sur la carte déclarée.')
+            self._event(_('Computing the route on the declared map.'))
 
     def _plan_navigation(self, request, pose, client, generation):
         try:
@@ -2727,7 +2736,7 @@ class RobotSession:
                 self._stop_navigation(problem, failed=True)
                 return
             if self.navigation.install(plan, self._navigation_pose(), now):
-                self._event('Trajet calculé sur la carte déclarée.')
+                self._event(_('Route computed on the declared map.'))
             else:
                 self.navigation_generation += 1
                 self.navigation_client = None
@@ -2785,8 +2794,8 @@ class RobotSession:
         self._clear_hand_activity()
         self._restore_gift_lights()
         self._stop_navigation('lifecycle_changed')
-        self._stop_program('Transition de réveil ou sommeil.')
-        self._stop_game('Transition de réveil ou sommeil.')
+        self._stop_program(_('Wake or sleep transition.'))
+        self._stop_game(_('Wake or sleep transition.'))
         if self.lifecycle in ('waking', 'sleeping'):
             try:
                 client.cancel_anim()
@@ -2795,7 +2804,7 @@ class RobotSession:
         self.lifecycle_generation += 1
         generation = self.lifecycle_generation
         self.lifecycle = 'waking' if kind == 'wake' else 'sleeping'
-        self._event('Réveil de Cozmo' if kind == 'wake' else 'Cozmo s’endort')
+        self._event(_('Cozmo is waking up') if kind == 'wake' else _('Cozmo is falling asleep'))
         worker = threading.Thread(target=self._run_lifecycle,
                                   args=(kind, client, generation, disconnect_after), daemon=True)
         self.lifecycle_worker = worker
@@ -2820,20 +2829,20 @@ class RobotSession:
                             # requested, do not pre-empt the birth with an ordinary wake or sleep clip.
                             self.lifecycle = 'awake'
                             self.lifecycle_variant = None
-                            self._event('Premier éveil en attente de reprise')
+                            self._event(_('First awakening waiting to resume'))
                             return
                         if kind == 'wake':
                             variant = self._wake_variant()
                             if variant == 'birth':
                                 from .sequences import BIRTH_VARIANTS
-                                self._event('Naissance : ' + BIRTH_VARIANTS[self.birth_sequence][1])
+                                self._event(_('Birth: {story}', story=i18n._(BIRTH_VARIANTS[self.birth_sequence][1])))
                             elif variant == 'reunion':
-                                self._event('Réveil lent après une longue absence')
+                                self._event(_('Slow wake after a long absence'))
                         clip_kind = 'birth:' + self.birth_sequence if variant == 'birth' else variant
                         self.lifecycle_variant = variant
                         break
                     if not fresh and (client.conn.state != client.conn.CONNECTED or time.monotonic() >= deadline):
-                        raise RobotError('Télémétrie indisponible pendant la transition.')
+                        raise RobotError(_('Telemetry unavailable during the transition.'))
                 if self.closed.wait(.05):
                     return
             clip = self.media.lifecycle_clip(clip_kind)
@@ -2846,7 +2855,7 @@ class RobotSession:
                     return
                 if (client.conn.state != client.conn.CONNECTED or self.state_at is None
                         or time.monotonic() - self.state_at >= self.TELEMETRY_TIMEOUT):
-                    raise RobotError('Liaison perdue pendant la transition.')
+                    raise RobotError(_('Link lost during the transition.'))
                 self.motion.halt(client)
                 client.enable_animations(True)
                 client.enable_procedural_face(False)
@@ -2871,7 +2880,7 @@ class RobotSession:
                         return
                     if (client.conn.state != client.conn.CONNECTED or self.state_at is None
                             or time.monotonic() - self.state_at >= self.TELEMETRY_TIMEOUT):
-                        raise RobotError('Liaison perdue pendant la transition.')
+                        raise RobotError(_('Link lost during the transition.'))
             with self.lock:
                 if self.client is not client or self.lifecycle_generation != generation:
                     return
@@ -2881,16 +2890,16 @@ class RobotSession:
                     if variant == 'birth':
                         self._record_birth()
                     else:
-                        self._event('Cozmo est réveillé')
+                        self._event(_('Cozmo is awake'))
                     self._wake_camera(client)
                 else:
                     self.lifecycle = 'asleep'
-                    self._event('Cozmo dort')
+                    self._event(_('Cozmo is asleep'))
         except Exception as exc:
             with self.lock:
                 if self.client is not client or self.lifecycle_generation != generation:
                     return
-                self._event('Transition indisponible : ' + (str(exc) or type(exc).__name__))
+                self._event(_('Transition unavailable: {error}', error=str(exc) or type(exc).__name__))
                 if kind == 'wake':
                     try:
                         client.enable_procedural_face(True)
@@ -2920,7 +2929,7 @@ class RobotSession:
         if not self.charger_edge.void:
             self.charger_void_noted = False
         if self._near_charger(now) and (self.charger_edge.void or not self.charger_edge.available):
-            reason = 'Vide réel détecté (capteur brut)' if self.charger_edge.void else 'Capteur de bord brut indisponible'
+            reason = _('Real drop detected (raw sensor)') if self.charger_edge.void else _('Raw edge sensor unavailable')
             self._finish_charger_exit('failed', reason)
             self._finish_docking('failed', reason)
             self._finish_charger_search('failed', reason)
@@ -2959,37 +2968,37 @@ class RobotSession:
 
     def _charger_motion_problem(self, c, now):
         if self.motion.stop_latched:
-            return 'Arrêt demandé.'
+            return _('Stop requested.')
         if (c is not self.client or self.phase != 'connected'
                 or c.conn.state != c.conn.CONNECTED):
-            return 'Liaison perdue.'
+            return _('Link lost.')
         if (self.state_at is None or not 0 <= now - self.state_at < .5):
-            return 'Télémétrie indisponible ou trop ancienne.'
+            return _('Telemetry unavailable or too old.')
         if not self._cliff_protection_ready():
-            return 'Protection de bord non confirmée : attends ou reconnecte Cozmo.'
+            return _('Edge protection not confirmed: wait or reconnect Cozmo.')
         raw = getattr(c, 'cliff_raw', None)
         if type(raw) not in (int, float) or not math.isfinite(raw) or not 0 <= raw <= 65535:
-            return 'Capteur de bord brut indisponible.'
+            return _('Raw edge sensor unavailable.')
         state = self._migration_motion_state()
         if state['picked_up'] or state['falling'] or state['upside_down']:
-            return 'Robot soulevé, en chute ou couché : pose Cozmo à plat.'
+            return _('Robot picked up, falling or lying down: put Cozmo flat.')
         return None
 
     def _start_charger_exit(self, c, now, *, origin='interface'):
         if problem := self._charger_motion_problem(c, now):
             raise RobotError(problem)
         if c.battery_voltage <= 0 or c.battery_voltage < self.brain.battery_low:
-            raise RobotError('Batterie insuffisante pour quitter le chargeur.')
+            raise RobotError(_('Battery too low to leave the charger.'))
         if not c.robot_status & 0x1000:
-            raise RobotError('Cozmo n’est pas sur son chargeur.')
+            raise RobotError(_('Cozmo is not on his charger.'))
         if c.robot_status & (0x8 | 0x20):
-            raise RobotError('Reposez Cozmo sur son chargeur avant de le faire descendre.')
+            raise RobotError(_('Put Cozmo back on his charger before driving him off it.'))
         pose = self._navigation_pose()
         if pose is None:
-            raise RobotError('Position du robot indisponible.')
+            raise RobotError(_('Robot position unavailable.'))
         from pycozmo.protocol_encoder import EnableStopOnCliff
-        self._stop_search('Descente du chargeur')
-        self._stop_companion('Descente du chargeur', keep_wanted=True)
+        self._stop_search(_('Leaving the charger'))
+        self._stop_companion(_('Leaving the charger'), keep_wanted=True)
         self.autonomy = False
         self.motion.halt(c)
         c.cancel_anim()
@@ -2998,11 +3007,11 @@ class RobotSession:
         self.charger_exit_result = {'state': 'running', 'reason': None, 'distance_mm': 0.0}
         try:
             c.conn.send(EnableStopOnCliff(enable=False))
-            self._event('Descente du chargeur ; protection de bord suspendue')
+            self._event(_('Leaving the charger; edge protection suspended'))
             self._require_motion(self.motion.wheels(origin, c, self.CHARGER_EXIT_SPEED, self.CHARGER_EXIT_SPEED))
             self.drive_deadline = now + 0.6
         except Exception:
-            self._finish_charger_exit('failed', 'Départ du chargeur impossible')
+            self._finish_charger_exit('failed', _('Cannot leave the charger'))
             raise
 
     def _finish_charger_exit(self, state, reason):
@@ -3023,13 +3032,14 @@ class RobotSession:
             try:
                 self._request_cliff_protection(c)
             except Exception:
-                self._event('Protection de bord non rétablie : reconnectez le robot', level=Level.WARN)
+                self._event(_('Edge protection not restored: reconnect the robot'), level=Level.WARN)
                 return
         if state == 'completed':
             # A deliberate exit is not a wake trigger: commit the charger change now.
             self.charger_present = self.charger_candidate = False
             self.pending_wake_after_put_down = False
-        self._event(f'Descente du chargeur : {reason} ({run["distance_mm"]:.0f} mm) ; protection de bord rétablie')
+        self._event(_('Leaving the charger: {reason} ({distance} mm); edge protection restored',
+                      reason=reason, distance='{:.0f}'.format(run['distance_mm'])))
 
     def _charger_exit_tick(self, now):
         run = self.charger_exit
@@ -3037,24 +3047,24 @@ class RobotSession:
             return
         c = self.client
         if self.charger_edge.void:
-            self._finish_charger_exit('failed', 'Vide réel détecté (capteur brut)')
+            self._finish_charger_exit('failed', _('Real drop detected (raw sensor)'))
             return
         if c is not run['client'] or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED:
-            self._finish_charger_exit('failed', 'Liaison perdue')
+            self._finish_charger_exit('failed', _('Link lost'))
             return
         if problem := self._charger_motion_problem(c, now):
             self._finish_charger_exit('failed', problem)
             return
         # Cliff protection is off while leaving the charger: stay strict.
         if self.state_at is None or now - self.state_at > 0.5:
-            self._finish_charger_exit('failed', 'Télémétrie trop ancienne')
+            self._finish_charger_exit('failed', _('Telemetry too old'))
             return
         if c.robot_status & (0x8 | 0x20):
-            self._finish_charger_exit('failed', 'Robot soulevé ou en chute')
+            self._finish_charger_exit('failed', _('Robot picked up or falling'))
             return
         pose = self._navigation_pose()
         if pose is None or pose.origin_id != run['origin']:
-            self._finish_charger_exit('failed', 'Repère de position changé')
+            self._finish_charger_exit('failed', _('Position frame changed'))
             return
         run['distance_mm'] = math.hypot(pose.x_mm - run['x'], pose.y_mm - run['y'])
         on_charger = bool(c.robot_status & 0x1000)
@@ -3062,13 +3072,13 @@ class RobotSession:
             run['off_at_mm'] = run['distance_mm']
         if run['off_at_mm'] is not None and run['distance_mm'] >= min(
                 self.CHARGER_EXIT_MAX_MM, run['off_at_mm'] + self.CHARGER_EXIT_EXTRA_MM):
-            self._finish_charger_exit('completed', 'Chargeur quitté')
+            self._finish_charger_exit('completed', _('Left the charger'))
         elif on_charger and run['distance_mm'] >= self.CHARGER_EXIT_CONTACT_MM:
-            self._finish_charger_exit('failed', 'Toujours sur le chargeur')
+            self._finish_charger_exit('failed', _('Still on the charger'))
         elif run['distance_mm'] >= self.CHARGER_EXIT_MAX_MM:
-            self._finish_charger_exit('failed', 'Distance maximale atteinte')
+            self._finish_charger_exit('failed', _('Maximum distance reached'))
         elif now - run['started'] > self.CHARGER_EXIT_TIMEOUT:
-            self._finish_charger_exit('failed', 'Délai dépassé')
+            self._finish_charger_exit('failed', _('Timed out'))
         else:
             self.motion.wheels(run.get('motion_origin', 'interface'), c, self.CHARGER_EXIT_SPEED, self.CHARGER_EXIT_SPEED)
             self.drive_deadline = now + 0.6
@@ -3094,51 +3104,51 @@ class RobotSession:
         try:
             return self._self_right_blockers(now, preparing=True)
         except Exception:
-            return ['diagnostic indisponible']
+            return [_('diagnosis unavailable')]
 
     def _self_right_blockers(self, now, *, preparing=False):
         """Why a self-righting attempt is not allowed right now (empty list: allowed)."""
         from .self_righting import finite_vector, on_back, STILL_GYRO, STILL_S
         c = self.client
         if c is None or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED:
-            return ['hors ligne']
+            return [_('offline')]
         blockers = []
         if not self.brain.enabled or not self.companion_wanted:
-            blockers.append('compagnon arrêté')
+            blockers.append(_('companion stopped'))
         if not self.companion_wheels:
-            blockers.append('roues interdites')
+            blockers.append(_('wheels not allowed'))
         if self.lifecycle != 'awake':
-            blockers.append('endormi')
+            blockers.append(_('asleep'))
         if self.motion.stop_latched:
-            blockers.append('Stop actif')
+            blockers.append(_('Stop is on'))
         if self.state_at is None or not 0 <= now - self.state_at < .1:
-            blockers.append('télémétrie ancienne')
+            blockers.append(_('old telemetry'))
         if not self._cliff_protection_ready():
-            blockers.append('protection de bord non prête')
+            blockers.append(_('edge protection not ready'))
         if getattr(c, 'robot_status', 0) & (0x20 | 0x1000 | 0x2000):
-            blockers.append('en chute ou sur le chargeur')
+            blockers.append(_('falling or on the charger'))
         voltage = getattr(c, 'battery_voltage', None)
         if not isinstance(voltage, (int, float)) or not self.low_battery_voltage <= voltage < 5:
-            blockers.append('batterie')
+            blockers.append(_('battery'))
         if self.program.active or self.game.active or self.navigation.active:
-            blockers.append('activité en cours')
+            blockers.append(_('activity running'))
         if self.charger_exit is not None or self.docking is not None or self.charger_search is not None:
-            blockers.append('trajet du chargeur en cours')
+            blockers.append(_('charger trip running'))
         controller = self.self_righting
         gyro = self._gyro(c)
         accel = self._accel(c)
         if not finite_vector(accel):
-            blockers.append('accéléromètre')
+            blockers.append(_('accelerometer'))
         if not controller.active and (not finite_vector(gyro) or max(map(abs, gyro)) > STILL_GYRO):
-            blockers.append('en mouvement')
+            blockers.append(_('moving'))
         if not controller.active:
             ready = (controller.phase == 'announcing' and controller.still_since is not None
                      and now - controller.still_since >= STILL_S
                      and controller.announced_at is not None and now - controller.announced_at >= .4)
             if not (preparing or ready):
-                blockers.append('attente')
+                blockers.append(_('waiting'))
             elif not on_back(accel, getattr(getattr(c, 'pose_pitch', None), 'radians', None)):
-                blockers.append('pas sur le dos')
+                blockers.append(_('not on his back'))
         return blockers
 
     def _self_right_permitted(self, now, *, preparing=False):
@@ -3165,8 +3175,8 @@ class RobotSession:
             self._accel(c), getattr(getattr(c, 'pose_pitch', None), 'radians', None))
 
     def _self_right_help(self):
-        self._event('Retourne-moi s’il te plaît : j’ai besoin d’aide.', category='robot.redressement')
-        self.brain.reason = 'Retourne-moi s’il te plaît !'
+        self._event(_('Turn me over please: I need help.'), category='robot.redressement')
+        self.brain.reason = _('Turn me over please!')
         self._self_right_help_at = time.monotonic()
         self._self_right_signal()
 
@@ -3193,7 +3203,7 @@ class RobotSession:
         try:
             catalog = self.media.originals()
             if catalog is None or not catalog.has(SELF_RIGHT_CLIP):
-                raise ValueError('Ressources originales absentes.')
+                raise ValueError(_('Original resources missing.'))
             clip = catalog.clip(SELF_RIGHT_CLIP, motion=True, sound=False)
             from .sequences import animation
             from pycozmo.anim import PreprocessedClip
@@ -3217,7 +3227,7 @@ class RobotSession:
             self.self_right_back = True
             self.companion_orientation = 'on_back'
             self.brain_generation += 1
-            self._halt_companion_motion('Sur le dos')
+            self._halt_companion_motion(_('On his back'))
             self._clear_gaze()
             self._clear_hand_activity(restore_lift=False)
             c.cancel_anim()
@@ -3234,8 +3244,8 @@ class RobotSession:
             try:
                 clip, signal = prepared['assets']
                 self.motion.prepare_self_right_clip(SELF_RIGHT_CLIP, clip)
-                self._event('Je vais essayer de me remettre sur mes chenilles.', category='robot.redressement')
-                self.brain.reason = 'Je vais essayer de me retourner.'
+                self._event(_('I will try to get back on my treads.'), category='robot.redressement')
+                self.brain.reason = _('I will try to turn over.')
                 self.motion.play_clip('compagnon', c, signal)
                 controller.announced_at = now
             except Exception:
@@ -3285,7 +3295,7 @@ class RobotSession:
             else:
                 self.self_right_lease = result
                 controller.started()
-                self._event(f'Redressement : tentative {controller.attempts}/2', category='robot.redressement')
+                self._event(_('Self-righting: attempt {attempt}/2', attempt=controller.attempts), category='robot.redressement')
 
     def _valid_home(self):
         pose = self._navigation_pose()
@@ -3326,46 +3336,46 @@ class RobotSession:
     def _rest_home(self, c, now):
         """Explicit moon action; keep the companion and all common motion guards."""
         if self.motion.stop_latched:
-            raise RobotError('Il est arrêté. Touche Reprendre avant de le faire rentrer.')
+            raise RobotError(_('He is stopped. Touch Resume before sending him home.'))
         if (self.phase != 'connected' or c is None or c.conn.state != c.conn.CONNECTED):
-            raise RobotError('Il est hors ligne. Relie-le avant de le faire rentrer.')
+            raise RobotError(_('He is offline. Connect him before sending him home.'))
         if c.robot_status & 0x1000:
-            return {'message': 'Il se repose déjà.'}
+            return {'message': _('He is already resting.')}
         if self.pending_home is not None or self.docking is not None or self.charger_search is not None:
-            return {'message': 'Il rentre se reposer' if self.home_purpose == 'rest' else 'Il rejoint déjà son chargeur.'}
+            return {'message': _('He is going back to rest') if self.home_purpose == 'rest' else _('He is already heading to his charger.')}
         if self.game.active or self._preparing_game() or self.cube_play is not None or self.cube_search is not None:
-            raise RobotError('Une partie est en cours. Arrête-la avant de le faire rentrer.')
+            raise RobotError(_('A game is running. Stop it before sending him home.'))
         if self.program.active:
-            raise RobotError('Une séquence est en cours. Arrête-la avant de le faire rentrer.')
+            raise RobotError(_('A sequence is running. Stop it before sending him home.'))
         if (self.drive_deadline and self.explore is None) or now < self.companion_resume_after:
-            raise RobotError('Le pilotage est en cours. Relâche les commandes et attends un instant.')
+            raise RobotError(_('Driving is in progress. Release the controls and wait a moment.'))
         if (self.navigation.active or self.charger_exit is not None or self.learning_mode
                 or self.cubes_multi_diagnostic or self.enrolling or self._hand_owns_motion()
                 or self.fw_dock is not None or self.put_down_run is not None
                 or self.self_righting.active or self.self_righting.phase == 'announcing'):
-            raise RobotError('Une activité est en cours. Termine-la avant de le faire rentrer.')
+            raise RobotError(_('An activity is running. Finish it before sending him home.'))
         if problem := self._charger_motion_problem(c, now):
             raise RobotError(problem)
         if c.robot_status & 0x4000:
-            raise RobotError('Il est près d’un bord. Pose-le à plat, loin du vide.')
+            raise RobotError(_('He is near an edge. Put him down flat, away from the drop.'))
         if self._shake_priority(now):
-            raise RobotError('Il est encore étourdi. Attends qu’il reprenne ses esprits.')
+            raise RobotError(_('He is still dizzy. Wait until he comes round.'))
         if not self.brain.enabled or self.lifecycle != 'awake' or not self.companion_wheels:
-            raise RobotError('Attends la reprise du compagnon avant de le faire rentrer.')
+            raise RobotError(_('Wait for the companion to resume before sending him home.'))
         if self._valid_home() is None or self.charger_home_source != 'odometry':
             if not self._turn_safe(now):
-                raise RobotError('Il ne peut pas chercher son chargeur ici sans risque. Pose-le sur son chargeur.')
+                raise RobotError(_('He cannot look for his charger here safely. Put him on his charger.'))
             if 'camera' in self.companion_disabled_controls:
-                raise RobotError('La caméra est désactivée. Active-la pour chercher son chargeur.')
+                raise RobotError(_('The camera is off. Turn it on so he can look for his charger.'))
             if self._marker_catalog_loaded() is None:
-                raise RobotError('Il ne connaît pas son chargeur et ne peut pas le reconnaître. Pose-le dessus.')
+                raise RobotError(_('He does not know his charger and cannot recognise it. Put him on it.'))
         if self._navigation_pose() is None:
-            raise RobotError('Sa position est inconnue. Pose-le sur son chargeur.')
+            raise RobotError(_('His position is unknown. Put him on his charger.'))
         self.pending_wake_after_put_down = self.pending_sleep_after_put_down = False
-        self._stop_explore('Retour au repos')
+        self._stop_explore(_('Going back to rest'))
         self.rest_requested_until = now + self.REST_REQUEST_MAX_S
         self._go_home(c, now, keep_companion=True, purpose='rest')
-        return {'message': 'Il rentre se reposer'}
+        return {'message': _('He is going back to rest')}
 
     def _set_rest_return_error(self, message, now=None):
         self.rest_return_error = message
@@ -3378,7 +3388,7 @@ class RobotSession:
         self.home_purpose = purpose
         if keep_companion and self.brain.enabled and self.life is not None:
             self._announce_intention('aller_chargeur', c, now,
-                                     phrase='Je rentre me reposer.' if purpose == 'rest' else None)
+                                     phrase=_('I am going back to rest.') if purpose == 'rest' else None)
             self.pending_home = (c, now + .5, visual, self.brain_generation)
             return
         try:
@@ -3397,19 +3407,19 @@ class RobotSession:
         if problem := self._charger_motion_problem(c, now):
             raise RobotError(problem)
         if c.robot_status & 0x1000:
-            raise RobotError('Cozmo est déjà sur son chargeur.')
+            raise RobotError(_('Cozmo is already on his charger.'))
         if c.robot_status & (0x8 | 0x20):
-            raise RobotError('Pose Cozmo à plat avant de chercher le chargeur.')
+            raise RobotError(_('Put Cozmo down flat before looking for the charger.'))
         if keep_companion and (not self.companion_wheels or not self._turn_safe(now)):
-            raise RobotError('Je ne peux pas tourner ici pour chercher le chargeur.')
+            raise RobotError(_('I cannot turn here to look for the charger.'))
         if self._marker_catalog_loaded() is None:
-            raise RobotError('Catalogue de marqueurs indisponible : lancez la console avec --resources.')
+            raise RobotError(_('Marker catalog unavailable: start the console with --resources.'))
         pose = self._navigation_pose()
         if pose is None:
-            raise RobotError('Position du robot indisponible.')
+            raise RobotError(_('Robot position unavailable.'))
         if not keep_companion:
-            self._stop_companion('Recherche du chargeur')
-        self._stop_search('Recherche du chargeur')
+            self._stop_companion(_('Looking for the charger'))
+        self._stop_search(_('Looking for the charger'))
         self.autonomy = False
         origin = 'compagnon' if keep_companion else 'interface'
         self.motion.halt(c)
@@ -3422,7 +3432,7 @@ class RobotSession:
                                'step_heading': pose.heading_rad, 'step_started': now, 'settle_until': now + 1.2,
                                'looks': 0, 'sightings': [], 'worker': None, 'keep_companion': keep_companion}
         self.charger_search_result = {'state': 'running', 'reason': None, 'sightings': 0}
-        self._event('Recherche du chargeur')
+        self._event(_('Looking for the charger'))
 
     def _finish_charger_search(self, state, reason):
         run = self.charger_search
@@ -3437,18 +3447,18 @@ class RobotSession:
             self.motion.halt(run['client'])
         except Exception:
             pass
-        self._event('Recherche du chargeur : ' + reason)
+        self._event(_('Looking for the charger: {reason}', reason=reason))
         if run.get('relocalise'):
             if state != 'completed':
                 self.world.relocalisation_failed()
             self.home_purpose = None
             return
         real_failure = reason in {
-            'Rotation bloquée', 'Contact du chargeur perdu', 'Cozmo penche en reculant',
-            'Chargeur non atteint en reculant', 'Chargeur entrevu mais pas confirmé',
-            'Chargeur introuvable autour de Cozmo', 'Marqueur du chargeur perdu de vue',
-            'Alignement sur le chargeur impossible',
-        } or reason == 'Trajet vers le chargeur bloqué' and self.navigation.reason in self.DOCK_NAV_FAILURES
+            _('Turn blocked'), _('Charger contact lost'), _('Cozmo tilts while reversing'),
+            _('Charger not reached while reversing'), _('Charger glimpsed but not confirmed'),
+            _('Charger not found around Cozmo'), _('Charger marker lost from view'),
+            _('Cannot line up with the charger'),
+        } or reason == _('Route to the charger blocked') and self.navigation.reason in self.DOCK_NAV_FAILURES
         self._finish_intention('aller_chargeur', state if state != 'failed' or real_failure else 'stopped', run['client'])
         self.home_purpose = None
 
@@ -3493,31 +3503,31 @@ class RobotSession:
             return
         c = self.client
         if c is not run['client'] or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED:
-            self._finish_charger_search('failed', 'Liaison perdue')
+            self._finish_charger_search('failed', _('Link lost'))
             return
         if self._near_charger(now) and self.charger_edge.void:
-            self._finish_charger_search('failed', 'Vide réel détecté (capteur brut)')
+            self._finish_charger_search('failed', _('Real drop detected (raw sensor)'))
             return
         if self.state_at is None or now - self.state_at > self.MOTION_TELEMETRY_MAX_AGE:
-            self._finish_charger_search('failed', 'Télémétrie trop ancienne')
+            self._finish_charger_search('failed', _('Telemetry too old'))
             return
         if c.robot_status & (0x8 | 0x20):
-            self._finish_charger_search('failed', 'Robot soulevé')
+            self._finish_charger_search('failed', _('Robot picked up'))
             return
         if c.robot_status & 0x1000 and run['phase'] not in ('backup', 'seat', 'seated'):
-            self._finish_charger_search('completed', 'Cozmo est sur son chargeur')
+            self._finish_charger_search('completed', _('Cozmo is on his charger'))
             return
         pose = self._navigation_pose()
         if pose is None or pose.origin_id != run['origin']:
-            self._finish_charger_search('failed', 'Repère de position changé')
+            self._finish_charger_search('failed', _('Position frame changed'))
             return
         if run.get('relocalise') and (self.lifecycle != 'awake' or self.besoins.values()['repos'] < .3
                 or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.sleepy)
                 or self.brain.agitated or self.humeurs.values()['calme'] < self.brain.AGITATED_BELOW):
-            self._finish_charger_search('stopped', 'J’ai besoin de calme ; j’attends de revoir mon chargeur')
+            self._finish_charger_search('stopped', _('I need calm; I am waiting to see my charger again'))
             return
         if run.get('relocalise') and (not self.companion_wheels or not self._turn_safe(now) or c.robot_status & 0x4000):
-            self._finish_charger_search('stopped', 'Je ne peux pas tourner ici pour me repérer')
+            self._finish_charger_search('stopped', _('I cannot turn here to find my bearings'))
             return
         self.charger_search_result['sightings'] = len(run['sightings'])
         if run['phase'] == 'turn':
@@ -3527,7 +3537,7 @@ class RobotSession:
                 self.drive_deadline = 0
                 run.update(phase='settle', settle_until=now + self.SEARCH_SETTLE_S, looks=0)
             elif now - run['step_started'] > 6.0:
-                self._finish_charger_search('failed', 'Rotation bloquée')
+                self._finish_charger_search('failed', _('Turn blocked'))
             else:
                 self.motion.wheels(run.get('motion_origin', 'interface'), c, -self.SEARCH_TURN_MMPS, self.SEARCH_TURN_MMPS)
                 self.drive_deadline = now + 0.6
@@ -3568,7 +3578,7 @@ class RobotSession:
                 else:
                     self._mount_look_again(run, now)
             elif not self.navigation.active:
-                self._mount_failed(run, c, now, 'Trajet vers le chargeur bloqué')
+                self._mount_failed(run, c, now, _('Route to the charger blocked'))
         elif run['phase'] == 'lift' and now >= run['settle_until']:
             run.update(phase='backup', backup_from=(pose.x_mm, pose.y_mm), step_started=now)
         elif run['phase'] == 'seat':
@@ -3582,18 +3592,18 @@ class RobotSession:
                 self.drive_deadline = now + 0.6
         elif run['phase'] == 'seated' and now >= run['settle_until']:
             if c.robot_status & 0x1000:
-                self._finish_charger_search('completed', 'Cozmo est sur son chargeur')
+                self._finish_charger_search('completed', _('Cozmo is on his charger'))
             else:
-                self._mount_failed(run, c, now, 'Contact du chargeur perdu')
+                self._mount_failed(run, c, now, _('Charger contact lost'))
         elif run['phase'] == 'backup' and c.robot_status & 0x1000:
             run.update(phase='seat', seat_started=now)
         elif run['phase'] == 'backup':
             travelled = math.hypot(pose.x_mm - run['backup_from'][0], pose.y_mm - run['backup_from'][1])
             pitch = getattr(getattr(c, 'pose_pitch', None), 'radians', 0.0) or 0.0
             if pitch < self.MOUNT_PITCH_LIMIT_RAD:
-                self._mount_failed(run, c, now, 'Cozmo penche en reculant')
+                self._mount_failed(run, c, now, _('Cozmo tilts while reversing'))
             elif travelled > run['backup_mm'] or now - run['step_started'] > run['backup_mm'] / self.MOUNT_BACKUP_MMPS + 6:
-                self._mount_failed(run, c, now, 'Chargeur non atteint en reculant')
+                self._mount_failed(run, c, now, _('Charger not reached while reversing'))
             else:
                 # Back up converging onto the charger axis (the controller of the odometry
                 # return): a straight backup that arrives a few degrees off catches the ramp
@@ -3634,12 +3644,12 @@ class RobotSession:
                     self.charger_home = (*dock, pose.origin_id)
                     self.charger_home_source = 'vision'
                     self.world.charger(dock, pose.origin_id)
-                    self._finish_charger_search('completed', 'Je revois mon chargeur : je peux me repérer')
+                    self._finish_charger_search('completed', _('I see my charger again: I can find my bearings'))
                     return
                 # Rough estimate, possibly from far or obliquely: go in front of it, then
                 # align from closer and closer views before backing on (like the app).
-                self._event('Chargeur repéré vers (%.0f, %.0f) mm, %.0f° : approche'
-                            % (dock[0], dock[1], math.degrees(dock[2])))
+                self._event(_('Charger spotted near ({x}, {y}) mm, {heading}°: approaching',
+                              x='%.0f' % dock[0], y='%.0f' % dock[1], heading='%.0f' % math.degrees(dock[2])))
                 run.update(mode='mount', align_steps=0, lost_looks=0)
                 self._mount_approach(run, c, now, pose, dock)
                 return
@@ -3659,15 +3669,15 @@ class RobotSession:
             elif run['looks'] < 1:
                 run.update(phase='settle', settle_until=now + 0.3)
             elif run['sightings']:
-                self._finish_charger_search('failed', 'Chargeur entrevu mais pas confirmé')
+                self._finish_charger_search('failed', _('Charger glimpsed but not confirmed'))
             elif run['step'] + 1 >= self.SEARCH_MAX_STEPS:
                 if run.get('relocations', 0) < self.SEARCH_MAX_RELOCATIONS and not run.get('relocalise'):
                     # Nothing in a full turn (hidden, or seen too obliquely): move and look again.
-                    self._event('Chargeur introuvable ici : déplacement puis nouveau tour')
+                    self._event(_('Charger not found here: moving, then another turn'))
                     run.update(phase='relocate', relocations=run.get('relocations', 0) + 1,
                                drive_from=(pose.x_mm, pose.y_mm), drive_mm=self.SEARCH_RELOCATE_MM, step_started=now)
                 else:
-                    self._finish_charger_search('failed', 'Chargeur introuvable autour de Cozmo')
+                    self._finish_charger_search('failed', _('Charger not found around Cozmo'))
             else:
                 run.update(phase='turn', step=run['step'] + 1, step_heading=pose.heading_rad, step_started=now)
 
@@ -3723,7 +3733,7 @@ class RobotSession:
         try:
             self._start_navigation(request, keep_companion=True)
         except (ValueError, RobotError) as exc:
-            self._mount_failed(run, c, now, 'Approche impossible : ' + str(exc))
+            self._mount_failed(run, c, now, _('Approach impossible: {error}', error=str(exc)))
             return
         run.update(phase='mount_nav', step_started=now)
 
@@ -3741,7 +3751,7 @@ class RobotSession:
             if run['looks'] < self.MOUNT_FOCUS_LOOKS:
                 run.update(phase='settle', settle_until=now + 0.3)
             else:
-                self._mount_failed(run, c, now, 'Marqueur du chargeur perdu de vue')
+                self._mount_failed(run, c, now, _('Charger marker lost from view'))
             return
         marker = self._marker_from_dock(dock)
         normal = dock[2]
@@ -3758,8 +3768,8 @@ class RobotSession:
         aligned = (along <= self.MOUNT_ALIGN_MM + 15 and abs(lateral) <= self.MOUNT_ALIGN_LATERAL_MM
                    and facing <= self.MOUNT_ALIGN_HEADING_RAD)
         if aligned:
-            self._event('Chargeur localisé à (%.0f, %.0f) mm, %.0f° : marche arrière'
-                        % (dock[0], dock[1], math.degrees(dock[2])))
+            self._event(_('Charger located at ({x}, {y}) mm, {heading}°: reversing',
+                          x='%.0f' % dock[0], y='%.0f' % dock[1], heading='%.0f' % math.degrees(dock[2])))
             away = math.atan2(pose.y_mm - dock[1], pose.x_mm - dock[0])
             run.update(backup_heading=away,
                        backup_mm=math.hypot(pose.x_mm - dock[0], pose.y_mm - dock[1]) + self.MOUNT_BACKUP_EXTRA_MM)
@@ -3767,7 +3777,7 @@ class RobotSession:
             return
         run['align_steps'] = run.get('align_steps', 0) + 1
         if run['align_steps'] > self.MOUNT_MAX_ALIGN_STEPS:
-            self._mount_failed(run, c, now, 'Alignement sur le chargeur impossible')
+            self._mount_failed(run, c, now, _('Cannot line up with the charger'))
             return
         if distance > self.MOUNT_TRUST_NORMAL_MM:
             self._mount_approach(run, c, now, pose, dock)
@@ -3794,7 +3804,7 @@ class RobotSession:
         try:
             self._start_navigation(request, keep_companion=True)
         except (ValueError, RobotError) as exc:
-            self._mount_failed(run, c, now, 'Demi-tour impossible : ' + str(exc))
+            self._mount_failed(run, c, now, _('U-turn impossible: {error}', error=str(exc)))
             return
         run.update(phase='turn_away', step_started=now, after_turn=then)
 
@@ -3805,7 +3815,7 @@ class RobotSession:
         if retries >= self.MOUNT_MAX_RETRIES:
             self._finish_charger_search('failed', reason)
             return
-        self._event(reason + ' : nouvel essai')
+        self._event(_('{reason}: trying again', reason=reason))
         pose = self._navigation_pose()
         if run['phase'] in ('backup', 'lift', 'seat', 'seated'):
             # Off the charger axis: drive forward, away from it, then align again.
@@ -3831,27 +3841,27 @@ class RobotSession:
         if problem := self._charger_motion_problem(c, now):
             raise RobotError(problem)
         if c.robot_status & 0x1000:
-            raise RobotError('Cozmo est déjà sur son chargeur.')
+            raise RobotError(_('Cozmo is already on his charger.'))
         if c.robot_status & (0x8 | 0x20 | 0x4000):
-            raise RobotError('Posez Cozmo à plat, loin des bords.')
+            raise RobotError(_('Put Cozmo down flat, away from edges.'))
         home = self._valid_home()
         if home is None:
-            raise RobotError('Position du chargeur inconnue : Cozmo doit être parti du chargeur sans être soulevé.')
+            raise RobotError(_('Charger position unknown: Cozmo must have left the charger without being picked up.'))
         pose = self._navigation_pose()
         along, lateral = charger_frame((pose.x_mm, pose.y_mm), home)
         if along < 40:
-            raise RobotError('Cozmo doit se trouver devant son chargeur.')
+            raise RobotError(_('Cozmo must be in front of his charger.'))
         goal = predock_goal(home)
         if not keep_companion:
-            self._stop_companion('Retour au chargeur')
-        self._stop_search('Retour au chargeur')
+            self._stop_companion(_('Return to charger'))
+        self._stop_search(_('Return to charger'))
         self.autonomy = False
         c.cancel_anim()
         self.motion.halt(c)
         self.docking = {'client': c, 'motion_origin': 'compagnon' if keep_companion else 'interface', 'home': home, 'origin': pose.origin_id, 'phase': 'approach',
                         'started': now, 'reverse_started': None}
         self.docking_result = {'state': 'running', 'phase': 'approach', 'reason': None}
-        self._event('Retour au chargeur demandé')
+        self._event(_('Return to charger requested'))
         if abs(lateral) < 8 and abs(angle(pose.heading_rad - goal[2])) < .1:
             # Already on the charger axis and facing away: back up directly.
             self._begin_dock_reverse(now)
@@ -3865,13 +3875,13 @@ class RobotSession:
             self._start_navigation(request, keep_companion=keep_companion)
         except Exception:
             self.docking = None
-            self.docking_result = {'state': 'failed', 'phase': 'approach', 'reason': 'Trajet d’approche impossible'}
+            self.docking_result = {'state': 'failed', 'phase': 'approach', 'reason': _('Approach route impossible')}
             raise
 
     def _begin_dock_reverse(self, now):
         self.docking['phase'], self.docking['reverse_started'] = 'reverse', now
         self.docking_result = {'state': 'running', 'phase': 'reverse', 'reason': None}
-        self._event('Marche arrière vers le chargeur')
+        self._event(_('Reversing towards the charger'))
 
     DOCK_NAV_FAILURES = frozenset({'timeout', 'no_observed_progress', 'segment_blocked_from_current_pose',
                                    'outside_declared_free_space'})
@@ -3882,8 +3892,8 @@ class RobotSession:
             return
         if self.home_purpose == 'rest' and state == 'failed':
             self._set_rest_return_error(reason)
-        real_failure = (reason in ('Chargeur non détecté à la position prévue', 'Délai dépassé')
-                        or reason.startswith('Approche interrompue :')
+        real_failure = (reason in (_('Charger not detected at the expected position'), _('Timed out'))
+                        or reason.startswith(_('Approach interrupted: {reason}', reason=''))
                         and self.navigation.reason in self.DOCK_NAV_FAILURES)
         outcome_state = state if state != 'failed' or real_failure else 'stopped'
         self.docking = None
@@ -3895,7 +3905,7 @@ class RobotSession:
             self.motion.halt(run['client'])
         except Exception:
             pass
-        self._event('Retour au chargeur : ' + reason)
+        self._event(_('Return to charger: {reason}', reason=reason))
         if 'aller_chargeur' not in self.intentions and outcome_state in ('completed', 'failed'):
             self._mood_event('retour_chargeur_reussi' if outcome_state == 'completed' else 'retour_chargeur_rate',
                              data=self._return_data(time.monotonic()) if outcome_state == 'completed' else None)
@@ -3908,39 +3918,39 @@ class RobotSession:
             return
         c = self.client
         if self._near_charger(now) and self.charger_edge.void:
-            self._finish_docking('failed', 'Vide réel détecté (capteur brut)')
+            self._finish_docking('failed', _('Real drop detected (raw sensor)'))
             return
         if c is not run['client'] or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED:
-            self._finish_docking('failed', 'Liaison perdue')
+            self._finish_docking('failed', _('Link lost'))
             return
         if run['phase'] == 'approach':
             if self.navigation.state == 'completed':
                 self._begin_dock_reverse(now)
             elif not self.navigation.active:
-                self._finish_docking('failed', 'Approche interrompue : ' + (reason_message(self.navigation.reason) or ''))
+                self._finish_docking('failed', _('Approach interrupted: {reason}', reason=reason_message(self.navigation.reason) or ''))
             return
         if c.robot_status & 0x1000:
-            self._finish_docking('completed', 'Cozmo est sur son chargeur')
+            self._finish_docking('completed', _('Cozmo is on his charger'))
             return
         if self.state_at is None or now - self.state_at > self.MOTION_TELEMETRY_MAX_AGE:
-            self._finish_docking('failed', 'Télémétrie trop ancienne')
+            self._finish_docking('failed', _('Telemetry too old'))
             return
         pose = self._navigation_pose()
         if pose is None or pose.origin_id != run['origin']:
-            self._finish_docking('failed', 'Repère de position changé')
+            self._finish_docking('failed', _('Position frame changed'))
             return
-        along, _ = charger_frame((pose.x_mm, pose.y_mm), run['home'])
+        along, _across = charger_frame((pose.x_mm, pose.y_mm), run['home'])
         # The front cliff sensor crosses the platform edge while climbing on
         # (hardware 2026-11-12: bit at 10 mm). Near the platform the raw rule
         # distinguishes a brief dip from a sustained void; elsewhere the bit wins.
         unsafe = 0x8 | 0x20 | (0x4000 if along >= self.DOCK_CLIFF_IGNORE_MM else 0)
         if self._edge_flags(c, now) & unsafe:
-            self._finish_docking('failed', 'Robot soulevé ou bord détecté')
+            self._finish_docking('failed', _('Robot picked up or edge detected'))
             return
         if along < -self.DOCK_EXTRA_MM:
-            self._finish_docking('failed', 'Chargeur non détecté à la position prévue')
+            self._finish_docking('failed', _('Charger not detected at the expected position'))
         elif now - run['reverse_started'] > self.DOCK_TIMEOUT:
-            self._finish_docking('failed', 'Délai dépassé')
+            self._finish_docking('failed', _('Timed out'))
         else:
             self.motion.wheels(run.get('motion_origin', 'interface'), c, *dock_reverse_command(pose, run['home']))
             self.drive_deadline = now + 0.6
@@ -3961,11 +3971,11 @@ class RobotSession:
             # while charging and wakes up (_companion_sleep_tick). A paused companion
             # must resume first, otherwise charger contact strands it asleep.
             if self.charger_present:
-                self._stop_search('Cozmo rejoint son chargeur')
+                self._stop_search(_('Cozmo is heading to his charger'))
             return
         if self.charger_present:
-            self._stop_search('Cozmo rejoint son chargeur')
-            self._stop_companion('Cozmo rejoint son chargeur')
+            self._stop_search(_('Cozmo is heading to his charger'))
+            self._stop_companion(_('Cozmo is heading to his charger'))
             self.autonomy = False
             self.motion.halt(self.client)
             if self.client.robot_status & (0x8 | 0x20):
@@ -3993,7 +4003,7 @@ class RobotSession:
             except AttributeError:
                 object_type = str(packet.object_type)
             if ident not in self.objects:
-                self._event('Objet Bluetooth détecté : ' + object_type)
+                self._event(_('Bluetooth object detected: {kind}', kind=object_type))
             type_value = getattr(packet.object_type, 'value', None)
             self.objects[ident] = {'type': object_type, 'type_value': type_value,
                                    'rssi': int(packet.rssi), 'seen_at': time.monotonic()}
@@ -4025,10 +4035,12 @@ class RobotSession:
                        or current.get('type') != str(packet.object_type.name)) if packet.connected else (
                            bool(current) and current.get('factory_id') == factory_id)
             if self.cubes_multi_diagnostic or (replacement and bool(current)) or changed:
-                self._event(('Remplacement de cube' if replacement else 'Rapport de cube')
-                            + f' : object_id={ident}, factory_id={factory_id}, '
-                            + ('connecté' if packet.connected else 'déconnecté')
-                            + (f', ancien factory_id={previous}' if replacement else ''), category='cubes.multi')
+                state = _('connected') if packet.connected else _('disconnected')
+                self._event(_('Cube replacement: object_id={object_id}, factory_id={factory_id}, {state}, '
+                              'previous factory_id={previous}', object_id=ident, factory_id=factory_id, state=state,
+                              previous=previous) if replacement else
+                            _('Cube report: object_id={object_id}, factory_id={factory_id}, {state}',
+                              object_id=ident, factory_id=factory_id, state=state), category='cubes.multi')
             if (packet.connected and self.program.active and self.program.preparation
                     and self.program.preparation.get('blink_until') is not None
                     and (ident, factory_id) in self.program.cubes.values()
@@ -4049,17 +4061,17 @@ class RobotSession:
                 self.cube_reported_slots[ident] = factory_id
                 if replacement:
                     self.cubes_multi_confirmed = False
-                    self.cubes_multi_result = 'Cube remplacé : relancez le diagnostic des trois cubes.'
+                    self.cubes_multi_result = _('Cube replaced: run the three-cube check again.')
                 if (self._game_owns_cube(ident) and self.game.active
                         and self.cube_connections.get(int(packet.object_id), {}).get('factory_id') != factory_id):
                     # The physical slot already changed: never restore its old colour to the newcomer.
                     if isinstance(self.game, MemoireCubesGame):
                         self.game_saved_lights = [saved for saved in self.game_saved_lights if saved[0] != ident]
-                    self._stop_game('Le cube a changé.')
+                    self._stop_game(_('The cube changed.'))
                 if self.cube_connections.get(int(packet.object_id), {}).get('factory_id') != factory_id:
                     if self.program.active and (any(slot == int(packet.object_id) for slot, _ in self.program.cubes.values())
                             or self.program.cube and self.program.cube[0] == int(packet.object_id)):
-                        self._stop_program('Le cube de la séquence a changé.')
+                        self._stop_program(_("The sequence's cube changed."))
                     self.cube_tap_timestamps.pop(int(packet.object_id), None)
                     self.cube_moved_at.pop(int(packet.object_id), None)
                     self.cube_gestures.forget(int(packet.object_id))
@@ -4076,17 +4088,17 @@ class RobotSession:
                 if (name := self._cube_name(packet.object_type.name)) is not None:
                     self.world.connection(name, True)
                     self._discover_cube(name)
-                self._event('Cube connecté')
+                self._event(_('Cube connected'))
             else:
                 current = self.cube_connections.get(int(packet.object_id))
                 if current and current['factory_id'] != factory_id:
                     return
                 if self.program.active and (any(slot == int(packet.object_id) for slot, _ in self.program.cubes.values())
                             or self.program.cube and self.program.cube[0] == int(packet.object_id)):
-                    self._stop_program('Cube de la séquence déconnecté.')
+                    self._stop_program(_("The sequence's cube disconnected."))
                 if self.game.active and self._game_owns_cube(ident):
-                    self._stop_game('Cube déconnecté : partie interrompue.'
-                                    if isinstance(self.game, MemoireCubesGame) else 'Cube déconnecté.')
+                    self._stop_game(_('Cube disconnected: game interrupted.')
+                                    if isinstance(self.game, MemoireCubesGame) else _('Cube disconnected.'))
                 if current and (name := self._cube_name(current['type'])) is not None:
                     self.world.connection(name, False)
                 self.cube_connections.pop(int(packet.object_id), None)
@@ -4097,22 +4109,22 @@ class RobotSession:
                 self.cube_pending_moves.pop(int(packet.object_id), None)
                 self.cube_shake_until.pop(int(packet.object_id), None)
                 self.cube_gestures.forget(int(packet.object_id))
-                self._event('Cube déconnecté')
+                self._event(_('Cube disconnected'))
             if not self._three_distinct_cubes():
                 if self.cubes_multi_confirmed:
-                    self.cubes_multi_result = 'Connexion simultanée perdue : relancez le diagnostic des trois cubes.'
+                    self.cubes_multi_result = _('Simultaneous connection lost: run the three-cube check again.')
                 self.cubes_multi_confirmed = False
             diagnostic = self.cubes_multi_diagnostic
             if diagnostic and packet.connected and factory_id == diagnostic['pending']:
                 diagnostic['pending'] = None
             self._cube_connection_tick(time.monotonic())
             if not packet.connected and not self.cube_connections and self.cube_connect_pending:
-                factory, kind, _ = self.cube_connect_pending
+                factory, kind, _slot = self.cube_connect_pending
                 self.cube_connect_pending = None
                 try:
                     self._request_cube_connection(self.client, factory, kind, preferred_slot=1)
                 except Exception:
-                    self._event('Changement de cube impossible : demande de connexion non envoyée.',
+                    self._event(_('Cannot change cube: connection request not sent.'),
                                 category='cubes.multi')
 
     def _game_owns_cube(self, ident):
@@ -4138,7 +4150,7 @@ class RobotSession:
                 self.game.ready(now)
             elif isinstance(self.game, MemoireCubesGame):
                 if self.cube_connections.get(ident, {}).get('factory_id') != self.game_cubes.get(ident):
-                    self._stop_game('Le cube a changé.')
+                    self._stop_game(_('The cube changed.'))
                     return False
                 getattr(self.game, method)(self.game_cubes[ident], *args, now)
             else:
@@ -4159,7 +4171,7 @@ class RobotSession:
                 self._dispatch_game_actions(now)
             return True
         except Exception:
-            self._stop_game('Erreur de réception d’une entrée du jeu : partie arrêtée.')
+            self._stop_game(_('Error receiving a game input: game stopped.'))
             return False
 
     def _on_cube_signal(self, client, packet):
@@ -4173,7 +4185,7 @@ class RobotSession:
             game_input = self.game.active and self._game_owns_cube(ident)
             if isinstance(packet, (ObjectTapped, ObjectMoved)) and not game_input:
                 if now - self.cube_signal_at > 2:
-                    self._event('Cube manipulé')
+                    self._event(_('Cube handled'))
                 if isinstance(packet, ObjectMoved):
                     # Repeated moves cannot postpone E4 forever.
                     if now >= self.cube_shake_until.get(ident, 0):
@@ -4188,7 +4200,7 @@ class RobotSession:
                     self.cube_seen = None
                 if game_input:
                     self._game_input('cube_moved', ident, now)
-                    # Réveille-moi uses the recognizer, not the unmeasured fallback.
+                    # Wake Me Up (`reveille_moi`) uses the recognizer, not the unmeasured fallback.
             if isinstance(packet, ObjectTapped):
                 ident, timestamp = int(packet.object_id), int(packet.timestamp)
                 previous = self.cube_tap_timestamps.get(ident)
@@ -4204,7 +4216,7 @@ class RobotSession:
                                 and ident == self.program.cube[0]):
                             self._complete_program_step('tap_received')
             if self.brain.enabled and self.searching and not game_input and isinstance(packet, (ObjectTapped, ObjectMoved)):
-                self._stop_search('Cube manipulé')
+                self._stop_search(_('Cube handled'))
 
     def _make_cube_gestures(self):
         try:
@@ -4212,7 +4224,7 @@ class RobotSession:
         except (OSError, ValueError) as error:
             recognizer = CubeGestureRecognizer()
             recognizer.validation['fichier'] = str(error)
-            self._event('Seuils des cubes illisibles : valeurs provisoires par défaut. ' + str(error))
+            self._event(_('Cube thresholds unreadable: provisional default values. {error}', error=str(error)))
             return recognizer
 
     def _feed_cube_gestures(self, packet, now):
@@ -4229,7 +4241,7 @@ class RobotSession:
                 self.cube_shake_until[ident] = now + self.brain.CUBE_COOLDOWN
                 self.cube_pending_moves.pop(ident, None)
                 if self.cube_search is not None and not self.cube_search.get('game'):
-                    self._stop_cube_search('Le cube a été secoué')
+                    self._stop_cube_search(_('The cube was shaken'))
                 self.cube_shaken_at = now
             elif gesture not in ('tape',):
                 # Additional labels are emitted only by a validated thresholds report.
@@ -4237,7 +4249,8 @@ class RobotSession:
                 name = self._cube_name(self.cube_connections.get(ident, {}).get('type'))
                 if name:
                     if self.brain.enabled and self.lifecycle == 'awake':
-                        self._queue_world_change(name, 'Le cube {} a été {}.'.format(name[-1], GESTURE_LABELS[gesture]), now)
+                        self._queue_world_change(name, _('Cube {number} was {gesture}.',
+                                                 number=name[-1], gesture=i18n._(GESTURE_LABELS[gesture])), now)
 
     def _on_cube_radio_fact(self, client, packet):
         """Keep radio facts independently from the gated physical gesture labels."""
@@ -4296,9 +4309,9 @@ class RobotSession:
             self._cube_light(self.game.object_id, self.game.color, temporary=True)
         except Exception:
             if self.game.active:
-                self._stop_game('Envoi des lumières impossible.')
+                self._stop_game(_('Cannot send the lights.'))
             else:
-                self.game_light_error = 'Extinction du cube non envoyée.'
+                self.game_light_error = _('Cube switch-off not sent.')
                 self.game.reason += ' ' + self.game_light_error
 
     def _stop_game(self, reason):
@@ -4321,13 +4334,13 @@ class RobotSession:
             actions = self.game.drain_actions()
             if any(a['type'] in ('open_eyes', 'reset_expression') for a in actions):
                 self._reset_game_eyes()
-        self._event(self.GAME_LABELS[self.game_name] + ' : ' + reason)
+        self._event(_('{game}: {reason}', game=i18n._(self.GAME_NAMES[self.game_name]), reason=reason))
         if (self.client and self.client.conn.state == self.client.conn.CONNECTED
                 and (self.game_saved_lights or self.game.object_id in self.cube_connections)):
             try:
                 self._restore_game_light()
             except Exception:
-                self.game_light_error = 'Extinction du cube non envoyée.'
+                self.game_light_error = _('Cube switch-off not sent.')
                 if self.game_name == 'feu_vert':
                     self.game.reason += ' ' + self.game_light_error
 
@@ -4373,7 +4386,7 @@ class RobotSession:
                 try:
                     self._cube_light(ident, self.cube_colors.get(name, color), temporary=True)
                 except Exception:
-                    self.game_light_error = 'Couleur d’un cube non restaurée.'
+                    self.game_light_error = _('A cube colour was not restored.')
         saved, self.game_saved_light = self.game_saved_light, None
         if saved and self.client and saved[0] in self.cube_connections:
             ident, color = saved
@@ -4423,13 +4436,13 @@ class RobotSession:
 
     def _prepare_game(self, name, now, level='auto'):
         if not isinstance(name, str) or name not in self.PLAYABLE_GAMES:
-            raise ValueError('Jeu inconnu.')
+            raise ValueError(_('Unknown game.'))
         if name == 'feu_vert' and level != 'auto' and (type(level) is not int or not 0 <= level <= 3):
-            raise ValueError('Choisis une difficulté de 0 à 3 ou automatique.')
+            raise ValueError(_('Choose a difficulty from 0 to 3, or automatic.'))
         if self.game.active or self._preparing_game() or self.cube_play is not None or self.cube_search is not None:
-            raise RobotError('Une partie est déjà en cours : arrête-la avant de rejouer.')
-        self._stop_search('Préparation du jeu')
-        self._stop_companion('Préparation du jeu')
+            raise RobotError(_('A game is already running: stop it before playing again.'))
+        self._stop_search(_('Preparing the game'))
+        self._stop_companion(_('Preparing the game'))
         self.autonomy, self.drive_deadline = False, 0
         self.client.cancel_anim()
         self.motion.halt(self.client)
@@ -4438,7 +4451,7 @@ class RobotSession:
         self._release_cube_reservations()
         self.game_light_error = None
         self.game_preparation = {'name': name, 'state': 'searching',
-                                 'message': 'Recherche des cubes…', 'deadline': now + self.GAME_PREPARATION_S,
+                                 'message': _('Looking for the cubes…'), 'deadline': now + self.GAME_PREPARATION_S,
                                  'lights': [], 'cubes': {}, 'level': level}
         self._game_preparation_tick(now)
 
@@ -4450,10 +4463,10 @@ class RobotSession:
         if (self.motion.stop_latched or not c or self.phase != 'connected'
                 or c.conn.state != c.conn.CONNECTED or self.state_at is None
                 or now - self.state_at >= self.TELEMETRY_TIMEOUT):
-            self._cancel_game_preparation('Préparation arrêtée : vérifie la connexion de Cozmo.')
+            self._cancel_game_preparation(_("Preparation stopped: check Cozmo's connection."))
             return
         if self.lifecycle != 'awake' or c.robot_status & (0x8 | 0x20 | 0x4000):
-            self._cancel_game_preparation('Pose Cozmo à plat, réveillé et loin des bords.')
+            self._cancel_game_preparation(_('Put Cozmo down flat, awake and away from edges.'))
             return
         if preparation['state'] == 'blinking':
             if any(self.cube_connections.get(radio_slot, {}).get('factory_id') != factory
@@ -4462,9 +4475,9 @@ class RobotSession:
                 preparation.update(state='searching', cubes={})
             elif now >= preparation['blink_until']:
                 if not self._restore_preparation_lights():
-                    self._cancel_game_preparation('Lumières indisponibles. Réessaie de jouer.', failed=True)
+                    self._cancel_game_preparation(_('Lights unavailable. Try playing again.'), failed=True)
                     return
-                preparation.update(state='ready', message='À toi de jouer !')
+                preparation.update(state='ready', message=_('Your turn!'))
                 try:
                     # Internal dispatch keeps Stop latched and preserves legacy starts.
                     if self.motion.stop_latched:
@@ -4475,7 +4488,7 @@ class RobotSession:
                                   'level': preparation['level']}, _user=False)
                 except Exception as exc:
                     message = str(exc) if isinstance(exc, (RobotError, ValueError)) else (
-                        'Départ impossible. Vérifie les cubes puis réessaie.')
+                        _('Cannot start. Check the cubes, then try again.'))
                     self._stop_game(message)
                     preparation.update(state='failed', message=message)
                 return
@@ -4485,7 +4498,7 @@ class RobotSession:
         multi = self._cubes_multi_snapshot(now)
         if now >= preparation['deadline']:
             missing = next((cube['number'] for cube in multi['cubes'] if not cube['connected']), 1)
-            self._cancel_game_preparation(f'Le cube {missing} dort. Secoue-le, puis touche Réessayer.', failed=True)
+            self._cancel_game_preparation(_('Cube {number} is asleep. Shake it, then touch Try again.', number=missing), failed=True)
             return
         enough = self._three_distinct_cubes() if memory else bool(self.cube_connections)
         if enough:
@@ -4496,13 +4509,13 @@ class RobotSession:
             preparation['cubes'] = {radio_slot: self.cube_connections[radio_slot]['factory_id'] for radio_slot in chosen}
             preparation['lights'] = [(radio_slot, self.cube_connections[radio_slot]['factory_id'],
                                       self.cube_connections[radio_slot].get('color', 'off')) for radio_slot in chosen]
-            preparation.update(state='blinking', message='Utilise les cubes qui clignotent.' if memory
-                               else 'Utilise le cube qui clignote.', blink_until=now + self.CUBE_BLINK_S)
+            preparation.update(state='blinking', message=_('Use the blinking cubes.') if memory
+                               else _('Use the blinking cube.'), blink_until=now + self.CUBE_BLINK_S)
             try:
                 for radio_slot in chosen:
                     self._cube_blink(radio_slot, now)
             except Exception:
-                self._cancel_game_preparation('Clignotement impossible. Réessaie de jouer.', failed=True)
+                self._cancel_game_preparation(_('Cannot blink. Try playing again.'), failed=True)
             return
         missing = [cube['number'] for cube in multi['cubes'] if not cube['connected']]
         # Prefer a detected identity; absent cubes can advertise after being shaken.
@@ -4511,7 +4524,7 @@ class RobotSession:
         candidates.sort(key=lambda item: (self.cube_attempts.get(item[0], -1e9),
                                           item[0] not in self.saved_cubes, item[1]['type_value'], item[0]))
         number = missing[0] if memory or not candidates else candidates[0][1]['type_value']
-        message = f'Secoue le cube {number} pour le réveiller.'
+        message = _('Shake cube {number} to wake it up.', number=number)
         preparation.update(state='searching', message=message)
         if any(radio_slot not in self.cube_slots.connected for radio_slot in self.cube_slots.reserved):
             preparation['state'] = 'connecting'
@@ -4522,30 +4535,31 @@ class RobotSession:
                 continue
             try:
                 self._request_cube_connection(c, factory, obj['type_value'], now=now)
-                preparation.update(state='connecting', message=f'Connexion du cube {obj["type_value"]}… ' + message)
+                preparation.update(state='connecting', message=_('Connecting cube {number}… {hint}',
+                                                                  number=obj['type_value'], hint=message))
             except Exception:
-                self._cancel_game_preparation('Connexion du cube impossible. Réessaie de jouer.', failed=True)
+                self._cancel_game_preparation(_('Cannot connect the cube. Try playing again.'), failed=True)
             break
 
     def _start_game(self, name, ident, now):
         if self.game.active:
-            raise RobotError('Une partie est déjà en cours : arrêtez-la avant d’en démarrer une autre.')
+            raise RobotError(_('A game is already running: stop it before starting another.'))
         if not isinstance(name, str) or name not in self.GAME_TYPES:
-            raise ValueError('Jeu inconnu.')
+            raise ValueError(_('Unknown game.'))
         if name == 'memoire_cubes':
             multi = self._cubes_multi_snapshot(now)
             missing = [str(cube['number']) for cube in multi['cubes'] if not cube['connected']]
             if missing:
-                raise RobotError('Mémoire demande trois cubes connectés. Cubes manquants : ' + ', '.join(missing) + '.')
+                raise RobotError(_('Memory needs three connected cubes. Missing cubes: {cubes}.', cubes=', '.join(missing)))
             if not multi['confirmed']:
-                raise RobotError('Les trois cubes doivent être confirmés : lancez le diagnostic des trois cubes.')
+                raise RobotError(_('The three cubes must be confirmed: run the three-cube check.'))
             ident = multi['cubes'][0]['object_id']
         if type(ident) is not int:
-            raise ValueError('Choisissez un cube connecté.')
+            raise ValueError(_('Choose a connected cube.'))
         if problem := self._game_problem(now, object_id=ident):
             raise RobotError(problem)
         if name == 'cache_cache' and self._marker_catalog_loaded() is None:
-            raise RobotError('Catalogue de marqueurs indisponible pour chercher le cube.')
+            raise RobotError(_('Marker catalog unavailable to look for the cube.'))
         self.game_people = self._people_present(now)
         self.game_shared = bool(self.game_people or self._face_in_view(now))
         self.game_had_input = False
@@ -4559,8 +4573,8 @@ class RobotSession:
                                       for radio_id, factory in self.game_cubes.items()]
         else:
             self._save_game_light(ident)
-        self._stop_search('Partie ' + self.GAME_LABELS[name])
-        self._stop_companion('Partie ' + self.GAME_LABELS[name])
+        self._stop_search(_('{game} game', game=i18n._(self.GAME_NAMES[name])))
+        self._stop_companion(_('{game} game', game=i18n._(self.GAME_NAMES[name])))
         self.autonomy, self.drive_deadline = False, 0
         self.client.cancel_anim()
         self.motion.halt(self.client)
@@ -4579,7 +4593,7 @@ class RobotSession:
         if name == 'cache_cache':
             self._set_camera(self.client, True)
         self._dispatch_game_actions(now)
-        self._event(self.GAME_LABELS[name] + ' : partie démarrée')
+        self._event(_('{game}: game started', game=i18n._(self.GAME_NAMES[name])))
 
     def _dispatch_game_actions(self, now, *, body_shake=False):
         if self.game_name == 'feu_vert':
@@ -4598,11 +4612,11 @@ class RobotSession:
                                       if factory == action['cube_id']
                                       and self.cube_connections.get(radio_id, {}).get('factory_id') == factory), None)
                         if ident is None:
-                            self._stop_game('Cube de Mémoire déconnecté : partie interrompue.')
+                            self._stop_game(_('Memory cube disconnected: game interrupted.'))
                             return
                     self._cube_light(ident, action['color'], temporary=True)
                 except Exception:
-                    self._stop_game('Envoi des lumières impossible.')
+                    self._stop_game(_('Cannot send the lights.'))
                     return
             elif kind in ('stop', 'stop_search'):
                 self._stop_cube_search()
@@ -4637,7 +4651,7 @@ class RobotSession:
                        subject=next(iter(people)) if len(people) == 1 else None, data=data)
         if self.game_shared and self.game_had_input:
             self._positive_social(now)
-        self._event(self.GAME_LABELS[self.game_name] + ' terminé : ' + str(score))
+        self._event(_('{game} finished: {score}', game=i18n._(self.GAME_NAMES[self.game_name]), score=score))
         self._stop_cube_search()
         self._restore_game_light()
 
@@ -4647,16 +4661,16 @@ class RobotSession:
         c = self.client
         if (not c or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT):
-            return 'Liaison ou télémétrie perdue.'
+            return _('Link or telemetry lost.')
         if object_id is None and isinstance(self.game, MemoireCubesGame):
             if (not self.cubes_multi_confirmed or len(self.game_cubes) != 3
                     or any(self.cube_connections.get(radio_id, {}).get('factory_id') != factory
                            for radio_id, factory in self.game_cubes.items())):
-                return 'Cube de Mémoire déconnecté ou remplacé : partie interrompue.'
+                return _('Memory cube disconnected or replaced: game interrupted.')
         elif (self.game.object_id if object_id is None else object_id) not in self.cube_connections:
-            return 'Cube déconnecté.'
+            return _('Cube disconnected.')
         if self.lifecycle != 'awake':
-            return 'Partie interrompue : Cozmo ne joue que réveillé.'
+            return _('Game interrupted: Cozmo only plays when awake.')
         # Holding or moving Cozmo is part of playing: these games command no wheels
         # and clips still go through the common motion protection. Only a lasting
         # fall stops them (the flag also flickers when he is moved briskly).
@@ -4664,17 +4678,17 @@ class RobotSession:
         falling = bool(c.robot_status & 0x20)
         if isinstance(self.game, CacheCacheGame) and object_id is None:
             if c.robot_status & (0x8 | 0x20 | 0x4000):
-                return 'Partie interrompue : robot soulevé ou bord détecté.'
+                return _('Game interrupted: robot picked up or edge detected.')
         elif falling and object_id is not None:
-            return 'Pose Cozmo pour jouer.'
+            return _('Put Cozmo down to play.')
         if not falling:
             self.game_falling_since = None
         elif self.game_falling_since is None:
             self.game_falling_since = now
         elif now - self.game_falling_since >= self.GAME_FALL_SECONDS:
-            return 'Partie interrompue : Cozmo tombe.'
+            return _('Game interrupted: Cozmo is falling.')
         if 0 < c.battery_voltage < self.low_battery_voltage:
-            return 'Batterie basse : partie arrêtée.'
+            return _('Low battery: game stopped.')
         return None
 
     def _game_snapshot(self):
@@ -4711,7 +4725,7 @@ class RobotSession:
                 try:
                     self._cube_light(ident, self.cube_colors.get(name, color), temporary=True)
                 except Exception:
-                    self._event('Couleur du cube indisponible après le spectacle')
+                    self._event(_('Cube colour unavailable after the show'))
 
     def _answer_name(self, c, now):
         if not self._gaze_motor_safe(c, now):
@@ -4762,7 +4776,7 @@ class RobotSession:
         if self.game.state != before:
             self._apply_game_light()
             if self.game.state == 'finished':
-                self._event('Feu vert terminé : ' + str(self.game.snapshot()['score']) + '/6')
+                self._event(_('Green Light finished: {score}/6', score=self.game.snapshot()['score']))
                 if len(self.game.results) == self.game.ROUNDS:
                     self.progress.record(self.game.level, self.game.results, self.game.automatic)
                     score = self.game.snapshot()['score']
@@ -4784,35 +4798,35 @@ class RobotSession:
         c = self.client
         if (not c or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT):
-            return 'Séquence interrompue : liaison ou télémétrie perdue.'
+            return _('Sequence interrupted: link or telemetry lost.')
         # Head, lift, lights, sounds and cube steps are safe on the charger (the
         # desk robot lives there); only wheel steps need it off the charger.
         unsafe = self.SEARCH_UNSAFE_FLAGS if plan.drives else self.SEARCH_UNSAFE_FLAGS & ~(0x1000 | 0x2000)
         if self.lifecycle != 'awake' or c.robot_status & unsafe:
-            return 'Séquence interrompue : pose, bord ou chargeur.'
+            return _('Sequence interrupted: posture, edge or charger.')
         if 0 < c.battery_voltage < self.low_battery_voltage:
-            return 'Séquence interrompue : batterie basse.'
+            return _('Sequence interrupted: low battery.')
         if check_cube and plan.cube_required and (not cube or self.cube_connections.get(cube[0], {}).get('factory_id') != cube[1]):
-            return 'Cube de la séquence indisponible.'
+            return _("The sequence's cube is unavailable.")
         if plan.face_required and not camera_start and (not self.vision or not self.camera_enabled
                                    or not self.face_time or now - self.face_time >= 2):
-            return 'Activez la détection et attendez une image récente avant cette séquence.'
+            return _('Turn on detection and wait for a recent image before this sequence.')
         return None
 
     def _cleanup_program(self):
         c = self.client
         self.drive_deadline = 0
         if not c:
-            self.program.cleanup_errors.append('Robot indisponible pour les commandes de fin.')
+            self.program.cleanup_errors.append(_('Robot unavailable for the final commands.'))
             return
         from pycozmo import lights
-        actions = [('moteurs', lambda: self.motion.halt(c)),
-                   ('animation', lambda: c.cancel_anim()),
-                   ('yeux', lambda: c.enable_procedural_face(True)),
-                   ('lumières du dos', lambda: c.set_all_backpack_lights(lights.off_light))]
+        actions = [(_('motors'), lambda: self.motion.halt(c)),
+                   (_('animation'), lambda: c.cancel_anim()),
+                   (_('eyes'), lambda: c.enable_procedural_face(True)),
+                   (_('backpack lights'), lambda: c.set_all_backpack_lights(lights.off_light))]
         if self.program.preparation:
             from .studio_cubes import restore
-            actions.append(('préparation des cubes', lambda: restore(self)))
+            actions.append((_('cube preparation'), lambda: restore(self)))
             self.cube_connect_pending = None
             self._release_cube_reservations()
         cubes = set(self.program.cubes.values())
@@ -4821,12 +4835,12 @@ class RobotSession:
         for slot, factory in cubes:
             self.cube_blinks.pop(slot, None)
             if self.cube_connections.get(slot, {}).get('factory_id') == factory:
-                actions.append(('cube', lambda slot=slot: self._cube_light(slot, 'off')))
+                actions.append((_('cube'), lambda slot=slot: self._cube_light(slot, 'off')))
         for label, action in actions:
             try:
                 action()
             except Exception as exc:
-                self.program.cleanup_errors.append(label + ' : ' + str(exc)[:160])
+                self.program.cleanup_errors.append(_('{action}: {error}', action=label, error=str(exc)[:160]))
 
     def _stop_program(self, reason, failed=False):
         if self.program.active:
@@ -4838,14 +4852,14 @@ class RobotSession:
         self.program.complete_step(evidence)
         if not self.program.active:
             self._cleanup_program()
-            self._event('Séquence terminée : ' + self.program.plan.name)
+            self._event(_('Sequence finished: {name}', name=self.program.plan.name))
 
     def _program_speech(self, step, voice):
         # Synthesis must never block the watchdog or the emergency stop lock.
         try:
             audio = self.media.synthesize(step['text'], voice)
             if not audio or len(audio) > 450:
-                raise ValueError('Phrase trop longue à prononcer : raccourcis le texte.')
+                raise ValueError(_('Sentence too long to say: shorten the text.'))
             with self.lock:
                 if self.program.active and self.program.current is step:
                     self._program_tick(time.monotonic(), advance=False)
@@ -4858,13 +4872,13 @@ class RobotSession:
         except Exception as exc:
             with self.lock:
                 if self.program.active and self.program.current is step:
-                    self._stop_program('Parole impossible : ' + str(exc)[:160], failed=True)
+                    self._stop_program(_('Cannot speak: {error}', error=str(exc)[:160]), failed=True)
 
     def _program_tick(self, now, advance=True):
         if not self.program.active:
             return
         if self.motion.stop_latched:
-            self._stop_program('Arrêt demandé.')
+            self._stop_program(_('Stop requested.'))
             return
         if self.program.preparation:
             from .studio_cubes import tick
@@ -4872,7 +4886,7 @@ class RobotSession:
             return
         if any(self.cube_connections.get(slot, {}).get('factory_id') != factory
                for slot, factory in self.program.cubes.values()):
-            self._stop_program('Cube de la séquence indisponible. Secoue-le, puis relance la séquence.')
+            self._stop_program(_("The sequence's cube is unavailable. Shake it, then run the sequence again."))
             return
         camera_start = (self.program.plan.uses('search_face')
                         and now - self.program.started_at < 2)
@@ -4881,13 +4895,13 @@ class RobotSession:
             self._stop_program(problem)
             return
         if now - self.program.started_at >= MAX_SECONDS:
-            self._stop_program('Durée maximale de la séquence atteinte.', failed=True)
+            self._stop_program(_('Maximum sequence length reached.'), failed=True)
             return
         try:
             current = self.program.current
             if current and (current['op'] in ('wait_tap', 'wait_face', 'search_face', 'head', 'lift')
                             or self.program.current_detail.get('synthesizing')) and now >= self.program.deadline:
-                self._stop_program('Délai dépassé pour ' + current['op'] + '.', failed=True)
+                self._stop_program(_('Timed out on {step}.', step=current['op']), failed=True)
                 return
             if not advance:
                 return
@@ -4973,7 +4987,7 @@ class RobotSession:
                     c.set_all_backpack_lights(getattr(lights, step['color'] + '_light'))
                 self._complete_program_step('command_queued')
         except Exception as exc:
-            self._stop_program('Échec de la séquence : ' + (str(exc) or type(exc).__name__)[:160], failed=True)
+            self._stop_program(_('Sequence failed: {error}', error=(str(exc) or type(exc).__name__)[:160]), failed=True)
 
     def _on_cube_power(self, client, packet):
         with self.lock:
@@ -4989,7 +5003,7 @@ class RobotSession:
                 moving = bool(self.drive_deadline) or bool(c and type(c.robot_status) is int and c.robot_status & 0x8000)
                 if moving:
                     # Reported while driving: a collision, handled as an obstacle, not a touch.
-                    self._event('Choc en roulant')
+                    self._event(_('Bump while driving'))
                 else:
                     self._note_touch(now)
 
@@ -5007,7 +5021,7 @@ class RobotSession:
         self.touch_times.append(now)
         while self.touch_times and now - self.touch_times[0] > self.brain.TOUCH_WINDOW_S:
             self.touch_times.popleft()
-        self._event('Contact détecté')
+        self._event(_('Contact detected'))
         self._mood_event('touche')
 
     # Provisional: validate observation age, tracking association and settling on hardware.
@@ -5209,7 +5223,7 @@ class RobotSession:
                     or not 0 <= now - self.face_capture_at <= self.GAZE_FACE_MAX_AGE_S
                     or self.face_capture_at <= self.last_auto_move):
                 return
-            x, _, w, _ = self._focus_face(self.faces, self.face_names)
+            x, _y, w, _h = self._focus_face(self.faces, self.face_names)
             error = (x + w / 2) / self.face_width - .5
             # Eyes may alternate people; the body keeps the best-known face.
             if following:
@@ -5305,7 +5319,7 @@ class RobotSession:
         self.camera_colour_since = 0.0
         self.camera_colour_failed = False
         self.camera_frames = deque(maxlen=120)
-        self.mains_status = {'disponible': False, 'raison': 'Détecteur pas encore chargé.',
+        self.mains_status = {'disponible': False, 'raison': _('Detector not loaded yet.'),
                              'mains_vues': 0, 'geste': None, 'dernier_signe': None,
                              'confirmation': None,
                              'attention': False, 'apprentissage': None}
@@ -5393,7 +5407,7 @@ class RobotSession:
             try:
                 self._set_camera(client, True)
             except Exception:
-                self._event('Caméra indisponible après le réveil', level=Level.WARN)
+                self._event(_('Camera unavailable after waking'), level=Level.WARN)
 
     def _set_camera(self, c, enabled, *, color=False):
         """Keep the requested wire mode and its measurement window in one place."""
@@ -5434,7 +5448,7 @@ class RobotSession:
                 self.camera_colour_failed = True
                 self._clear_hand_activity()
                 self.mains_status.update(disponible=False,
-                    raison='Cadence couleur insuffisante : caméra en gris, mains et couleurs suspendues.')
+                    raison=_('Colour frame rate too low: camera in grey, hands and colours paused.'))
             # Gaze motion flickers frame to frame: keep hands active for a while after
             # any evidence, so the camera does not toggle colour/gray on every frame.
             if (self._face_in_view(at) or at - self.motion_at < PROVISIONAL_HAND_ACTIVITY_S
@@ -5508,7 +5522,7 @@ class RobotSession:
             with self.lock:
                 if token == self._hand_token():
                     self._clear_hand_activity()
-                    self.mains_status.update(disponible=False, raison='Traitement des mains indisponible : ' + str(exc))
+                    self.mains_status.update(disponible=False, raison=_('Hand processing unavailable: {error}', error=str(exc)))
         finally:
             if inference_lock is not None:
                 inference_lock.release()
@@ -5573,11 +5587,11 @@ class RobotSession:
                 gesture_model['templates'].update(row['landmarks']['templates'])
         if hand:
             classifier = gestes_mains.GestureClassifier.from_dict(gesture_model)
-            label, _, _ = classifier.recognize([hand])
+            label, _score, _extra = classifier.recognize([hand])
             mapped = next((r['action'] for r in rows if r['kind'] == 'gesture' and r['label'] == label), None)
             # A secondary hand can stop a primary hand's approach or turn.
             for other in hands:
-                found, _, _ = classifier.recognize([other])
+                found, _score, _extra = classifier.recognize([other])
                 if any(r['kind'] == 'gesture' and r['label'] == found and r['action'] == 'stop' for r in rows):
                     label, mapped = found, 'stop'
                     break
@@ -5630,7 +5644,7 @@ class RobotSession:
             # Only the deliberate held palm is built in; learned Stop remains explicit.
             if raw_stop or mapped == 'stop':
                 self.command('stop', {})
-                self.brain.reason = 'Arrêt demandé par un geste'
+                self.brain.reason = _('Stop requested by a gesture')
                 return
             if (sign_result and sign_result.actionable and any(
                     row['kind'] == 'sign' and row['label'] == sign_result.candidate
@@ -5659,7 +5673,7 @@ class RobotSession:
                     self.colour_present.add((pending_colour['owner'], result.name))
                     self.memoire.save_colour_vocabulary(pending_colour['owner'], target.to_dict(), consent=True)
                     self._observe_speech({'type': 'colour_learned', 'colour': result.name})
-                    self._event('Couleur apprise : ' + result.name)
+                    self._event(_('Colour learned: {colour}', colour=result.name))
                 self.colour_pending = None
             if self._hand_lease_active():
                 self.hand_events.clear()
@@ -5778,10 +5792,10 @@ class RobotSession:
             self._finish_high_five(c, now, happy=False)
         if self.colour_pending and now >= self.colour_pending['until']:
             self.colour_pending = None
-            self.mains_status['raison'] = 'Apprentissage de couleur interrompu : délai dépassé.'
+            self.mains_status['raison'] = _('Colour learning interrupted: timed out.')
         if self.hand_enrollment and now >= self.hand_enrollment['until']:
             self._clear_hand_activity()
-            self.mains_status['raison'] = 'Apprentissage interrompu : délai dépassé.'
+            self.mains_status['raison'] = _('Learning interrupted: timed out.')
         if self.sign_pending and now >= self.sign_pending['until']:
             self.sign_pending = None
             self.mains_status['confirmation'] = None
@@ -5818,7 +5832,7 @@ class RobotSession:
             seconds, speeds = PROVISIONAL_HAND_TURN_S, (-speed, speed)
         else:
             speeds = (speed, speed)
-        self._halt_companion_motion('Je réponds à ta main')
+        self._halt_companion_motion(_('I am answering your hand'))
         c.cancel_anim()
         self.brain_generation += 1
         if not self.motion.wheels('compagnon', c, *speeds, deadline=self.motion.clock() + seconds):
@@ -5841,15 +5855,15 @@ class RobotSession:
             self._hand_lift(c, PROVISIONAL_HAND_LIFT_MM)
             self.hand_lift_until = now + PROVISIONAL_HAND_LIFT_LEASE_S
         if not moved:
-            self._event('Main tendue : je reste immobile par prudence')
+            self._event(_('Hand held out: I stay still to be careful'))
         self._companion_react('hand_curious' if curious else 'hand_wary', c, now)
 
     def _start_high_five(self, c, now):
         if (self.high_five or not self.hand_seen or now - self.hand_seen_at > PROVISIONAL_HAND_FRESH_S
                 or not self._hand_motor_safe(c, now, wheels=False, interrupt=True)):
             return
-        self._stop_game('Tape-m’en cinq')
-        self._halt_companion_motion('Tape-m’en cinq')
+        self._stop_game(_('High five'))
+        self._halt_companion_motion(_('High five'))
         c.cancel_anim()
         self.brain_generation += 1
         self.hand_rest_pending = False
@@ -5888,17 +5902,17 @@ class RobotSession:
             return
         c.cancel_anim()
         self.brain_generation += 1
-        self._halt_companion_motion('Main près du visage : je m’arrête pour regarder')
+        self._halt_companion_motion(_('Hand near the face: I stop to look'))
         self.sign_segmenter.reset()
         self.sign_pause_until = now + PROVISIONAL_SIGN_PAUSE_S
         self.last_auto_move = now
-        self.mains_status['raison'] = 'Main près du visage : je vérifie si tu signes.'
+        self.mains_status['raison'] = _('Hand near the face: I am checking whether you are signing.')
 
     def _sign_attention(self, c, now):
         if self._hand_lease_active() or not self._hand_motor_safe(c, now, wheels=False, interrupt=True):
             return
-        self._stop_game('Tu signes : je te regarde')
-        self._halt_companion_motion('Tu signes : je te regarde')
+        self._stop_game(_('You are signing: I am looking at you'))
+        self._halt_companion_motion(_('You are signing: I am looking at you'))
         c.cancel_anim()
         self.brain_generation += 1
         self.sign_pause_until = 0.0
@@ -5913,7 +5927,7 @@ class RobotSession:
             self.reactive_face = ReactiveFace(c)
         if self.reactive_face is not None:
             self.reactive_face.set_gaze({'parameters': regard.face_parameters((.5, .35))}, now)
-        self._event('Tu signes : je te regarde')
+        self._event(_('You are signing: I am looking at you'))
 
     def _receive_sign(self, result, rows, now):
         row = next((r for r in rows if r['kind'] == 'sign' and r['label'] == result.candidate), None)
@@ -5926,7 +5940,7 @@ class RobotSession:
             self._observe_speech({'type': 'sign_learned', 'sign': result.label})
             if row['action'] in ('STOP', 'FINI'):
                 self.command('stop', {})
-                self.brain.reason = 'Arrêt demandé par un signe'
+                self.brain.reason = _('Stop requested by a sign')
             elif self._hand_cooldown('sign:' + result.label, now):
                 self.hand_events['sign'] = row['action']
         elif result.status == 'uncertain':
@@ -5940,18 +5954,18 @@ class RobotSession:
             return
         if (action == 'recognize' or action in ('OUI', 'NON') and self.sign_question is None
                 or action == 'ENCORE' and self.hand_last_reaction is None):
-            self._event('Signe reconnu : ' + action)
+            self._event(_('Sign recognised: {sign}', sign=action))
             return
         if self._hand_lease_active() or not self._hand_motor_safe(c, now, wheels=False, interrupt=True):
             return
-        self._stop_game('Signe reconnu')
-        self._halt_companion_motion('Signe reconnu')
+        self._stop_game(_('Sign recognised'))
+        self._halt_companion_motion(_('Sign recognised'))
         c.cancel_anim()
         self.brain_generation += 1
         if action == 'VIENS':
             self._hand_move(c, now, 'viens', interrupt=True)
         elif action == 'DORMIR':
-            self._halt_companion_motion('Tu me proposes de dormir')
+            self._halt_companion_motion(_('You suggest I sleep'))
             self.companion_slept_at = now
             self._start_lifecycle('sleep', c)
         elif action == 'ENCORE':
@@ -5969,12 +5983,12 @@ class RobotSession:
                 if action == 'JOUER':
                     self.sign_question = 'jouer'
             else:
-                self._event('Signe reconnu')
+                self._event(_('Sign recognised'))
 
     def _enrollment_owner(self, data):
         name = data.get('person') or data.get('owner') or self.face_name
         if not isinstance(name, str) or not name.strip():
-            raise ValueError('Indique la personne qui donne son consentement.')
+            raise ValueError(_('Name the person giving consent.'))
         from .memoire import person_subject
         return person_subject(name[len('personne:'):] if name.startswith('personne:') else name)
 
@@ -5982,33 +5996,33 @@ class RobotSession:
         now, c = time.monotonic(), self.client
         if action == 'sign_confirm':
             if type(data.get('yes')) is not bool:
-                raise ValueError('Réponds par oui ou non avec yes.')
+                raise ValueError(_('Answer yes or no with yes.'))
             pending = self.sign_pending
             self.sign_pending = None
             self.mains_status['confirmation'] = None
             if (pending and not self.motion.stop_latched and now < pending['until']
                     and data['yes'] and self._hands_available(c, now)
                     and pending.get('owner') == self._current_hand_owner(now)):
-                self.brain.reason = 'Signe confirmé : ' + pending['label']
+                self.brain.reason = _('Sign confirmed: {sign}', sign=pending['label'])
                 self._sign_action(c, now, pending['action'])
             return
         deleting = action in ('gesture_delete', 'sign_delete', 'colour_delete')
         if not deleting and data.get('consent') is not True:
-            raise ValueError('Ton consentement explicite est nécessaire pour cet apprentissage.')
+            raise ValueError(_('Your explicit consent is needed for this learning.'))
         owner = self._enrollment_owner(data)
         label = data.get('label', data.get('name'))
         if not isinstance(label, str) or not label.strip() or len(label) > 60 or not label.isprintable():
-            raise ValueError('Indique un nom de 1 à 60 caractères.')
+            raise ValueError(_('Give a name of 1 to 60 characters.'))
         label = label.strip()
         if action in ('colour_learn', 'colour_delete'):
             label = couleurs._name(label)
         if deleting:
             if not self.memoire.is_open:
-                raise ValueError('Connecte Cozmo pour ouvrir sa mémoire avant l’effacement.')
+                raise ValueError(_('Connect Cozmo to open his memory before erasing.'))
             if action == 'colour_delete':
                 book = self.colour_books.get(owner)
                 if not book or label not in book.names:
-                    raise ValueError('Aucune couleur correspondante à effacer.')
+                    raise ValueError(_('No matching colour to erase.'))
                 if book:
                     book.forget(label)
                     if self.memoire.is_open:
@@ -6016,7 +6030,7 @@ class RobotSession:
             else:
                 kind = 'gesture' if action == 'gesture_delete' else 'sign'
                 if (owner, kind, label) not in self.hand_templates:
-                    raise ValueError('Aucun modèle correspondant à effacer.')
+                    raise ValueError(_('No matching model to erase.'))
                 self.hand_templates.pop((owner, kind, label))
                 if self.mains_status['dernier_signe'] == label:
                     self.mains_status['dernier_signe'] = None
@@ -6025,32 +6039,32 @@ class RobotSession:
             self._clear_hand_activity()
             return
         if not self.memoire.is_open:
-            raise ValueError('Connecte Cozmo pour ouvrir sa mémoire avant l’apprentissage.')
+            raise ValueError(_('Connect Cozmo to open his memory before learning.'))
         if not self._hands_available(c, now):
-            raise RobotError('Attends le réveil du compagnon et sa caméra avant l’apprentissage.')
+            raise RobotError(_('Wait for the companion and his camera to wake up before learning.'))
         if not self.hand_detector or not self.hand_detector.available or not self.mains_status['disponible']:
-            raise RobotError(self.mains_status['raison'] or 'Détection des mains indisponible.')
+            raise RobotError(self.mains_status['raison'] or _('Hand detection unavailable.'))
         if (action == 'colour_learn' or action.endswith('_enroll_start')) and (
                 self.program.active or self.game.active or self.navigation.active or self.enrolling):
-            raise RobotError('Arrête l’activité en cours avant cet apprentissage.')
+            raise RobotError(_('Stop the current activity before this learning.'))
         if action == 'colour_learn':
             if self.camera_colour_failed:
-                raise RobotError('Cadence couleur insuffisante pour apprendre une couleur.')
+                raise RobotError(_('Colour frame rate too low to learn a colour.'))
             self._set_camera(c, True, color=True)
-            self._halt_companion_motion('Apprentissage d’une couleur')
+            self._halt_companion_motion(_('Learning a colour'))
             self.colour_pending = {'owner': owner, 'name': label, 'until': now + PROVISIONAL_ENROLL_TIMEOUT_S}
             return
         kind = 'gesture' if action.startswith('gesture_') else 'sign'
         if action.endswith('_enroll_start'):
             if (owner, kind, label) not in self.hand_templates and sum(
                     key[0] == owner and key[1] == kind for key in self.hand_templates) >= 24:
-                raise ValueError('Le vocabulaire est limité à 24 modèles par personne et par type.')
+                raise ValueError(_('The vocabulary is limited to 24 models per person and per type.'))
             chosen = data.get('action', 'recognize')
             allowed = ('stop', 'viens', 'tourne', 'recognize') if kind == 'gesture' else (
                 'BONJOUR', 'JOUER', 'ENCORE', 'FINI', 'STOP', 'OUI', 'NON', 'VIENS', 'DORMIR', 'BRAVO', 'recognize')
             if chosen not in allowed:
-                raise ValueError('Action associée au geste ou au signe inconnue.')
-            self._halt_companion_motion('Apprentissage d’une main')
+                raise ValueError(_('Unknown action for the gesture or the sign.'))
+            self._halt_companion_motion(_('Learning a hand'))
             c.cancel_anim()
             self.brain_generation += 1
             self.hand_enrollment = {'kind': kind, 'owner': owner, 'label': label, 'action': chosen,
@@ -6059,27 +6073,27 @@ class RobotSession:
         elif action.endswith(('_enroll_sample', '_enroll_finish')):
             enrollment = self.hand_enrollment
             if not enrollment or (owner, kind, label) != (enrollment['owner'], enrollment['kind'], enrollment['label']):
-                raise ValueError('Aucun apprentissage correspondant en cours.')
+                raise ValueError(_('No matching learning in progress.'))
             if action.endswith('_enroll_sample'):
                 burst = tuple(enrollment['buffer'])
                 enrollment['buffer'] = []
                 if not burst:
-                    raise ValueError('Montre ta main devant la caméra pour cette démonstration.')
+                    raise ValueError(_('Show your hand in front of the camera for this demonstration.'))
                 try:
                     if kind == 'sign':
                         signes.validate_demonstration(burst)
                     else:
                         gestes_mains.gesture_features(burst)
                 except ValueError as exc:
-                    raise ValueError('Démonstration non exploitable : refais le geste ou le signe isolé.') from exc
+                    raise ValueError(_('Demonstration unusable: do the gesture or the sign again on its own.')) from exc
                 if data.get('self_check') is True:
                     candidate = enrollment['candidate']
                     if kind != 'sign' or candidate is None or not candidate.recognize_once(label, burst):
-                        raise ValueError('Autovérification non concluante : refais le signe isolé.')
+                        raise ValueError(_('Self-check inconclusive: do the sign again on its own.'))
                     enrollment['checked'] = True
                 else:
                     if len(enrollment['samples']) >= 5:
-                        raise ValueError('Cinq démonstrations au maximum.')
+                        raise ValueError(_('Five demonstrations at most.'))
                     enrollment['samples'].append(burst)
                 enrollment['buffer'] = []
                 if kind == 'sign' and len(enrollment['samples']) >= 3:
@@ -6087,7 +6101,7 @@ class RobotSession:
                     try:
                         candidate.enroll(label, enrollment['samples'], consent=True)
                     except ValueError as exc:
-                        raise ValueError('Démonstrations de signe non exploitables : garde une seule personne de face et refais l’apprentissage.') from exc
+                        raise ValueError(_('Sign demonstrations unusable: keep only one person facing the camera and do the learning again.')) from exc
                     combined = candidate.to_dict()
                     for row in self.hand_templates.values():
                         if row['kind'] == 'sign' and row['owner'] == owner and row['label'] != label:
@@ -6098,9 +6112,9 @@ class RobotSession:
                 try:
                     model.enroll(label, enrollment['samples'], consent=True)
                 except ValueError as exc:
-                    raise ValueError('Il faut 3 à 5 démonstrations fiables et distinctes ; signe face à Cozmo.') from exc
+                    raise ValueError(_('It takes 3 to 5 reliable, distinct demonstrations; sign facing Cozmo.')) from exc
                 if kind == 'sign' and not enrollment['checked']:
-                    raise ValueError('Refais le signe pour l’autovérification avec self_check avant de terminer.')
+                    raise ValueError(_('Do the sign again for the self-check with self_check before finishing.'))
                 payload = model.to_dict()
                 self.memoire.save_hand_template(kind, label, owner, enrollment['action'], payload, consent=True)
                 if kind in ('gesture', 'sign'):
@@ -6109,7 +6123,7 @@ class RobotSession:
                     action=enrollment['action'], landmarks=payload)
                 self._clear_hand_activity()
         else:
-            raise ValueError('Commande de mains inconnue.')
+            raise ValueError(_('Unknown hand command.'))
         enrollment = self.hand_enrollment
         self.mains_status['apprentissage'] = ({'type': enrollment['kind'], 'nom': enrollment['label'],
             'demonstrations': len(enrollment['samples']), 'autoverifie': enrollment['checked']} if enrollment else None)
@@ -6170,8 +6184,8 @@ class RobotSession:
                                  'program': self.program.state, 'navigation': self.navigation.state,
                                  'camera_enabled': self.camera_enabled,
                                  'external_resources_enabled': self.media.external_enabled},
-                    'limitations': ['Métadonnées déclarées, sans preuve d’authenticité ou de compatibilité matérielle.',
-                                    'La version du paquet et les empreintes de six sources ne prouvent ni la révision complète ni le code effectivement exécuté.']}
+                    'limitations': [_('Declared metadata, with no proof of authenticity or hardware compatibility.'),
+                                    _('The package version and the fingerprints of six sources prove neither the full revision nor the code actually running.')]}
 
     def _camera_reward(self, kind, now):
         """Ephemeral UI event, never written to memory or sent to image processing."""
@@ -6342,16 +6356,16 @@ class RobotSession:
                 self.last_face_seen_at = detected_at
                 self._note_face_size(max(face[2] for face in faces) / max(width, 1), detected_at)
             if faces and not previously_visible and (not self.last_face_event_at or detected_at - self.last_face_event_at >= 5):
-                self._event('Visage détecté')
+                self._event(_('Face detected'))
                 self.last_face_event_at = detected_at
             c = self.client
             if (c and motion > .10 and not self.searching and not (c.robot_status & (0x1 | 0x8000))
                     and c.robot_status & 0x200 and detected_at - self.last_auto_move > 1):
                 if not self.motion_at or detected_at - self.motion_at > 8:
-                    self._event('Mouvement visible')
+                    self._event(_('Visible movement'))
                 self.motion_at = detected_at
             if faces and self.searching and c:
-                self._stop_search('Visage trouvé')
+                self._stop_search(_('Face found'))
             if ((not self.brain.enabled and self.autonomy or self.brain.enabled and detected_at < self.face_follow_until)
                     and self.lifecycle == 'awake' and faces and c and c.conn.state == c.conn.CONNECTED and self.state_at is not None
                     and not c.robot_status & (0x8 | 0x20 | 0x4000)
@@ -6455,12 +6469,12 @@ class RobotSession:
             # Platform dips and contact flicker never create a retreat or a table edge.
             if self.charger_edge.void or self.cliff_retreat is not None:
                 self.cliff_retreat = None
-                self._halt_companion_motion('Vide réel détecté (capteur brut)' if self.charger_edge.void
-                                            else 'Près du chargeur')
+                self._halt_companion_motion(_('Real drop detected (raw sensor)') if self.charger_edge.void
+                                            else _('Near the charger'))
                 self.motion.halt(c)
             if self.charger_edge.void and not self.charger_void_noted:
                 self.charger_void_noted = True
-                self._edge_note('Vide réel détecté (capteur brut) : je ne bouge plus', now, force=True)
+                self._edge_note(_('Real drop detected (raw sensor): I stop moving'), now, force=True)
             return
         # The charger platform edge looks like a drop while climbing on or off: not a table edge.
         if (flags & 0x4000 and pose is not None and not flags & (0x8 | 0x20 | 0x1000) and now >= self.edge_grace_until
@@ -6478,15 +6492,15 @@ class RobotSession:
                 return                     # exploration has its own edge reflex
             if (self.drive_deadline or now < self.face_follow_until or flags & 0x8000 or self.cube_play is not None
                     or self.cube_search is not None or self.navigation.active or self.searching):
-                self._halt_companion_motion('Bord détecté')
+                self._halt_companion_motion(_('Edge detected'))
             if flags & 0x40:
                 c.cancel_anim()            # no lift or head swing with the front over a drop
             if pose is None or not self.companion_wheels or self.edge_stuck:
-                self._edge_note('Au bord : je ne bouge plus', now)
+                self._edge_note(_('At the edge: I stop moving'), now)
                 return
             self.cliff_retreat = CliffRetreat(pose.x_mm, pose.y_mm, pose.heading_rad, now,
                                               self._backup_room(CliffRetreat.BACKUP_MM))
-            self._event('Bord détecté : je recule')
+            self._event(_('Edge detected: I back away'))
             self._run_retreat_commands(c, self.cliff_retreat.first(), now)
             return
         if pose is None or now < self.edge_quiet_until:
@@ -6495,22 +6509,22 @@ class RobotSession:
         # Measured speeds: one tread starting before the other is neither a backup nor a turn yet.
         left, right = pose.left_mmps, pose.right_mmps
         if left < -5 and right < -5 and self._backup_room(15.0) < 10.0:
-            message = 'Recul arrêté (%s) : sol inconnu derrière' % self._moving_activity(now)
+            message = _('Reversing stopped ({activity}): unknown floor behind', activity=self._moving_activity(now))
         elif left * right < -25 and not self._turn_safe(now):
-            message = 'Rotation arrêtée (%s) : bord trop près' % self._moving_activity(now)
+            message = _('Turn stopped ({activity}): edge too close', activity=self._moving_activity(now))
         else:
             return
         self._halt_companion_motion(message)
         self._edge_note(message, now)
 
     def _moving_activity(self, now):
-        for name, active in (('exploration', self.explore is not None), ('jeu de cube', self.cube_play is not None),
-                             ('dépose', self.put_down_run is not None), ('recherche de cube', self.cube_search is not None),
-                             ('trajet', self.navigation.active), ('recherche de visage', self.searching),
-                             ('suivi du visage', now < self.face_follow_until)):
+        for name, active in ((N_('exploration'), self.explore is not None), (N_('cube game'), self.cube_play is not None),
+                             (N_('putting down'), self.put_down_run is not None), (N_('cube search'), self.cube_search is not None),
+                             (N_('route'), self.navigation.active), (N_('face search'), self.searching),
+                             (N_('face following'), now < self.face_follow_until)):
             if active:
-                return name
-        return 'recul ou rotation'
+                return i18n._(name)
+        return _('reversing or turning')
 
     def _cliff_retreat_tick(self, c, pose, flags, now):
         run = self.cliff_retreat
@@ -6542,8 +6556,8 @@ class RobotSession:
                 self.search_wheels_active = False
                 self.edge_stuck = command[1] == 'stuck'
                 self.edge_quiet_until = now + 0.8
-                self._event({'safe': 'Loin du bord', 'backed': 'Reculé du bord (pas la place de tourner)',
-                             'stuck': 'Toujours au bord : je ne bouge plus'}[command[1]])
+                self._event({'safe': _('Away from the edge'), 'backed': _('Backed away from the edge (no room to turn)'),
+                             'stuck': _('Still at the edge: I stop moving')}[command[1]])
 
     def _back_away(self, c, now):
         flags = self._edge_flags(c)
@@ -6554,7 +6568,7 @@ class RobotSession:
         room = self._backup_room(60.0)
         if room < 20.0 or self.cliff_retreat is not None:
             return
-        self._stop_search('Recul')
+        self._stop_search(_('Backing up'))
         self.motion.wheels('compagnon', c, -40.0, -40.0, deadline=self.motion.clock() + room / 40.0)
         self.search_wheels_active = True
         self.drive_deadline = now + room / 40.0
@@ -6677,7 +6691,7 @@ class RobotSession:
             self.cube_seen = {'at': observed_at if observed_at is not None else now, 'xy': xy, 'name': nearest.name, 'distance': nearest.distance_mm,
                               'normals': tuple(nearest.normals)}
             if first:
-                self._event('Cube vu à %.0f cm' % (nearest.distance_mm / 10))
+                self._event(_('Cube seen at {distance} cm', distance='%.0f' % (nearest.distance_mm / 10)))
                 self._remember('cube_retrouve')
                 self._life_tick(force=True)
 
@@ -6719,7 +6733,7 @@ class RobotSession:
         if still and self.cube_play is None and self.fw_dock is None and self.put_down_run is None:
             seen = {self._marker_cube(s.name) for s in markers}
             for name in self.world.looked(seen, pose, origin, head, now):
-                self._event('Cube absent : ' + self.world.where(name, now)['phrase'])
+                self._event(_('Cube missing: {where}', where=self.world.where(name, now)['phrase']))
         if not self.brain.enabled or self.lifecycle != 'awake':
             self._world_changes_tick()
 
@@ -6734,16 +6748,16 @@ class RobotSession:
                 or not game and flags & (0x1000 | 0x2000)
                 or self.cube_play is not None or self.cube_search is not None):
             if game and self.cube_search is None:
-                self._stop_game('Je ne peux pas chercher le cube dans cette position.')
+                self._stop_game(_('I cannot look for the cube in this position.'))
             return
         unsafe_turn = self.cliff_retreat is not None or not self._turn_safe(now)
         if unsafe_turn and not look_only:
-            self._edge_note('Pas de recherche du cube : bord trop près pour tourner', now)
+            self._edge_note(_('No cube search: edge too close to turn'), now)
             if not game:
                 return
             look_only = True
-            self.game.phrase = 'Le bord est trop près : je cherche le cube du regard, sans tourner.'
-        self._stop_search('Recherche du cube')
+            self.game.phrase = _('The edge is too close: I look for the cube with my eyes, without turning.')
+        self._stop_search(_('Looking for the cube'))
         if not game:
             self._announce_intention('chercher_cube', c, now)
         head = getattr(c, 'head_angle', None)
@@ -6760,9 +6774,9 @@ class RobotSession:
                 aim = math.atan2(cube.xy[1] - pose.y_mm, cube.xy[0] - pose.x_mm)
         if aim is not None:
             self.cube_search.update(phase='aim', heading=aim, until=now + 6.0)
-            self._event('Je cherche le cube, d’abord là où je l’ai vu')
+            self._event(_('I am looking for the cube, first where I saw it'))
         else:
-            self._event('Je cherche le cube')
+            self._event(_('I am looking for the cube'))
 
     CUBE_AIM_TOLERANCE_RAD = math.radians(15)
 
@@ -6802,11 +6816,11 @@ class RobotSession:
                 or not run.get('look_only') and not self.companion_wheels
                 or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT
                 or not game and now - run['started'] > 60):
-            self._stop_cube_search('Recherche du cube interrompue')
+            self._stop_cube_search(_('Cube search interrupted'))
             return
         if not game and self.cube_seen and now - self.cube_seen['at'] < 2:
             self._finish_intention('chercher_cube', 'completed', c)
-            self._stop_cube_search('Cube trouvé')
+            self._stop_cube_search(_('Cube found'))
             return
         pose = self._navigation_pose()
         if pose is None:
@@ -6815,12 +6829,12 @@ class RobotSession:
             self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, 0, 0)
             self.drive_deadline = 0
             run.update(look_only=True, phase='settle', until=now + .8)
-            self.game.phrase = 'Le bord est trop près : je cherche le cube du regard, sans tourner.'
+            self.game.phrase = _('The edge is too close: I look for the cube with my eyes, without turning.')
             self._event(self.game.phrase)
         if run['phase'] == 'aim':
             left = angle(run['heading'] - pose.heading_rad)
             if flags & 0x4000 or not self._turn_safe(now):
-                self._stop_cube_search('Recherche du cube arrêtée : bord trop près pour tourner')
+                self._stop_cube_search(_('Cube search stopped: edge too close to turn'))
             elif abs(left) <= self.CUBE_AIM_TOLERANCE_RAD or now >= run['until']:
                 self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, 0, 0)
                 self.drive_deadline = 0
@@ -6848,13 +6862,13 @@ class RobotSession:
                     return
                 self._finish_intention('chercher_cube', 'failed', c)
                 self._world_record('cube_perdu')
-                self._stop_cube_search('Cube introuvable')
+                self._stop_cube_search(_('Cube not found'))
                 return
             run.update(phase='turn', step=run['step'] + 1, from_heading=pose.heading_rad, until=now + 4.0)
         elif run['phase'] == 'turn':
             turned = abs(angle(pose.heading_rad - run['from_heading']))
             if flags & 0x4000 or not self._turn_safe(now):
-                self._stop_cube_search('Recherche du cube arrêtée : bord trop près pour tourner')
+                self._stop_cube_search(_('Cube search stopped: edge too close to turn'))
                 return
             if turned >= self.CUBE_SEARCH_STEP_RAD or now >= run['until']:
                 self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, 0, 0)
@@ -6868,36 +6882,36 @@ class RobotSession:
         """Start a game, or return its refusal reason for an explicit command."""
         from .cube_play import CubePlay, CubeSnapshot
         if not self.brain.enabled:
-            return 'Attends la reprise du compagnon pour jouer avec un cube.'
+            return _('Wait for the companion to resume to play with a cube.')
         if self.lifecycle != 'awake':
-            return 'Réveille Cozmo pour jouer avec un cube.'
+            return _('Wake Cozmo to play with a cube.')
         if self.cube_play is not None:
-            return 'Un jeu avec un cube est déjà en cours.'
+            return _('A cube game is already running.')
         if self.cube_seen is None or now - self.cube_seen['at'] > 8:
-            return 'Montre un cube à Cozmo d’abord.'
+            return _('Show Cozmo a cube first.')
         if not self.companion_wheels:
-            return 'Autorise les roues du mode compagnon pour jouer avec un cube.'
+            return _("Allow companion mode's wheels to play with a cube.")
         flags = self._edge_flags(c)
         if flags & (0x8 | 0x20):
-            return 'Repose Cozmo pour jouer avec un cube.'
+            return _('Put Cozmo down to play with a cube.')
         if flags & (0x1000 | 0x2000):
-            return 'Retire Cozmo du chargeur pour jouer avec un cube.'
+            return _('Take Cozmo off the charger to play with a cube.')
         if flags & 0x4000 or self.cliff_retreat is not None:
-            return 'Éloigne Cozmo du bord pour jouer avec un cube.'
+            return _('Move Cozmo away from the edge to play with a cube.')
         pose = self._navigation_pose()
         if pose is None:
-            return 'Position de Cozmo indisponible pour jouer avec un cube.'
+            return _("Cozmo's position is unavailable to play with a cube.")
         if autonomous and self.stage_behavior is not None and game is None:
             unlocked = tuple(g for g in ('inspect', 'tap', 'pounce', 'push', 'carry', 'roll')
                              if g in self.stage_behavior.unlocked_games)
             candidates = [g for g in unlocked if g != self.cube_play_last_game] or list(unlocked)
             if not candidates:
-                return 'Aucun jeu de cube disponible pour le moment.'
+                return _('No cube game available for now.')
             weights = {g: 1.0 for g in candidates}
             game = self.variant_chooser.choose('cube_game', weights, self.humeurs.values(), self.stage_behavior.stage)
         play = CubePlay(CubeSnapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad),
                         self.cube_seen['xy'], last_game=self.cube_play_last_game, game=game)
-        self._stop_search('Jeu avec un cube')
+        self._stop_search(_('Cube game'))
         self._stop_cube_search()
         self.cube_play = play
         self.cube_play_shared = bool(self._people_present(now) or self.faces and now - self.face_time < 2)
@@ -6907,9 +6921,9 @@ class RobotSession:
         self.cube_play_nav = None
         self.cube_play_tap_seen = self.cube_signal_at
         self.cube_play_pickup_at = None
-        self._event('Jeu avec un cube : ' + {'pounce': 'coup de bras', 'push': 'pousser', 'tap': 'tape le cube',
-                                              'inspect': 'inspection', 'carry': 'transporter',
-                                              'roll': 'rouler'}[self.cube_play.game])
+        self._event(_('Cube game: {game}', game={'pounce': _('lift swipe'), 'push': _('push'), 'tap': _('tap the cube'),
+                                                 'inspect': _('inspection'), 'carry': _('carry'),
+                                                 'roll': _('roll')}[self.cube_play.game]))
 
     def _stop_cube_play(self, reason):
         if self.cube_play is None:
@@ -6917,7 +6931,7 @@ class RobotSession:
         self.cube_play = None
         self.cube_play_pickup_at = None
         self._stop_put_down()
-        self._stop_fw_dock('jeu interrompu')
+        self._stop_fw_dock(_('game interrupted'))
         if self.cube_play_nav is not None and self.navigation.active and self.navigation.run_id == self.cube_play_nav:
             self._stop_navigation('requested_stop')
         self.cube_play_nav = None
@@ -6959,12 +6973,12 @@ class RobotSession:
             return
         if (c is None or self.phase != 'connected' or not self.brain.enabled or self.lifecycle != 'awake'
                 or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT):
-            self._stop_cube_play('Jeu avec le cube interrompu')
+            self._stop_cube_play(_('Cube game interrupted'))
             return
         self.cube_play_shared |= bool(self._people_present(now) or self.faces and now - self.face_time < 2)
         flags = self._edge_flags(c)
         if flags & (0x8 | 0x20 | 0x1000):
-            self._stop_cube_play('Jeu avec le cube interrompu : soulevé')
+            self._stop_cube_play(_('Cube game interrupted: picked up'))
             return
         pose = self._navigation_pose()
         if pose is None:
@@ -7044,8 +7058,8 @@ class RobotSession:
                                             'speed': self.CUBE_DOCK_MMPS}, keep_companion=True)
                     self.cube_play_pickup_attempted = True
                 except (ValueError, RobotError) as exc:
-                    self._event('Prise du cube impossible : ' + str(exc))
-                    self._stop_cube_play('Jeu avec le cube interrompu avant la prise')
+                    self._event(_('Cannot pick up the cube: {error}', error=str(exc)))
+                    self._stop_cube_play(_('Cube game interrupted before the pickup'))
                     return
             elif kind == 'put_down':
                 self._start_put_down(c, origin='compagnon')
@@ -7054,15 +7068,16 @@ class RobotSession:
             elif kind == 'done':
                 # A real attempt satisfies play even when the cube resists or pickup times out.
                 # Only shared games count toward growth; aborted approaches and safety stops never count.
-                completed = (command[1] in ('Jeu avec le cube terminé', 'Le cube ne bouge pas')
-                             or command[1] == 'Prise du cube trop longue' and self.cube_play_pickup_attempted)
+                # These compare the 'done' reasons cube_play.py emits: keep them in step with that module.
+                completed = (command[1] in (_('Cube play finished'), _("The cube isn't moving"))
+                             or command[1] == _('Cube pickup took too long') and self.cube_play_pickup_attempted)
                 if completed:
                     self.besoins.apply('partie_jouee' if self.cube_play_success else 'jeu_perdu')
                     self.besoins.record_activity('play_cube', now=now)
                     self._remember('jeu_fini' if self.cube_play_shared else 'jeu_solo',
                                    data={'jeu': play.game, 'gagne': bool(self.cube_play_success)})
-                if command[1] == 'Prise du cube trop longue':
-                    self._stop_fw_dock('Prise du cube trop longue')
+                if command[1] == _('Cube pickup took too long'):
+                    self._stop_fw_dock(_('Cube pickup took too long'))
                 self.cube_play_pickup_at = None
                 self.cube_play = None
                 self.cube_play_nav = None
@@ -7094,7 +7109,7 @@ class RobotSession:
                 fields[slot.lstrip('_')] = value.name if hasattr(value, 'name') else value
             name = type(packet).__name__
             self._fw_log({'event': name, **fields})
-            self._event('Accostage robot : %s %s' % (name, fields))
+            self._event(_('Robot docking: {event} {fields}', event=name, fields=fields))
             if name == 'LiftLoad':
                 self.lift_load = {'at': time.monotonic(), 'has_load': bool(fields.get('has_load'))}
             if name == 'PickAndPlaceResult':
@@ -7105,25 +7120,25 @@ class RobotSession:
                     # the lift has finished rising (a moving lift could mislead the load reading).
                     self.lift_check_due = time.monotonic() + 0.8
                 if self.fw_dock is not None:
-                    self.fw_dock['done'] = 'Résultat reçu'
+                    self.fw_dock['done'] = _('Result received')
 
     def _start_fw_dock(self, c, data, keep_companion=False):
         from pycozmo import protocol_encoder as pe
         if not hasattr(pe, 'DockWithObject'):
-            raise RobotError('PyCozmo sans messages d’accostage.')
+            raise RobotError(_('PyCozmo without docking messages.'))
         if c.robot_status & (0x8 | 0x20 | 0x1000):
-            raise RobotError('Posez Cozmo hors du chargeur, à plat.')
+            raise RobotError(_('Put Cozmo down flat, off the charger.'))
         if self._marker_catalog_loaded() is None:
-            raise RobotError('Catalogue de marqueurs indisponible.')
+            raise RobotError(_('Marker catalog unavailable.'))
         action = data.get('action', 'pickup_low')
         if action not in self.FW_DOCK_ACTIONS:
-            raise ValueError('Action d’accostage inconnue.')
+            raise ValueError(_('Unknown docking action.'))
         method = data.get('method', 2)
         if type(method) is not int or not 0 <= method <= 3:
-            raise ValueError('Méthode d’accostage invalide.')
-        self._stop_search('Accostage du cube')
+            raise ValueError(_('Invalid docking method.'))
+        self._stop_search(_('Docking with the cube'))
         if not keep_companion:
-            self._stop_companion('Accostage du cube')
+            self._stop_companion(_('Docking with the cube'))
             self.autonomy = False
         origin = 'compagnon' if keep_companion else 'interface'
         self.motion.halt(c)
@@ -7145,7 +7160,7 @@ class RobotSession:
                'angle_sign': 1.0 if data.get('angle') == 'measured' else 0.0}
         self.fw_dock = run
         self.fw_dock_log = []
-        self._event('Accostage du cube par le robot (essai)')
+        self._event(_('Cube docking by the robot (trial)'))
         threading.Thread(target=self._fw_dock_worker, args=(run,), daemon=True).start()
 
     def _stop_fw_dock(self, reason, abort=True):
@@ -7165,7 +7180,7 @@ class RobotSession:
             self.motion.finish(lease, stop=abort)
         self._fw_log({'end': reason, 'frames': run['frames'], 'signals': run['signals'],
                       'tracked': run['tracked'], 'detected': run['detected']})
-        self._event('Accostage du cube : ' + reason)
+        self._event(_('Docking with the cube: {reason}', reason=reason))
 
     def _pickup_verdict(self, result, now):
         """'success' only when something confirms the cube is on the lift: the robot's lift-load
@@ -7187,7 +7202,7 @@ class RobotSession:
                                     and moved_at >= self.cube_play_pickup_at) else 'failed'
         if verdict == 'failed' and not getattr(self, '_empty_lift_noted', None) == result['at']:
             self._empty_lift_noted = result['at']
-            self._event('Bras levé à vide : prise ratée')
+            self._event(_('Lift raised empty: pickup missed'))
         return verdict
 
     def _start_put_down(self, c, *, origin='interface'):
@@ -7195,7 +7210,7 @@ class RobotSession:
         from pycozmo import protocol_encoder as pe
         self.motion.lift(origin, c, 32)
         self.put_down_run = {'client': c, 'motion_origin': origin, 'phase': 'lowering', 'until': time.monotonic() + 1.2, 'from': None}
-        self._event('Je pose le cube')
+        self._event(_('I am putting the cube down'))
 
     def _lift_check_tick(self, now):
         due, c = self.lift_check_due, self.client
@@ -7247,7 +7262,7 @@ class RobotSession:
                 self.motion.wheels(run.get('motion_origin', 'interface'), c, 0, 0)
                 self.drive_deadline = 0
                 self.put_down_run = None
-                self._event('Cube posé')
+                self._event(_('Cube put down'))
             else:
                 self.motion.wheels(run.get('motion_origin', 'interface'), c, -30.0, -30.0)
                 self.drive_deadline = now + 0.6
@@ -7285,7 +7300,7 @@ class RobotSession:
                     self._stop_fw_dock(lease.reason, abort=False)
                     return
                 if time.monotonic() - run['started'] > self.FW_DOCK_TIMEOUT:
-                    self._stop_fw_dock('délai dépassé')
+                    self._stop_fw_dock(_('timed out'))
                     return
                 image, ts, arrived, c = self.raw_image, self.raw_image_ts, self.raw_image_at, run['client']
                 image_pose, image_head, image_reference = self.raw_image_pose, self.raw_image_head, self.raw_image_reference
@@ -7360,7 +7375,7 @@ class RobotSession:
                             z_height_mm=signal.z_mm, angle_err_rad=run['angle_sign'] * signal.angle_rad,
                             is_approximate=False, did_tracking_succeed=True))
                 except Exception as exc:
-                    self._stop_fw_dock('Envoi impossible : ' + (str(exc) or type(exc).__name__)[:160])
+                    self._stop_fw_dock(_('Cannot send: {error}', error=(str(exc) or type(exc).__name__)[:160]))
                     return
                 run['signals'] += 1
                 if run['signals'] % 3 == 1:
@@ -7435,12 +7450,12 @@ class RobotSession:
             self.companion_disabled_controls.add(control)
 
     def _companion_pause_reason(self, now):
-        labels = {'camera': 'caméra désactivée', 'vision': 'détection désactivée',
-                  'autonomy': 'suivi désactivé', 'search': 'recherche arrêtée'}
+        labels = {'camera': _('camera off'), 'vision': _('detection off'),
+                  'autonomy': _('following off'), 'search': _('search stopped')}
         if self.companion_disabled_controls:
             return ', '.join(labels[key] for key in labels if key in self.companion_disabled_controls)
         if self.companion_errors and now < self.companion_resume_after:
-            return 'erreur du compagnon ; nouvel essai dans quelques instants'
+            return _('companion error; trying again in a few moments')
         return None
 
     def _enable_companion(self, c, resumed=False):
@@ -7456,19 +7471,19 @@ class RobotSession:
                 from .vision import FaceVision
                 self.vision = FaceVision(self._on_detection)
             except Exception:
-                self._event('Détection de visage indisponible : réactions sans caméra')
+                self._event(_('Face detection unavailable: reactions without the camera'))
         self._set_camera(c, True)
         self.camera_colour_failed = False
         self.camera_frames.clear()
         if self.hand_detector is not None and not self.hand_detector.available:
             self.hand_detector = None
-        self._stop_search('Préparation du mode compagnon')
+        self._stop_search(_('Preparing companion mode'))
         self.motion.halt(c)
         self.drive_deadline = 0
         self.autonomy = True
         self.brain_generation += 1
         self.brain.start(time.monotonic())
-        self._event('Compagnon repris' if resumed else 'Compagnon prêt')
+        self._event(_('Companion resumed') if resumed else _('Companion ready'))
 
     # Asleep on the charger in companion mode: what wakes Cozmo up.
     COMPANION_WAKE_FULL_FOR = 30.0      # charging stopped this long: battery full
@@ -7492,23 +7507,23 @@ class RobotSession:
             self.companion_sleep_full_since = now
         reason = None
         if flags & 0x8:
-            reason = 'Réveillé : soulevé'
+            reason = _('Woken: picked up')
         elif not flags & 0x1000 and self.companion_off_charger_since is not None \
                 and now - self.companion_off_charger_since >= 1.5:
             # The charger contact flickers now and then: only a lasting absence counts.
-            reason = 'Réveillé : plus sur le chargeur'
+            reason = _('Woken: no longer on the charger')
         elif self.poked_at and now - self.poked_at < 1.0:
-            reason = 'Réveillé : touché'
+            reason = _('Woken: touched')
             self.brain.called(now)
         elif self.cube_signal_at and now - self.cube_signal_at < 1.0:
-            reason = 'Réveillé : cube manipulé'
+            reason = _('Woken: cube handled')
             self.brain.called(now)
         elif (not self._rest_sleep_held() and self.companion_sleep_full_since is not None
               and now - self.companion_sleep_full_since >= self.COMPANION_WAKE_FULL_FOR):
-            reason = 'Réveillé : charge terminée'
+            reason = _('Woken: charge complete')
         elif (not self._rest_sleep_held() and self.companion_slept_at is not None
               and now - self.companion_slept_at >= self.COMPANION_MAX_SLEEP):
-            reason = 'Réveillé : longue charge terminée'
+            reason = _('Woken: long charge complete')
         if reason:
             self._event(reason)
             self.brain.woke(now)
@@ -7568,7 +7583,7 @@ class RobotSession:
                 'gyro_radps': round(self.shake_detector.gyro_peak, 3)}
         self._mood_event('secoue', data=data)
         self._remember('humeur', data={'evenement': 'secousse_robot', **data})
-        self._event('Secousse de Cozmo détectée', category='robot.secousse')
+        self._event(_('Cozmo shake detected'), category='robot.secousse')
         if self.motion.stop_latched or self.phase != 'connected' or self.lifecycle != 'awake':
             return
         if isinstance(self.game, ReveilleMoiGame) and self.game.active:
@@ -7778,7 +7793,7 @@ class RobotSession:
             return
         actions = self.brain.step(observation)
         if recovering and self.self_righting.phase == 'help' and self.brain.enabled:
-            self.brain.reason = 'Retourne-moi s’il te plaît !'
+            self.brain.reason = _('Turn me over please!')
         if not self._shake_priority(now) or ('react', 'falling') in actions or not self.brain.enabled:
             self._release_shake_face()
         self.robot_shaken_at = None
@@ -7826,23 +7841,23 @@ class RobotSession:
                 try:
                     self.command('search', {'enabled': True}, _user=False)
                 except (ValueError, RobotError):
-                    self._event('Recherche impossible pour le moment')
+                    self._event(_('Search not possible for now'))
             elif kind == 'look_for_cube':
                 self._start_cube_search(c, now)
             elif kind == 'play_cube':
                 self._start_cube_play(c, now, autonomous=True)
             elif kind == 'invite_game':
                 self._companion_react('game_invite', c, now, {'jeu': self.GAME_LABELS[action[1]]})
-                self._event('Invitation : ' + self.GAME_LABELS[action[1]])
+                self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[action[1]])))
             elif kind == 'stop_relocalise':
-                self._finish_charger_search('stopped', 'Je reste avec toi ; je me repérerai plus tard')
+                self._finish_charger_search('stopped', _('I am staying with you; I will find my bearings later'))
             elif kind == 'relocalise':
                 try:
                     self._start_charger_search(c, now, keep_companion=True)
                     self.charger_search['relocalise'] = True
                     self.world.start_relocalisation()
                 except (ValueError, RobotError) as exc:
-                    self._event('Je ne peux pas encore me repérer : ' + str(exc))
+                    self._event(_('I cannot find my bearings yet: {error}', error=str(exc)))
             elif kind == 'back_away':
                 self._back_away(c, now)
             elif kind == 'turn_to_face':
@@ -7866,7 +7881,7 @@ class RobotSession:
                 try:
                     self._go_home(c, now, keep_companion=True)
                 except (ValueError, RobotError) as exc:
-                    self._event('Recherche du chargeur impossible : ' + str(exc))
+                    self._event(_('Cannot look for the charger: {error}', error=str(exc)))
             elif kind == 'rest_on_charger':
                 self.night_rest_return = observation.night_id or self.night_rest_return
                 try:
@@ -7874,10 +7889,10 @@ class RobotSession:
                     self._go_home(c, now, keep_companion=True, purpose='rest')
                     self._event(self.brain.reason)
                 except (ValueError, RobotError) as exc:
-                    self._event('Retour pour repos impossible : ' + str(exc))
+                    self._event(_('Cannot go back to rest: {error}', error=str(exc)))
             elif kind == 'sleep':
                 self._mood_event('repos')
-                self._stop_search('Cozmo s’endort sur son chargeur')
+                self._stop_search(_('Cozmo is falling asleep on his charger'))
                 self.companion_sleep_full_since = None
                 self.companion_slept_at = now
                 self._start_lifecycle('sleep', c)
@@ -7886,14 +7901,14 @@ class RobotSession:
                 try:
                     self._start_charger_exit(c, now, origin='compagnon')
                 except (ValueError, RobotError) as exc:
-                    self._event('Descente du chargeur impossible : ' + str(exc))
+                    self._event(_('Cannot leave the charger: {error}', error=str(exc)))
             elif kind == 'recharge':
                 self._low_battery_return(now)
                 try:
                     self._go_home(c, now, keep_companion=True)
-                    self._event('Batterie basse : retour au chargeur')
+                    self._event(_('Low battery: returning to the charger'))
                 except (ValueError, RobotError) as exc:
-                    self._event('Retour au chargeur impossible : ' + str(exc))
+                    self._event(_('Cannot return to the charger: {error}', error=str(exc)))
             elif kind == 'react':
                 self._companion_react(action[1], c, now, *action[2:])
                 if action[1] == 'cube_discovery' and self.cube_discoveries:
@@ -7925,7 +7940,7 @@ class RobotSession:
                 frames[round(at / 33) * 33] = [DisplayImage(image=bytes(ImageEncoder(procedural_image(**shape)).encode()))]
             client.enable_animations(True)
             self.motion.play_clip('compagnon', client, PreprocessedClip(frames))
-        self._event('Intention : ' + (phrase or anticipation.phrase or intention))
+        self._event(_('Intention: {what}', what=phrase or anticipation.phrase or intention))
 
     def _intention_tick(self, now):
         pending = self.pending_home
@@ -7941,7 +7956,7 @@ class RobotSession:
             self.pending_home = None
             self.intentions.discard('aller_chargeur')
             if self.home_purpose == 'rest' and not self.motion.stop_latched:
-                self._set_rest_return_error('Retour interrompu : pose-le à plat et vérifie la liaison.', now)
+                self._set_rest_return_error(_('Return interrupted: put him down flat and check the link.'), now)
             self.home_purpose = None
             return
         if now < due:
@@ -8154,7 +8169,7 @@ class RobotSession:
         except Exception as exc:
             with self.lock:
                 if self.client is client and self.connection_generation == generation:
-                    self._event('Préparation des réactions rapides indisponible : ' + type(exc).__name__)
+                    self._event(_('Fast reaction preparation unavailable: {error}', error=type(exc).__name__))
 
     def _play_fast_reaction(self, situation, client, detected_at):
         """Reuse a prepared clip; Stop and transport/game state are checked at execution."""
@@ -8204,7 +8219,7 @@ class RobotSession:
                     # must repeat this expression rather than the previous face.
                     self._shake_face_hold[0].last_image_pkt = first
                 latency_ms = max(0.0, (time.monotonic() - detected_at) * 1000)
-                self._event(f'Réaction rapide : détection → premier paquet {latency_ms:.1f} ms',
+                self._event(_('Fast reaction: detection → first packet {latency} ms', latency='{:.1f}'.format(latency_ms)),
                             category='robot.latence', level=Level.EVENT)
             self._companion_body_until = 0.0
             if shake_motion:
@@ -8214,7 +8229,7 @@ class RobotSession:
             self._voice_pending = None
             self.last_utterance = {'type': 'vocalization' if self._companion_vocal_audio else 'silence',
                                    'texte': '', 'emotion': 'colere' if kind == 'annoyed' else 'surprise'}
-            self._event('Réaction : ' + SITUATION_LABELS.get(situation, situation))
+            self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
             return True
 
     def _companion_react(self, situation, client, now, words=None):
@@ -8310,7 +8325,7 @@ class RobotSession:
             clip = self._build_expression_clip(name, still=still)
         except Exception as exc:
             with self.lock:
-                self._event('Réaction indisponible : ' + (str(exc) or type(exc).__name__))
+                self._event(_('Reaction unavailable: {error}', error=str(exc) or type(exc).__name__))
             return
         with self.lock:
             utterance = self._reaction_utterance(situation, words)
@@ -8422,12 +8437,12 @@ class RobotSession:
                     try:
                         self._cube_light(ident, 'green', temporary=True)
                     except Exception:
-                        self._event('Lumière du cube indisponible pour le spectacle')
+                        self._event(_('Cube light unavailable for the show'))
                 self.brain.gift_wait_until = at + duration + self.brain.GIFT_WAIT_S
                 # Reuse the existing mood event vocabulary; this is no game result.
                 self._remember('humeur', subject=self._person(self.gift_person),
                                data={'spectacle': 'cadeau', 'sequence': 'rea:cadeau'})
-            self._event('Réaction : ' + SITUATION_LABELS.get(situation, situation))
+            self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
             return True
 
     @staticmethod
@@ -8452,7 +8467,7 @@ class RobotSession:
             cubes.append({'number': number, 'connected': unique,
                           'available': unique or detected, 'object_id': radio_id,
                           'factory_id': cube.get('factory_id'),
-                          'state': 'connecté' if unique else 'détecté' if detected else 'indisponible'})
+                          'state': _('connected') if unique else _('detected') if detected else _('unavailable')})
         return {'confirmed': self.cubes_multi_confirmed and self._three_distinct_cubes(),
                 'connected_count': len(self.cube_connections), 'cubes': cubes,
                 'diagnostic_running': self.cubes_multi_diagnostic is not None,
@@ -8461,8 +8476,8 @@ class RobotSession:
 
     def _start_cubes_diagnostic(self, now):
         if self.cubes_multi_diagnostic:
-            raise RobotError('Diagnostic des trois cubes déjà en cours.')
-        self._stop_companion('Diagnostic explicite des trois cubes')
+            raise RobotError(_('Three-cube check already running.'))
+        self._stop_companion(_('Explicit three-cube check'))
         self.cube_connect_pending = None
         self._release_cube_reservations()
         self.cubes_multi_confirmed = False
@@ -8478,10 +8493,10 @@ class RobotSession:
             if choices:
                 candidates.append(min(choices, key=lambda factory: (factory not in self.saved_cubes, factory)))
         self.cubes_multi_diagnostic = {'candidates': candidates, 'pending': None, 'deadline': now}
-        self.cubes_multi_result = 'Diagnostic des trois cubes en cours…'
+        self.cubes_multi_result = _('Three-cube check running…')
         self._event(self.cubes_multi_result, category='cubes.multi')
         for radio_id, cube in self.cube_connections.items():
-            self._event(f"Cube déjà connecté : object_id={radio_id}, factory_id={cube['factory_id']}",
+            self._event(_('Cube already connected: object_id={object_id}, factory_id={factory_id}', object_id=radio_id, factory_id=cube['factory_id']),
                         category='cubes.multi')
         self._cubes_diagnostic_tick(now)
 
@@ -8500,16 +8515,16 @@ class RobotSession:
         c = self.client
         if (not c or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT):
-            self._finish_cubes_diagnostic('Diagnostic interrompu : liaison ou télémétrie perdue.')
+            self._finish_cubes_diagnostic(_('Check interrupted: link or telemetry lost.'))
             return
         if self._three_distinct_cubes():
             self.cubes_multi_confirmed = True
-            self._finish_cubes_diagnostic('Trois cubes distincts connectés simultanément : Mémoire est disponible.')
+            self._finish_cubes_diagnostic(_('Three distinct cubes connected at the same time: Memory is available.'))
             return
         if diagnostic['pending'] is not None and now < diagnostic['deadline']:
             return
         if diagnostic['pending'] is not None:
-            self._event(f"Diagnostic : aucune confirmation pour factory_id={diagnostic['pending']}.",
+            self._event(_('Check: no confirmation for factory_id={factory_id}.', factory_id=diagnostic['pending']),
                         category='cubes.multi')
             self._release_cube_reservations([slot for slot, factory in self.cube_slots.reserved.items()
                                              if factory == diagnostic['pending']])
@@ -8517,17 +8532,17 @@ class RobotSession:
         if not diagnostic['candidates']:
             missing = [str(cube['number']) for cube in self._cubes_multi_snapshot(now)['cubes']
                        if not cube['connected']]
-            self._finish_cubes_diagnostic('Connexion simultanée non confirmée. Cubes manquants : '
-                                          + ', '.join(missing) + '. Précaution à un cube conservée.')
+            self._finish_cubes_diagnostic(_('Simultaneous connection not confirmed. Missing cubes: {cubes}. '
+                                            'One-cube precaution kept.', cubes=', '.join(missing)))
             return
         factory = diagnostic['candidates'].pop(0)
         diagnostic['pending'], diagnostic['deadline'] = factory, now + self.CUBE_CONNECT_TIMEOUT_S
         try:
             self._request_cube_connection(c, factory, self.objects[factory]['type_value'], now=now)
         except Exception:
-            self._finish_cubes_diagnostic('Diagnostic interrompu : demande de connexion non envoyée.')
+            self._finish_cubes_diagnostic(_('Check interrupted: connection request not sent.'))
             return
-        self._event(f'Diagnostic : connexion demandée pour factory_id={factory}.', category='cubes.multi')
+        self._event(_('Check: connection requested for factory_id={factory_id}.', factory_id=factory), category='cubes.multi')
 
     CUBE_CONNECT_TIMEOUT_S = 4.0
 
@@ -8539,14 +8554,14 @@ class RobotSession:
             try:
                 free_slot(self.client, slot)
             except Exception:
-                self._event(f'Libération de l’emplacement de cube {slot} non envoyée.', category='cubes.multi')
+                self._event(_('Release of cube slot {slot} not sent.', slot=slot), category='cubes.multi')
                 continue
             self.cube_slots.free(slot)
 
     def _cube_connection_tick(self, now):
         if self.cube_connect_pending and now >= self.cube_connect_pending[2]:
             self.cube_connect_pending = None
-            self._event('Changement de cube annulé : déconnexion non confirmée.', category='cubes.multi')
+            self._event(_('Cube change cancelled: disconnection not confirmed.'), category='cubes.multi')
         expired = [slot for slot, factory in self.cube_slots.reserved.items()
                    if slot not in self.cube_slots.connected
                    and now - self.cube_attempts.get(factory, -1e9) >= self.CUBE_CONNECT_TIMEOUT_S]
@@ -8556,7 +8571,7 @@ class RobotSession:
         try:
             slot = self.cube_slots.allocate(factory_id, cube_type, preferred_slot=preferred_slot)
         except ValueError as exc:
-            raise RobotError('Aucun emplacement de cube disponible ou cube de ce type déjà réservé.') from exc
+            raise RobotError(_('No cube slot available, or a cube of this type is already reserved.')) from exc
         self.cube_attempts[factory_id] = time.monotonic() if now is None else now
         try:
             connect_cube(client, factory_id, slot)
@@ -8580,8 +8595,8 @@ class RobotSession:
             if (obj.get('type_value') in (1, 2, 3) and factory_id not in connected_ids
                     and now - obj['seen_at'] < 15 and now - self.cube_attempts.get(factory_id, -1e9) >= 30):
                 self._request_cube_connection(client, factory_id, obj['type_value'], preferred_slot=1, now=now)
-                self._event('Connexion à un cube enregistré demandée' if factory_id in self.saved_cubes
-                            else 'Connexion à un cube demandée')
+                self._event(_('Connection to a saved cube requested') if factory_id in self.saved_cubes
+                            else _('Connection to a cube requested'))
                 return
 
     def _stop_search(self, reason):
@@ -8597,10 +8612,10 @@ class RobotSession:
     def _start_explore(self, c, now):
         from .explore import ExploreRun, Snapshot
         if self._edge_flags(c) & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000):
-            raise RobotError('Exploration impossible : robot soulevé, sur le chargeur ou au bord.')
+            raise RobotError(_('Cannot explore: robot picked up, on the charger or at the edge.'))
         pose = self._navigation_pose()
         if pose is None:
-            raise RobotError('Position du robot indisponible.')
+            raise RobotError(_('Robot position unavailable.'))
         home = self._valid_home()
         anchor = (home[0], home[1]) if home is not None else None
         c.cancel_anim()
@@ -8612,7 +8627,7 @@ class RobotSession:
                                   clear=lambda x, y, h: self.table.clear_ahead(x, y, h, origin, time.monotonic()),
                                   back_room=lambda x, y, h: self.table.backup_room(x, y, h, origin, ExploreRun.BACKUP_MM))
         self.bumped_at = None
-        self._event('Exploration')
+        self._event(_('Exploration'))
 
     def _stop_explore(self, reason):
         if self.explore is None:
@@ -8633,15 +8648,15 @@ class RobotSession:
         if (c is None or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT
                 or not self.brain.enabled or not self.companion_wheels or self.lifecycle != 'awake'):
-            self._stop_explore('Exploration interrompue')
+            self._stop_explore(_('Exploration interrupted'))
             return
         flags = self._edge_flags(c)
         if flags & (0x8 | 0x20 | 0x1000):
-            self._stop_explore('Exploration interrompue : soulevé ou sur le chargeur')
+            self._stop_explore(_('Exploration interrupted: picked up or on the charger'))
             return
         pose = self._navigation_pose()
         if pose is None:
-            self._stop_explore('Position indisponible')
+            self._stop_explore(_('Position unavailable'))
             return
         bumped = self.bumped_at is not None and now - self.bumped_at < 0.5
         self.bumped_at = None if bumped else self.bumped_at
@@ -8671,17 +8686,17 @@ class RobotSession:
         if (not self.autonomy or not self.vision or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT
                 or not self.face_time or now - self.face_time > 2):
-            self._stop_search('Caméra ou télémétrie indisponible')
+            self._stop_search(_('Camera or telemetry unavailable'))
             return
         if c.robot_status & self.SEARCH_UNSAFE_FLAGS:
-            self._stop_search('Recherche arrêtée : robot soulevé, sur chargeur ou bord détecté')
+            self._stop_search(_('Search stopped: robot picked up, on the charger or edge detected'))
             return
         if now - self.search_started >= self.SEARCH_LIMIT:
             self._mood_event('recherche_visage_vaine')
-            self._stop_search('Recherche terminée sans visage')
+            self._stop_search(_('Search finished without a face'))
             return
         if self.faces and now - self.face_time < 2:
-            self._stop_search('Visage trouvé')
+            self._stop_search(_('Face found'))
             return
         if now >= self.search_next_head:
             target = (30, -15)[self.search_head_step % 2]
@@ -8741,13 +8756,13 @@ class RobotSession:
             if action == 'creation_load':
                 document = self.media.creations.get(data.get('kind', 'animation'), data.get('name'))
                 if document is None:
-                    raise ValueError('Création inconnue.')
+                    raise ValueError(_('Unknown creation.'))
                 self.media.parse_creation(document)
                 return document
             recipe = self.media.parse_creation(data.get('document'))
             if action == 'creation_preview':
                 if not isinstance(recipe, Timeline):
-                    raise ValueError('L’aperçu attend une timeline version 2.')
+                    raise ValueError(_('The preview expects a version 2 timeline.'))
                 return preview_timeline(recipe)
             document = recipe.to_document() if isinstance(recipe, Timeline) else data['document']
             self.media.creations.save(document)
@@ -8755,7 +8770,7 @@ class RobotSession:
         if action == 'voice_settings':
             enabled = data.get('vocalisations')
             if set(data) != {'vocalisations'} or type(enabled) is not bool:
-                raise ValueError('Réglage de vocalisations invalide.')
+                raise ValueError(_('Invalid vocalisations setting.'))
             with self.lock:
                 self.vocalizations_enabled = enabled
                 self._voice_setting_pending = enabled
@@ -8786,7 +8801,7 @@ class RobotSession:
             self.companion_wanted = False
         elif action == 'resume':
             if not _user:
-                raise RobotError('La reprise demande une action explicite.')
+                raise RobotError(_('Resuming needs an explicit action.'))
             with self.lock:
                 self.motion.resume(user=True)
                 self.companion_wanted = True
@@ -8818,7 +8833,7 @@ class RobotSession:
             elif action == name + '_stop':
                 action = 'game_stop'
         if action == 'reveille_moi_start':
-            raise ValueError('Ce jeu a été retiré.')
+            raise ValueError(_('This game has been removed.'))
         if action == 'navigate':
             return self._start_navigation(data)
         enrolling = None
@@ -8832,23 +8847,23 @@ class RobotSession:
         if action == 'creation_play':
             with self.lock:
                 if self.program.active or self.game.active or self.navigation.active:
-                    raise RobotError('Arrête l’activité en cours avant de jouer cette création.')
+                    raise RobotError(_('Stop the current activity before playing this creation.'))
                 animation_snapshot = (self.client, self.connection_generation, self.brain_generation)
                 pose = self.media.measured_pose(self.client)
             from .editeur import Timeline
             recipe = (self.media.parse_creation(data['document']) if 'document' in data else
                       self.media._creation_recipe('animation', 'mine:' + str(data.get('name', ''))))
             if not isinstance(recipe, Timeline):
-                raise ValueError('La lecture attend une timeline version 2.')
+                raise ValueError(_('Playback expects a version 2 timeline.'))
             timeline_recipe = recipe
-            clip, _ = self.media._compose(recipe, **pose)
+            clip, _extra = self.media._compose(recipe, **pose)
             action = 'animation'
         elif action == 'animation':
             name = data.get('name')
             if not isinstance(name, str) or name not in self.media.animation_names():
-                raise ValueError('Animation inconnue.')
+                raise ValueError(_('Unknown animation.'))
             if 'motion' in data and type(data['motion']) is not bool:
-                raise ValueError('Valeur de déplacement invalide.')
+                raise ValueError(_('Invalid movement value.'))
             with self.lock:
                 animation_snapshot = (self.client, self.connection_generation, self.brain_generation)
                 pose = self.media.measured_pose(self.client)
@@ -8861,14 +8876,14 @@ class RobotSession:
             if animation_snapshot is not None:
                 if (animation_snapshot != (c, self.connection_generation, self.brain_generation)
                         or self.motion.stop_latched):
-                    raise RobotError('Lecture annulée : la session a changé pendant la préparation.')
+                    raise RobotError(_('Playback cancelled: the session changed during preparation.'))
                 if timeline_recipe is not None:
                     if self.program.active or self.game.active or self.navigation.active:
-                        raise RobotError('Arrête l’activité en cours avant de jouer cette création.')
+                        raise RobotError(_('Stop the current activity before playing this creation.'))
                     measured = self.media.measured_pose(c)
                     if not (abs(pose['initial_head_deg'] - measured['initial_head_deg']) <= PROVISIONAL_CREATION_HEAD_TOLERANCE_DEG
                             and abs(pose['initial_lift_mm'] - measured['initial_lift_mm']) <= PROVISIONAL_CREATION_LIFT_TOLERANCE_MM):
-                        raise RobotError('La pose de Cozmo a changé : relance la création.')
+                        raise RobotError(_("Cozmo's posture changed: run the creation again."))
             if action == 'stop':
                 # Silence anything queued by the previous lock owner after the
                 # early lock-free stop, even when disconnecting or already lost.
@@ -8878,14 +8893,14 @@ class RobotSession:
                 self._stop_navigation('requested_stop')
                 return
             if action == 'program_stop':
-                self._stop_program('Séquence arrêtée.')
+                self._stop_program(_('Sequence stopped.'))
                 return
             if action == 'game_stop':
-                self._stop_game('Partie arrêtée.')
+                self._stop_game(_('Game stopped.'))
                 return
             if action in ('game_ready', 'game_color'):
                 if not self.game.active:
-                    raise RobotError('Aucune partie en cours.')
+                    raise RobotError(_('No game running.'))
                 now = time.monotonic()
                 self._game_tick(now, advance=False)
                 if not self.game.active:
@@ -8895,51 +8910,51 @@ class RobotSession:
                 elif action == 'game_color' and isinstance(self.game, SuiteCouleursGame):
                     from .cube_lights import COLORS
                     if data.get('color') not in COLORS:
-                        raise ValueError('Couleur inconnue.')
+                        raise ValueError(_('Unknown colour.'))
                     self.game.input_color(self.game.object_id, data['color'], now)
                 else:
-                    raise ValueError('Cette entrée ne correspond pas au jeu en cours.')
+                    raise ValueError(_('This input does not match the current game.'))
                 self.game_had_input = True
                 self.game_shared |= bool(self._people_present(now) or self._face_in_view(now))
                 self._dispatch_game_actions(now)
                 return
             if action == 'stop':
                 self.cube_connect_pending = None
-                self._finish_cubes_diagnostic('Diagnostic des trois cubes arrêté.')
+                self._finish_cubes_diagnostic(_('Three-cube check stopped.'))
                 self._release_cube_reservations()
-                self._stop_motor_sessions('Arrêt demandé.')
-                self._finish_charger_exit('stopped', 'Arrêt demandé')
-                self._finish_docking('stopped', 'Arrêt demandé')
-                self._finish_charger_search('stopped', 'Arrêt demandé')
+                self._stop_motor_sessions(_('Stop requested.'))
+                self._finish_charger_exit('stopped', _('Stop requested'))
+                self._finish_docking('stopped', _('Stop requested'))
+                self._finish_charger_search('stopped', _('Stop requested'))
                 self._stop_navigation('requested_stop')
-                self._stop_program('Arrêt demandé.')
-                self._stop_game('Arrêt demandé.')
+                self._stop_program(_('Stop requested.'))
+                self._stop_game(_('Stop requested.'))
             if self.learning_mode and action != 'stop':
-                self._stop_motor_sessions('Découverte interrompue par une commande explicite.')
+                self._stop_motor_sessions(_('Discovery interrupted by an explicit command.'))
             if self.charger_exit is not None and action != 'stop':
-                raise RobotError('Cozmo descend de son chargeur : attendez ou arrêtez.')
+                raise RobotError(_('Cozmo is leaving his charger: wait or stop.'))
             # Settings and switching the companion off stay available while it moves.
             companion_off = action == 'companion_settings' or (action == 'companion' and data.get('enabled') is False)
             if self.charger_search is not None and action != 'stop' and not companion_off:
-                raise RobotError('Cozmo cherche son chargeur : attendez ou arrêtez.')
+                raise RobotError(_('Cozmo is looking for his charger: wait or stop.'))
             if self.docking is not None and action != 'stop' and not companion_off:
-                raise RobotError('Cozmo rejoint son chargeur : attendez ou arrêtez.')
+                raise RobotError(_('Cozmo is heading to his charger: wait or stop.'))
             if self.program.active and action != 'stop':
-                raise RobotError('Arrêtez la séquence avant une autre commande.')
+                raise RobotError(_('Stop the sequence before another command.'))
             if self.cubes_multi_diagnostic and action not in ('stop', 'cubes_diagnostic', 'volume', 'companion_settings'):
-                raise RobotError('Diagnostic des trois cubes en cours : attendez ou arrêtez.')
+                raise RobotError(_('Three-cube check running: wait or stop.'))
             if self._preparing_game() and action not in ('stop', 'volume', 'companion_settings'):
-                raise RobotError('Préparation du jeu en cours : attends ou arrête.')
+                raise RobotError(_('Game preparation running: wait or stop.'))
             if self.game.active and action not in ('stop',):
                 if action == 'game_start':
-                    raise RobotError('Une partie est déjà en cours : arrêtez-la avant d’en démarrer une autre.')
+                    raise RobotError(_('A game is already running: stop it before starting another.'))
                 if action in ('cube_color', 'cube_lights', 'cube_blink') and self._game_owns_cube(data.get('object_id')):
-                    raise RobotError('Ce cube est utilisé par la partie : arrêtez-la avant de changer sa couleur.')
-                raise RobotError('Arrêtez la partie avant une autre commande.')
+                    raise RobotError(_('This cube is used by the game: stop the game before changing its colour.'))
+                raise RobotError(_('Stop the game before another command.'))
             if self.navigation.active and action not in ('drive', 'stop') and not companion_off:
-                raise RobotError('Arrêtez la navigation avant une autre commande.')
+                raise RobotError(_('Stop navigation before another command.'))
             if action == 'stop' and self.phase == 'disconnecting' and c:
-                self._cancel_lifecycle('Endormissement interrompu')
+                self._cancel_lifecycle(_('Falling asleep interrupted'))
                 try:
                     self.motion.halt(c)
                 finally:
@@ -8950,19 +8965,19 @@ class RobotSession:
                 # (the latch ends the sleep clip at once): Stop is already satisfied.
                 return
             if self.phase != 'connected' or not c or c.conn.state != c.conn.CONNECTED:
-                raise RobotError('Robot non connecté.')
+                raise RobotError(_('Robot not connected.'))
             if action != 'stop' and (self.state_at is None or time.monotonic() - self.state_at > self.TELEMETRY_TIMEOUT):
-                raise RobotError('Télémétrie indisponible : reconnectez le robot.')
+                raise RobotError(_('Telemetry unavailable: reconnect the robot.'))
             if action in ('drive', 'stop', 'head', 'lift', 'animation', 'speech', 'voice', 'search', 'drive_off_charger', 'return_to_charger', 'find_charger'):
                 self.pending_wake_after_put_down = False
                 self.pending_sleep_after_put_down = False
             if (self.lifecycle != 'awake' and (action == 'stop' or not self.motion.stop_latched)
                     and not (action == 'search' and data.get('enabled') is False)
                     and action in ('drive', 'stop', 'head', 'lift', 'animation', 'speech', 'voice', 'search', 'drive_off_charger', 'return_to_charger', 'find_charger')):
-                self._cancel_lifecycle('Transition interrompue par une commande')
+                self._cancel_lifecycle(_('Transition interrupted by a command'))
             if action == 'called_by_name':
                 if not self.brain.enabled:
-                    raise RobotError('Attends la reprise du compagnon pour appeler Cozmo par son nom.')
+                    raise RobotError(_('Wait for the companion to resume to call Cozmo by his name.'))
                 now = time.monotonic()
                 self.name_called_at = now
                 if self.lifecycle == 'asleep':
@@ -8973,15 +8988,15 @@ class RobotSession:
                 left = self._number(data, 'left', -80, 80)
                 right = self._number(data, 'right', -80, 80)
                 self._stop_navigation('manual_drive')
-                self._stop_search('Pilotage manuel')
-                self._stop_companion('Pilotage manuel')
+                self._stop_search(_('Manual driving'))
+                self._stop_companion(_('Manual driving'))
                 self.companion_resume_after = time.monotonic() + 2.0
                 self.autonomy = False
                 retreat = left <= 0 and right <= 0 and left + right < 0
                 if self.manual_edge and retreat:
                     self.manual_edge = False
                 elif self.manual_edge and (left or right):
-                    raise RobotError('Vide devant : recule d’abord.')
+                    raise RobotError(_('Drop ahead: reverse first.'))
                 self._require_motion(self.motion.wheels('interface', c, left, right, expiry_wheels_only=False))
                 self.drive_deadline = time.monotonic() + 0.6
             elif action == 'drive_off_charger':
@@ -8995,43 +9010,43 @@ class RobotSession:
                 self._start_fw_dock(c, data)
             elif action == 'cube_play':
                 if self.enrolling:
-                    raise RobotError('Cozmo apprend un visage : attends un instant.')
+                    raise RobotError(_('Cozmo is learning a face: wait a moment.'))
                 reason = self._start_cube_play(c, time.monotonic(), game=data.get('game'))
                 if reason is not None:
                     raise RobotError(reason)
             elif action == 'put_down_cube':
-                self._stop_companion('Dépose du cube')
+                self._stop_companion(_('Putting the cube down'))
                 self._start_put_down(c)
             elif action == 'stop':
-                self._stop_fw_dock('arrêt demandé')
-                self._stop_game('Arrêt demandé.')
-                self._stop_search('Arrêt demandé')
-                self._stop_companion('Arrêt demandé', keep_wanted=False, restore_hand_lift=False)
+                self._stop_fw_dock(_('stop requested'))
+                self._stop_game(_('Stop requested.'))
+                self._stop_search(_('Stop requested'))
+                self._stop_companion(_('Stop requested'), keep_wanted=False, restore_hand_lift=False)
                 self.companion_busy_until = self.companion_resume_after = 0.0
                 self.autonomy = False
                 self.drive_deadline = 0
                 if not early_stop_confirmed or not stop_confirmed:
-                    raise RobotError('Arrêt des moteurs non confirmé.')
+                    raise RobotError(_('Motor stop not confirmed.'))
             elif action == 'head':
-                self._stop_search('Pilotage manuel')
-                self._stop_companion('Pilotage manuel')
+                self._stop_search(_('Manual driving'))
+                self._stop_companion(_('Manual driving'))
                 self.companion_resume_after = time.monotonic() + 2.0
                 self.autonomy = False
                 self._require_motion(self.motion.head('interface', c, math.radians(self._number(data, 'degrees', -25, 44))))
             elif action == 'lift':
-                self._stop_search('Pilotage manuel')
-                self._stop_companion('Pilotage manuel')
+                self._stop_search(_('Manual driving'))
+                self._stop_companion(_('Manual driving'))
                 self.companion_resume_after = time.monotonic() + 2.0
                 self._require_motion(self.motion.lift('interface', c, self._number(data, 'mm', 32, 92)))
             elif action == 'camera':
                 if type(data.get('enabled')) is not bool:
-                    raise ValueError('Valeur caméra invalide.')
+                    raise ValueError(_('Invalid camera value.'))
                 if _user:
                     self._companion_control_preference(action, data['enabled'])
                 self._set_camera(c, data['enabled'] and self.lifecycle != 'asleep')
                 if not data['enabled']:
-                    self._stop_search('Caméra désactivée')
-                    self._stop_companion('Caméra désactivée')
+                    self._stop_search(_('Camera turned off'))
+                    self._stop_companion(_('Camera turned off'))
                     self.autonomy = False
                     if self.vision:
                         self.vision.closed.set()
@@ -9040,7 +9055,7 @@ class RobotSession:
                     self.image = None
             elif action == 'vision':
                 if type(data.get('enabled')) is not bool:
-                    raise ValueError('Valeur vision invalide.')
+                    raise ValueError(_('Invalid vision value.'))
                 if _user:
                     self._companion_control_preference(action, data['enabled'])
                 if data['enabled'] and self.vision is None:
@@ -9049,8 +9064,8 @@ class RobotSession:
                     if 'camera' not in self.companion_disabled_controls:
                         self._set_camera(c, True)
                 elif not data['enabled']:
-                    self._stop_search('Détection désactivée')
-                    self._stop_companion('Détection désactivée')
+                    self._stop_search(_('Detection turned off'))
+                    self._stop_companion(_('Detection turned off'))
                     self.autonomy = False
                     if self.vision:
                         self.vision.closed.set()
@@ -9058,28 +9073,28 @@ class RobotSession:
                     self.faces = []
             elif action == 'autonomy':
                 if type(data.get('enabled')) is not bool or (data['enabled'] and not self.vision):
-                    raise ValueError('Activer la détection de visage avant le suivi.')
+                    raise ValueError(_('Turn on face detection before following.'))
                 if _user:
                     self._companion_control_preference(action, data['enabled'])
                 self.autonomy = data['enabled']
                 if not self.autonomy:
-                    self._stop_search('Suivi désactivé')
-                    self._stop_companion('Suivi désactivé')
+                    self._stop_search(_('Following turned off'))
+                    self._stop_companion(_('Following turned off'))
                 else:
                     self.search_reason = None
             elif action == 'search':
                 if type(data.get('enabled')) is not bool:
-                    raise ValueError('Valeur de recherche invalide.')
+                    raise ValueError(_('Invalid search value.'))
                 if data['enabled']:
                     now = time.monotonic()
                     if self.enrolling:
-                        raise RobotError('Cozmo apprend un visage : attends un instant.')
+                        raise RobotError(_('Cozmo is learning a face: wait a moment.'))
                     if not self.autonomy or not self.vision or not self.camera_enabled:
-                        raise RobotError('Activez le suivi et la caméra avant la recherche.')
+                        raise RobotError(_('Turn on following and the camera before searching.'))
                     if not self.face_time or now - self.face_time > 2:
-                        raise RobotError('Attendez une image de la caméra avant la recherche.')
+                        raise RobotError(_('Wait for a camera image before searching.'))
                     if c.robot_status & self.SEARCH_UNSAFE_FLAGS:
-                        raise RobotError('Placez le robot au sol, hors du chargeur et loin des bords.')
+                        raise RobotError(_('Put the robot on the floor, off the charger and away from edges.'))
                     self.motion.halt(c)
                     self.drive_deadline = 0
                     self.search_wheels_active = False
@@ -9093,14 +9108,14 @@ class RobotSession:
                 else:
                     if _user:
                         self._companion_control_preference(action, False)
-                    self._stop_search('Recherche arrêtée')
-                    self._stop_companion('Recherche arrêtée')
+                    self._stop_search(_('Search stopped'))
+                    self._stop_companion(_('Search stopped'))
                 if data['enabled'] and _user:
                     self._companion_control_preference(action, True)
             elif action == 'companion':
                 # Legacy activation clients remain accepted; companion mode is automatic.
                 if type(data.get('enabled')) is not bool:
-                    raise ValueError('Valeur du mode compagnon invalide.')
+                    raise ValueError(_('Invalid companion mode value.'))
                 if data['enabled']:
                     self.companion_wanted = True
                     if self.lifecycle == 'asleep':
@@ -9109,26 +9124,26 @@ class RobotSession:
                         self._companion_resume_tick(time.monotonic())
             elif action == 'companion_settings':
                 if set(data) - {'wheels', 'explore', 'battery_low', 'battery_critical', 'vocalisations'} or not data:
-                    raise ValueError('Réglage du compagnon inconnu.')
+                    raise ValueError(_('Unknown companion setting.'))
                 low = self._number(data, 'battery_low', 3.3, 4.5) if 'battery_low' in data else self.brain.battery_low
                 critical = (self._number(data, 'battery_critical', 3.3, 4.5) if 'battery_critical' in data
                             else self.brain.battery_critical)
                 if critical > low:
-                    raise ValueError('Le seuil critique doit être inférieur ou égal au seuil bas.')
+                    raise ValueError(_('The critical threshold must be lower than or equal to the low threshold.'))
                 if 'vocalisations' in data:
                     self._command('voice_settings', {'vocalisations': data['vocalisations']}, _user=False)
                 self.brain.battery_low, self.brain.battery_critical = float(low), float(critical)
                 # Obsolete movement preferences are accepted and ignored for old clients.
                 for key in ('wheels', 'explore'):
                     if key in data and type(data[key]) is not bool:
-                        raise ValueError('Réglage de déplacement invalide.')
+                        raise ValueError(_('Invalid movement setting.'))
             elif action == 'enroll_face':
                 if not self.vision:
-                    raise ValueError('Activez la détection de visage.')
+                    raise ValueError(_('Turn on face detection.'))
                 from .face_registry import FaceRegistry
                 FaceRegistry.check_name(data.get('name'))
                 if self.enrolling:
-                    raise RobotError('Cozmo apprend déjà un visage : attends un instant.')
+                    raise RobotError(_('Cozmo is already learning a face: wait a moment.'))
                 enrolling = (self.vision, self.connection_generation, self.face_registry_generation,
                              *self._start_study(c, time.monotonic()))
                 self.enrolling = True
@@ -9150,7 +9165,7 @@ class RobotSession:
                 self.people_seen.clear()
                 if self.presence is not None:
                     self.presence['familiar'] = {}
-                # Deleting the faces deletes what the memory knows of these people (docs/specs/memoire.md).
+                # Deleting the faces deletes what the memory knows of these people (docs/specs/memory.md).
                 if self.memoire.is_open:
                     try:
                         self.memoire.erase('personnes', wait=False)
@@ -9167,36 +9182,36 @@ class RobotSession:
             elif action == 'volume':
                 percent = data.get('percent')
                 if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
-                    raise ValueError('Le volume doit être un entier entre 0 et 100.')
+                    raise ValueError(_('The volume must be a whole number between 0 and 100.'))
                 c.set_volume((percent * 65535 + 50) // 100)
                 self.volume_percent = percent
             elif action == 'voice_variant':
                 variant = data.get('voice')
                 self.media.speech.parse(variant)            # ValueError : voix inconnue
                 if not self.media.voice_usable(variant):
-                    raise ValueError('Cette voix n’est pas installée : télécharge-la dans les réglages.')
+                    raise ValueError(_('This voice is not installed: download it in Settings.'))
                 self.voice_variant = variant
                 from .voice import save_choice
                 save_choice(variant)
             elif action == 'cubes_diagnostic':
                 if not _user:
-                    raise RobotError('Le diagnostic des trois cubes doit être demandé explicitement.')
+                    raise RobotError(_('The three-cube check must be requested explicitly.'))
                 self._start_cubes_diagnostic(time.monotonic())
             elif action == 'cube_connect':
                 now = time.monotonic()
                 self._cube_connection_tick(now)
                 if self.cubes_multi_diagnostic:
-                    raise RobotError('Diagnostic des trois cubes en cours : attendez ou arrêtez.')
+                    raise RobotError(_('Three-cube check running: wait or stop.'))
                 factory_id = data.get('factory_id')
                 if isinstance(factory_id, bool) or not isinstance(factory_id, int):
-                    raise ValueError('Identifiant de cube invalide.')
+                    raise ValueError(_('Invalid cube identifier.'))
                 obj = self.objects.get(factory_id)
                 if not obj or obj.get('type_value') not in (1, 2, 3) or time.monotonic() - obj['seen_at'] > 30:
-                    raise RobotError('Cube non disponible.')
+                    raise RobotError(_('Cube not available.'))
                 if any(cube['factory_id'] == factory_id for cube in self.cube_connections.values()):
-                    raise RobotError('Cube déjà connecté.')
+                    raise RobotError(_('Cube already connected.'))
                 if any(slot not in self.cube_slots.connected for slot in self.cube_slots.reserved):
-                    raise RobotError('Connexion d’un cube déjà en cours : attendez sa confirmation.')
+                    raise RobotError(_('A cube connection is already in progress: wait for its confirmation.'))
                 if self.cube_connections and not self.cubes_multi_confirmed:
                     # Preserve the manual single-cube switch, waiting for disconnect
                     # reports before allocating a slot to the new physical identity.
@@ -9205,19 +9220,19 @@ class RobotSession:
                         free_slot(c, slot)
                 else:
                     self._request_cube_connection(c, factory_id, obj['type_value'], preferred_slot=1, now=now)
-                self._event('Connexion à un cube demandée')
+                self._event(_('Connection to a cube requested'))
             elif action == 'program_start':
                 cube = None
                 # Legacy API callers may still bind an unnumbered program to a slot.
                 legacy_cube = data.get('object_id')
                 if plan.cube_required and legacy_cube is not None and plan.cube_numbers == {None}:
                     if type(legacy_cube) is not int or legacy_cube not in self.cube_connections:
-                        raise RobotError('Cube indisponible. Secoue-le, puis relance la séquence.')
+                        raise RobotError(_('Cube unavailable. Shake it, then run the sequence again.'))
                     cube = (legacy_cube, self.cube_connections[legacy_cube]['factory_id'])
                 now = time.monotonic()
                 search_face = plan.uses('search_face')
                 if plan.uses('speech') and not self.media.speech_available():
-                    raise RobotError('Installe eSpeak NG ou une voix Piper (Réglages, onglet Voix) pour les séquences qui font parler Cozmo.')
+                    raise RobotError(_('Install eSpeak NG or a Piper voice (Settings, Voice tab) for sequences that make Cozmo speak.'))
                 problem = self._program_problem(now, plan, cube, camera_start=search_face, check_cube=bool(cube))
                 if problem:
                     raise RobotError(problem)
@@ -9227,8 +9242,8 @@ class RobotSession:
                         self.vision = FaceVision(self._on_detection)
                     if not self.camera_enabled:
                         self._set_camera(c, True)
-                self._stop_search('Séquence programmée')
-                self._stop_companion('Séquence programmée')
+                self._stop_search(_('Programmed sequence'))
+                self._stop_companion(_('Programmed sequence'))
                 self.autonomy = False
                 c.cancel_anim()
                 self.motion.halt(c)
@@ -9238,7 +9253,7 @@ class RobotSession:
                     self.cube_connect_pending = None
                     self._release_cube_reservations()
                     self.program.preparation = {'deadline': now + self.GAME_PREPARATION_S, 'lights': []}
-                self._event('Séquence démarrée : ' + plan.name)
+                self._event(_('Sequence started: {name}', name=plan.name))
                 self._program_tick(time.monotonic())
                 if self.program.state == 'failed':
                     raise RobotError(self.program.reason)
@@ -9253,12 +9268,12 @@ class RobotSession:
                     return
                 ident = data.get('object_id')
                 if isinstance(ident, bool) or not isinstance(ident, int):
-                    raise ValueError('Choisissez un cube connecté.')
+                    raise ValueError(_('Choose a connected cube.'))
                 requested = data.get('level', 'auto')
                 automatic = requested == 'auto'
                 level = self.progress.snapshot()['level'] if automatic else requested
                 if type(level) is not int or not 0 <= level <= 3:
-                    raise ValueError('Choisissez une difficulté de 0 à 3 ou automatique.')
+                    raise ValueError(_('Choose a difficulty level from 0 to 3, or automatic.'))
                 now = time.monotonic()
                 problem = self._game_problem(now, object_id=ident)
                 if problem:
@@ -9267,8 +9282,8 @@ class RobotSession:
                 self.game_shared = bool(self.game_people or self._face_in_view(now))
                 self.game_had_input = False
                 self._save_game_light(ident)
-                self._stop_search('Partie Feu vert')
-                self._stop_companion('Partie Feu vert')
+                self._stop_search(_('Green Light game'))
+                self._stop_companion(_('Green Light game'))
                 self.autonomy = False
                 self.drive_deadline = 0
                 c.cancel_anim()
@@ -9282,16 +9297,16 @@ class RobotSession:
                 self._apply_game_light()
                 if not self.game.active:
                     raise RobotError(self.game.reason)
-                self._event('Feu vert : partie démarrée')
+                self._event(_('Green Light: game started'))
             elif action in ('cube_lights', 'cube_color'):
                 object_id = data.get('object_id')
                 if isinstance(object_id, bool) or not isinstance(object_id, int) or object_id not in self.cube_connections:
-                    raise RobotError('Cube non connecté.')
+                    raise RobotError(_('Cube not connected.'))
                 if self.cube_play is not None and object_id == self._target_cube_id():
-                    raise RobotError('Ce cube est utilisé par le jeu du compagnon : arrêtez-le avant de changer sa couleur.')
+                    raise RobotError(_("This cube is used by the companion's game: stop it before changing its colour."))
                 from .cube_lights import COLORS
                 if not isinstance(data.get('color'), str) or data['color'] not in COLORS:
-                    raise ValueError('Couleur inconnue.')
+                    raise ValueError(_('Unknown colour.'))
                 self._cube_light(object_id, data['color'])
                 name = self._cube_name(self.cube_connections[object_id]['type'])
                 if name:
@@ -9304,11 +9319,11 @@ class RobotSession:
             elif action == 'cube_blink':
                 object_id = data.get('object_id')
                 if isinstance(object_id, bool) or not isinstance(object_id, int) or object_id not in self.cube_connections:
-                    raise RobotError('Cube non connecté.')
+                    raise RobotError(_('Cube not connected.'))
                 self._cube_blink(object_id, time.monotonic())
             elif action == 'animation':
-                self._stop_search('Animation lancée')
-                self._stop_companion('Mode compagnon interrompu par une animation')
+                self._stop_search(_('Animation started'))
+                self._stop_companion(_('Companion mode interrupted by an animation'))
                 self.autonomy = False
                 self.motion.halt(c)
                 self.drive_deadline = 0
@@ -9321,10 +9336,10 @@ class RobotSession:
                          'blue': lights.blue_light, 'white': lights.white_light,
                          'off': lights.off_light}.get(data.get('color'))
                 if light is None:
-                    raise ValueError('Couleur inconnue.')
+                    raise ValueError(_('Unknown colour.'))
                 c.set_all_backpack_lights(light)
             else:
-                raise ValueError('Commande inconnue.')
+                raise ValueError(_('Unknown command.'))
         if enrolling is not None:
             try:
                 self._finish_enrollment(data['name'].strip(), *enrolling)
@@ -9342,7 +9357,7 @@ class RobotSession:
     ENROLL_SAMPLE_TIMEOUT = 4.0         # how long each sample waits for a face in view
     ENROLL_STUDY = 3.5
     ENROLL_NUDGE = 3.0
-    ENROLL_INCOMPLETE = 'Je n’ai pas bien vu ton visage : regarde-moi bien en face et recommence.'
+    ENROLL_INCOMPLETE = N_('I did not see your face well: look straight at me and start again.')
 
     def _start_study(self, c, now):
         """Hold the framing; in companion mode, Cozmo also looks attentively while it learns the face:
@@ -9350,8 +9365,8 @@ class RobotSession:
         staged = self.brain.enabled and self.lifecycle == 'awake'
         head = getattr(getattr(c, 'head_angle', None), 'radians', None)
         lowered_from = self.cube_glance_from if now < self.cube_glance_until else None
-        self._halt_companion_motion('Apprentissage d’un visage')
-        self._stop_fw_dock('apprentissage d’un visage')
+        self._halt_companion_motion(_('Learning a face'))
+        self._stop_fw_dock(_('learning a face'))
         self.cube_glance_until = 0.0
         if staged:
             self.brain_generation += 1          # drops a reaction still being prepared
@@ -9391,7 +9406,7 @@ class RobotSession:
         """Under the robot lock: the request may only write to the vision and connection it started on."""
         if (self.vision is not vision or self.connection_generation != connection_generation
                 or self.face_registry_generation != face_generation or self.phase != 'connected'):
-            raise RobotError('Apprentissage du visage annulé : les visages ou la connexion ont changé.')
+            raise RobotError(_('Face learning cancelled: the faces or the connection changed.'))
 
     def _study_samples(self, latest, vision, connection_generation, face_generation, staged, generation, origin):
         """Up to ENROLL_SAMPLES distinct images of a detected face, each waited for a bounded time."""
@@ -9435,8 +9450,8 @@ class RobotSession:
                     self._check_enrollment(vision, connection_generation, face_generation)
                     if staged and self._still_studying(generation):
                         self.brain.study_failed()
-                    self._event('Visage non appris : ' + name)
-                raise ValueError(self.ENROLL_INCOMPLETE)
+                    self._event(_('Face not learned: {name}', name=name))
+                raise ValueError(i18n._(self.ENROLL_INCOMPLETE))
         # Let the study end before the joy (bounded: the study clip sets how long Cozmo is busy).
         end = started + self.ENROLL_STUDY + 1.0
         while staged and time.monotonic() < min(self.companion_busy_until, end):
@@ -9459,28 +9474,28 @@ class RobotSession:
             if person and self.memoire.is_open:
                 try:
                     self.memoire.record('personne_connue', subject=person)
-                    self.memoire.add_milestone('personne', 'Fait connaissance avec ' + name, subject=person)
+                    self.memoire.add_milestone('personne', _('Got acquainted with {name}', name=name), subject=person)
                 except (MemoryClosed, ValueError):
                     pass
             now = time.monotonic()
             if crops:
                 self.people_seen[name] = now
-            self._event('Visage appris : ' + name)
+            self._event(_('Face learned: {name}', name=name))
             if staged and self._still_studying(generation):
                 self.brain.acquainted(now, name)
                 self._companion_react('acquainted', self.client, now, {'nom': name})
 
     def select_voice(self, variant):
-        """Choisit la voix de synthèse (utilisable sans robot connecté) et la mémorise."""
+        """Choose the speech synthesis voice (usable without a connected robot) and remember it."""
         self.media.speech.parse(variant)                    # ValueError : voix inconnue
         if not self.media.voice_usable(variant):
-            raise ValueError('Cette voix n’est pas installée : télécharge-la dans les réglages.')
+            raise ValueError(_('This voice is not installed: download it in Settings.'))
         self.voice_variant = variant
         from .voice import save_choice
         save_choice(variant)
 
     def delete_voice(self, ident):
-        """Supprime une voix Piper téléchargée ; si c'était la voix en cours, retour à eSpeak NG."""
+        """Delete a downloaded Piper voice; if it was the current voice, go back to eSpeak NG."""
         self.media.speech.remove(ident)
         if not self.media.voice_usable(self.voice_variant):
             from .voice import save_choice
@@ -9491,7 +9506,7 @@ class RobotSession:
     def _number(data, name, low, high):
         value = data.get(name)
         if isinstance(value, bool) or not isinstance(value, (float, int)) or not low <= value <= high or not math.isfinite(value):
-            raise ValueError(f'{name} doit être compris entre {low} et {high}.')
+            raise ValueError(_('{name} must be between {low} and {high}.', name=name, low=low, high=high))
         return value
 
     def _drive_deadline_tick(self, now):
@@ -9517,13 +9532,13 @@ class RobotSession:
                         and not self.loss_handled):
                     self.loss_handled = True
                     self.autonomy = False
-                    self._stop_companion('Télémétrie perdue', keep_wanted=True)
+                    self._stop_companion(_('Telemetry lost'), keep_wanted=True)
                     self.explore = None
                     if self.lifecycle != 'awake':
-                        self._cancel_lifecycle('Transition interrompue : télémétrie perdue')
+                        self._cancel_lifecycle(_('Transition interrupted: telemetry lost'))
                     self.searching = False
                     self.search_wheels_active = False
-                    self.search_reason = 'Télémétrie perdue'
+                    self.search_reason = _('Telemetry lost')
                     try:
                         self.client.cancel_anim()
                         self.motion.halt(self.client)
@@ -9577,20 +9592,20 @@ class RobotSession:
                     self.companion_healthy_since = None
                     retry = min(60.0, 2.0 ** self.companion_errors)
                     self.companion_resume_after = max(self.companion_resume_after, time.monotonic() + retry)
-                    self._event(f'Erreur du compagnon ; nouvel essai dans {retry:.0f} secondes', level=Level.WARN)
-                    self._finish_charger_exit('failed', 'Erreur interne')
-                    self._finish_docking('failed', 'Erreur interne')
-                    self._finish_charger_search('failed', 'Erreur interne')
+                    self._event(_('Companion error; trying again in {seconds} seconds', seconds='{:.0f}'.format(retry)), level=Level.WARN)
+                    self._finish_charger_exit('failed', _('Internal error'))
+                    self._finish_docking('failed', _('Internal error'))
+                    self._finish_charger_search('failed', _('Internal error'))
                     self._stop_navigation('navigation_update_failed', failed=True)
-                    self._stop_program('Erreur pendant la séquence.', failed=True)
-                    self._stop_game('Erreur pendant la partie.')
-                    self._stop_companion('Erreur du mode compagnon')
+                    self._stop_program(_('Error during the sequence.'), failed=True)
+                    self._stop_game(_('Error during the game.'))
+                    self._stop_companion(_('Companion mode error'))
                     self.explore = None
                     self.cube_play = None
                     self.cube_search = None
                     self.searching = False
                     self.search_wheels_active = False
-                    self.search_reason = 'Erreur pendant la recherche'
+                    self.search_reason = _('Error during the search')
                     if self.client:
                         try:
                             self.motion.halt(self.client)
@@ -9617,12 +9632,12 @@ class RobotSession:
             c = self.client
             self.cube_connect_pending = None
             self._stop_navigation('disconnected')
-            self._stop_program('Déconnexion demandée.')
-            self._stop_game('Déconnexion demandée.')
-            self._finish_cubes_diagnostic('Diagnostic interrompu : déconnexion demandée.')
-            self._finish_charger_exit('stopped', 'Déconnexion demandée')
-            self._finish_docking('stopped', 'Déconnexion demandée')
-            self._finish_charger_search('stopped', 'Déconnexion demandée')
+            self._stop_program(_('Disconnection requested.'))
+            self._stop_game(_('Disconnection requested.'))
+            self._finish_cubes_diagnostic(_('Check interrupted: disconnection requested.'))
+            self._finish_charger_exit('stopped', _('Disconnection requested'))
+            self._finish_docking('stopped', _('Disconnection requested'))
+            self._finish_charger_search('stopped', _('Disconnection requested'))
             if self.phase == 'disconnecting':
                 return
             can_animate = (c is not None and self.phase == 'connected'
@@ -9632,8 +9647,8 @@ class RobotSession:
                            and self.state_at is not None
                            and time.monotonic() - self.state_at < self.TELEMETRY_TIMEOUT)
             if can_animate and self.lifecycle != 'asleep':
-                self._stop_search('Déconnexion demandée')
-                self._stop_companion('Robot en cours de déconnexion')
+                self._stop_search(_('Disconnection requested'))
+                self._stop_companion(_('Robot disconnecting'))
                 self.autonomy = False
                 self.drive_deadline = 0
                 self.phase = 'disconnecting'
@@ -9670,9 +9685,9 @@ class RobotSession:
             # Discard outcomes before finishing controllers; teardown must never start a reaction worker.
             self.pending_home = None
             self.intentions.clear()
-            self._finish_charger_exit('failed', 'Robot déconnecté')
-            self._finish_docking('failed', 'Robot déconnecté')
-            self._finish_charger_search('failed', 'Robot déconnecté')
+            self._finish_charger_exit('failed', _('Robot disconnected'))
+            self._finish_docking('failed', _('Robot disconnected'))
+            self._finish_charger_search('failed', _('Robot disconnected'))
             # A Wi-Fi drop restarts the robot's odometry on reconnection: keep the charger as
             # an offset from where the robot stood, to re-anchor it if the link comes back soon.
             home, pose = self._valid_home(), self._navigation_pose()
@@ -9685,8 +9700,8 @@ class RobotSession:
                 self._save_carried_home()
             self.charger_home = None
             self._stop_navigation('disconnected')
-            self._stop_program('Robot déconnecté.')
-            self._stop_game('Robot déconnecté.')
+            self._stop_program(_('Robot disconnected.'))
+            self._stop_game(_('Robot disconnected.'))
             self.lifecycle_generation += 1
             self.connection_generation += 1
             self.connection_ip = None
@@ -9712,7 +9727,7 @@ class RobotSession:
             self.camera_frames.clear()
             self.volume_percent = None
             self.autonomy = False
-            self._stop_companion('Robot déconnecté', keep_wanted=True)
+            self._stop_companion(_('Robot disconnected'), keep_wanted=True)
             self._forget_hand_people()
             self.searching = False
             self.search_wheels_active = False
@@ -9721,13 +9736,13 @@ class RobotSession:
                 self.vision = None
             self.faces = []
             self.objects.clear()
-            self._cancel_game_preparation('Cozmo est déconnecté. Reconnecte-le pour jouer.')
-            self._finish_cubes_diagnostic('Diagnostic interrompu : robot déconnecté.')
+            self._cancel_game_preparation(_('Cozmo is disconnected. Reconnect him to play.'))
+            self._finish_cubes_diagnostic(_('Check interrupted: robot disconnected.'))
             self.cube_connections.clear()
             self.cube_slots = SlotAllocator()
             self.cube_connect_pending = None
             self.cubes_multi_confirmed = False
-            self.cubes_multi_result = 'Diagnostic des trois cubes à refaire après reconnexion.'
+            self.cubes_multi_result = _('Three-cube check to run again after reconnecting.')
             self.cubes_multi_reports.clear()
             self.cube_reported_slots.clear()
             self.game_cubes.clear()

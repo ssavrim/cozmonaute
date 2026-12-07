@@ -31,7 +31,7 @@
         : ['rea:bonjour', 'rea:reveil', 'rea:sommeil'];
       list = preferred.map(id => list.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item));
       // Only select entries that actually exist in this installation's catalogue.
-      const friendly = items().filter(item => /bonjour|joyeux|joie|curieux|timide|réveil|sommeil/i.test(item.name));
+      const friendly = items().filter(item => /hello|happy|joy|curious|shy|wake|sleep|bonjour|joyeux|joie|curieux|timide|réveil|sommeil/i.test(item.name));
       list = [...list, ...friendly.filter(item => !list.some(known => known.id === item.id))].slice(0, 8);
       if (!list.length) list = items().slice(0, 8);
     } else if (state.group === '__recent') {
@@ -49,7 +49,7 @@
     return list;
   }
   function seconds(ms: number | null | undefined) {
-    return ms == null ? '' : (ms / 1000).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' s';
+    return ms == null ? '' : (ms / 1000).toLocaleString(uiLanguage, {maximumFractionDigits: 1}) + ' s';
   }
   function badge(text: string, kind?: string) {
     const span = document.createElement('span');
@@ -62,7 +62,7 @@
     box.replaceChildren();
     const counts = new Map<string, number>();
     for (const item of items()) counts.set(item.group, (counts.get(item.group) || 0) + 1);
-    const chips: [string, string, number | null][] = [['', 'Tout', items().length], ['__recent', 'Récents', null], ...[...counts].map(([g, n]): [string, string, number] => [g, g, n])];
+    const chips: [string, string, number | null][] = [['', t("All"), items().length], ['__recent', t("Recent"), null], ...[...counts].map(([g, n]): [string, string, number] => [g, g, n])];
     for (const [value, label, count] of chips) {
       const chip = document.createElement('button');
       chip.type = 'button';
@@ -87,9 +87,9 @@
     meta.className = 'media-meta';
     if (state.tab === 'animations') {
       if (item.duration_ms != null) meta.append(document.createTextNode(seconds(item.duration_ms)));
-      if (item.sound) meta.append(badge('son', 'badge-info'));
-      if (item.moves_head) meta.append(badge('tête et bras'));
-      if (item.motion) meta.append(badge(byId<HTMLInputElement>('media-motion').checked ? 'roues' : 'roues coupées', byId<HTMLInputElement>('media-motion').checked ? 'badge-warning' : 'badge-ghost'));
+      if (item.sound) meta.append(badge(t("sound"), 'badge-info'));
+      if (item.moves_head) meta.append(badge(t("head and arm")));
+      if (item.motion) meta.append(badge(byId<HTMLInputElement>('media-motion').checked ? t("wheels") : t("wheels off"), byId<HTMLInputElement>('media-motion').checked ? 'badge-warning' : 'badge-ghost'));
     } else {
       meta.append(document.createTextNode(item.group));
     }
@@ -112,16 +112,16 @@
     byId('media-motion-field').hidden = state.tab !== 'animations';
     const favorites = state.group === '__favorites' && !state.query.trim();
     byId('media-groups').hidden = favorites;
-    byId('media-all').textContent = favorites ? 'Tout voir' : 'Favoris';
-    byId('media-list-title').textContent = favorites ? 'Favoris' : state.query.trim() ? 'Résultats' : 'Toutes les expressions et sons';
+    i18nText(byId('media-all'), () => favorites ? t("See all") : t("Favorites"));
+    i18nText(byId('media-list-title'), () => favorites ? t("Favorites") : state.query.trim() ? t("Results") : t("All expressions and sounds"));
     renderGroups();
     const list = filtered();
     const grid = byId('media-list');
     grid.replaceChildren(...list.slice(0, state.shown).map(card));
     byId('media-more').hidden = list.length <= state.shown;
-    byId('media-count').textContent = list.length
-      ? `${list.length} ${state.tab === 'animations' ? 'animation' : 'son'}${list.length > 1 ? 's' : ''}`
-      : (items().length ? 'Aucun résultat.' : 'Aucun élément disponible.');
+    i18nText(byId('media-count'), () => list.length
+      ? state.tab === 'animations' ? (list.length === 1 ? t('1 animation') : t('{count} animations', {count:list.length})) : (list.length === 1 ? t('1 sound') : t('{count} sounds', {count:list.length}))
+      : (items().length ? t("No results.") : t("No items available.")));
   }
   async function playItem(item: MediaItem) {
     if (!state.enabled) return;
@@ -129,13 +129,13 @@
     const path = state.tab === 'animations' ? '/api/command/animation' : '/api/command/voice';
     const body = state.tab === 'animations' ? {name: item.id, motion} : {id: item.id};
     state.playing = item.id;
-    byId('media-status').textContent = 'Lecture : ' + item.name;
+    i18nText(byId('media-status'), () => t('Playing: {name}', {name:item.name}));
     render();
     try {
       await window.consolePost(path, body);
       remember(state.tab, item.id);
     } catch (err) {
-      byId('media-status').textContent = 'Échec : ' + (err as Error).message;
+      i18nText(byId('media-status'), () => t('Failed: {error}', {error:(err as Error).message}));
     } finally {
       const duration = state.tab === 'animations' ? (item.duration_ms || 1500) : 2500;
       setTimeout(() => { if (state.playing === item.id) { state.playing = null; render(); } }, Math.min(duration, 8000));
@@ -167,6 +167,7 @@
   byId('media-all').onclick = () => {state.group = state.group === '__favorites' ? '' : '__favorites'; state.query = ''; byId<HTMLInputElement>('media-search').value = ''; state.shown = PAGE; render();};
   byId('media-more').onclick = () => { state.shown += PAGE; render(); };
   byId('media-motion').onchange = render;
+  onLanguageChange(render);
   window.mediaBrowser = {load, setEnabled};
   if (window.mediaCatalog) load(window.mediaCatalog);
 })();

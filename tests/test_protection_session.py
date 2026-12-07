@@ -659,7 +659,7 @@ class ProtectionSessionTests(unittest.TestCase):
 
     def test_stop_send_failure_is_reported_to_command_caller(self):
         self.c.stop_all_motors = Mock(side_effect=OSError('fixture'))
-        with self.assertRaisesRegex(RobotError, 'non confirmé'):
+        with self.assertRaisesRegex(RobotError, 'not confirmed'):
             self.s.command('stop', {})
         self.assertTrue(self.s.motion.stop_latched)
         self.assertTrue(any(e['stopped_by'] == 'stop_not_confirmed' for e in self.s.motion.history))

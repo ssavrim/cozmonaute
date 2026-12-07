@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:sommeil",
-  "label": "Signal · Sommeil",
+  "label": "Signal · Sleep",
   "kind": "sound",
   "frequencies": [
     660,

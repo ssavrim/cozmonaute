@@ -407,7 +407,7 @@ class HandSessionTests(unittest.TestCase):
     def test_uncertain_sign_requires_confirmation_and_stop_never_restarts(self):
         rows = [dict(kind='sign', label='jeu', action='JOUER')]
         self.s._receive_sign(signes.SignResult(None, 'jeu', 'uncertain', .6, .1), rows, 100.)
-        self.assertEqual(self.s.mains_status['confirmation'], 'Tu as signé JEU ?')
+        self.assertEqual(self.s.mains_status['confirmation'], 'Did you sign JEU?')
         self.s._companion_react.assert_not_called()
         self.command('sign_confirm', yes=False)
         self.s._companion_react.assert_not_called()
@@ -453,7 +453,7 @@ class HandSessionTests(unittest.TestCase):
 
     def test_enrollment_consent_demonstrations_and_deletion(self):
         for action in ('gesture_enroll_start', 'gesture_enroll_sample', 'gesture_enroll_finish', 'sign_enroll_start', 'colour_learn'):
-            with self.assertRaisesRegex(ValueError, 'consentement'):
+            with self.assertRaisesRegex(ValueError, 'consent'):
                 self.command(action, name='ici')
         self.command('gesture_enroll_start', name='ici', action='viens', consent=True)
         for demo in range(3):
@@ -475,7 +475,7 @@ class HandSessionTests(unittest.TestCase):
                 self.inject((hand('v', at=at),), at)
                 at += .34
             self.command('sign_enroll_sample', name='bonjour', consent=True)
-        with self.assertRaisesRegex(ValueError, 'autovérification'):
+        with self.assertRaisesRegex(ValueError, 'self-check'):
             self.command('sign_enroll_finish', name='bonjour', consent=True)
         for i in range(3):
             self.inject((hand('v', at=at),), at)
@@ -511,7 +511,7 @@ class HandSessionTests(unittest.TestCase):
 
     def test_colour_names_are_validated_synchronously_and_normalised_for_deletion(self):
         for action in ('colour_learn', 'colour_delete'):
-            with self.subTest(action=action), self.assertRaisesRegex(ValueError, 'couleur.*invalide'):
+            with self.subTest(action=action), self.assertRaisesRegex(ValueError, 'Invalid color name'):
                 self.command(action, name='rouge123!', consent=True)
             self.assertIsNone(self.s.colour_pending)
             self.assertTrue(self.s.mains_status['disponible'])
@@ -528,7 +528,7 @@ class HandSessionTests(unittest.TestCase):
                 self.s.memoire.flush()
                 self.assertEqual(self.s.memoire.colour_vocabularies(), [])
 
-    def test_new_reactions_have_french_journal_labels(self):
+    def test_new_reactions_have_journal_labels(self):
         from cozmonaute.reactions import REACTIONS
         from cozmonaute.robot import SITUATION_LABELS
         for name in REACTIONS:
@@ -783,7 +783,7 @@ class HandSessionTests(unittest.TestCase):
         enrollment = self.s.hand_enrollment
         enrollment['buffer'] = [signes.SignFrame((hand('v', at=t),), (.4, .1, .6, .3), True, t)
                                 for t in (90., 91., 95.)]
-        with self.assertRaisesRegex(ValueError, 'Démonstration non exploitable'):
+        with self.assertRaisesRegex(ValueError, 'Demonstration unusable'):
             self.command('sign_enroll_sample', name='bonjour', consent=True)
         self.assertEqual(enrollment['samples'], [])
         self.assertEqual(enrollment['buffer'], [])
@@ -794,7 +794,7 @@ class HandSessionTests(unittest.TestCase):
         self.command('gesture_enroll_start', name='ici', consent=True)
         enrollment = self.s.hand_enrollment
         enrollment['buffer'] = [hand('v', score=.1)]
-        with self.assertRaisesRegex(ValueError, 'Démonstration non exploitable'):
+        with self.assertRaisesRegex(ValueError, 'Demonstration unusable'):
             self.command('gesture_enroll_sample', name='ici', consent=True)
         self.assertEqual(enrollment['samples'], [])
 
@@ -811,12 +811,12 @@ class HandSessionTests(unittest.TestCase):
 
     def test_delete_refuses_closed_memory_or_unknown_entry(self):
         for action in ('gesture_delete', 'sign_delete', 'colour_delete'):
-            with self.assertRaisesRegex(ValueError, 'Aucun'):
+            with self.assertRaisesRegex(ValueError, 'No matching'):
                 self.command(action, name='absent')
         self.enroll_gesture()
         self.s.memoire.close()
         for action in ('gesture_delete', 'sign_delete', 'colour_delete'):
-            with self.assertRaisesRegex(ValueError, 'mémoire'):
+            with self.assertRaisesRegex(ValueError, 'memory'):
                 self.command(action, name='ici')
         self.assertIn(('personne:Alice', 'gesture', 'ici'), self.s.hand_templates)
 
@@ -883,7 +883,7 @@ class HandBrainTests(unittest.TestCase):
             brain.step(Observation(100., True, battery_voltage=3.0, **fields))
             actions = brain.step(Observation(111., True, battery_voltage=3.0, **fields))
             self.assertFalse(any(action[0] in ('hand_move', 'hand_offer', 'sign_action', 'high_five') for action in actions))
-            self.assertIn('Batterie très basse', brain.reason)
+            self.assertIn('Very low battery', brain.reason)
 
     def test_disallowed_gesture_falls_through_like_neutral_input(self):
         import random
@@ -903,7 +903,7 @@ class HandSimulatorTests(unittest.TestCase):
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
                 probe.bind(('127.0.0.68', 41068))
         except OSError as exc:
-            raise unittest.SkipTest('UDP local indisponible : ' + str(exc))
+            raise unittest.SkipTest('Local UDP unavailable: ' + str(exc))
 
     def test_camera_worker_stop_reaches_wire_and_never_restarts(self):
         from cozmonaute.protocol_client import ProtocolClient

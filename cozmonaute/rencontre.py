@@ -12,6 +12,8 @@ not a password protocol: the short code authenticates an ephemeral DH transcript
 This experimental protocol requires security review before a public release.
 """
 
+from cozmonaute.i18n import N_
+from cozmonaute import i18n
 from dataclasses import dataclass, field, replace
 import hashlib
 import hmac
@@ -41,25 +43,25 @@ MEETING_COOLDOWN_S = 60.0
 FAMILIAR_MEETINGS = 3
 
 ERRORS = {
-    'off': 'Les rencontres réseau sont désactivées.',
-    'not_paired': 'Les deux instances ne sont pas appairées. Comparez les codes et confirmez des deux côtés.',
-    'unreachable': 'L’autre instance ne répond pas ; sa présence et sa vision du robot ne sont pas confirmées.',
-    'clock_skew': 'Message trop ancien ou horloges décalées : vérifiez l’heure des deux ordinateurs.',
-    'bad_signature': 'Signature incorrecte : message ignoré, identité de l’autre instance non confirmée.',
-    'replay': 'Message déjà reçu ou arrivé dans le désordre : ignoré.',
-    'size': 'Message réseau trop volumineux : ignoré.',
-    'rate': 'Trop de messages réseau : attendez avant de réessayer.',
-    'invalid': 'Message de rencontre invalide : ignoré.',
-    'pairing_expired': 'L’appairage a expiré. Recommencez et comparez les nouveaux codes.',
-    'code_mismatch': 'Les codes ne correspondent pas : abandonnez cet appairage.',
-    'interface': 'Choisissez une adresse IPv4 locale précise et un pair local ; aucune écoute sur toutes les interfaces.',
+    'off': N_('Network meetings are disabled.'),
+    'not_paired': N_('The two instances are not paired. Compare the codes and confirm on both sides.'),
+    'unreachable': N_('The other instance is not responding; its presence and view of the robot are unconfirmed.'),
+    'clock_skew': N_('Message too old or clocks out of sync: check the time on both computers.'),
+    'bad_signature': N_("Incorrect signature: message ignored, the other instance's identity is unconfirmed."),
+    'replay': N_('Message already received or out of order: ignored.'),
+    'size': N_('Network message too large: ignored.'),
+    'rate': N_('Too many network messages: wait before trying again.'),
+    'invalid': N_('Invalid meeting message: ignored.'),
+    'pairing_expired': N_('Pairing expired. Start again and compare the new codes.'),
+    'code_mismatch': N_('Codes do not match: cancel this pairing.'),
+    'interface': N_('Choose a specific local IPv4 address and local peer; listening on all interfaces is not allowed.'),
 }
 
 
 class ProtocolError(ValueError):
     def __init__(self, code: str):
         self.code = code
-        super().__init__(ERRORS[code])
+        super().__init__(i18n._(ERRORS[code]))
 
 
 def _require(condition: bool, code: str = 'invalid') -> None:

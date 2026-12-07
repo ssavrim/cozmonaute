@@ -180,7 +180,7 @@ class VoiceSessionTests(SessionFixture, unittest.TestCase):
             self.assertLessEqual(abs(head.angle_deg - 40), 4)
             for activity in ('game', 'program', 'navigation'):
                 with self.subTest(activity=activity), patch.object(self.s, activity, SimpleNamespace(active=True)):
-                    with self.assertRaisesRegex(RobotError, 'activité'):
+                    with self.assertRaisesRegex(RobotError, 'activity'):
                         self.s.command('creation_play', {'document': doc})
 
     def test_real_vision_queue_keeps_hand_detection_available(self):
@@ -377,7 +377,7 @@ class VoiceSessionTests(SessionFixture, unittest.TestCase):
                                     self.s.command(action, payload)
                                     self.assertEqual(gate.call_args.args[0], 'interface')
                                 else:
-                                    with self.assertRaisesRegex(RobotError, 'pose'):
+                                    with self.assertRaisesRegex(RobotError, 'posture'):
                                         self.s.command(action, payload)
                                     gate.assert_not_called()
 

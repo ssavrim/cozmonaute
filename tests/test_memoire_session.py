@@ -1,4 +1,4 @@
-"""What the session writes into the memory of the robot (docs/specs/memoire.md)."""
+"""What the session writes into the memory of the robot (docs/specs/memory.md)."""
 from pathlib import Path
 import stat
 import tempfile
@@ -112,7 +112,7 @@ class MemorySettingsTests(unittest.TestCase):
         view = self.session.memory_view()
         self.assertEqual([(m['type'], m['personne']) for m in view['souvenirs']],
                          [('visage_vu', 'Bob'), ('jeu_fini', None), ('visage_vu', 'Alice')])
-        self.assertEqual(view['souvenirs'][1]['libelle'], 'partie terminée')
+        self.assertEqual(view['souvenirs'][1]['libelle'], 'game finished')
         self.assertEqual(view['personnes'], [{'sujet': 'personne:Alice', 'nom': 'Alice'},
                                              {'sujet': 'personne:Bob', 'nom': 'Bob'}])
 

@@ -5,6 +5,7 @@ is provisional until measured on hardware; it is not a physical classifier.
 Stronger classified shakes shorten the expression delay, never drive the robot.
 """
 
+from cozmonaute.i18n import _
 from collections import deque
 import math
 
@@ -30,7 +31,7 @@ class ReveilleMoiGame(Game):
         self._sleep(now)
 
     def _sleep(self, now):
-        self.state, self.phrase = 'sleeping', 'Je fais semblant de dormir… Secoue Cozmo ou le cube !'
+        self.state, self.phrase = 'sleeping', _("I'm pretending to sleep… Shake Cozmo or the cube!")
         self.sleep_started = now
         self.deadline = now + SLEEP_SECONDS_BY_STAGE[self.stage]
         self._moves.clear()
@@ -78,7 +79,7 @@ class ReveilleMoiGame(Game):
 
     def _wake(self, now, strength):
         """Replace pending sleep/snore cues with the wake reaction."""
-        self.state, self.phrase = 'waking', 'Oh ! Je me réveille…'
+        self.state, self.phrase = 'waking', _("Oh! I'm waking up…")
         self.wake_at = now
         self.wake_seconds = round(now - self.sleep_started, 3)
         self.deadline = now + WAKE_DELAY_SECONDS / strength
@@ -95,14 +96,14 @@ class ReveilleMoiGame(Game):
                              'wake_seconds': self.wake_seconds if woke else None})
         self.score += int(woke)
         self.state = 'feedback'
-        self.phrase = 'Bien réveillé ! Bravo !' if woke else 'On fait une petite pause, puis on réessaie ?'
+        self.phrase = _('Wide awake! Well done!') if woke else _("Let's take a short break, then try again?")
         self.deadline = now + FEEDBACK_SECONDS
         self._actions = []
         if not woke:
             self._emit('reset_expression')
         self._emit('celebrate' if woke else 'encourage')
 
-    def cancel(self, reason='Partie arrêtée. À bientôt !'):
+    def cancel(self, reason=None):
         """Stop, then cancel snoring and restore the normal awake expression.
 
         reset_expression is cleanup only, without a wake reaction or motion.
@@ -121,7 +122,7 @@ class ReveilleMoiGame(Game):
             self._result(True, now)
         elif self.round == ROUNDS:
             self.state, self.deadline = 'finished', None
-            self.phrase = 'Merci pour ces réveils en douceur !'
+            self.phrase = _('Thanks for waking me gently!')
         else:
             self.round += 1
             self._sleep(now)

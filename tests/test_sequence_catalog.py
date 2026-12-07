@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from cozmonaute import sequences
+from cozmonaute import i18n, sequences
 from cozmonaute.sequence_catalog import SequenceCatalog
 
 
@@ -61,7 +61,7 @@ class SequenceCatalogTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.document = {
-            'version': 1, 'id': 'rea:fixture', 'label': 'Nouvelle séquence',
+            'version': 1, 'id': 'rea:fixture', 'label': 'New sequence',
             'kind': 'animation', 'face_renderer': 'procedural',
             'tracks': {'face': [{'at_ms': 0, 'params': {'lid': .5}}, {'at_ms': 400, 'params': {}}],
                        'head': [{'at_ms': 100, 'duration_ms': 200, 'angle_deg': 10}]}}
@@ -75,7 +75,7 @@ class SequenceCatalogTests(unittest.TestCase):
     def test_a_new_resource_supplies_its_label_and_choreography_without_a_python_script(self):
         from pycozmo import protocol_encoder as p
         catalog = self.load()
-        self.assertEqual(catalog.labels('animation'), {'rea:fixture': 'Nouvelle séquence'})
+        self.assertEqual(catalog.labels('animation'), {'rea:fixture': 'New sequence'})
         with patch.object(sequences, 'CATALOG', catalog), patch.object(sequences, 'ANIMATIONS', catalog.labels('animation')):
             clip = sequences.animation('rea:fixture')
         heads = [(at, packet.angle_deg) for at, frame in clip.keyframes.items() for packet in frame
@@ -142,7 +142,7 @@ class SequenceCatalogTests(unittest.TestCase):
     def test_duplicate_ids_and_missing_alias_targets_are_rejected(self):
         (self.root / 'second.json').write_text(json.dumps(self.document))
         self.manifest['files'].append('second.json')
-        with self.assertRaisesRegex(ValueError, 'dupliqué'):
+        with self.assertRaisesRegex(ValueError, 'Duplicated identifier'):
             self.load()
         self.manifest['files'] = ['fixture.json']
         self.manifest['aliases'] = [{'id': 'rea:alias', 'target': 'rea:missing', 'label': 'Alias', 'lifecycle': 'birth'}]
@@ -156,5 +156,15 @@ class SequenceCatalogTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     catalog.sequence(name)
         self.document = []
-        with self.assertRaisesRegex(ValueError, 'Document invalide'):
+        with self.assertRaisesRegex(ValueError, 'Invalid document'):
             self.load()
+
+
+class FrenchMessageTests(unittest.TestCase):
+    def setUp(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+
+    def test_unknown_sequence_is_reported_in_french(self):
+        with self.assertRaisesRegex(ValueError, 'Séquence inconnue'):
+            SequenceCatalog().sequence('rea:does-not-exist')

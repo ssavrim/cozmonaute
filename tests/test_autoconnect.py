@@ -1,4 +1,4 @@
-"""Reconnexion automatique : robot rallumé, perte de liaison, déconnexion voulue."""
+"""Automatic reconnection: robot powered on again, lost link, deliberate disconnection."""
 import unittest
 import threading
 from unittest.mock import patch

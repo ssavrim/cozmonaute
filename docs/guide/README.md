@@ -1,44 +1,44 @@
-# Guide d’utilisation de Cozmonaute
+# Cozmonaute user guide
 
-Bienvenue ! Ce guide t’accompagne pas à pas : brancher Cozmo, le réveiller, vivre avec lui, jouer, le piloter et garder la main sur tout ce qu’il fait.
+Welcome! This guide walks you through connecting Cozmo, waking him, living with him, playing, driving him and keeping control of everything he does.
 
-Cozmonaute est une appli locale : elle tourne sur ton ordinateur, s’ouvre dans ton navigateur et parle à Cozmo par son Wi-Fi. Rien n’est installé sur le robot.
+Cozmonaute is a local app: it runs on your computer, opens in your browser and talks to Cozmo over his Wi-Fi. Nothing is installed on the robot. The interface is in English by default and can be switched to French in Settings → Information.
 
-> **Projet non officiel.** Cozmonaute n’est pas affilié à Anki ni à Digital Dream Labs. « Cozmo » est une marque de son propriétaire.
+> **Unofficial project.** Cozmonaute is not affiliated with Anki or Digital Dream Labs. "Cozmo" is a trademark of its owner.
 
-## Sommaire
+## Contents
 
-| Chapitre | Pour quoi faire ? |
+| Chapter | What it is for |
 | --- | --- |
-| [1. Démarrage](01-demarrage.md) | Ce qu’il te faut, installer, lancer, rejoindre le Wi-Fi du robot, le réveiller et lui donner un nom. |
-| [2. Le Compagnon](02-compagnon.md) | L’écran principal : sa caméra, ses trois besoins, les effets sur l’image, son journal, lui apprendre des choses. |
-| [3. Les jeux](03-jeux.md) | Feu vert et Mémoire, difficulté, cubes. |
-| [4. Explorer](04-explorer.md) | Le conduire toi-même, régler la vitesse, bouger sa tête et son bras. |
-| [5. Le Studio](05-studio.md) | Lui demander une petite séquence en français et retrouver tes créations. |
-| [6. Réglages et mémoire](06-reglages-memoire.md) | Connexion, voix, moteur du Studio, sa mémoire, ta vie privée. |
-| [7. Sécurité](07-securite.md) | Arrêt, bords, chargeur, soulèvement, retournement, batterie. |
-| [8. Dépannage](08-depannage.md) | Les problèmes courants et leurs remèdes. |
-| [9. Glossaire](09-glossaire.md) | Les mots de l’appli en quelques lignes. |
+| [1. Getting started](01-getting-started.md) | What you need, install, start, join the robot's Wi-Fi, wake him and give him a name. |
+| [2. The Companion](02-companion.md) | The main page: his camera, his three needs, camera effects, His journal, Teach him. |
+| [3. Games](03-games.md) | Green Light and Memory, difficulty, cubes. |
+| [4. Explore](04-explore.md) | Drive him yourself, set the speed, move his head and arm. |
+| [5. Studio](05-studio.md) | Ask for a short sequence in plain words, play expressions and find your creations. |
+| [6. Settings and memory](06-settings-and-memory.md) | Connection, voice, LLM engine, memory, meeting, language and theme, privacy. |
+| [7. Safety](07-safety.md) | Stop, edges, charger, lifting, self-righting, battery. |
+| [8. Troubleshooting](08-troubleshooting.md) | Common problems and their remedies. |
+| [9. Glossary](09-glossary.md) | The words of the app in a few lines. |
 
-## Comment lire ce guide
+## How to read this guide
 
-- **Première fois ?** Lis les chapitres 1 et 2, puis le 7 : c’est l’essentiel pour commencer en confiance.
-- **Une question précise ?** Va directement au chapitre 8 ou au glossaire.
-- **Les pastilles numérotées** sur les captures (un rond turquoise avec un chiffre) correspondent aux numéros cités dans la légende et dans le texte qui suit l’image.
-- **Les encadrés** : les citations marquées « Astuce » donnent un conseil, « Attention » signale ce qui peut faire tomber ou bloquer le robot.
-- **Les captures** viennent d’un robot simulé qui s’appelle Pixel. Chez toi, il porte le nom que tu lui donneras, et l’écran dépend de l’état réel de Cozmo : on le précise chaque fois que c’est le cas.
+- **First time?** Read chapters 1 and 2, then 7: that is all you need to start with confidence.
+- **A precise question?** Go straight to chapter 8 or to the glossary.
+- **Numbered badges** on the screenshots (a teal circle with a number) match the numbers in the caption and in the text around the image.
+- **Boxes**: "Tip" gives advice, "Warning" flags what can make the robot fall or get stuck.
+- **Screenshots** come from a simulated robot named Pixel. On your side he carries the name you give him, and the screen depends on the real state of Cozmo; the text says so whenever it matters.
 
-## Les captures sont reproductibles
+## The screenshots are reproducible
 
-Toutes les images de `img/` sont produites par un script, sans robot ni caméra :
+Every image in `img/` is produced by a script, with no robot and no camera:
 
 ```bash
-CHROME=/chemin/vers/chrome uv run --frozen --extra mcp --with playwright \
+CHROME=/path/to/chrome uv run --frozen --with playwright \
     python scripts/guide_screenshots.py
 ```
 
-Le prénom, la date et l’heure sont fixés, les animations sont figées : relancer le script redonne des fichiers identiques.
+The robot name, date and time are fixed and animations are frozen, so running the script again gives the same images. Set `COZMONAUTE_LANG=fr` (or pass `--lang fr`) to produce the whole set in French; the three language-selector captures keep their own language (English, then French).
 
-## Ce que fait (et ne fait pas) ce guide
+## What this guide does and does not cover
 
-Il décrit les parcours disponibles : Compagnon, Lui apprendre, Jeux, Explorer, Studio et Réglages. Les essais sur le robot restent distincts des captures de démonstration.
+It describes the pages that exist: Companion, Teach him, Games, Explore, Studio and Settings. Trials on the robot are kept apart from the demonstration captures.

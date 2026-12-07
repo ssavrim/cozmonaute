@@ -1,4 +1,4 @@
-"""Descente du chargeur : protection de bord suspendue puis toujours rétablie."""
+"""Leaving the charger: edge protection is suspended, then always restored."""
 from types import SimpleNamespace
 import unittest
 import threading
@@ -103,13 +103,13 @@ class ChargerExitTests(unittest.TestCase):
     def test_stuck_on_charger_fails(self):
         self.session.command('drive_off_charger', {})
         self.step(41, ON_CHARGER)
-        self.assertEqual(self.session.charger_exit_result['reason'], 'Toujours sur le chargeur')
+        self.assertEqual(self.session.charger_exit_result['reason'], 'Still on the charger')
         self.assertEqual(self.cliff_flags(), [False, True])
 
     def test_pickup_stale_telemetry_and_timeout_abort(self):
-        for trigger, reason in ((lambda: self.step(10, PICKED_UP), 'Robot soulevé, en chute ou couché : pose Cozmo à plat.'),
-                                (lambda: self.session._charger_exit_tick(self.now + 1), 'Télémétrie indisponible ou trop ancienne.'),
-                                (lambda: [self.step(1, ON_CHARGER, dt=0.5) for _ in range(13)], 'Délai dépassé')):
+        for trigger, reason in ((lambda: self.step(10, PICKED_UP), 'Robot picked up, falling or lying down: put Cozmo flat.'),
+                                (lambda: self.session._charger_exit_tick(self.now + 1), 'Telemetry unavailable or too old.'),
+                                (lambda: [self.step(1, ON_CHARGER, dt=0.5) for _ in range(13)], 'Timed out')):
             self.client.robot_status = ON_CHARGER
             self.client.pose.position.x = 0
             self.session.state_at = self.now
@@ -125,7 +125,7 @@ class ChargerExitTests(unittest.TestCase):
 
     def test_stop_command_ends_exit_and_other_commands_are_refused(self):
         self.session.command('drive_off_charger', {})
-        with self.assertRaisesRegex(RobotError, 'chargeur'):
+        with self.assertRaisesRegex(RobotError, 'charger'):
             self.session.command('drive', {'left': 10, 'right': 10})
         self.session.command('stop', {})
         self.assertEqual(self.session.charger_exit_result['state'], 'stopped')
@@ -138,7 +138,7 @@ class ChargerExitTests(unittest.TestCase):
 
     def test_preconditions(self):
         self.client.robot_status = 0
-        with self.assertRaisesRegex(RobotError, 'pas sur son chargeur'):
+        with self.assertRaisesRegex(RobotError, 'not on his charger'):
             self.session.command('drive_off_charger', {})
         self.client.robot_status = ON_CHARGER | PICKED_UP
         with self.assertRaises(RobotError):

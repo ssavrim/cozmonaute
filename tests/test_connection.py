@@ -84,7 +84,7 @@ class ConnectionTests(unittest.TestCase):
                         patch('cozmonaute.robot.time.sleep', side_effect=wait):
                     session._connect('127.0.0.1', session.connection_generation)
                 self.assertEqual(session.phase, 'error')
-                self.assertIn('Protection de bord non confirmée', session.error)
+                self.assertIn('Edge protection not confirmed', session.error)
                 self.assertIsNone(session.client)
                 self.assertFalse(session.motion.stop_latched)
                 self.assertFalse(session.brain.enabled)
@@ -157,9 +157,9 @@ class ConnectionRequestTests(unittest.TestCase):
     def test_different_address_and_disconnect_in_progress_have_actionable_errors(self):
         with patch.object(self.session, '_connect'):
             self.session.connect()
-        with self.assertRaisesRegex(RobotError, 'autre adresse'): self.session.connect('172.31.1.2')
+        with self.assertRaisesRegex(RobotError, 'Another address'): self.session.connect('172.31.1.2')
         self.session.phase = 'disconnecting'
-        with self.assertRaisesRegex(RobotError, 'Déconnexion en cours'): self.session.connect()
+        with self.assertRaisesRegex(RobotError, 'Disconnecting'): self.session.connect()
         self.session.phase = 'disconnected'
 
     def test_worker_from_cancelled_attempt_cannot_adopt_new_attempt(self):

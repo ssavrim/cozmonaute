@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:naissance_voix",
-  "label": "Il découvre sa voix",
+  "label": "He discovers his voice",
   "kind": "lifecycle",
   "face_renderer": "procedural",
   "lifecycle": "birth:voix",

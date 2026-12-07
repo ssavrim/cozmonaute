@@ -21,12 +21,12 @@ class WorldV1Tests(unittest.TestCase):
         self.see()
         first = self.changes()[0]
         self.assertEqual((first['type'], first['position'], first['phrase']),
-                         ('apparition', (200, 0), 'Tiens, je vois le cube 1.'))
+                         ('apparition', (200, 0), 'Look, I can see cube 1.'))
         self.see(CHANGE_COOLDOWN, (300, 0))
         changed = self.changes()[-1]
         self.assertEqual((changed['type'], changed['avant'], changed['position']),
                          ('deplacement', (200, 0), (300, 0)))
-        self.assertIn('dernier endroit vu', changed['phrase'])
+        self.assertIn('last known place', changed['phrase'])
         self.see(2 * CHANGE_COOLDOWN, (310, 0))
         self.assertEqual(len(self.changes()), 2)  # pose noise is not a move
 
@@ -38,7 +38,7 @@ class WorldV1Tests(unittest.TestCase):
         self.assertEqual(event['type'], 'disparition')
         self.assertEqual(event['derniere_position'], (200, 0))
         self.assertNotIn('position', event)
-        self.assertEqual(event['phrase'], 'Tiens, le cube 2 n’est plus là où je l’avais vu.')
+        self.assertEqual(event['phrase'], 'Look, cube 2 is no longer where I saw it.')
         for now in (30, 32, 34, 36):
             self.world.looked(set(), (0, 0, 0), 1, -5, now)
         self.assertEqual(len(self.changes()), 2)
@@ -55,7 +55,7 @@ class WorldV1Tests(unittest.TestCase):
         self.world.up_axis(CUBE, 'ZPositive', 21)
         event = self.changes()[-1]
         self.assertEqual((event['face_avant'], event['face_haut']), ('XPositive', 'ZPositive'))
-        self.assertEqual(event['phrase'], 'Le cube 1 a été retourné.')
+        self.assertEqual(event['phrase'], 'Cube 1 was turned over.')
         self.assertNotIn('position', event)
         self.assertTrue(self.world.snapshot(21)['cubes'][CUBE]['au_repos'])
         self.assertTrue(self.world.snapshot(21)['cubes'][CUBE]['retourne'])

@@ -2,8 +2,8 @@
 
 Pure decision module (no I/O, no robot, no threads; time-dependent decisions
 receive the current time explicitly) implementing the life-and-time rules of Cozmonaute
-(docs/use_cases/l-temps.md, docs/use_cases/k-soins-besoins.md,
-docs/exigences/cycle-de-vie.md, docs/specs/memoire.md, docs/specs/etats-personnage.md).
+(docs/use-cases/l-time.md, docs/use-cases/k-care-needs.md,
+docs/requirements/life-cycle.md, docs/specs/memory.md, docs/specs/character-states.md).
 
 Holiday persistence contract: the wiring task must add and persist the new vie
 field vacances_cumul_s (seconds of completed holidays, initially zero). Pass it
@@ -16,6 +16,8 @@ arbitrary interval. Age always uses the lifetime total. vacances_jusqu_a remains
 an optional explicit interval for compatibility; do not include that interval
 in vacances_cumul_s as well. All timestamps and counters are caller supplied.
 """
+from cozmonaute.i18n import _, N_
+from cozmonaute import i18n
 import calendar
 from dataclasses import dataclass
 from datetime import datetime, time as dttime, timedelta, timezone
@@ -40,9 +42,9 @@ STADE_ADULTE = 'adulte'
 STADES = (STADE_BEBE, STADE_ENFANT, STADE_ADULTE)
 
 STADE_LABELS = {
-    STADE_BEBE: 'Bébé',
-    STADE_ENFANT: 'Enfant',
-    STADE_ADULTE: 'Adulte',
+    STADE_BEBE: N_('Baby'),
+    STADE_ENFANT: N_('Child'),
+    STADE_ADULTE: N_('Adult'),
 }
 
 STADE_ORDER = {
@@ -51,7 +53,7 @@ STADE_ORDER = {
     STADE_ADULTE: 2,
 }
 
-# Transition thresholds (docs/exigences/cycle-de-vie.md VIE-03, L1).
+# Transition thresholds (docs/requirements/life-cycle.md VIE-03, L1).
 # Transitions require duration AND shared experience (visits, games, skills).
 STAGE_ENFANT_MIN_DAYS = 3.0           # Provisional: 3 days of age
 STAGE_ENFANT_MIN_VISITS = 3           # Provisional: 3 visits with people
@@ -111,6 +113,7 @@ TRICK_REQUIREMENTS: dict[str, dict[str, Any]] = {
 }
 
 # Vocabulary and speech development (VIE-05, L2)
+# spoken (French voice)
 BASE_WORDS_BEBE: tuple[str, ...] = ()
 BASE_WORDS_ENFANT: tuple[str, ...] = (
     'cube', 'bonjour', 'coucou', 'jouer', 'ici', 'regarde', 'encore', 'bravo',
@@ -139,10 +142,10 @@ PHASE_NUIT = 'nuit'
 DAY_PHASES = (PHASE_MATIN, PHASE_JOURNEE, PHASE_SOIREE, PHASE_NUIT)
 
 DAY_PHASE_LABELS = {
-    PHASE_MATIN: 'Matin',
-    PHASE_JOURNEE: 'Journée',
-    PHASE_SOIREE: 'Soirée calme',
-    PHASE_NUIT: 'Nuit',
+    PHASE_MATIN: N_('Morning'),
+    PHASE_JOURNEE: N_('Daytime'),
+    PHASE_SOIREE: N_('Quiet evening'),
+    PHASE_NUIT: N_('Night'),
 }
 
 DEFAULT_BEDTIME = '22:00'             # Provisional default when not configured in vie table
@@ -183,7 +186,7 @@ REUNION_JOY_SCALES = {
 }
 
 # ---------------------------------------------------------------------------
-# Milestones (VIE-07, L4, docs/specs/memoire.md)
+# Milestones (VIE-07, L4, docs/specs/memory.md)
 # ---------------------------------------------------------------------------
 MILESTONE_TYPES = ('naissance', 'premier_visage', 'premier_cube', 'anniversaire', 'stade', 'competence', 'personne')
 ANNIVERSARY_WEEK_DAYS = 7             # 1 week anniversary (VIE-07, L4)
@@ -238,7 +241,7 @@ class DayPhase:
 
 @dataclass
 class Milestone:
-    """A milestone entry for the life journal (docs/specs/memoire.md)."""
+    """A milestone entry for the life journal (docs/specs/memory.md)."""
     type: str
     texte: str
     sujet: str | None = None
@@ -285,13 +288,13 @@ def to_datetime(val: Any) -> datetime:
     if isinstance(val, str):
         s = val.strip().replace('Z', '+00:00')
         return to_datetime(datetime.fromisoformat(s))
-    raise ValueError(f"Date invalide : {val}")
+    raise ValueError(_('Invalid date: {date}', date=val))
 
 
 def parse_timestamp(val: Any) -> float:
     """Convert a timestamp (epoch float/int, ISO string, or datetime) to seconds since epoch."""
     if val is None:
-        raise ValueError("Date manquante")
+        raise ValueError(_('Missing date'))
     if isinstance(val, (int, float)):
         return float(val)
     return to_datetime(val).timestamp()
@@ -378,14 +381,14 @@ def compute_age_days(
 
 
 def format_age(age_seconds: float) -> str:
-    """Format age in seconds into a friendly French string with typographic apostrophes."""
+    """Format age in seconds into a friendly localized string."""
     if age_seconds < HOUR:
-        return 'moins d’une heure'
+        return _('less than an hour')
     if age_seconds < DAY:
         hours = int(age_seconds // HOUR)
-        return f"{hours} heure{'s' if hours > 1 else ''}"
+        return _('{count} hours', count=hours) if hours > 1 else _('{count} hour', count=hours)
     days = int(age_seconds // DAY)
-    return f"{days} jour{'s' if days > 1 else ''}"
+    return _('{count} days', count=days) if days > 1 else _('{count} day', count=days)
 
 
 def _extract_experience(experience: Any = None, visits: int = 0, games: int = 0, skills: int = 0) -> Experience:
@@ -470,20 +473,20 @@ def determine_stage(
         parts = []
         if diff_days > 0:
             d_ceil = math.ceil(diff_days)
-            parts.append(f"{d_ceil} jour{'s' if d_ceil > 1 else ''} d’âge")
+            parts.append(_('{count} days of age', count=d_ceil) if d_ceil > 1 else _('{count} day of age', count=d_ceil))
         if diff_visits > 0:
-            parts.append(f"{diff_visits} visite{'s' if diff_visits > 1 else ''}")
+            parts.append(_('{count} visits', count=diff_visits) if diff_visits > 1 else _('{count} visit', count=diff_visits))
         if diff_games > 0:
-            parts.append(f"{diff_games} partie{'s' if diff_games > 1 else ''} de jeu")
+            parts.append(_('{count} games', count=diff_games) if diff_games > 1 else _('{count} game', count=diff_games))
         if diff_skills > 0:
-            parts.append(f"{diff_skills} compétence{'s' if diff_skills > 1 else ''}")
+            parts.append(_('{count} skills', count=diff_skills) if diff_skills > 1 else _('{count} skill', count=diff_skills))
 
         if not parts:
-            explanation = 'Prêt pour le stade enfant !'
+            explanation = _('Ready for the child stage!')
         elif len(parts) == 1:
-            explanation = f"Pour devenir un enfant, il lui manque {parts[0]}."
+            explanation = _('To become a child, he still needs {requirements}.', requirements=parts[0])
         else:
-            explanation = f"Pour devenir un enfant, il lui manque {', '.join(parts[:-1])} et {parts[-1]}."
+            explanation = _('To become a child, he still needs {requirements}.', requirements=_('{items} and {last}', items=', '.join(parts[:-1]), last=parts[-1]))
 
     elif stage == STADE_ENFANT:
         next_stage = STADE_ADULTE
@@ -500,25 +503,25 @@ def determine_stage(
         parts = []
         if diff_days > 0:
             d_ceil = math.ceil(diff_days)
-            parts.append(f"{d_ceil} jour{'s' if d_ceil > 1 else ''} d’âge")
+            parts.append(_('{count} days of age', count=d_ceil) if d_ceil > 1 else _('{count} day of age', count=d_ceil))
         if diff_visits > 0:
-            parts.append(f"{diff_visits} visite{'s' if diff_visits > 1 else ''}")
+            parts.append(_('{count} visits', count=diff_visits) if diff_visits > 1 else _('{count} visit', count=diff_visits))
         if diff_games > 0:
-            parts.append(f"{diff_games} partie{'s' if diff_games > 1 else ''} de jeu")
+            parts.append(_('{count} games', count=diff_games) if diff_games > 1 else _('{count} game', count=diff_games))
         if diff_skills > 0:
-            parts.append(f"{diff_skills} compétence{'s' if diff_skills > 1 else ''}")
+            parts.append(_('{count} skills', count=diff_skills) if diff_skills > 1 else _('{count} skill', count=diff_skills))
 
         if not parts:
-            explanation = 'Prêt pour le stade adulte !'
+            explanation = _('Ready for the adult stage!')
         elif len(parts) == 1:
-            explanation = f"Pour devenir un adulte, il lui manque {parts[0]}."
+            explanation = _('To become an adult, he still needs {requirements}.', requirements=parts[0])
         else:
-            explanation = f"Pour devenir un adulte, il lui manque {', '.join(parts[:-1])} et {parts[-1]}."
+            explanation = _('To become an adult, he still needs {requirements}.', requirements=_('{items} and {last}', items=', '.join(parts[:-1]), last=parts[-1]))
 
     else:
         next_stage = None
         needs = {}
-        explanation = f"{bot_name} a atteint le stade adulte."
+        explanation = _('{name} has reached the adult stage.', name=bot_name)
 
     return StageResult(
         stage=stage,
@@ -667,9 +670,9 @@ def derive_vocabulary(
     """Derive allowed speech vocabulary and unlocked words from stage and milestones (VIE-05, L2).
 
     Pure decision function.
-    - Bébé: babillage only, no words, no names.
-    - Enfant: simple words unlocked by milestones and base vocabulary, plus known people's names.
-    - Adulte: wider vocabulary and short sentences.
+    - Baby: babbling only, no words, no names.
+    - Child: simple words unlocked by milestones and base vocabulary, plus known people's names.
+    - Adult: wider vocabulary and short sentences.
     """
     if stage == STADE_ENFANT:
         speech_mode = SPEECH_MOTS_SIMPLES
@@ -684,7 +687,7 @@ def derive_vocabulary(
         can_sentences = True
         words = set(BASE_WORDS_ADULTE)
     else:
-        # Bébé or unknown
+        # Baby or unknown
         return {
             'speech_mode': SPEECH_BABILLAGE,
             'max_vocabulary': BEHAVIOR_BEBE_MAX_VOCABULARY,
@@ -754,17 +757,17 @@ def _parse_hour(time_val: Any) -> float:
     elif isinstance(time_val, str):
         parts = time_val.strip().split(':')
         if not 1 <= len(parts) <= 3:
-            raise ValueError('Format d’heure invalide')
+            raise ValueError(_('Invalid time format'))
         hour = float(parts[0])
         minute = float(parts[1]) if len(parts) > 1 else 0.0
         second = float(parts[2]) if len(parts) > 2 else 0.0
         if not (0 <= minute < MINUTES_PER_HOUR and 0 <= second < MINUTE):
-            raise ValueError('Format d’heure invalide')
+            raise ValueError(_('Invalid time format'))
         hour += minute / MINUTES_PER_HOUR + second / HOUR
     else:
-        raise ValueError('Format d’heure invalide')
+        raise ValueError(_('Invalid time format'))
     if not math.isfinite(hour) or not 0 <= hour < HOURS_PER_DAY:
-        raise ValueError('Heure hors des limites de la journée')
+        raise ValueError(_('Time outside the day'))
     return hour
 
 
@@ -803,7 +806,7 @@ def is_in_time_interval(t: float, start: float, end: float) -> bool:
 def compute_day_phase(local_time: Any, bedtime: Any = DEFAULT_BEDTIME) -> DayPhase:
     """Determine the day phase from local time and bedtime (L3, VIE-06).
 
-    Datetimes must already be in the person’s local timezone; this module never
+    Datetimes must already be in the person's local timezone; this module never
     reads the machine timezone. Bedtimes outside the allowed overnight range
     fall back to DEFAULT_BEDTIME without raising an error.
     wants_charger_sleep is only an intention: the session must check the charger
@@ -836,7 +839,7 @@ def compute_day_phase(local_time: Any, bedtime: Any = DEFAULT_BEDTIME) -> DayPha
         sleepy=(phase in (PHASE_NUIT, PHASE_SOIREE)),
         quiet_reactions=(phase == PHASE_NUIT),
         wants_charger_sleep=(phase == PHASE_NUIT),
-        label=DAY_PHASE_LABELS[phase],
+        label=i18n._(DAY_PHASE_LABELS[phase]),
     )
 
 
@@ -895,7 +898,7 @@ def due_milestones(
         if subject is None and kind == 'anniversaire' and milestone.get('a') is not None:
             legacy_dates.add((kind, format_iso(milestone.get('a'))))
 
-    candidates = [Milestone('naissance', f'Naissance de {bot_name}.', a=format_iso(birth_dt))]
+    candidates = [Milestone('naissance', _('Birth of {name}.', name=bot_name), a=format_iso(birth_dt))]
 
     def calendar_date(date):
         """Convert an effective age deadline back to a real journal timestamp."""
@@ -909,7 +912,7 @@ def due_milestones(
 
     week = birth_dt + timedelta(days=ANNIVERSARY_WEEK_DAYS)
     if week <= age_now:
-        candidates.append(Milestone('anniversaire', f'1 semaine avec {bot_name} !',
+        candidates.append(Milestone('anniversaire', _('1 week with {name}!', name=bot_name),
                                     '1_semaine', calendar_date(week)))
     month = 1
     while add_months(birth_dt, month) <= age_now:
@@ -918,10 +921,10 @@ def due_milestones(
             years = month // MONTHS_PER_YEAR
             unit = 'an' if years == 1 else 'ans'
             subject = f'{years}_{unit}'
-            text = f'{years} {unit} avec {bot_name} !'
+            text = _('{years} years with {name}!', years=years, name=bot_name) if years > 1 else _('1 year with {name}!', name=bot_name)
         else:
             subject = f'{month}_mois'
-            text = f'{month} mois avec {bot_name} !'
+            text = _('{months} months with {name}!', months=month, name=bot_name)
         candidates.append(Milestone('anniversaire', text, subject, calendar_date(date)))
         month += 1
 
@@ -933,22 +936,22 @@ def due_milestones(
     if not holiday_active:
         stage_date = to_datetime(stade_depuis) if stade_depuis is not None else to_datetime(now)
         if current_stage in (STADE_ENFANT, STADE_ADULTE) and birth_dt <= stage_date <= to_datetime(now):
-            label = STADE_LABELS[current_stage].lower()
-            candidates.append(Milestone('stade', f'{bot_name} passe au stade {label}.',
+            label = i18n._(STADE_LABELS[current_stage]).lower()
+            candidates.append(Milestone('stade', _('{name} moves to the {stage} stage.', name=bot_name, stage=label),
                                         current_stage, format_iso(stage_date)))
         for observed, kind, text in (
-            (first_face, 'premier_visage', 'Premier visage découvert !'),
-            (first_cube, 'premier_cube', 'Premier cube exploré !'),
+            (first_face, 'premier_visage', _('First face discovered!')),
+            (first_cube, 'premier_cube', _('First cube explored!')),
         ):
             if observed:
                 candidates.append(Milestone(kind, text, a=format_iso(now)))
         for skill in skills:
-            candidates.append(Milestone('competence', f'Nouvelle compétence acquise : {skill}.',
+            candidates.append(Milestone('competence', _('New skill acquired: {skill}.', skill=skill),
                                         skill, format_iso(now)))
         for person in known_people:
             person = _normalize_subject(person)
             if person:
-                candidates.append(Milestone('personne', f'Nouvelle personne connue : {person}.',
+                candidates.append(Milestone('personne', _('New person known: {person}.', person=person),
                                             f'personne:{person}', format_iso(now)))
 
     due = []
@@ -1040,7 +1043,7 @@ def handle_absence(
             reset_needs=False,
             temperament_preserved=True,
             guilt=False,
-            greeting='Bonjour !',
+            greeting=_('Hello!'),
         )
 
     duration_s = effective_absence_duration(last_activity, now, vacances_depuis, vacances_jusqu_a, vacances_cumul_s)
@@ -1050,21 +1053,21 @@ def handle_absence(
     if absence_days <= ABSENCE_REUNION_DAYS:
         level = REUNION_LEVEL_NONE
         slow_wake = False
-        greeting = 'Bonjour !'
+        greeting = _('Hello!')
     elif absence_days < ABSENCE_WARM_DAYS:
         level = REUNION_LEVEL_RETROUVAILLES
         slow_wake = True
-        greeting = 'Quel plaisir de te revoir !'
+        greeting = _('How nice to see you again!')
     elif absence_days < ABSENCE_INTENSE_DAYS:
         level = REUNION_LEVEL_CHALEUREUX
         slow_wake = True
-        greeting = 'Quel bonheur de te retrouver !'
+        greeting = _('So happy to see you again!')
     else:
         level = REUNION_LEVEL_INTENSE
         slow_wake = True
-        greeting = 'C’est une immense joie de se retrouver !'
+        greeting = _('It is such a joy to be together again!')
 
-    # Reset rules (VIE-11, etats-personnage.md):
+    # Reset rules (VIE-11, character-states.md):
     # After more than 24h: neutral moods, medium needs, temperament untouched
     reset_after = ABSENCE_NEUTRAL_HOURS * HOUR
     # Holidays restore the saved states exactly, including when pre-holiday
@@ -1093,47 +1096,47 @@ def handle_absence(
 # Life journal formatting (L6)
 # ---------------------------------------------------------------------------
 def _format_event_text(event: dict[str, Any], name: str = 'Cozmo') -> str:
-    """Format a notable event into French journal text with typographic apostrophes."""
+    """Format a notable event into localized journal text."""
     bot_name = str(name).strip() if name and str(name).strip() else 'Cozmo'
     kind = event.get('type')
     sujet = event.get('sujet')
     donnees = event.get('donnees') or {}
 
     if kind == 'naissance':
-        return f"Naissance de {bot_name}."
+        return _('Birth of {name}.', name=bot_name)
     if kind == 'premier_visage':
-        return 'Premier visage découvert.'
+        return _('First face discovered.')
     if kind == 'premier_cube':
-        return 'Premier cube exploré.'
+        return _('First cube explored.')
     if kind == 'anniversaire':
         if sujet == '1_semaine':
-            return f"1 semaine avec {bot_name} !"
+            return _('1 week with {name}!', name=bot_name)
         if sujet and sujet.endswith('_mois'):
             num = sujet[:-len('_mois')]
-            return f"{num} mois avec {bot_name} !"
+            return _('{months} months with {name}!', months=num, name=bot_name)
         if sujet in ('1_an', '1_ans'):
-            return f"1 an avec {bot_name} !"
+            return _('1 year with {name}!', name=bot_name)
         if sujet and (sujet.endswith('_ans') or sujet.endswith('_an')):
             num = sujet.split('_')[0]
-            return f"{num} ans avec {bot_name} !"
+            return _('{years} years with {name}!', years=num, name=bot_name)
         if sujet:
             clean = sujet.replace('_', ' ')
-            return f"Anniversaire fêté : {clean} !"
-        return f"Anniversaire fêté avec {bot_name} !"
+            return _('Birthday celebrated: {occasion}!', occasion=clean)
+        return _('Birthday celebrated with {name}!', name=bot_name)
     if kind == 'stade':
-        stade_name = donnees.get('stade') or sujet or 'nouveau stade'
-        label = STADE_LABELS.get(stade_name, stade_name)
-        return f"Passage au stade {label.lower()}."
+        stade_name = donnees.get('stade') or sujet or _('new stage')
+        label = i18n._(STADE_LABELS.get(stade_name, stade_name))
+        return _('Moving to the {stage} stage.', stage=label.lower())
     if kind == 'competence':
-        comp = donnees.get('nom') or sujet or 'inconnue'
-        return f"Nouvelle compétence apprise : {comp}."
+        comp = donnees.get('nom') or sujet or _('unknown')
+        return _('New skill learned: {skill}.', skill=comp)
     if kind in ('personne_connue', 'personne'):
-        p_name = sujet[len('personne:'):] if (sujet and sujet.startswith('personne:')) else (sujet or 'amie')
-        return f"Nouvelle personne connue : {p_name}."
+        p_name = sujet[len('personne:'):] if (sujet and sujet.startswith('personne:')) else (sujet or _('friend'))
+        return _('New person known: {person}.', person=p_name)
     if kind == 'retrouvailles':
         # Neutral line with no day count (K5, no guilt)
-        return 'Retrouvailles chaleureuses.'
-    return f"Événement notable : {kind}."
+        return _('Warm reunion.')
+    return _('Notable event: {event}.', event=kind)
 
 
 def _normalize_subject(val: Any) -> str | None:
@@ -1211,4 +1214,4 @@ def format_life_journal(
                 display_date = format_iso(date)[:10] if date is not None else None
                 entries.append((timestamp, f'[{display_date}] {text}' if display_date else text))
     entries.sort(key=lambda item: item[0], reverse=reverse)
-    return [text for _, text in entries]
+    return [text for _unused, text in entries]

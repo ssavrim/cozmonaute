@@ -131,7 +131,7 @@ class VocabularyTests(unittest.TestCase):
         for value in (.05, .5, .92):
             result = self.vocab.learn('rouge', sample((value,) * 3))
             self.assertFalse(result.accepted)
-            self.assertIn('saturée', result.reason)
+            self.assertIn('saturated', result.reason)
         for name, colour in (('blanc', RED), ('noir', (.9,) * 3), ('gris', (.04,) * 3)):
             self.assertFalse(self.vocab.learn(name, sample(colour)).accepted)
         self.assertEqual(self.vocab.names, ())
@@ -148,7 +148,7 @@ class VocabularyTests(unittest.TestCase):
         before = self.vocab.to_dict()
         result = self.vocab.learn('écarlate', sample((.80, .13, .11)))
         self.assertFalse(result.accepted)
-        self.assertIn('proche', result.reason)
+        self.assertIn('close', result.reason)
         self.assertIn('rouge', result.reason)
         self.assertFalse(self.vocab.learn('rouge', sample(BLUE)).accepted)
         self.assertEqual(self.vocab.to_dict(), before)
@@ -196,7 +196,7 @@ class VocabularyTests(unittest.TestCase):
         middle = ColourSample((50, 42, 14), float(np.hypot(42, 14)), 'chromatic', 0, 1, 100)
         result = self.vocab.recognize(middle)
         self.assertFalse(result.accepted)
-        self.assertIn('hésite', result.reason)
+        self.assertIn('unsure', result.reason)
         self.assertFalse(self.vocab.recognize(sample(BLUE)).accepted)
 
     def test_names_progression_and_erase(self):

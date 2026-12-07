@@ -1,5 +1,5 @@
 """People: someone known, a stranger tamed within the visit, making acquaintance, several people
-(docs/use_cases/b-personnes.md, B1, B2, B3, B6)."""
+(docs/use-cases/b-people.md, B1, B2, B3, B6)."""
 import random
 import threading
 import time
@@ -43,7 +43,7 @@ class KnownFaceBrainTests(unittest.TestCase):
         self.assertEqual(actions[0], ('turn_to_face',))
         self.assertIn(actions[1][1], ('face_known', 'face_known_play'))
         self.assertEqual(actions[1][2], {'nom': 'Léa'})
-        self.assertTrue(self.brain.reason.startswith('Je connais Léa : '), self.brain.reason)
+        self.assertTrue(self.brain.reason.startswith('I know Léa: '), self.brain.reason)
         # Later in the visit: met as any face, never by name again.
         for t in range(2, 200, 5):
             for reaction in reactions(self.brain.step(obs(t, face=True, known_people=1, people=(LEA,)))):
@@ -56,7 +56,7 @@ class KnownFaceBrainTests(unittest.TestCase):
         self.brain.play_wish = True
         actions = self.brain.step(obs(1, face=True, known_people=1, people=(('Léa', 7, 'Feu vert'),)))
         self.assertEqual(actions[-1], ('react', 'face_known_replay', {'nom': 'Léa', 'jeu': 'Feu vert'}))
-        self.assertEqual(self.brain.reason, 'Je connais bien Léa : on rejoue au Feu vert ?')
+        self.assertEqual(self.brain.reason, 'I know Léa well: shall we play Green Light again?')
 
     def test_more_playful_with_the_wish_to_play_and_someone_well_known(self):
         def plays(mood, visits):
@@ -76,7 +76,7 @@ class KnownFaceBrainTests(unittest.TestCase):
     def test_reserved_when_calm_is_low(self):
         actions = self.brain.step(obs(1, face=True, known_people=1, people=(LEA,), mood={'calme': -.6}))
         self.assertEqual(reactions(actions), ['face_known_calm'])
-        self.assertIn('besoin de calme', self.brain.reason)
+        self.assertIn('need quiet', self.brain.reason)
 
     def test_several_people_are_each_greeted_once_the_best_known_first(self):
         people = (('Léa', 9, None), ('Tom', 1, None))
@@ -91,7 +91,7 @@ class KnownFaceBrainTests(unittest.TestCase):
         for t in range(50, 400, 46):
             actions = self.brain.step(obs(t, face=True, faces=2, known_people=2, people=people))
             if 'face_track' in reactions(actions):
-                self.assertEqual(self.brain.reason, 'Je regarde chacun, plus longtemps Léa')
+                self.assertEqual(self.brain.reason, 'Watching everyone, with more time for Léa')
                 break
         else:
             self.fail('never tracked')
@@ -104,7 +104,7 @@ class KnownFaceBrainTests(unittest.TestCase):
 
     def test_making_acquaintance_counts_as_the_greeting(self):
         self.brain.acquainted(1, 'Léa')
-        self.assertIn('Enchanté, Léa', self.brain.reason)
+        self.assertIn('Nice to meet you, Léa', self.brain.reason)
         self.assertEqual(self.brain.step(obs(2, face=True, known_people=1, people=(LEA,))), [])
 
 
@@ -123,15 +123,15 @@ class StrangerBrainTests(unittest.TestCase):
         self.assertEqual(self.meet(2), [])
         shy = self.meet(2.6)
         self.assertEqual(shy, [('react', 'stranger_shy')])
-        self.assertEqual(self.brain.reason, 'Je ne te connais pas encore…')
+        self.assertEqual(self.brain.reason, "I don't know you yet…")
         # Between glances: still, no greeting, no cube game, no wandering.
         self.assertEqual(self.meet(5, cube_seen=True, can_explore=True), [])
         self.assertEqual(self.meet(17.6), [('react', 'stranger_shy')])
         self.assertEqual(self.meet(32.6), [('react', 'stranger_shy')])
-        self.assertEqual(self.brain.reason, 'Je m’habitue à toi…')
+        self.assertEqual(self.brain.reason, "I'm getting used to you…")
         trusted = self.meet(47.6)
         self.assertEqual(trusted, [('turn_to_face',), ('react', 'face_greet')])
-        self.assertEqual(self.brain.reason, 'Je commence à te faire confiance')
+        self.assertEqual(self.brain.reason, "I'm starting to trust you")
         # From then on a friendly face: a cube in view is played with.
         self.assertIn(('play_cube',), self.meet(50, cube_seen=True))
 
@@ -160,7 +160,7 @@ class StrangerBrainTests(unittest.TestCase):
         self.assertEqual(self.brain.visit['calm'], 2)
         actions = self.meet(20, face_close=True, wheels_allowed=True)
         self.assertEqual(self.brain.visit['calm'], 1)
-        self.assertIn('Je ne te connais pas encore', self.brain.reason)
+        self.assertIn("I don't know you yet", self.brain.reason)
         self.assertTrue(reactions(actions)[0].startswith('too_close_'))
         counts = {'scared': 0, 'annoyed': 0}
         for seed in range(300):
@@ -322,7 +322,7 @@ class PeopleSessionTests(unittest.TestCase):
         heads = [c for c in self.client.commands if c[0] == 'head']
         self.assertEqual(len(heads), 2)
         self.assertTrue(all(abs(angle - .2) < .06 for _, angle in heads), 'small movements around its gaze')
-        self.assertIn('Enchanté, Léa', s.brain.reason)
+        self.assertIn('Nice to meet you, Léa', s.brain.reason)
         self.assertFalse(s.enrolling)
         self.assertEqual(self.events()[-1][:2], ('personne_connue', 'personne:Léa'))
         # Then she is greeted as a friend, not by name a second time.
@@ -387,7 +387,7 @@ class PeopleSessionTests(unittest.TestCase):
                     return latest(max_age)
 
                 vision.latest_face = clear_then_look
-                with self.assertRaisesRegex(RobotError, 'annulé'):
+                with self.assertRaisesRegex(RobotError, 'cancelled'):
                     s.command('enroll_face', {'name': 'Léa'})
                 self.assertEqual(vision.enrolled, [])
                 self.assertEqual(vision.registry.labels, {})
@@ -407,7 +407,7 @@ class PeopleSessionTests(unittest.TestCase):
             return latest(max_age)
 
         old.latest_face = replace_then_look
-        with self.assertRaisesRegex(RobotError, 'annulé'):
+        with self.assertRaisesRegex(RobotError, 'cancelled'):
             s.command('enroll_face', {'name': 'Léa'})
         self.assertEqual(old.enrolled, [])
         self.assertEqual(replacement.enrolled, [])
@@ -428,7 +428,7 @@ class PeopleSessionTests(unittest.TestCase):
             return latest(max_age)
 
         vision.latest_face = reconnect_then_look
-        with self.assertRaisesRegex(RobotError, 'annulé'):
+        with self.assertRaisesRegex(RobotError, 'cancelled'):
             s.command('enroll_face', {'name': 'Léa'})
         self.assertEqual(vision.enrolled, [])
         self.assertEqual(self.events(), [])
@@ -467,7 +467,7 @@ class PeopleSessionTests(unittest.TestCase):
                 self.played.clear()
                 self.client.commands.clear()
                 s = self.prepare_enrollment(visible=1, companion=companion)
-                with self.assertRaisesRegex(ValueError, 'Je n’ai pas bien vu ton visage'):
+                with self.assertRaisesRegex(ValueError, 'I did not see your face well'):
                     s.command('enroll_face', {'name': 'Léa'})
                 self.assertEqual(s.vision.enrolled, [])
                 self.assertNotIn('Léa', s.vision.registry.labels.values())
@@ -476,7 +476,7 @@ class PeopleSessionTests(unittest.TestCase):
                 self.assertNotIn('Léa', s.people_seen)
                 self.assertEqual([p[0] for p in self.played], ['acquaintance_study'] if companion else [])
                 self.assertFalse(any('Enchanté' in (p[1] or '') for p in self.played))
-                self.assertNotIn('Enchanté', s.brain.reason or '')
+                self.assertNotIn('Nice to meet you', s.brain.reason or '')
                 self.assertFalse(s.enrolling)
                 heads = self.head_angles()
                 if companion:
@@ -488,7 +488,7 @@ class PeopleSessionTests(unittest.TestCase):
     def test_no_face_at_all_is_refused_without_moving(self):
         s = self.prepare_enrollment(visible=0)
         started = time.monotonic()
-        with self.assertRaisesRegex(ValueError, 'recommence'):
+        with self.assertRaisesRegex(ValueError, 'start again'):
             s.command('enroll_face', {'name': 'Léa'})
         self.assertLess(time.monotonic() - started, 2.0)
         self.assertEqual(s.vision.enrolled, [])
@@ -498,7 +498,7 @@ class PeopleSessionTests(unittest.TestCase):
         s = self.prepare_enrollment(companion=False)
         seen = time.monotonic()
         s.vision.latest_face = lambda max_age=2.0: ('crop', seen)
-        with self.assertRaisesRegex(ValueError, 'recommence'):
+        with self.assertRaisesRegex(ValueError, 'start again'):
             s.command('enroll_face', {'name': 'Léa'})
         self.assertEqual(s.vision.enrolled, [])
 
@@ -550,7 +550,7 @@ class PeopleSessionTests(unittest.TestCase):
                     self.client.head_angle = SimpleNamespace(radians=.2)
                     del s.brain.step
                 for action, data in (('search', {'enabled': True}), ('cube_play', {})):
-                    with self.assertRaisesRegex(RobotError, 'apprend un visage'):
+                    with self.assertRaisesRegex(RobotError, 'learning a face'):
                         s.command(action, data)
             return latest(max_age)
 

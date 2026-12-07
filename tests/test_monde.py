@@ -38,21 +38,21 @@ class CubeWorldTests(unittest.TestCase):
 
     def test_never_seen(self):
         answer = self.world.where(CUBE, 10)
-        self.assertEqual((answer['etat'], answer['position'], answer['phrase']), ('inconnu', None, 'Je ne l’ai pas vu.'))
+        self.assertEqual((answer['etat'], answer['position'], answer['phrase']), ('inconnu', None, "I haven't seen it."))
         self.assertFalse(self.world.moved(CUBE, 10))
         self.assertEqual(self.state(10), 'inconnu')
 
     def test_observed_then_known_then_taken_out_of_view(self):
         seen(self.world)
         self.assertEqual(self.state(1), 'observe')
-        self.assertIn('devant moi, à 20 cm', self.world.where(CUBE, 1)['phrase'])
+        self.assertIn('in front of me, 20 cm away', self.world.where(CUBE, 1)['phrase'])
         self.assertEqual(self.state(4), 'connu')
-        self.assertIn('rien ne dit qu’il a bougé', self.world.where(CUBE, 4)['phrase'])
+        self.assertIn('nothing suggests it has moved', self.world.where(CUBE, 4)['phrase'])
         self.assertTrue(self.world.moved(CUBE, 130))
         self.assertFalse(self.world.moved(CUBE, 131))            # taken once
         answer = self.world.where(CUBE, 130)
         self.assertEqual(answer['etat'], 'deplace')
-        self.assertEqual(answer['phrase'], 'Je l’ai vu là il y a 2 min ; il a bougé depuis ; je dois le chercher.')
+        self.assertEqual(answer['phrase'], 'I saw it there 2 min ago; it has moved since; I need to find it.')
         seen(self.world, 140, (100, 50))
         self.assertEqual(self.state(140), 'observe')
 
@@ -68,7 +68,7 @@ class CubeWorldTests(unittest.TestCase):
         for t in (10, 12, 14):
             self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, t), [])
         self.assertEqual(self.world.looked(set(), AHEAD, 1, -5, 16), [CUBE])
-        self.assertEqual(self.world.where(CUBE, 16)['phrase'], 'Je l’ai vu là il y a 16 s ; il n’y est plus ; je dois le chercher.')
+        self.assertEqual(self.world.where(CUBE, 16)['phrase'], 'I saw it there 16 s ago; it is no longer there; I need to find it.')
 
     def look_every(self, start, end, period=1.5, sees=lambda i: False, pose=AHEAD):
         """Camera looks every `period` s as the cube watch does; `sees(i)` tells whether look i finds the marker."""
@@ -82,7 +82,7 @@ class CubeWorldTests(unittest.TestCase):
         return gone
 
     def test_a_flickering_marker_does_not_make_the_cube_absent(self):
-        # 2026-11-27: « Cube absent : Je l’ai vu là à l’instant ; il n’y est plus » every 12 s or so.
+        # 2026-11-27: "Cube missing: I saw it there just now; it is no longer there" every 12 s or so.
         seen(self.world)
         self.assertEqual(self.look_every(1.5, 600, sees=lambda i: i % 6 == 5), [])
         self.assertNotEqual(self.state(600), 'deplace')
@@ -101,8 +101,8 @@ class CubeWorldTests(unittest.TestCase):
         self.assertEqual(len(gone), 1)
         self.assertGreaterEqual(gone[0][0], 10)
         phrase = self.world.where(CUBE, gone[0][0])['phrase']
-        self.assertNotIn('à l’instant', phrase)
-        self.assertIn('il n’y est plus', phrase)
+        self.assertNotIn('just now', phrase)
+        self.assertIn('it is no longer there', phrase)
 
     def test_seen_again_then_absent_again_at_the_same_place_is_not_news(self):
         seen(self.world)
@@ -146,7 +146,7 @@ class CubeWorldTests(unittest.TestCase):
         self.world.frame_lost()
         answer = self.world.where(CUBE, 1)
         self.assertEqual((answer['etat'], answer['repere_valide']), ('connu', False))
-        self.assertTrue(answer['phrase'].endswith('mais on m’a déplacé depuis.'))
+        self.assertTrue(answer['phrase'].endswith('but I have been moved since.'))
 
     def test_charger_revalidates_positions_in_the_new_frame(self):
         seen(self.world, xy=(300, 100), home=(100.0, 0.0, 0.0))
@@ -190,7 +190,7 @@ class CubeWorldTests(unittest.TestCase):
         seen(self.world)
         self.world.connection(CUBE, True)
         self.world.connection(CUBE, False)
-        self.assertEqual(self.world.where(CUBE, 10)['raison'], 'je ne saurais pas s’il bouge')
+        self.assertEqual(self.world.where(CUBE, 10)['raison'], "I wouldn't know if it moved")
         self.assertEqual(self.state(10), 'connu')
 
 
@@ -271,15 +271,31 @@ class SessionWorldTests(unittest.TestCase):
             for _ in range(6):
                 s._world_look([], [], (0.0, 0.0, 0.0), 1, -5.0, True, time.monotonic())
         self.assertEqual(s.world.state(CUBE, time.monotonic()), 'deplace')
-        absent = [r['message'] for r in s.event_journal.records() if r['message'].startswith('Cube absent')]
+        absent = [r['message'] for r in s.event_journal.records() if r['message'].startswith('Cube missing')]
         self.assertEqual(len(absent), 1)                        # told once, not at each look
-        self.assertRegex(absent[0], r'^Cube absent : Je l’ai vu là il y a 1\d s ; il n’y est plus ;')
+        self.assertRegex(absent[0], '^Cube missing: I saw it there 1\\d s ago; it is no longer there;')
         side = SimpleNamespace(name='MARKER_LIGHTCUBEI_FRONT', x_mm=172.0, y_mm=0.0, normals=(math.pi,),
                                distance_mm=172.0)
         with s.lock:
             s._world_look([side], [side], (0.0, 0.0, 0.0), 1, -5.0, True, time.monotonic())
         self.assertEqual(s.world.state(CUBE, time.monotonic()), 'observe')
         self.assertAlmostEqual(s.world.cubes[CUBE].xy[0], 194.0)
+
+
+class WorldLanguageTests(unittest.TestCase):
+    def test_changing_language_keeps_the_missing_cube_reason(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        i18n.set_language('en')
+        world = CubeWorld()
+        seen(world)
+        world.cubes[CUBE].displaced = True
+        world.cubes[CUBE].reason = 'not where I saw it'
+        i18n.set_language('fr')
+        answer = world.where(CUBE, 130)
+        self.assertEqual(answer['raison'], 'pas là où je l’avais vu')
+        self.assertEqual(answer['phrase'],
+                         'Je l’ai vu là il y a 2 min ; il n’y est plus ; je dois le chercher.')
 
 
 if __name__ == '__main__':

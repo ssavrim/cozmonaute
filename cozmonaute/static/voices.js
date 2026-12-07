@@ -4,15 +4,15 @@
     const select = (id) => $(id);
     let data = null, current = 'fr', connected = false, busy = false;
     let timer;
-    let uiEngine = null, waiting = false; // moteur affiché (peut précéder le moteur utilisé) ; téléchargement attendu
+    let uiEngine = null, waiting = false; // Displayed engine may precede the selected engine; waiting for download.
     async function api(path, body) {
         const response = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const result = await response.json();
         if (!response.ok)
-            throw new Error(result.error || 'Opération impossible.');
+            throw new Error(result.error || t("Operation failed."));
         return result;
     }
-    const say = (text) => { $('voice-status').textContent = text || ''; };
+    const say = (text) => { i18nText($('voice-status'), () => messageText(text)); };
     const option = (value, label) => Object.assign(document.createElement('option'), { value, textContent: label });
     const installed = (data) => data.catalog.filter(voice => voice.installed);
     function parse(id) {
@@ -49,19 +49,19 @@
         const downloading = !!data?.catalog.some(v => v.download?.state === 'downloading');
         if (d.state === 'downloading') {
             const bar = Object.assign(document.createElement('progress'), { max: d.total || 1, value: d.done || 0 });
-            bar.setAttribute('aria-label', 'Téléchargement de ' + voice.name);
+            bar.setAttribute('aria-label', t('Downloading {name}', { name: voice.name }));
             action.append(bar);
         }
         else if (voice.installed) {
             const label = document.createElement('span');
-            label.textContent = 'Installée ';
-            const remove = iconButton('trash', `Supprimer la voix ${voice.name}`, 'btn-ghost');
+            i18nText(label, () => t("Installed "));
+            const remove = iconButton('trash', t("Delete voice {p0}", { p0: voice.name }), 'btn-ghost');
             remove.disabled = downloading;
             remove.onclick = () => erase(voice);
             action.append(label, remove);
         }
         else {
-            const button = iconButton(d.state === 'error' ? 'retry' : 'download', (d.state === 'error' ? 'Réessayer le téléchargement de ' : 'Télécharger la voix ') + voice.name);
+            const button = iconButton(d.state === 'error' ? 'retry' : 'download', d.state === 'error' ? t('Retry downloading {name}', { name: voice.name }) : t('Download voice {name}', { name: voice.name }));
             button.disabled = downloading;
             button.onclick = () => install(voice.id);
             action.append(button);
@@ -99,10 +99,9 @@
         $('voice-piper-fields').hidden = engine !== 'piper' || !voices.length;
         $('voice-piper-empty').hidden = engine !== 'piper' || voices.length > 0;
         $('voice-download').hidden = engine !== 'piper';
-        $('voice-engine-status').textContent =
-            (data.engines.espeak.available ? 'eSpeak NG : disponible. ' : 'eSpeak NG : non installé sur cet ordinateur. ')
-                + (!hasPiper ? 'Piper : module absent, réinstalle Cozmonaute pour l’obtenir.'
-                    : voices.length ? 'Piper : disponible.' : 'Piper : disponible, aucune voix téléchargée.');
+        i18nText($('voice-engine-status'), () => (data.engines.espeak.available ? t("eSpeak NG: available. ") : t("eSpeak NG: not installed on this computer. "))
+            + (!hasPiper ? t("Piper: module missing, reinstall Cozmonaute to get it.")
+                : voices.length ? t("Piper: available.") : t("Piper: available, no voices downloaded.")));
         $('voice-test').disabled = !connected || busy;
         $('voice-catalog').replaceChildren(...data.catalog.map(row));
     }
@@ -113,7 +112,7 @@
             current = status.voice_variant || current;
             connected = status.phase === 'connected';
             const downloading = voices.catalog.some(v => v.download?.state === 'downloading');
-            if (waiting && !downloading) { // un téléchargement vient de se terminer : adopter la voix si Piper est demandé
+            if (waiting && !downloading) { // A download finished: adopt the voice if Piper is selected.
                 waiting = false;
                 if (uiEngine === 'piper' && parse(current).engine !== 'piper' && installed(voices).length) {
                     render();
@@ -131,7 +130,7 @@
         }
     }
     async function install(id) {
-        say('Téléchargement lancé…');
+        say(() => t("Download started…"));
         waiting = true;
         try {
             await api('/api/voices/install', { voice: id });
@@ -143,12 +142,12 @@
         refresh();
     }
     async function erase(voice) {
-        const shared = voice.shared_with?.length ? ` Elle partage son modèle avec ${voice.shared_with.join(', ')}, qui sera aussi supprimée.` : '';
-        if (!window.confirm(`Supprimer la voix ${voice.name} ?${shared} Tu pourras la télécharger de nouveau.`))
+        const shared = voice.shared_with?.length ? t(" It shares its model with {p0}, which will also be deleted.", { p0: voice.shared_with.join(', ') }) : '';
+        if (!window.confirm(t("Delete voice {p0}?{shared} You can download it again.", { p0: voice.name, shared: shared })))
             return;
         try {
             await api('/api/voices/delete', { voice: voice.id });
-            say('Voix supprimée.');
+            say(() => t("Voice deleted."));
         }
         catch (error) {
             say(error.message);
@@ -160,7 +159,7 @@
         try {
             await api('/api/voices/select', { voice: id });
             current = id;
-            say('Voix enregistrée.');
+            say(() => t("Voice saved."));
         }
         catch (error) {
             say(error.message);
@@ -172,17 +171,17 @@
     select('voice-engine').onchange = () => {
         uiEngine = select('voice-engine').value;
         if (!data)
-            return; // liste pas encore chargée
+            return; // List not loaded yet.
         if (uiEngine === 'piper' && !installed(data).length)
-            return render(); // rien à choisir avant un téléchargement
+            return render(); // Nothing to choose before downloading.
         choose();
     };
     $('voice-test').onclick = async () => {
         busy = true;
         $('voice-test').disabled = true;
-        say(`${robotName()} prépare sa voix…`);
+        say(() => t("{p0} is preparing his voice…", { p0: robotName() }));
         try {
-            await api('/api/command/speech', { text: `Coucou ! Je suis ${robotName()}. Tu veux jouer avec moi ?` });
+            await api('/api/command/speech', { text: t("Hello! I'm {p0}. Would you like to play with me?", { p0: robotName() }) });
             say('');
         }
         catch (error) {
@@ -192,5 +191,6 @@
         refresh();
     };
     document.querySelectorAll('[data-settings-tab=voice]').forEach(tab => tab.addEventListener('click', refresh));
+    onLanguageChange(() => { render(); void refresh(); });
     refresh();
 })();

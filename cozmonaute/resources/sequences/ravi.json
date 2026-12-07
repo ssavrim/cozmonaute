@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:ravi",
-  "label": "Ravi de te voir · visage, bras et son",
+  "label": "Happy to see you · face, arm and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "tracks": {

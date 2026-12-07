@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 
 _creations = None
@@ -29,6 +30,23 @@ class IndependentMediaTests(unittest.TestCase):
             self.assertEqual(len(library.animation_names()), 10)
             self.assertEqual(len(library.voices()), 3)
             self.assertTrue(library.lifecycle_clip('sleep').keyframes)
+
+    def test_packaged_labels_follow_language_changes_without_reloading_media(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        with tempfile.TemporaryDirectory() as root:
+            library = MediaLibrary(root)
+            for code, animation, sound in (
+                ('en', 'Hello · eyes and lights', 'Signal · Wake'),
+                ('fr', 'Bonjour · yeux et lumières', 'Signal · Réveil'),
+                ('en', 'Hello · eyes and lights', 'Signal · Wake'),
+            ):
+                with self.subTest(language=code):
+                    i18n.set_language(code)
+                    animations = {row['id']: row['name'] for row in library.animation_catalog()}
+                    sounds = {row['id']: row['name'] for row in library.voices()}
+                    self.assertEqual(animations['rea:bonjour'], animation)
+                    self.assertEqual(sounds['rea:reveil'], sound)
 
     def test_builtins_work_with_empty_resource_directory(self):
         from pycozmo.protocol_encoder import AnimBackpackLights, DisplayImage, OutputAudio
@@ -101,7 +119,7 @@ class IndependentMediaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             library = MediaLibrary(root)
             prefix = str(Path(root) / 'speech')
-            # XDG_DATA_HOME : ne pas lire les voix Piper téléchargées par l'utilisateur
+            # XDG_DATA_HOME: do not read user-downloaded Piper voices
             with patch.dict(os.environ, {'COZMO_ESPEAK_PREFIX':prefix, 'XDG_DATA_HOME':root}), patch('cozmonaute.media.shutil.which', return_value=None) as which, patch('cozmonaute.media.subprocess.run') as run:
                 self.assertFalse(library.speech_available())
                 which.assert_called_once_with(str(Path(prefix) / 'usr/bin/espeak-ng'))
@@ -122,7 +140,7 @@ def fake_library(root, creations):
 
         def load(self, name):
             if name != 'src':
-                raise ValueError('Animation inconnue.')
+                raise ValueError('Unknown animation.')
             return enc.AnimClip('src', [enc.AnimHeadAngle(0, 100, 10, 0), enc.AnimHeadAngle(400, 100, -5, 0)])
 
         def media(self):
@@ -157,11 +175,11 @@ class CreationMediaTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_listed_in_catalogs(self):
-        self.assertIn('mine:hello', [v['id'] for v in self.library.voices() if v['group'] == 'Mes créations'])
+        self.assertIn('mine:hello', [v['id'] for v in self.library.voices() if v['group'] == 'My creations'])
         self.assertIn('mine:combo', self.library.animation_names())
         entry = next(e for e in self.library.animation_catalog() if e['id'] == 'mine:combo')
         self.assertEqual((entry['group'], entry['name'], entry['sound'], entry['moves_head']),
-                         ('Mes créations', 'Combo', True, True))
+                         ('My creations', 'Combo', True, True))
         self.assertGreaterEqual(entry['duration_ms'], 500)
 
     def test_refused_without_catalog(self):
@@ -169,9 +187,9 @@ class CreationMediaTests(unittest.TestCase):
         library = MediaLibrary(self.tmp.name + '/none', Path(self.tmp.name) / 'creations')
         with patch.dict(os.environ, {}, clear=True):
             library = MediaLibrary(None, Path(self.tmp.name) / 'creations')
-        with self.assertRaisesRegex(CreationError, 'non sélectionnées'):
+        with self.assertRaisesRegex(CreationError, 'not selected'):
             library.parse_creation(SOUND)
-        self.assertEqual([v for v in library.voices() if v['group'] == 'Mes créations'], [])
+        self.assertEqual([v for v in library.voices() if v['group'] == 'My creations'], [])
 
     def test_invalid_recipes_are_refused(self):
         from cozmonaute.creations import CreationError
@@ -252,3 +270,15 @@ class CreationMediaTests(unittest.TestCase):
         self.assertNotIn('mine:combo', ids())
         self.library.creations.save(SOUND)
         self.assertIn('mine:combo', ids())
+
+
+class FrenchMessageTests(unittest.TestCase):
+    def setUp(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+
+    def test_creation_group_and_errors_use_the_french_wording(self):
+        from cozmonaute.media import creation_group
+        self.assertEqual(creation_group(), 'Mes créations')
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, 'Saisissez un texte'):
+            MediaLibrary(None, Path(tmp) / 'creations').synthesize('')

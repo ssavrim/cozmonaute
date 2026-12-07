@@ -4,6 +4,7 @@ CHROME=/path/to/chrome uv run --no-sync --with playwright python -m unittest dis
 """
 from http.server import ThreadingHTTPServer
 import os
+from functools import wraps
 from pathlib import Path
 import tempfile
 import threading
@@ -16,15 +17,84 @@ except ImportError:
     sync_playwright = None
 
 
-@unittest.skipIf(sync_playwright is None, 'Playwright facultatif : exécuter avec uv run --with playwright.')
+def both_languages(test):
+    @wraps(test)
+    def run(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        for language in ('en', 'fr'):
+            with self.subTest(language=language):
+                test(self, language)
+    return run
+
+
+@unittest.skipIf(sync_playwright is None, 'Optional Playwright: run with uv run --with playwright.')
 class BrowserLayoutTests(unittest.TestCase):
-    def test_companion_overview_journal_teaching_and_footer(self):
+    def test_language_switch_updates_text_attributes_and_preserves_input(self):
+        from cozmonaute.__main__ import make_handler
+        from scripts.screenshots import DemoRobot, DemoPlanner
+        from cozmonaute import i18n
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                'COZMO_CREATIONS': str(Path(directory) / 'creations'),
+                'XDG_CONFIG_HOME': str(Path(directory) / 'config')}):
+            robot = DemoRobot(language='en')
+            server = ThreadingHTTPServer(('127.0.0.1', 41002), make_handler(robot, planner=DemoPlanner()))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch(executable_path=os.environ.get('CHROME'), args=['--no-sandbox'])
+                    try:
+                        for width, height in ((390, 844), (1440, 900)):
+                            page = browser.new_page(viewport={'width': width, 'height': height})
+                            page.goto(f'http://127.0.0.1:{server.server_port}/settings#robot')
+                            page.locator('html[lang="en"]').wait_for(state='attached')
+                            page.locator('#interface-language:not([disabled])').wait_for()
+                            self.assertEqual(page.locator('#settings-open').get_attribute('aria-label'), 'Settings')
+                            self.assertEqual(page.locator('#stop').get_attribute('aria-label'), 'Stop')
+                            self.assertEqual(page.locator('#studio-request').get_attribute('placeholder'), 'Say hello, then look for a face…')
+                            page.locator('#studio-request').evaluate("el => { el.value = 'Keep this unfinished request'; }")
+                            navigations = []
+                            page.on('framenavigated', lambda frame: navigations.append(frame.url))
+                            page.locator('#interface-language').select_option('fr')
+                            page.locator('html[lang="fr"]').wait_for(state='attached')
+                            page.locator('#stop[aria-label="Arrêt"]').wait_for()
+                            self.assertEqual(page.locator('#settings-open').get_attribute('title'), 'Réglages')
+                            self.assertEqual(page.locator('#studio-request').get_attribute('placeholder'), 'Dis bonjour, puis cherche un visage…')
+                            self.assertEqual(page.locator('#studio-request').input_value(), 'Keep this unfinished request')
+                            self.assertEqual(page.locator('#settings-tab-robot').inner_text(), 'Informations')
+                            self.assertIn('Repos', page.locator('#mood-repos-info').get_attribute('aria-label'))
+                            self.assertEqual(navigations, [], 'changing language does not navigate')
+                            self.assertEqual(i18n.language(), 'fr')
+                            page.reload()
+                            page.locator('html[lang="fr"]').wait_for(state='attached')
+                            self.assertEqual(page.locator('#interface-language').input_value(), 'fr')
+                            self.assertEqual(page.locator('#stop').get_attribute('aria-label'), 'Arrêt')
+                            page.locator('#interface-language').select_option('en')
+                            page.locator('html[lang="en"]').wait_for(state='attached')
+                            self.assertEqual(page.locator('#stop').get_attribute('aria-label'), 'Stop')
+                            self.assertEqual(page.locator('#studio-request').get_attribute('placeholder'), 'Say hello, then look for a face…')
+                            self.assertIn('Rest', page.locator('#mood-repos-info').get_attribute('aria-label'))
+                            self.assertEqual(page.locator('#settings-tab-robot').inner_text(), 'Information')
+                            page.close()
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+                robot._tmp.cleanup()
+                i18n.set_language('en')
+
+    @both_languages
+    def test_companion_overview_journal_teaching_and_footer(self, language):
+        label = lambda english, french: french if language == 'fr' else english
         from cozmonaute.__main__ import make_handler
         from scripts.screenshots import DemoRobot
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
                 'COZMO_CREATIONS': str(Path(directory) / 'creations'),
                 'XDG_CONFIG_HOME': str(Path(directory) / 'config')}):
-            robot = DemoRobot()
+            robot = DemoRobot(language=language)
             snapshot = robot.status
 
             def named_status():
@@ -51,6 +121,10 @@ class BrowserLayoutTests(unittest.TestCase):
                                     if request.method == 'POST' else None)
                             page.goto(f'http://127.0.0.1:{server.server_port}/')
                             page.locator('#workspace[data-online=true]').wait_for()
+                            page.locator(f'html[lang="{language}"]').wait_for(state='attached')
+                            self.assertEqual(page.locator('#settings-open').get_attribute('aria-label'), label('Settings', 'Réglages'))
+                            self.assertEqual(page.locator('#studio-request').get_attribute('placeholder'),
+                                             label('Say hello, then look for a face…', 'Dis bonjour, puis cherche un visage…'))
                             self.assertIn('Neo', page.locator('#hero-title').inner_text())
                             self.assertEqual(page.locator('#view-companion .mood-button:visible').count(), 3)
                             self.assertEqual(page.locator('#life-praise, #senses-title').count(), 0)
@@ -59,7 +133,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             for technical in ('médiane', 'hypothèse 3d', 'protocole', 'mcp', 'simulée'):
                                 self.assertNotIn(technical, text)
                             self.assertTrue(page.locator('#hero-context').is_hidden())
-                            self.assertEqual(page.locator('#camera').get_attribute('aria-label'), 'En pause. Activer la caméra')
+                            self.assertEqual(page.locator('#camera').get_attribute('aria-label'), label("Paused. Enable camera", "En pause. Activer la caméra"))
                             camera = page.locator('.camera').bounding_box()
                             self.assertAlmostEqual(camera['width'] / camera['height'], 4 / 3, places=2)
                             for button in page.locator('.mood-button').all():
@@ -81,7 +155,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             before = len(writes)
                             # The sun only informs: it is not a button and sends nothing.
                             self.assertTrue(page.locator('#mood-repos').is_hidden())
-                            self.assertIn('Repos', page.locator('#mood-repos-info').get_attribute('aria-label'))
+                            self.assertIn(label("Rest", "Repos"), page.locator('#mood-repos-info').get_attribute('aria-label'))
                             page.locator('#mood-repos-info').click()
                             self.assertEqual(len(writes), before)
 
@@ -98,13 +172,13 @@ class BrowserLayoutTests(unittest.TestCase):
                             robot.status = named_status
                             page.locator('#mood-repos-info').wait_for()
                             page.locator('#life-maintenance').click()
-                            self.assertEqual(page.locator('#life-care-status').inner_text(), 'Tout propre')
+                            self.assertEqual(page.locator('#life-care-status').inner_text(), label("All clean", "Tout propre"))
                             self.assertFalse(any('/api/memory/maintenance' in url for url in writes))
                             robot.maintenance_value = .2
                             page.locator('#life-maintenance[data-level=low]').wait_for()
                             page.locator('#life-maintenance').click()
-                            page.locator('#life-care-status:text-is("Nettoyé")').wait_for()
-                            self.assertIn('Neo est tout propre', page.locator('#hero-title').inner_text())
+                            page.locator('#life-care-status').filter(has_text=label('Cleaned', 'Nettoyé')).wait_for()
+                            self.assertIn(label("Neo is all clean", "Neo est tout propre"), page.locator('#hero-title').inner_text())
                             self.assertTrue(any('/api/memory/maintenance' in url for url in writes))
                             self.assertEqual(page.locator('[role=dialog]').count(), 0)
                             page.locator('#mood-jeu').focus()
@@ -127,7 +201,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             page.locator('#view-companion [data-view-link=teach]').click()
                             page.locator('#face-enroll > summary').click()
                             self.assertTrue(page.locator('#face-name').is_visible())
-                            self.assertIn('conservés sur ce PC', page.locator('#face-enroll').inner_text())
+                            self.assertIn(label("kept on this PC", "conservés sur ce PC"), page.locator('#face-enroll').inner_text())
                             self.assertEqual(page.locator('#face-enroll').evaluate(
                                 '(el) => getComputedStyle(el).marginTop'), '0px')
                             self.assertEqual(page.locator('#face-enroll').evaluate(
@@ -136,7 +210,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             page.locator('#hands-person').fill('Léa')
                             page.locator('#hands-label').fill('viens')
                             page.locator('#hands-start').click()
-                            self.assertIn('consentement', page.locator('#hands-feedback').inner_text())
+                            self.assertIn(label("consent", "consentement"), page.locator('#hands-feedback').inner_text())
                             self.assertFalse(any('/api/hands/' in url for url in writes))
                             page.locator('#view-teach .companion-back').click()
                             # The birth invitation opens the name field at the top of teaching.
@@ -153,7 +227,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             page.locator('#view-teach .companion-back').click()
                             footer = page.locator('.app-footer')
                             footer.scroll_into_view_if_needed()
-                            self.assertIn('Projet non officiel', footer.inner_text())
+                            self.assertIn(label("Unofficial project", "Projet non officiel"), footer.inner_text())
                             page.locator('.footer-legal > summary').click()
                             self.assertIn('Digital Dream Labs', footer.inner_text())
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
@@ -172,13 +246,15 @@ class BrowserLayoutTests(unittest.TestCase):
                 thread.join(timeout=2)
                 robot._tmp.cleanup()
 
-    def test_entering_explorer_allows_arrow_driving_and_keeps_range_keys_local(self):
+    @both_languages
+    def test_entering_explorer_allows_arrow_driving_and_keeps_range_keys_local(self, language):
+        label = lambda english, french: french if language == 'fr' else english
         from cozmonaute.__main__ import make_handler
         from scripts.screenshots import DemoRobot, DemoPlanner
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
                 'COZMO_CREATIONS': str(Path(directory) / 'creations'),
                 'XDG_CONFIG_HOME': str(Path(directory) / 'config')}):
-            robot = DemoRobot()
+            robot = DemoRobot(language=language)
             snapshot = robot.status
             companion_status = {'enabled': True, 'stopped': False}
             robot.status = lambda: {**snapshot(), 'companion': companion_status}
@@ -196,14 +272,18 @@ class BrowserLayoutTests(unittest.TestCase):
                                 if request.url.endswith('/api/command/drive') else None)
                         page.goto(f'http://127.0.0.1:{server.server_port}/')
                         page.locator('#workspace[data-online=true]').wait_for()
+                        page.locator(f'html[lang="{language}"]').wait_for(state='attached')
+                        self.assertEqual(page.locator('#settings-open').get_attribute('aria-label'), label('Settings', 'Réglages'))
+                        self.assertEqual(page.locator('#studio-request').get_attribute('placeholder'),
+                                         label('Say hello, then look for a face…', 'Dis bonjour, puis cherche un visage…'))
                         self.assertEqual(page.locator('#companion').count(), 0)
                         self.assertEqual(page.locator('#companion-wheels, #companion-explore').count(), 0)
                         companion_status['stopped'] = True
-                        page.get_by_role('button', name='Reprendre', exact=True).wait_for()
+                        page.get_by_role('button', name=label("Resume", "Reprendre"), exact=True).wait_for()
                         with page.expect_request('**/api/command/resume'):
                             page.locator('#hero-action').click()
                         companion_status['stopped'] = False
-                        page.get_by_role('button', name='Reprendre', exact=True).wait_for(state='hidden')
+                        page.get_by_role('button', name=label("Resume", "Reprendre"), exact=True).wait_for(state='hidden')
                         page.locator('.activity-nav [data-view="explore"]').click()
                         with page.expect_request('**/api/command/drive', timeout=2000) as request:
                             page.keyboard.down('ArrowUp')
@@ -236,14 +316,16 @@ class BrowserLayoutTests(unittest.TestCase):
                 thread.join(timeout=2)
                 robot._tmp.cleanup()
 
-    def test_narrow_touch_navigation_and_range_names_with_connected_content(self):
+    @both_languages
+    def test_narrow_touch_navigation_and_range_names_with_connected_content(self, language):
+        label = lambda english, french: french if language == 'fr' else english
         import json
         from cozmonaute.__main__ import make_handler
         from scripts.screenshots import DemoRobot, DemoPlanner
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
                 'COZMO_CREATIONS': str(Path(directory) / 'creations'),
                 'XDG_CONFIG_HOME': str(Path(directory) / 'config')}):
-            robot = DemoRobot()
+            robot = DemoRobot(language=language)
             server = ThreadingHTTPServer(('127.0.0.1', 41002), make_handler(robot, planner=DemoPlanner()))
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -256,6 +338,10 @@ class BrowserLayoutTests(unittest.TestCase):
                                                 is_mobile=True, has_touch=True)
                         page.goto(f'http://127.0.0.1:{server.server_port}/')
                         page.locator('#workspace[data-online=true]').wait_for()
+                        page.locator(f'html[lang="{language}"]').wait_for(state='attached')
+                        self.assertEqual(page.locator('#settings-open').get_attribute('aria-label'), label('Settings', 'Réglages'))
+                        self.assertEqual(page.locator('#studio-request').get_attribute('placeholder'),
+                                         label('Say hello, then look for a face…', 'Dis bonjour, puis cherche un visage…'))
                         for view in ('companion', 'explore', 'jeux', 'studio'):
                             with self.subTest(view=view):
                                 page.locator(f'.activity-nav [data-view="{view}"]').tap()
@@ -269,46 +355,54 @@ class BrowserLayoutTests(unittest.TestCase):
                         launches = []
                         page.route('**/api/command/program_start', lambda route: (
                             launches.append(route.request.post_data_json), route.fulfill(json={'ok': True})))
-                        page.locator('#studio-request').fill('Dis bonjour avec une expression et un son')
-                        page.locator('#studio-run').tap()
+                        example = page.locator('[data-studio-example]').first
+                        self.assertEqual(example.inner_text(), label('A little hello', 'Un petit bonjour'))
+                        example.tap()
+                        planner_prompt = 'Play the Hello expression, raise your head and say Hello!'
+                        self.assertEqual(page.locator('#studio-request').input_value(), planner_prompt)
+                        with page.expect_request('**/api/studio/plan') as planning:
+                            page.locator('#studio-run').tap()
+                        self.assertEqual(planning.value.post_data_json, {'text': planner_prompt})
                         page.locator('#studio-plan:not([hidden])').wait_for()
                         self.assertEqual(launches, [], 'a proposal sends no program command')
                         page.locator('#studio-save').tap()
-                        page.wait_for_selector('#studio-message:has-text("enregistrée")')
+                        page.locator('#studio-message').filter(has_text=label(
+                            '"A little hello" saved to my creations.',
+                            '«\u00a0Un petit bonjour\u00a0» enregistrée dans mes créations.')).wait_for()
                         page.locator('#studio-tab-creations').tap()
                         page.locator('#studio-creations .studio-creation').wait_for()
                         self.assertEqual(page.locator('#studio-cube').count(), 0)
-                        self.assertTrue(page.get_by_role('link', name='Exporter', exact=True).is_visible())
+                        self.assertTrue(page.get_by_role('link', name=label("Export", "Exporter"), exact=True).is_visible())
                         with page.expect_download() as downloaded:
-                            page.get_by_role('link', name='Exporter', exact=True).tap()
+                            page.get_by_role('link', name=label("Export", "Exporter"), exact=True).tap()
                         self.assertTrue(downloaded.value.suggested_filename.endswith('.json'))
                         imported = {'format': 'cozmo-rea.program', 'version': 1,
                                     'name': 'Import <b>Bonjour</b>', 'steps': [{'op': 'wait', 'ms': 100}]}
                         page.locator('#studio-import-file').set_input_files({'name': 'bonjour.json',
                             'mimeType': 'application/json', 'buffer': json.dumps(imported).encode()})
-                        page.wait_for_selector('#studio-creations-message:has-text("importée")')
+                        page.locator('#studio-creations-message').filter(has_text=label('imported', 'importée')).wait_for()
                         self.assertEqual(page.locator('#studio-creations .studio-creation').count(), 2)
                         self.assertEqual(page.locator('#studio-creations b').count(), 0, 'names render as text')
                         page.locator('#studio-import-file').set_input_files({'name': 'hostile.json',
                             'mimeType': 'application/json', 'buffer': json.dumps({**imported, 'shell': 'bad'}).encode()})
-                        page.wait_for_selector('#studio-creations-message:has-text("invalides")')
+                        page.locator('#studio-creations-message').filter(has_text=label('invalid', 'invalides')).wait_for()
                         self.assertEqual(page.locator('#studio-creations .studio-creation').count(), 2)
                         first_creation = page.locator('#studio-creations .studio-creation').first
-                        first_creation.get_by_role('button', name='Supprimer', exact=True).tap()
-                        first_creation.get_by_role('button', name='Supprimer', exact=True).tap()
-                        page.wait_for_selector('#studio-creations-message:text-is("Création supprimée.")')
+                        first_creation.get_by_role('button', name=label("Delete creation", "Supprimer"), exact=True).tap()
+                        first_creation.get_by_role('button', name=label("Delete creation", "Supprimer"), exact=True).tap()
+                        page.locator('#studio-creations-message').filter(has_text=label('Creation deleted.', 'Création supprimée.')).wait_for()
                         self.assertEqual(page.locator('#studio-creations .studio-creation').count(), 1)
 
-                        page.locator('#studio-creations').get_by_role('button', name='Supprimer', exact=True).tap()
-                        self.assertIn('Cette action est définitive', page.locator('#studio-creations').inner_text())
-                        page.get_by_role('button', name='Annuler', exact=True).tap()
+                        page.locator('#studio-creations').get_by_role('button', name=label("Delete creation", "Supprimer"), exact=True).tap()
+                        self.assertIn(label("This action is permanent", "Cette action est définitive"), page.locator('#studio-creations').inner_text())
+                        page.get_by_role('button', name=label("Cancel", "Annuler"), exact=True).tap()
                         page.locator('#studio-tab-expressions').tap()
                         page.locator('#media-all').tap()
                         page.locator('#media-search').fill('bonjour')
                         self.assertTrue(page.locator('#media-list .media-card').count() > 0)
                         page.locator('#studio-tab-ask').tap()
                         page.locator('#studio-launch').tap()
-                        page.wait_for_selector('#studio-message:text-is("Séquence lancée.")')
+                        page.locator('#studio-message').filter(has_text=label('Sequence started.', 'Séquence lancée.')).wait_for()
                         self.assertEqual(len(launches), 1)
                         page.locator('.activity-nav [data-view="jeux"]').tap()
                         page.set_viewport_size({'width': 390, 'height': 844})
@@ -316,7 +410,7 @@ class BrowserLayoutTests(unittest.TestCase):
                         self.assertEqual(page.locator('#view-jeux details').count(), 0)
                         self.assertTrue(page.locator('#game-screen').is_hidden())
                         robot.stopped = True
-                        page.get_by_role('button', name='Reprendre', exact=True).wait_for()
+                        page.get_by_role('button', name=label("Resume", "Reprendre"), exact=True).wait_for()
                         self.assertTrue(page.locator('.hero').is_visible(), 'Stop keeps resume available in Games')
                         robot.stopped = False
                         page.locator('.hero').wait_for(state='hidden')
@@ -329,15 +423,15 @@ class BrowserLayoutTests(unittest.TestCase):
                         nav = page.locator('.activity-nav').bounding_box()
                         self.assertLessEqual(boxes[-1]['y'] + boxes[-1]['height'], nav['y'])
                         self.assertEqual(page.locator('#view-jeux [data-game] strong').all_text_contents(),
-                                         ['Feu vert', 'Mémoire'])
+                                         [label('Green Light', 'Feu vert'), label('Memory', 'Mémoire')])
                         for game_name in ('feu_vert', 'memoire_cubes'):
                             with page.expect_request('**/api/command/game_play') as request:
                                 page.locator(f'[data-game="{game_name}"]').tap()
                             self.assertEqual(request.value.post_data_json, {'name': game_name})
-                            page.locator('#game-status:text-is("Utilise les cubes qui clignotent.")').wait_for()
+                            page.locator('#game-status').filter(has_text=label('Use the blinking cubes.', 'Utilise les cubes qui clignotent.')).wait_for()
                             self.assertTrue(page.locator('#game-list').is_hidden())
                             self.assertTrue(page.locator('.hero').is_hidden())
-                            self.assertEqual(page.locator('#game-start').inner_text(), 'Arrêter la partie')
+                            self.assertEqual(page.locator('#game-start').inner_text(), label("Stop game", "Arrêter la partie"))
                             play = page.locator('#game-start').bounding_box()
                             stop = page.locator('#stop').bounding_box()
                             self.assertGreaterEqual(stop['width'], 60)
@@ -347,8 +441,8 @@ class BrowserLayoutTests(unittest.TestCase):
                             self.assertLessEqual(signal['y'] + signal['height'], nav['y'])
                             robot.game_demo = {'name': game_name, 'active': True, 'state': 'ready',
                                                'score': 5, 'round': 6, 'total_rounds': 6,
-                                               'phrase': 'Vert : tapote le cube !'}
-                            page.locator('#game-status:text-is("Vert : tapote le cube !")').wait_for()
+                                               'phrase': label("Green: tap the cube!", "Vert : tapote le cube !")}
+                            page.locator('#game-status').filter(has_text=label('Green: tap the cube!', 'Vert : tapote le cube !')).wait_for()
                             for ident in ('game-status', 'game-score'):
                                 box = page.locator('#' + ident).bounding_box()
                                 self.assertIsNotNone(box)
@@ -369,7 +463,7 @@ class BrowserLayoutTests(unittest.TestCase):
                             page.locator('#game-results li').first.wait_for()
                             self.assertEqual(page.locator('#game-results li').count(), 6)
                             self.assertEqual('5 / 6', page.locator('#game-score').inner_text())
-                            self.assertIn('0,41 s', page.locator('#game-record').inner_text())
+                            self.assertIn(label("0.41 s", "0,41 s"), page.locator('#game-record').inner_text())
                             self.assertTrue(page.locator('.hero').is_hidden())
                             score = page.locator('#game-score').bounding_box()
                             limit = page.locator('.activity-nav').bounding_box()['y'] if width == 390 else height
@@ -386,18 +480,18 @@ class BrowserLayoutTests(unittest.TestCase):
                         page.locator('#game-list:not([hidden])').wait_for()
                         robot.game_demo = {'name': 'memoire_cubes', 'state': 'idle', 'active': False,
                                            'preparation': {'name': 'memoire_cubes', 'state': 'failed',
-                                                           'message': 'Le cube 3 dort. Secoue-le, puis touche Réessayer.'}}
+                                                           'message': label("Cube 3 is asleep. Shake it, then touch Try again.", "Le cube 3 dort. Secoue-le, puis touche Réessayer.")}}
                         page.reload()
                         page.locator('#game-status:has-text("cube 3")').wait_for()
-                        self.assertEqual(page.locator('#game-title').inner_text(), 'Mémoire')
-                        self.assertEqual(page.locator('#game-start').inner_text(), 'Réessayer')
+                        self.assertEqual(page.locator('#game-title').inner_text(), label("Memory", "Mémoire"))
+                        self.assertEqual(page.locator('#game-start').inner_text(), label("Try again", "Réessayer"))
                         page.set_viewport_size({'width': 390, 'height': 844})
                         for ident in ('game-start', 'game-check-cubes'):
                             action = page.locator('#' + ident).bounding_box()
                             self.assertAlmostEqual(action['x'] + action['width'] / 2, 195, delta=2)
                             self.assertLessEqual(action['y'] + action['height'], page.locator('#stop').bounding_box()['y'])
                         page.locator('.activity-nav [data-view="companion"]').click()
-                        self.assertIn('cube 3', page.locator('#welcome-message').inner_text())
+                        self.assertIn('cube 3', page.locator('#welcome-message').inner_text().lower())
                         page.locator('.activity-nav [data-view="jeux"]').click()
                         page.locator('#game-check-cubes').click()
                         page.locator('#settings-panel-cubes:not([hidden])').wait_for()

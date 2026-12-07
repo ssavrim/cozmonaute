@@ -1,5 +1,5 @@
 "use strict";
-// Elements of the page, looked up by id; the type parameter says what kind of element it is.
+// Elements of the page, looked up by id; the type parameter identifies the element type.
 const $ = (id) => document.getElementById(id);
 const $button = (id) => $(id);
 const $input = (id) => $(id);
@@ -51,7 +51,7 @@ async function post(path, data = {}, options = {}) {
         const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
         const body = await res.json();
         if (!res.ok)
-            throw Error(String(body.error || 'La commande a échoué.').replace(/\bCozmo\b/g, () => currentName));
+            throw Error(String(body.error || t("The command failed.")).replace(/\bCozmo\b/g, () => currentName));
         return body;
     }
     catch (err) {
@@ -85,18 +85,18 @@ $('stop').onclick = () => stop(true);
 $('charger-exit').onclick = () => { $('error').hidden = true; report(post('/api/command/drive_off_charger')); };
 $('charger-return').onclick = () => { $('error').hidden = true; report(post('/api/command/return_to_charger')); };
 function renderCharger(s, enabled) {
-    // Odometry-only charger moves: both buttons are disabled while one runs; Arrêt interrupts them.
+    // Odometry-only charger moves: both buttons are disabled while one runs; Stop interrupts them.
     const flags = s.telemetry?.status || 0, exit = s.charger_exit || {}, dock = s.docking || {}, search = s.charger_search || {};
     const busy = !!(exit.active || dock.active || search.active), onCharger = !!(flags & 0x1000), unsafe = !!(flags & (0x8 | 0x20));
     $button('charger-exit').disabled = !enabled || busy || !onCharger || unsafe;
     $button('charger-return').disabled = !enabled || busy || onCharger || unsafe || !dock.home_known;
-    $('charger-status').textContent = exit.active ? 'Descente du chargeur…'
-        : search.active ? 'Je cherche mon chargeur…'
-            : search.state === 'failed' && !onCharger ? 'Je n’ai pas trouvé mon chargeur. Pose-moi dessus.'
-                : dock.active ? (dock.phase === 'reverse' ? 'Marche arrière vers le chargeur…' : 'Approche du chargeur…')
-                    : !onCharger && !dock.home_known && s.telemetry ? 'Retour impossible : position du chargeur inconnue (robot déplacé à la main ou parti d’ailleurs).'
-                        : (dock.reason && dock.state !== 'idle') ? 'Retour au chargeur : ' + dock.reason + '.'
-                            : (exit.reason && exit.state !== 'idle') ? 'Descente : ' + exit.reason + '.' : '';
+    i18nText($('charger-status'), () => exit.active ? t("Leaving the charger…")
+        : search.active ? t("I'm looking for my charger…")
+            : search.state === 'failed' && !onCharger ? t("I couldn't find my charger. Put me on it.")
+                : dock.active ? (dock.phase === 'reverse' ? t("Reversing towards the charger…") : t("Approaching the charger…"))
+                    : !onCharger && !dock.home_known && s.telemetry ? t("Cannot return: charger position unknown (robot moved by hand or started elsewhere).")
+                        : (dock.reason && dock.state !== 'idle') ? t('Return to charger: {reason}.', { reason: dock.reason })
+                            : (exit.reason && exit.state !== 'idle') ? t('Leaving: {reason}.', { reason: exit.reason }) : '');
 }
 function stop(force = false) {
     if (force)
@@ -123,7 +123,7 @@ function showView(view, updateUrl = true, settingsTab) {
     stop();
     activeView = view;
     configureWorkspace(activeView);
-    $('hero-action').hidden = !heroRun || (activeView === 'companion' && ['Voir la partie', 'Voir la séquence'].includes($('hero-action').textContent || '')) || (activeView === 'jeux' && heroOpensGames);
+    $('hero-action').hidden = !heroRun || (activeView === 'companion' && [t("View game"), t("View sequence")].includes($('hero-action').textContent || '')) || (activeView === 'jeux' && heroOpensGames);
     document.querySelectorAll('.activity-nav [data-view]').forEach(item => {
         const selected = item.dataset.view === (['journal', 'teach'].includes(view) ? 'companion' : view);
         item.classList.toggle('active', selected);
@@ -300,80 +300,80 @@ $button('search').onclick = async () => {
         $button('search').disabled = !connected || gameActive || programActive || !vision || !autonomy;
     }
 };
-function batteryLabel(t) {
-    if (!t)
+function batteryLabel(telemetry) {
+    if (!telemetry)
         return '—';
-    if (t.status & 0x1000)
-        return t.charging ? 'En charge' : 'Sur le chargeur';
-    return t.battery_percent == null ? '—' : '≈ ' + t.battery_percent + ' %';
+    if (telemetry.status & 0x1000)
+        return telemetry.charging ? t("Charging") : t("On the charger");
+    return telemetry.battery_percent == null ? '—' : '≈ ' + telemetry.battery_percent + ' %';
 }
 function lowBattery(s) {
     const voltage = s.telemetry?.battery_voltage ?? 0;
     return voltage > 0 && voltage < (s.companion?.low_battery_voltage ?? 3.5);
 }
-function renderBattery(t, connected, s) {
+function renderBattery(telemetry, connected, s) {
     const badge = $('battery-badge');
-    badge.hidden = !connected || !t;
-    if (!t)
+    badge.hidden = !connected || !telemetry;
+    if (!telemetry)
         return;
-    const onCharger = !!(t.status & 0x1000), pct = t.battery_percent;
-    $('battery-text').textContent = batteryLabel(t);
+    const onCharger = !!(telemetry.status & 0x1000), pct = telemetry.battery_percent;
+    $('battery-text').textContent = batteryLabel(telemetry);
     badge.dataset.level = onCharger ? 'charging' : lowBattery(s) ? 'low' : pct == null ? 'unknown' : 'ok';
     $('battery-fill').style.width = (onCharger ? 100 : Math.max(4, pct ?? 0)) + '%';
-    badge.title = `Batterie : ${t.battery_voltage.toFixed(2).replace('.', ',')} V` + (onCharger ? ' (chargeur)' : ' — pourcentage estimé');
+    i18nAttribute(badge, 'title', () => t('Battery: {voltage} V', { voltage: telemetry.battery_voltage.toLocaleString(uiLanguage, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) + (onCharger ? t(" (charger)") : t(" — estimated percentage")));
 }
 function moodSentence(s) {
     const mood = s.companion?.mood;
     if (s.phase !== 'connected' || !mood)
-        return 'Il prend ses marques.';
+        return t("He's finding his feet.");
     const words = [];
     if ((mood.confiance ?? 0) > .3)
-        words.push('confiant');
+        words.push(t("confident"));
     else if ((mood.confiance ?? 0) < -.3)
-        words.push('un peu hésitant');
+        words.push(t("a little hesitant"));
     if ((mood.envie_de_jouer ?? 0) > .3)
-        words.push('joueur');
+        words.push(t("playful"));
     else if ((mood.sociabilite ?? 0) > .3)
-        words.push('sociable');
+        words.push(t("sociable"));
     if ((mood.calme ?? 0) < -.3)
-        words.push('un peu agité');
+        words.push(t("a little restless"));
     else if ((mood.calme ?? 0) > .3)
-        words.push('serein');
-    const phrase = words.length > 1 ? words.slice(0, 2).join(' et ') + (words.length > 2 ? ', ' + words.slice(2).join(', ') : '') : words[0] || 'tranquille, à son rythme';
+        words.push(t("calm"));
+    const phrase = words.length > 1 ? words.slice(0, 2).join(t(" and ")) + (words.length > 2 ? ', ' + words.slice(2).join(', ') : '') : words[0] || t("quiet, at his own pace");
     return phrase.charAt(0).toUpperCase() + phrase.slice(1) + '.';
 }
-// Sa vie (docs/use_cases/a-naissance-quotidien.md) : son nom, sa naissance, l'invitation à faire connaissance.
+// His life: name, birth and invitation to get acquainted.
 function cozmoName(s) { return s.life?.name || (s.phase !== 'connected' ? currentName : 'Cozmo'); }
-function birthDay(iso) { return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
+function birthDay(iso) { return new Date(iso).toLocaleDateString(uiLanguage, { day: 'numeric', month: 'long', year: 'numeric' }); }
 function openAcquaintance() {
     showView('teach');
     const details = $('face-enroll');
     details.open = true;
     $input('face-name').focus();
-    $('enroll-status').textContent = vision ? `Regarde ${currentName} bien en face, puis enregistre ton visage.`
-        : 'La détection doit être active : ouvre Explorer pour la réactiver.';
+    i18nText($('enroll-status'), () => vision ? t("Look straight at {currentName}, then save your face.", { currentName: currentName })
+        : t("Detection must be on: open Explore to enable it again."));
 }
 function renderLife(s) {
     const life = s.life, invite = !!(connected && life?.invite);
     $('life-invite').hidden = !invite;
-    $('sense-birth').textContent = !life ? '—' : life.born_at ? 'Le ' + birthDay(life.born_at) : 'Pas encore né';
+    i18nText($('sense-birth'), () => !life ? '—' : life.born_at ? t('On {date}', { date: birthDay(life.born_at) }) : t("Not born yet"));
     if (!invite || !life)
         return;
-    $('life-invite-title').textContent = life.name ? `${life.name} vient de naître` : 'Cozmo vient de naître';
+    i18nText($('life-invite-title'), () => life.name ? t("{p0} has just been born", { p0: life.name }) : t("Cozmo has just been born"));
     $('life-invite-name').hidden = !!life.name;
     $('life-invite-meet').hidden = !!life.known_faces;
 }
 $button('life-name-save').onclick = async () => {
     const name = $input('life-name').value.trim();
     if (!name) {
-        $('life-invite-status').textContent = 'Écris d’abord son nom.';
+        i18nText($('life-invite-status'), () => t("Enter his name first."));
         $input('life-name').focus();
         return;
     }
     $button('life-name-save').disabled = true;
     try {
         await post('/api/memory/name', { nom: name }, { localError: true });
-        $('life-invite-status').textContent = `Il s’appelle maintenant ${name}. Fais connaissance : enregistre ton visage.`;
+        i18nText($('life-invite-status'), () => t("His name is now {name}. Get acquainted: save your face.", { name: name }));
         await poll();
     }
     catch (error) {
@@ -390,7 +390,7 @@ let companionFeedback = '';
 let cleanState = false;
 function careFeedback(short, sentence) {
     companionFeedback = sentence;
-    $('life-care-status').textContent = short;
+    i18nText($('life-care-status'), () => messageText(short));
     clearTimeout(careFeedbackTimer ?? undefined);
     renderHero(lastStatus);
     careFeedbackTimer = setTimeout(() => {
@@ -411,11 +411,11 @@ $button('mood-repos').onclick = async () => {
     if (need == null || need >= .7 || restPending || lastStatus.companion?.rest_return?.active)
         return;
     if (!connected) {
-        restMessage('Il est hors ligne. Relie-le avant de le faire rentrer.');
+        restMessage(() => t("He's offline. Connect him before sending him home."));
         return;
     }
     if (lastStatus.companion?.stopped) {
-        restMessage('Il est arrêté. Touche Reprendre avant de le faire rentrer.');
+        restMessage(() => t("He's stopped. Touch Resume before sending him home."));
         return;
     }
     restPending = true;
@@ -424,7 +424,7 @@ $button('mood-repos').onclick = async () => {
     try {
         const reply = await post('/api/command/return_to_charger', { purpose: 'rest' }, { localError: true });
         if (!lastStatus.companion?.stopped)
-            restMessage(reply.message || 'Il rentre se reposer');
+            restMessage(() => reply.message || t("He's going home to rest"));
         await poll();
     }
     catch (error) {
@@ -441,7 +441,7 @@ $button('life-maintenance').onclick = async () => {
     if (lifeActionPending)
         return;
     if (cleanState) {
-        careFeedback('Tout propre', `${currentName} est déjà tout propre.`);
+        careFeedback(() => t("All clean"), () => t("{currentName} is already all clean.", { currentName: currentName }));
         return;
     }
     lifeActionPending = true;
@@ -451,10 +451,10 @@ $button('life-maintenance').onclick = async () => {
         cleanState = true;
         cameraWipeUntil = Date.now() + 700;
         await poll();
-        careFeedback('Nettoyé', `Merci ! ${currentName} est tout propre.`);
+        careFeedback(() => t("Cleaned"), () => t("Thank you! {currentName} is all clean.", { currentName: currentName }));
     }
     catch (error) {
-        careFeedback('Soin non enregistré : ' + error.message, error.message);
+        careFeedback(() => t('Care not saved: {error}', { error: error.message }), error.message);
     }
     finally {
         lifeActionPending = false;
@@ -466,18 +466,17 @@ function renderSenses(s) {
     $('sense-age').textContent = life?.age ?? '—';
     $('sense-stage').textContent = life?.stade_label ?? '—';
     $('sense-stage-next').textContent = life?.explication ?? '';
-    $('sense-day').textContent = life ? life.phase_label + (life.vacances ? ' · en vacances' : '') : '—';
+    i18nText($('sense-day'), () => life ? life.phase_label + (life.vacances ? t(" · on holiday") : '') : '—');
     for (const name of ['repos', 'jeu', 'entretien']) {
         const need = s.besoins?.[name], known = !!need && Number.isFinite(need.valeur);
         const value = known ? Math.max(0, Math.min(1, need.valeur)) : 0;
         const level = known ? (value < .3 ? 'low' : value < .7 ? 'mid' : 'ok') : 'unknown';
-        const states = { repos: ['épuisé', 'fatigué', 'reposé'], jeu: ['s’ennuie', 'envie de jouer', 'a bien joué'], entretien: ['très sale', 'à nettoyer', 'tout propre'] };
-        const label = { repos: 'Repos', jeu: 'Jeu', entretien: 'Soins' }[name];
-        const state = known ? states[name][value < .3 ? 0 : value < .7 ? 1 : 2] : 'état inconnu';
-        const action = { repos: (level === 'low' || level === 'mid') ? 'Rentrer se reposer' : '', jeu: 'Ouvrir les jeux', entretien: level === 'ok' ? 'Vérifier ses soins' : 'Le déclarer nettoyé' }[name];
+        const states = { repos: [t("exhausted"), t("tired"), t("rested")], jeu: [t("bored"), t("wants to play"), t("has played well")], entretien: [t("very dirty"), t("needs cleaning"), t("clean")] };
+        const state = known ? states[name][value < .3 ? 0 : value < .7 ? 1 : 2] : t("unknown state");
+        const action = { repos: (level === 'low' || level === 'mid') ? t("Return home to rest") : '', jeu: t("Open games"), entretien: level === 'ok' ? t("Check his care") : t("Mark him as cleaned") }[name];
         const button = $button(name === 'entretien' ? 'life-maintenance' : 'mood-' + name);
         button.dataset.level = level;
-        const accessible = `${label} : ${state}${action ? '. ' + action : ''}`;
+        const accessible = ({ repos: () => t('Rest: {state}{action}', { state, action: action ? '. ' + action : '' }), jeu: () => t('Play: {state}{action}', { state, action: action ? '. ' + action : '' }), entretien: () => t('Care: {state}{action}', { state, action: action ? '. ' + action : '' }) })[name]();
         if (name === 'repos') {
             const moon = level === 'low' || level === 'mid';
             button.hidden = !moon;
@@ -498,7 +497,7 @@ const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecogni
 const recognizer = SpeechRecognition ? new SpeechRecognition() : null;
 const localRecognition = !!recognizer && 'processLocally' in recognizer;
 if (localRecognition)
-    $('listen-privacy').textContent = 'La transcription reste sur cet appareil grâce à la reconnaissance locale du navigateur.';
+    i18nText($('listen-privacy'), () => t("Transcription stays on this device using the browser's local recognition."));
 function normalizeCall(text) {
     return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
         .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -507,19 +506,19 @@ function isNameCall(text) {
     const words = ' ' + normalizeCall(text) + ' ';
     const name = normalizeCall(currentName);
     return (name !== '' && words.includes(' ' + name + ' '))
-        || words.includes(' viens ') || words.includes(' on joue ');
+        || (uiLanguage === 'fr' ? words.includes(' viens ') || words.includes(' on joue ') : words.includes(' come ') || words.includes(' let s play '));
 }
 function stopListening() {
     listening = false;
     recognizer?.stop();
-    $('listen').textContent = 'Activer le micro';
-    $('listen-status').textContent = 'Micro arrêté.';
+    i18nText($('listen'), () => t("Enable microphone"));
+    i18nText($('listen-status'), () => t("Microphone stopped."));
 }
 if (recognizer) {
     // Prefer local transcription when the browser supports it.
     if (localRecognition)
         recognizer.processLocally = true;
-    recognizer.lang = 'fr-FR';
+    recognizer.lang = uiLanguage;
     recognizer.interimResults = false;
     recognizer.continuous = false;
     recognizer.onresult = async (event) => {
@@ -527,15 +526,16 @@ if (recognizer) {
             return;
         const text = event.results[0][0].transcript;
         const normalized = normalizeCall(text);
-        $('listen-status').textContent = 'Entendu : ' + text;
+        const renderHeard = (suffix = () => '') => i18nText($('listen-status'), () => t('Heard: {text}', { text }) + suffix());
+        renderHeard();
         try {
             if (/\barrete\b|\bstop\b/.test(normalized))
                 stop(true);
             else if (gameActive || programActive)
-                $('listen-status').textContent += ' — attends la fin de l’activité.';
-            else if (/\bcompagnon\b/.test(normalized))
-                $('listen-status').textContent += ' — il reprend seul après l’activité.';
-            else if (/\bcherche\b|\brecherche\b/.test(normalized)) {
+                renderHeard(() => t(" — wait for the activity to finish."));
+            else if (/\bcompagnon\b|\bcompanion\b/.test(normalized))
+                renderHeard(() => t(" — he resumes on his own after the activity."));
+            else if (/\bcherche\b|\brecherche\b|\bsearch\b/.test(normalized)) {
                 if (!vision)
                     await post('/api/command/vision', { enabled: true });
                 if (!autonomy)
@@ -548,29 +548,29 @@ if (recognizer) {
                 }
                 await post('/api/command/search', { enabled: true });
             }
-            else if (/\bbonjour\b/.test(normalized))
-                await post('/api/command/speech', { text: 'Bonjour !' });
+            else if (/\bbonjour\b|\bhello\b/.test(normalized))
+                await post('/api/command/speech', { text: t("Hello!") });
             else if (isNameCall(text) && companion) {
                 await post('/api/command/called_by_name');
-                $('listen-status').textContent += ` — appel transmis à ${currentName}.`;
+                renderHeard(() => t(" — call sent to {currentName}.", { currentName: currentName }));
             }
             else if (isNameCall(text))
-                $('listen-status').textContent += ' — attends la fin de sa pause pour l’appeler.';
+                renderHeard(() => t(" — wait until his pause ends to call him."));
             else
-                $('listen-status').textContent += ' — commande non reconnue.';
+                renderHeard(() => t(" — command not recognized."));
         }
         catch (_) {
-            $('listen-status').textContent += ' — commande non transmise.';
+            renderHeard(() => t(" — command not sent."));
         }
     };
     recognizer.onerror = event => {
         listening = false;
-        $('listen').textContent = 'Activer le micro';
-        $('listen-status').textContent = localRecognition && event.error === 'language-not-supported'
-            ? 'Reconnaissance locale indisponible : installe le français dans ton navigateur, puis réessaie.'
-            : 'Micro indisponible : ' + event.error;
+        i18nText($('listen'), () => t("Enable microphone"));
+        i18nText($('listen-status'), () => localRecognition && event.error === 'language-not-supported'
+            ? t("Local recognition unavailable: install English in your browser, then try again.")
+            : t('Microphone unavailable: {error}', { error: event.error }));
     };
-    recognizer.onend = () => { listening = false; $('listen').textContent = 'Activer le micro'; };
+    recognizer.onend = () => { listening = false; i18nText($('listen'), () => t("Enable microphone")); };
 }
 $('listen').onclick = () => {
     if (listening) {
@@ -582,11 +582,11 @@ $('listen').onclick = () => {
     try {
         recognizer.start();
         listening = true;
-        $('listen').textContent = 'Arrêter l’écoute';
-        $('listen-status').textContent = 'À l’écoute…';
+        i18nText($('listen'), () => t("Stop listening"));
+        i18nText($('listen-status'), () => t("Listening…"));
     }
     catch (_) {
-        $('listen-status').textContent = 'Impossible de démarrer le micro.';
+        i18nText($('listen-status'), () => t("Could not start the microphone."));
     }
 };
 // Face enrollment uses the existing local registration flow.
@@ -594,7 +594,7 @@ let enrollPending = false;
 $('enroll').onclick = async () => {
     const name = $input('face-name').value.trim();
     if (!name) {
-        $('enroll-status').textContent = 'Écris d’abord ton prénom.';
+        i18nText($('enroll-status'), () => t("Enter your first name first."));
         $input('face-name').focus();
         return;
     }
@@ -602,10 +602,10 @@ $('enroll').onclick = async () => {
         return;
     enrollPending = true;
     $button('enroll').disabled = true;
-    $('enroll-status').textContent = companion ? `Regarde ${currentName} bien en face : il étudie ton visage…` : `Regarde ${currentName} bien en face…`;
+    i18nText($('enroll-status'), () => companion ? t("Look straight at {currentName}: he's studying your face…", { currentName: currentName }) : t("Look straight at {currentName}…", { currentName: currentName }));
     try {
         await post('/api/command/enroll_face', { name }, { localError: true });
-        $('enroll-status').textContent = `${name} : visage retenu. ${currentName} te reconnaîtra quand il te verra.`;
+        i18nText($('enroll-status'), () => t("{name}: face saved. {currentName} will recognize you when he sees you.", { name: name, currentName: currentName }));
     }
     catch (error) {
         $('enroll-status').textContent = error.message;
@@ -615,7 +615,7 @@ $('enroll').onclick = async () => {
         await poll();
     }
 };
-$('clear-faces').onclick = () => { if (confirm('Effacer tous les visages enregistrés localement ?'))
+$('clear-faces').onclick = () => { if (confirm(t("Delete all locally saved faces?")))
     report(post('/api/command/clear_faces')); };
 $('export-diagnostics').onclick = async () => {
     const button = $button('export-diagnostics');
@@ -623,7 +623,7 @@ $('export-diagnostics').onclick = async () => {
     try {
         const response = await fetch('/api/diagnostics');
         if (!response.ok)
-            throw Error('Diagnostic indisponible. Réessaie après le prochain état du robot.');
+            throw Error(t("Diagnostics unavailable. Try again after the next robot update."));
         const report = await response.json();
         const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
         const link = document.createElement('a');
@@ -639,10 +639,12 @@ $('export-diagnostics').onclick = async () => {
         button.disabled = false;
     }
 };
-const GAME_RULES = {
-    feu_vert: ['Feu vert', 'Attends le vert, puis tapote le cube.'],
-    memoire_cubes: ['Mémoire', 'Observe les lumières, puis tapote les cubes dans le même ordre.'],
-};
+function gameRules() {
+    return {
+        feu_vert: [t("Green Light"), t("Wait for green, then tap the cube.")],
+        memoire_cubes: [t("Memory"), t("Watch the lights, then tap the cubes in the same order.")],
+    };
+}
 let lastGameStatus = { phase: 'disconnected' };
 let gameChoice = 'feu_vert';
 let dismissedGame = null;
@@ -725,7 +727,7 @@ function renderGame(game, cubes, status) {
     const finished = game.state === 'finished' && !preparing && !failed && !gamePending;
     const screen = gameActive || gamePending || preparing || (!dismissed && (failed || finished));
     const stateName = preparation?.name || game.name;
-    if (!gamePending && screen && stateName && GAME_RULES[stateName])
+    if (!gamePending && screen && stateName && gameRules()[stateName])
         gameChoice = stateName;
     $('view-jeux').dataset.gameScreen = screen ? 'stage' : 'list';
     $('game-list').hidden = !!screen;
@@ -734,27 +736,27 @@ function renderGame(game, cubes, status) {
     const shown = current && !(preparation && preparation.state !== 'ready') ? game : { state: 'idle' };
     $('game-stage').dataset.ending = String(!!finished && !(gameActive || gamePending || preparing));
     $('game-end-face').hidden = !finished || gamePending;
-    $('game-title').textContent = GAME_RULES[name][0];
-    $('game-rules').textContent = GAME_RULES[name][1];
+    $('game-title').textContent = gameRules()[name][0];
+    $('game-rules').textContent = gameRules()[name][1];
     $('game-options').hidden = false;
     const multi = status.cubes_multi;
     $('game-cubes-diagnostic').textContent = multi?.last_result || '';
     $button('game-diagnose').disabled = !connected || gamePending || gameActive || programActive || !!multi?.diagnostic_running;
     const flags = status.telemetry?.status || 0;
     const who = cozmoName(status);
-    const prerequisite = !connected ? `Relie ${who} pour jouer.`
-        : status.companion?.stopped ? 'Touche Reprendre pour jouer après Arrêt.'
-            : multi?.diagnostic_running ? 'Diagnostic de connexion en cours…'
-                : !status.telemetry ? 'Attends les informations du robot.'
-                    : status.lifecycle !== 'awake' ? `Attends que ${who} soit réveillé.`
-                        : (flags & 0x20) ? `Pose ${who} pour jouer.`
-                            : lowBattery(status) ? `Recharge ${cozmoName(status)} avant de jouer.`
-                                : programActive ? 'Arrête la séquence avant de jouer.' : '';
-    $('game-list-note').textContent = prerequisite || `${cozmoName(status)} prépare les cubes tout seul.`;
+    const prerequisite = !connected ? t("Connect {who} to play.", { who: who })
+        : status.companion?.stopped ? t("Touch Resume to play after Stop.")
+            : multi?.diagnostic_running ? t("Connection diagnostics in progress…")
+                : !status.telemetry ? t("Wait for the robot's information.")
+                    : status.lifecycle !== 'awake' ? t("Wait until {who} is awake.", { who: who })
+                        : (flags & 0x20) ? t("Put {who} down to play.", { who: who })
+                            : lowBattery(status) ? t("Charge {p0} before playing.", { p0: cozmoName(status) })
+                                : programActive ? t("Stop the sequence before playing.") : '';
+    i18nText($('game-list-note'), () => prerequisite || t("{p0} prepares the cubes on his own.", { p0: cozmoName(status) }));
     const busy = gameActive || gamePending || preparing;
     document.querySelectorAll('[data-game]').forEach(button => { button.disabled = busy || !!prerequisite; });
     $button('game-start').disabled = !busy && !!prerequisite;
-    $button('game-start').textContent = busy ? 'Arrêter la partie' : failed ? 'Réessayer' : 'Rejouer';
+    i18nText($button('game-start'), () => busy ? t("Stop game") : failed ? t("Try again") : t("Play again"));
     $('game-change').hidden = busy || failed;
     $('game-check-cubes').hidden = !failed || busy;
     $('game-rules').hidden = !!finished || !!failed;
@@ -764,7 +766,7 @@ function renderGame(game, cubes, status) {
     const used = $('game-used-cubes');
     used.hidden = !!finished || !!failed;
     const linked = cubes.find(cube => cube.object_id === game.object_id);
-    const cubeSignature = JSON.stringify([name, preparing || gamePending, linked?.type]);
+    const cubeSignature = JSON.stringify([uiLanguage, name, preparing || gamePending, linked?.type]);
     if (used.dataset.cubes !== cubeSignature) {
         used.dataset.cubes = cubeSignature;
         used.replaceChildren();
@@ -772,31 +774,31 @@ function renderGame(game, cubes, status) {
             const cube = document.createElement('span');
             cube.className = preparing || gamePending ? 'blink' : '';
             const number = name === 'memoire_cubes' ? String(index + 1) : linked?.type?.match(/([123])$/)?.[1];
-            cube.setAttribute('aria-label', number ? `Cube ${number}` : 'Cube utilisé');
+            cube.setAttribute('aria-label', number ? t('Cube {number}', { number }) : t("Cube in use"));
             used.append(cube);
         }
     }
     $button('game-start').classList.toggle('btn-error', busy);
     $button('game-start').classList.toggle('btn-primary', !busy);
     const message = current && preparation && (preparing || preparation.state === 'failed') ? preparation.message
-        : gamePending ? 'Préparation des cubes…' : shown.state === 'idle' ? prerequisite : shown.phrase || shown.reason || prerequisite;
+        : gamePending ? t("Preparing cubes…") : shown.state === 'idle' ? prerequisite : shown.phrase || shown.reason || prerequisite;
     if ($('game-status').textContent !== message)
         $('game-status').textContent = message || '';
     $('game-status').dataset.phase = shown.state || 'idle';
     $('game-light-error').textContent = current ? game.light_error || '' : '';
-    const progress = current && shown.round ? ` · Manche ${shown.round} sur ${shown.total_rounds || 1}` : '';
-    const best = shown.best_ms == null ? '' : `Meilleur temps ${(shown.best_ms / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s · `;
+    const progress = current && shown.round ? t(" · Round {p0} of {p1}", { p0: shown.round, p1: shown.total_rounds || 1 }) : '';
+    const best = shown.best_ms == null ? '' : t("Best time {p0} s · ", { p0: (shown.best_ms / 1000).toLocaleString(uiLanguage, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) });
     const record = status.progress?.levels?.[game.level ?? status.progress?.level ?? 0]?.best_score;
-    $('game-record').textContent = name === 'feu_vert' ? [best.replace(/ · $/, ''), record == null ? '' : `Record ${record} / 6`].filter(Boolean).join(' · ')
-        : `${shown.score || 0} suites retrouvées`;
-    $('game-score').textContent = `${shown.score || 0} / ${shown.total_rounds || (name === 'feu_vert' ? 6 : 3)}${finished ? '' : ` réussis${progress}`}`;
+    i18nText($('game-record'), () => name === 'feu_vert' ? [best.replace(/ · $/, ''), record == null ? '' : t("Best score {record} / 6", { record: record })].filter(Boolean).join(' · ')
+        : t("{p0} sequences remembered", { p0: shown.score || 0 }));
+    i18nText($('game-score'), () => `${shown.score || 0} / ${shown.total_rounds || (name === 'feu_vert' ? 6 : 3)}${finished ? '' : t(" successful{progress}", { progress: progress })}`);
     const results = $('game-results');
     results.replaceChildren();
     for (const result of game.results || []) {
         const item = document.createElement('li');
-        const outcome = { hit: `Réussi · ${Math.round(result.elapsed_ms)} ms`, early: 'Trop tôt', miss: 'Délai écoulé', wrong: 'Autre cube', timeout: 'Délai écoulé' }[result.outcome] || 'Interrompu';
+        const outcome = { hit: t("Success · {p0} ms", { p0: Math.round(result.elapsed_ms) }), early: t("Too early"), miss: t("Time's up"), wrong: t("Wrong cube"), timeout: t("Time's up") }[result.outcome] || t("Interrupted");
         const success = ['hit', 'success'].includes(result.outcome);
-        const label = `Essai ${result.round} — ${success && result.outcome !== 'hit' ? 'Réussi' : outcome}`;
+        const label = t("Attempt {p0} — {p1}", { p0: result.round, p1: success && result.outcome !== 'hit' ? t("Success") : outcome });
         item.className = success ? 'success' : 'miss';
         item.setAttribute('aria-label', label);
         item.title = label;
@@ -808,53 +810,55 @@ function renderGame(game, cubes, status) {
 function renderProgress(progress, game) {
     const select = $select('game-level'), levels = progress.level_options || [];
     const current = levels[progress.level || 0];
-    const signature = JSON.stringify([levels, progress.level]);
+    const signature = JSON.stringify([uiLanguage, levels, progress.level]);
     if (select.dataset.options !== signature) {
         const previous = select.value || 'auto';
         select.dataset.options = signature;
         select.replaceChildren();
         const auto = document.createElement('option');
         auto.value = 'auto';
-        auto.textContent = 'Automatique' + (current ? ' — ' + current.label : '');
+        i18nText(auto, () => t("Automatic") + (current ? ' — ' + current.label : ''));
         select.append(auto);
         for (const level of levels) {
             const option = document.createElement('option');
             option.value = String(level.level);
-            option.textContent = `${level.label} · ${level.response_s.toLocaleString('fr-FR')} s`;
+            option.textContent = `${level.label} · ${level.response_s.toLocaleString(uiLanguage)} s`;
             select.append(option);
         }
         select.value = previous === 'auto' || levels.some(level => String(level.level) === previous) ? previous : 'auto';
     }
     select.disabled = gameActive || programActive || gamePending;
-    $('game-level-note').textContent = game.active
-        ? `Partie ${game.level_label} : ${game.response_s?.toLocaleString('fr-FR')} s pour répondre au vert.`
-        : 'En automatique, deux scores de 5 ou 6 sur 6 raccourcissent le délai ; deux scores de 0 à 2 le prolongent. Le choix manuel ne modifie pas ce niveau.';
+    i18nText($('game-level-note'), () => game.active
+        ? t("Game {p0}: {p1} s to respond to green.", { p0: game.level_label, p1: game.response_s?.toLocaleString(uiLanguage) })
+        : t("In automatic mode, two scores of 5 or 6 out of 6 shorten the time; two scores of 0 to 2 extend it. A manual choice does not change this level."));
     const record = progress.levels?.[progress.level || 0];
-    const best = record?.best_score == null ? '' : ` · Record à ce niveau : ${record.best_score}/6`;
-    $('game-progress').textContent = progress.played
-        ? `${progress.played} ${progress.played === 1 ? 'partie terminée' : 'parties terminées'} · Automatique : ${current?.label || 'Découverte'}${best}`
-        : 'Aucune partie terminée. Les parties interrompues ne changent pas le niveau.';
-    $('game-storage').textContent = ({ saved: 'Progression locale sur cet ordinateur.', pending: 'Enregistrement de la progression…',
-        memory: 'Résultats conservés pour cette session.',
-        error: 'Enregistrement impossible : résultats conservés pour cette session. Vérifie l’accès au dossier de données ; une nouvelle partie terminée réessaiera l’enregistrement.',
-        blocked: 'Profil indisponible ou déjà ouvert : résultats conservés pour cette session. Ferme les autres consoles et vérifie le fichier de progression avant de relancer.' }[progress.storage ?? ''] || 'Résultats conservés pour cette session.')
-        + (progress.recovered ? ' Une copie antérieure a été récupérée.' : '');
+    const best = record?.best_score == null ? '' : t(" · Best score at this level: {p0}/6", { p0: record.best_score });
+    i18nText($('game-progress'), () => progress.played
+        ? t('{games} · Automatic: {level}{best}', { games: progress.played === 1 ? t('1 game completed') : t('{count} games completed', { count: progress.played }), level: current?.label || t('Discovery'), best })
+        : t("No completed games. Interrupted games do not change the level."));
+    i18nText($('game-storage'), () => ({ saved: t("Progress saved locally on this computer."), pending: t("Saving progress…"),
+        memory: t("Results kept for this session."),
+        error: t("Could not save: results kept for this session. Check access to the data folder; saving will be tried again after the next completed game."),
+        blocked: t("Profile unavailable or already open: results kept for this session. Close other consoles and check the progress file before restarting.") }[progress.storage ?? ''] || t("Results kept for this session."))
+        + (progress.recovered ? t(" An earlier copy was recovered.") : ''));
     const history = $('game-history');
     history.replaceChildren();
     const recent = (progress.recent || []).slice(-5).reverse();
     for (const [index, item] of recent.entries()) {
         const row = document.createElement('li');
-        row.textContent = `Partie ${(progress.played ?? 0) - index} · ${levels[item.level]?.label || 'Niveau ' + item.level} : ${item.score}/6${item.automatic ? '' : ' · choix manuel'}`;
+        i18nText(row, () => t('Game {number} · {level}: {score}/6{choice}', { number: (progress.played ?? 0) - index, level: levels[item.level]?.label || t('Level {number}', { number: item.level }), score: item.score, choice: item.automatic ? '' : t(' · manual choice') }));
         history.append(row);
     }
     if (!recent.length) {
         const row = document.createElement('li');
-        row.textContent = 'Aucune partie terminée.';
+        i18nText(row, () => t("No completed games."));
         history.append(row);
     }
 }
-const CUBE_COLORS = { red: ['Rouge', '#FF5A5F'], green: ['Vert', '#2FA866'], blue: ['Bleu', '#3B82F6'],
-    white: ['Blanc', '#FFFFFF'], off: ['Éteint', ''] };
+function cubeColors() {
+    return { red: [t("Red"), '#FF5A5F'], green: [t("Green"), '#2FA866'], blue: [t("Blue"), '#3B82F6'],
+        white: [t("White"), '#FFFFFF'], off: [t("Off"), ''] };
+}
 let cubeBlinking = {};
 function cubeSlots(objects, cubes) {
     // Three slots, cube 1 to 3: connected, detected (asleep until connected) or not found.
@@ -868,7 +872,7 @@ function cubeSlots(objects, cubes) {
 }
 function renderCubes(objects, cubes) {
     const now = Date.now();
-    const signature = JSON.stringify([connected, gameActive, programActive, objects.map(x => [x.factory_id, x.type_value, x.connected, Boolean(x.saved)]),
+    const signature = JSON.stringify([uiLanguage, connected, gameActive, programActive, objects.map(x => [x.factory_id, x.type_value, x.connected, Boolean(x.saved)]),
         cubes, Object.keys(cubeBlinking).filter(id => cubeBlinking[Number(id)] > now)]);
     if (signature === cubeSignature)
         return;
@@ -893,18 +897,18 @@ function renderCubes(objects, cubes) {
         face.append(symbol);
         const name = document.createElement('span');
         name.className = 'cube-name';
-        name.textContent = 'Cube ' + slot.type;
+        name.textContent = t('Cube {number}', { number: slot.type });
         const state = document.createElement('span');
         state.className = 'cube-state';
         if (cube) {
-            const color = cube.color && CUBE_COLORS[cube.color] ? cube.color : 'off';
+            const color = cube.color && cubeColors()[cube.color] ? cube.color : 'off';
             const blinking = (cubeBlinking[cube.object_id] || 0) > now;
             tile.dataset.state = 'connected';
-            if (CUBE_COLORS[color][1])
-                tile.style.setProperty('--cube-color', CUBE_COLORS[color][1]);
+            if (cubeColors()[color][1])
+                tile.style.setProperty('--cube-color', cubeColors()[color][1]);
             tile.classList.toggle('blinking', blinking);
-            state.textContent = blinking ? 'Clignote' : 'Relié · ' + CUBE_COLORS[color][0].toLowerCase();
-            tile.title = 'Faire clignoter le cube ' + slot.type;
+            i18nText(state, () => blinking ? t("Blinking") : t("Connected · ") + cubeColors()[color][0].toLowerCase());
+            i18nAttribute(tile, 'title', () => t('Blink cube {number}', { number: slot.type }));
             tile.disabled = busy;
             tile.onclick = () => {
                 cubeBlinking[cube.object_id] = Date.now() + 2000;
@@ -916,14 +920,14 @@ function renderCubes(objects, cubes) {
         }
         else if (object) {
             tile.dataset.state = 'asleep';
-            state.textContent = 'En veille · relier';
-            tile.title = 'Relier le cube ' + slot.type + (cubes.length ? ' (remplace le cube relié)' : '');
+            i18nText(state, () => t("Asleep · connect"));
+            i18nAttribute(tile, 'title', () => t('Connect cube {number}{replacement}', { number: slot.type, replacement: cubes.length ? t(' (replaces the connected cube)') : '' }));
             tile.disabled = busy;
             tile.onclick = () => report(post('/api/command/cube_connect', { factory_id: object.factory_id }));
         }
         else {
             tile.dataset.state = 'absent';
-            state.textContent = 'Non relié';
+            i18nText(state, () => t("Not connected"));
             tile.disabled = true;
         }
         tile.append(face, name, state);
@@ -934,8 +938,8 @@ function renderCubes(objects, cubes) {
         const swatches = document.createElement('div');
         swatches.className = 'cube-swatches';
         swatches.setAttribute('role', 'group');
-        swatches.setAttribute('aria-label', 'Couleur du ' + cubeName(linked.type).replace(/^Cube/, 'cube'));
-        for (const [color, [name, hex]] of Object.entries(CUBE_COLORS)) {
+        swatches.setAttribute('aria-label', t('Color of {cube}', { cube: cubeName(linked.type).replace(/^Cube/, 'cube') }));
+        for (const [color, [name, hex]] of Object.entries(cubeColors())) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'cube-swatch';
@@ -943,7 +947,7 @@ function renderCubes(objects, cubes) {
                 button.style.setProperty('--swatch', hex);
             else
                 button.classList.add('cube-swatch-off');
-            const label = color === 'off' ? 'Éteindre' : name;
+            const label = color === 'off' ? t("Turn off") : name;
             button.title = label;
             button.setAttribute('aria-label', label + ' · ' + cubeName(linked.type));
             button.setAttribute('aria-pressed', String((linked.color || 'off') === color));
@@ -953,7 +957,7 @@ function renderCubes(objects, cubes) {
         }
         const label = document.createElement('p');
         label.className = 'note';
-        label.textContent = cubeName(linked.type) + ' · couleur mémorisée';
+        i18nText(label, () => t('{cube} · saved color', { cube: cubeName(linked.type) }));
         container.append(label, swatches);
     }
 }
@@ -961,14 +965,14 @@ async function loadCatalog() {
     try {
         const r = await fetch('/api/catalog');
         if (!r.ok)
-            throw Error('Catalogue indisponible');
+            throw Error(t("Catalog unavailable"));
         const data = await r.json();
         // media.js loads after app.js (both deferred); keep the data until it is ready.
         window.mediaCatalog = data;
         window.mediaBrowser?.load(data);
     }
     catch (_) {
-        $('error').textContent = 'Impossible de charger les ressources.';
+        i18nText($('error'), () => t("Could not load resources."));
         $('error').hidden = false;
     }
 }
@@ -1034,20 +1038,21 @@ function renderCameraEffects(live) {
     return on ? state : null;
 }
 function renderCameraFeed(live) {
+    const rest = messageText(restFeedback);
     const state = renderCameraEffects(live);
     $('camera-dot').classList.toggle('on', live);
     const returning = restPending || lastStatus.companion?.rest_return?.active;
-    const status = !connected ? (restFeedback || 'Hors ligne')
-        : lastStatus.companion?.stopped ? (activeView === 'companion' && restFeedback.includes('Reprendre') ? restFeedback : 'Arrêté')
-            : state?.priority === 'back' ? 'Sur le dos'
-                : state?.priority === 'shaken' ? 'Étourdi'
-                    : returning && activeView === 'companion' ? 'Il rentre se reposer'
-                        : activeView === 'companion' && (lastStatus.companion?.rest_return?.error || restFeedback) ? lastStatus.companion?.rest_return?.error || restFeedback
-                            : state?.priority === 'battery' ? 'Batterie faible'
-                                : state?.reward === 'win' ? 'Gagné !' : state?.reward === 'hearts' ? 'Il est content'
-                                    : lastStatus.lifecycle === 'asleep' ? 'Endormi' : live ? (lastStatus.vision?.name ? 'Il voit ' + lastStatus.vision.name : 'En direct') : 'En pause';
+    const status = !connected ? (rest || t("Offline"))
+        : lastStatus.companion?.stopped ? (activeView === 'companion' && rest.includes(t("Resume")) ? rest : t("Stopped"))
+            : state?.priority === 'back' ? t("On his back")
+                : state?.priority === 'shaken' ? t("Dizzy")
+                    : returning && activeView === 'companion' ? t("He's going home to rest")
+                        : activeView === 'companion' && (lastStatus.companion?.rest_return?.error || rest) ? lastStatus.companion?.rest_return?.error || rest
+                            : state?.priority === 'battery' ? t("Low battery")
+                                : state?.reward === 'win' ? t("Won!") : state?.reward === 'hearts' ? t("He's happy")
+                                    : lastStatus.lifecycle === 'asleep' ? t("Asleep") : live ? (lastStatus.vision?.name ? t('He sees {name}', { name: lastStatus.vision.name }) : t("Live")) : t("Paused");
     $('camera-status').textContent = status;
-    const label = `${status}. ${camera ? 'Désactiver' : 'Activer'} la caméra`;
+    const label = t("{status}. {p1} camera", { status: status, p1: camera ? t("Disable") : t("Enable") });
     $('camera').setAttribute('aria-label', label);
     $('camera').title = label;
     $('image').hidden = !live;
@@ -1100,14 +1105,14 @@ async function loadImage() {
             cameraFeedInFlight = null;
     }
 }
-// Les yeux du logo et du mode compagnon reprennent l'état du robot.
+// The logo and Companion eyes reflect the robot's state.
 function robotMood(s) {
     if (s.phase !== 'connected')
         return s.phase === 'connecting' ? 'sleep' : 'off';
     if (['asleep', 'sleeping'].includes(s.lifecycle ?? ''))
         return 'sleep';
-    const t = s.telemetry || {};
-    if (((t.status ?? 0) & 0x1000) && t.charging)
+    const telemetry = s.telemetry || {};
+    if (((telemetry.status ?? 0) & 0x1000) && telemetry.charging)
         return 'charge';
     if (s.companion?.reacting || (s.vision?.enabled && s.vision.faces > 0))
         return 'happy';
@@ -1117,86 +1122,86 @@ function renderMood(mood) { for (const id of ['hero-eyes', 'camera-eyes'])
     $(id).dataset.state = mood; }
 function heroState(s) {
     const who = cozmoName(s), life = s.life;
-    const t = s.telemetry || {}, flags = t.status || 0, c = s.companion || {};
+    const telemetry = s.telemetry || {}, flags = telemetry.status || 0, c = s.companion || {};
     const v = s.vision || {};
     const autoConnect = !!(s.auto_connect?.enabled && !s.auto_connect.paused);
     if (s.phase === 'connecting')
-        return { title: `Connexion à ${who}…`, sub: 'Quelques secondes.', label: 'Connexion…' };
+        return { title: t("Connecting to {who}…", { who: who }), sub: t("A few seconds."), label: t("Connecting…") };
     if (s.phase === 'disconnecting')
-        return { title: `${who} s’endort…`, sub: 'La liaison se ferme ensuite.', label: 'Déconnexion…' };
+        return { title: t("{who} is falling asleep…", { who: who }), sub: t("The connection then closes."), label: t("Disconnecting…") };
     if (s.phase !== 'connected') {
-        return { title: { lost: 'Liaison perdue', error: 'Connexion impossible' }[s.phase] || `${who} n’est pas connecté`,
-            sub: autoConnect ? 'Allume-le près de ce PC : la console se connecte dès qu’il répond sur son Wi-Fi.'
-                : s.phase === 'lost' ? 'Vérifie le Wi-Fi de Cozmo avant de reconnecter.'
-                    : 'Connecte ce PC au Wi-Fi de Cozmo, puis lance la connexion.',
-            label: s.phase === 'error' ? 'Réessayer' : `Relier ${who}`, run: connectRobot };
+        return { title: { lost: t("Connection lost"), error: t("Could not connect") }[s.phase] || t("{who} is not connected", { who: who }),
+            sub: autoConnect ? t("Turn him on near this PC: the console connects as soon as he responds on his Wi-Fi.")
+                : s.phase === 'lost' ? t("Check Cozmo's Wi-Fi before reconnecting.")
+                    : t("Connect this PC to Cozmo's Wi-Fi, then start the connection."),
+            label: s.phase === 'error' ? t("Try again") : t("Connect {who}", { who: who }), run: connectRobot };
     }
     if (c.stopped)
-        return { title: `${who} est arrêté`, sub: 'Il reste immobile jusqu’à ta reprise.', label: 'Reprendre', run: () => report(post('/api/command/resume').then(poll)) };
+        return { title: t("{who} is stopped", { who: who }), sub: t("He stays still until you resume."), label: t("Resume"), run: () => report(post('/api/command/resume').then(poll)) };
     if (s.error && s.error !== dismissedRobotError)
-        return { title: s.error, sub: '', label: 'Fermer', run: () => { dismissedRobotError = s.error || ''; $('error').hidden = true; renderHero(s); } };
+        return { title: s.error, sub: '', label: t("Close"), run: () => { dismissedRobotError = s.error || ''; $('error').hidden = true; renderHero(s); } };
     if (s.lifecycle === 'waking' && s.lifecycle_variant === 'birth')
-        return { title: `${who} vient au monde…`, sub: 'Il ouvre les yeux pour la première fois et découvre sa tête, puis son bras, sans rouler. Arrêt l’interrompt : il la revivra plus tard.', label: 'Naissance…' };
+        return { title: t("{who} is being born…", { who: who }), sub: t("He opens his eyes for the first time and discovers his head, then his arm, without driving. Stop interrupts his birth: he will experience it again later."), label: t("Being born…") };
     if (s.lifecycle === 'waking' && s.lifecycle_variant === 'reunion')
-        return { title: `${who} se réveille doucement…`, sub: life?.reunion_days ? `Après ${Math.floor(life.reunion_days)} jours de repos, il prend son temps.` : 'Il prend son temps.', label: 'Réveil…' };
+        return { title: t("{who} is gently waking up…", { who: who }), sub: life?.reunion_days ? t("After {p0} days of rest, he's taking his time.", { p0: Math.floor(life.reunion_days) }) : t("He's taking his time."), label: t("Waking up…") };
     if (s.lifecycle === 'waking')
-        return { title: `${who} se réveille…`, sub: 'Il sera prêt dans un instant.', label: 'Réveil…' };
+        return { title: t("{who} is waking up…", { who: who }), sub: t("He'll be ready in a moment."), label: t("Waking up…") };
     if (s.lifecycle === 'sleeping')
-        return { title: `${who} s’endort…`, sub: 'Il ferme les yeux.', label: 'Endormissement…' };
+        return { title: t("{who} is falling asleep…", { who: who }), sub: t("He's closing his eyes."), label: t("Falling asleep…") };
     if (s.lifecycle === 'asleep') {
         const charging = !!((s.telemetry?.status || 0) & 0x1000);
-        return { title: `${who} dort`, sub: charging ? 'Il se recharge et se réveillera batterie pleine, ou si tu le soulèves.' : 'Il se réveille si tu le soulèves.',
-            label: 'Le réveiller', run: () => report(post('/api/command/companion', { enabled: true })) };
+        return { title: t("{who} is asleep", { who: who }), sub: charging ? t("He's charging and will wake up when his battery is full, or if you pick him up.") : t("He wakes up if you pick him up."),
+            label: t("Wake him"), run: () => report(post('/api/command/companion', { enabled: true })) };
     }
     const toCubes = () => showView('jeux');
     if (['searching', 'connecting', 'blinking'].includes(s.game?.preparation?.state || ''))
         return {
-            title: 'Préparation du jeu', sub: s.game?.preparation?.message || '', label: 'Voir la partie', opensGames: true, run: toCubes
+            title: t("Preparing game"), sub: s.game?.preparation?.message || '', label: t("View game"), opensGames: true, run: toCubes
         };
     if (s.game?.preparation?.state === 'failed')
-        return { title: 'Préparation interrompue', sub: s.game.preparation.message, label: 'Réessayer', opensGames: true, run: toCubes };
+        return { title: t("Preparation interrupted"), sub: s.game.preparation.message, label: t("Try again"), opensGames: true, run: toCubes };
     if (s.game?.active)
-        return { title: 'Partie en cours', sub: s.game.reason || 'Attends le vert, puis tapote le cube.', label: 'Voir la partie', opensGames: true, run: toCubes };
+        return { title: t("Game in progress"), sub: s.game.reason || t("Wait for green, then tap the cube."), label: t("View game"), opensGames: true, run: toCubes };
     if (s.program?.active)
-        return { title: 'Séquence en cours', sub: 'Le bouton Arrêt l’interrompt à tout moment.', label: 'Voir la séquence', run: () => showView('studio') };
+        return { title: t("Sequence in progress"), sub: t("The Stop button interrupts it at any time."), label: t("View sequence"), run: () => showView('studio') };
     const onCharger = !!(flags & 0x1000), dock = s.docking || {};
     const low = lowBattery(s);
-    const title = (flags & 0x8) ? `${who} est dans tes bras`
-        : v.enabled && v.name ? `${who} a reconnu ${v.name} !`
-            : v.enabled && (v.faces ?? 0) > 0 ? `${who} t’a vu !`
-                : onCharger ? (t.charging ? `${who} se recharge` : `${who} est sur son chargeur`)
-                    : low ? `${who} est fatigué`
-                        : c.enabled ? `${who} est avec toi` : `${who} est prêt`;
+    const title = (flags & 0x8) ? t("{who} is in your arms", { who: who })
+        : v.enabled && v.name ? t("{who} recognized {p1}!", { who: who, p1: v.name })
+            : v.enabled && (v.faces ?? 0) > 0 ? t("{who} saw you!", { who: who })
+                : onCharger ? (telemetry.charging ? t("{who} is charging", { who: who }) : t("{who} is on his charger", { who: who }))
+                    : low ? t("{who} is tired", { who: who })
+                        : c.enabled ? t("{who} is with you", { who: who }) : t("{who} is ready", { who: who });
     const sub = s.charger_search?.state === 'failed' && !onCharger && !dock.active
-        ? 'Je n’ai pas trouvé mon chargeur. Pose-moi dessus.'
+        ? t("I couldn't find my charger. Put me on it.")
         : c.enabled && c.reason ? c.reason
-            : !c.enabled && life?.newborn ? 'Il va vivre sa naissance.'
-                : low && !onCharger ? 'Sa batterie est basse : ramène-le à son chargeur.'
-                    : 'Il est prêt à passer un moment avec toi.';
+            : !c.enabled && life?.newborn ? t("He's about to experience his birth.")
+                : low && !onCharger ? t("His battery is low: bring him back to his charger.")
+                    : t("He's ready to spend some time with you.");
     if (life?.invite && !life.name)
-        return { title, sub, label: 'Lui donner un nom', run: () => { showView('teach'); $input('life-name').focus(); } };
+        return { title, sub, label: t("Give him a name"), run: () => { showView('teach'); $input('life-name').focus(); } };
     if (life?.invite && !life.known_faces)
-        return { title, sub, label: 'Faire connaissance', run: openAcquaintance };
+        return { title, sub, label: t("Get acquainted"), run: openAcquaintance };
     if (low && !onCharger && dock.home_known && !dock.active)
-        return { title, sub, label: 'Retour au chargeur', run: () => report(post('/api/command/return_to_charger')) };
+        return { title, sub, label: t("Return to charger"), run: () => report(post('/api/command/return_to_charger')) };
     return { title, sub, label: '' };
 }
 function renderHero(s) {
     const h = heroState(s), who = cozmoName(s);
-    const actionable = !!h.run && !['Voir la partie', 'Voir la séquence'].includes(h.label);
+    const actionable = !!h.run && ![t("View game"), t("View sequence")].includes(h.label);
     if (activeView === 'companion') {
         if (!actionable && s.phase === 'connected' && s.lifecycle === 'awake' && !s.game?.active && !s.program?.active && !lowBattery(s) && !(s.telemetry?.status && s.telemetry.status & (0x8 | 0x1000))) {
-            h.title = s.vision?.name ? `${who} a reconnu ${s.vision.name} ! Touche la manette pour jouer.` : moodSentence(s);
+            h.title = s.vision?.name ? t("{who} recognized {p1}! Touch the gamepad to play.", { who: who, p1: s.vision.name }) : moodSentence(s);
         }
         if (companionFeedback && !s.companion?.stopped && !actionable)
-            h.title = companionFeedback;
+            h.title = messageText(companionFeedback);
     }
     h.title = h.title.replace(/\bCozmo\b/g, () => who);
     h.sub = h.sub.replace(/\bCozmo\b/g, () => who);
     const flags = s.telemetry?.status || 0;
     const orientation = s.companion?.orientation;
-    const posture = flags & 0x8 ? 'Dans tes bras' : { upside_down: 'À l’envers', on_back: 'Sur le dos', on_face: 'Sur le nez', on_left: 'Sur le côté', on_right: 'Sur le côté' }[orientation || ''];
-    const context = [posture, flags & 0x1000 ? batteryLabel(s.telemetry) : lowBattery(s) ? 'Batterie basse' : ''].filter(Boolean).join(' · ');
+    const posture = flags & 0x8 ? t("In your arms") : { upside_down: t("Upside down"), on_back: t("On his back"), on_face: t("On his face"), on_left: t("On his side"), on_right: t("On his side") }[orientation || ''];
+    const context = [posture, flags & 0x1000 ? batteryLabel(s.telemetry) : lowBattery(s) ? t("Low battery") : ''].filter(Boolean).join(' · ');
     $('hero-context').textContent = context;
     $('hero-context').hidden = !context;
     $('robot-hero').hidden = ['journal', 'teach'].includes(activeView) && !s.companion?.stopped;
@@ -1208,12 +1213,19 @@ function renderHero(s) {
         $('hero-action').textContent = h.label;
     heroRun = h.run || null;
     heroOpensGames = !!h.opensGames;
-    $('hero-action').hidden = !heroRun || (activeView === 'companion' && ['Voir la partie', 'Voir la séquence'].includes($('hero-action').textContent || '')) || (activeView === 'jeux' && heroOpensGames);
+    $('hero-action').hidden = !heroRun || (activeView === 'companion' && [t("View game"), t("View sequence")].includes($('hero-action').textContent || '')) || (activeView === 'jeux' && heroOpensGames);
     $button('hero-action').disabled = connectionPending || !h.run;
 }
 async function poll() {
     try {
+        const revision = languageRequest;
         const s = await (await fetch('/api/status')).json();
+        if (s.language && revision === languageRequest && !languagePending) {
+            try {
+                await setUILanguage(s.language);
+            }
+            catch (_) { /* Keep status usable if a catalog request fails. */ }
+        }
         lastStatus = s;
         const was = connected;
         connected = s.phase === 'connected';
@@ -1231,7 +1243,7 @@ async function poll() {
         restWasActive = restActive;
         $('workspace').dataset.online = String(connected);
         $('workspace').dataset.stopped = String(!!s.companion?.stopped);
-        $('camera-placeholder').textContent = 'Toucher pour voir par ses yeux';
+        i18nText($('camera-placeholder'), () => t("Touch to see through his eyes"));
         renderMood(robotMood(s));
         gameActive = !!s.game?.active || ['searching', 'connecting', 'blinking'].includes(s.game?.preparation?.state || '');
         programActive = !!s.program?.active;
@@ -1243,8 +1255,8 @@ async function poll() {
             document.querySelectorAll('[data-drive]').forEach(button => button.classList.remove('pressed'));
         }
         canStop = connected || s.phase === 'disconnecting';
-        $('status').textContent = s.phase === 'connected' && { waking: 'Réveil…', sleeping: 'Endormissement…', asleep: 'Endormi' }[s.lifecycle ?? '']
-            || { disconnected: 'Déconnecté', connecting: 'Connexion…', disconnecting: 'Endormissement…', connected: 'Connecté', lost: 'Liaison perdue', error: 'Connexion impossible' }[s.phase] || s.phase;
+        i18nText($('status'), () => s.phase === 'connected' && { waking: t("Waking up…"), sleeping: t("Falling asleep…"), asleep: t("Asleep") }[s.lifecycle ?? '']
+            || { disconnected: t("Disconnected"), connecting: t("Connecting…"), disconnecting: t("Falling asleep…"), connected: t("Connected"), lost: t("Connection lost"), error: t("Could not connect") }[s.phase] || s.phase);
         $('dot').className = connected ? 'connected' : (s.phase === 'connecting' ? 'connecting' : '');
         $('dot').title = $('status').textContent;
         $('disconnect').hidden = !(connected || s.phase === 'connecting' || s.phase === 'error' || s.phase === 'lost');
@@ -1271,14 +1283,14 @@ async function poll() {
             renderCamera();
         }
         renderCameraFeed(camera && !$('image').hidden);
-        $('firmware').textContent = 'Firmware ' + (s.firmware ?? '—');
+        i18nText($('firmware'), () => t('Firmware {version}', { version: s.firmware ?? '—' }));
         const firmware = s.firmware_details || {};
-        $('firmware-detail').textContent = firmware.message || 'Métadonnées du firmware indisponibles.';
-        $('firmware-build').textContent = firmware.build || 'Non annoncé';
+        i18nText($('firmware-detail'), () => firmware.message || t("Firmware metadata unavailable."));
+        i18nText($('firmware-build'), () => firmware.build || t("Not reported"));
         $('firmware-target').textContent = String(firmware.expected_version ?? '—');
-        $('firmware-schema').textContent = { reference_match: 'Concordent avec la référence 2381', different: 'Diffèrent de la référence 2381', unknown: 'Non comparables' }[firmware.schema_relation ?? ''] || 'Non comparables';
+        i18nText($('firmware-schema'), () => ({ reference_match: t("Match reference 2381"), different: t("Differ from reference 2381"), unknown: t("Not comparable") }[firmware.schema_relation ?? ''] || t("Not comparable")));
         if (document.activeElement !== $('volume')) {
-            $('volume-value').textContent = s.volume_percent == null ? 'Non réglé' : s.volume_percent + ' %';
+            i18nText($('volume-value'), () => s.volume_percent == null ? t("Not set") : s.volume_percent + ' %');
             if (s.volume_percent != null)
                 $input('volume').value = String(s.volume_percent);
         }
@@ -1287,18 +1299,19 @@ async function poll() {
         searching = !!s.vision?.searching;
         companion = !!s.companion?.enabled;
         currentName = cozmoName(s);
-        $('listen-help').textContent = `Dis « ${currentName} », « viens » ou « on joue ? » pour l’appeler en mode compagnon. Aussi : « bonjour », « cherche », « compagnon » ou « arrête ».`;
+        renderRobotCopies();
+        i18nText($('listen-help'), () => t("Say \"{currentName}\", \"come\" or \"let's play\" to call him in Companion mode. Also: \"hello\", \"search\", \"companion\" or \"stop\".", { currentName: currentName }));
         $button('listen').disabled = !listening && (!connected || gameActive || programActive || !recognizer);
         if (!recognizer)
-            $('listen-status').textContent = 'Reconnaissance vocale indisponible dans ce navigateur.';
+            i18nText($('listen-status'), () => t("Speech recognition unavailable in this browser."));
         renderGaze(s);
         renderSkills(s);
         $('companion-state').hidden = !!s.companion?.stopped || !s.companion?.pause_reason;
-        $('companion-state').textContent = s.companion?.stopped ? 'Compagnon en pause après Arrêt'
-            : !connected ? 'Le compagnon démarre dès la connexion'
-                : s.lifecycle === 'asleep' ? 'Compagnon au repos'
-                    : s.companion?.pause_reason ? `Compagnon en pause : ${s.companion.pause_reason}`
-                        : companion && !s.companion?.paused ? 'Compagnon actif' : 'Compagnon en pause pendant l’activité';
+        i18nText($('companion-state'), () => s.companion?.stopped ? t("Companion paused after Stop")
+            : !connected ? t("Companion starts as soon as he connects")
+                : s.lifecycle === 'asleep' ? t("Companion resting")
+                    : s.companion?.pause_reason ? t("Companion paused: {p0}", { p0: s.companion.pause_reason })
+                        : companion && !s.companion?.paused ? t("Companion active") : t("Companion paused during the activity"));
         renderSenses(s);
         renderLife(s);
         document.querySelectorAll('[data-robot-name]').forEach(el => { el.textContent = currentName; });
@@ -1306,8 +1319,8 @@ async function poll() {
         renderVoice(s);
         window.animationEditor?.renderStatus(s);
         const detectedCubes = (s.objects || []).filter(item => [1, 2, 3].includes(item.type_value)).length;
-        $('cube-summary').textContent = s.cubes?.length ? `${s.cubes.length} cube${s.cubes.length > 1 ? 's' : ''} connecté${s.cubes.length > 1 ? 's' : ''}.`
-            : detectedCubes ? `${detectedCubes} cubes détectés.` : 'Secoue un cube pour le réveiller.';
+        i18nText($('cube-summary'), () => s.cubes?.length ? s.cubes.length === 1 ? t('1 cube connected.') : t('{count} cubes connected.', { count: s.cubes.length })
+            : detectedCubes ? t("{detectedCubes} cubes detected.", { detectedCubes: detectedCubes }) : t("Shake a cube to wake it up."));
         renderCubes(s.objects || [], s.cubes || []);
         renderGame(s.game || {}, s.cubes || [], s);
         window.sequenceStudio?.renderStatus(s);
@@ -1328,29 +1341,29 @@ async function poll() {
         }
         if (!seen.size) {
             const li = document.createElement('li');
-            li.textContent = 'Rien à signaler pour le moment.';
+            i18nText(li, () => t("Nothing to report yet."));
             events.append(li);
         }
-        $('vision').textContent = vision ? 'Désactiver la détection' : 'Activer la détection';
-        $('autonomy').textContent = autonomy ? 'Arrêter le suivi' : 'Suivre le visage';
+        i18nText($('vision'), () => vision ? t("Disable detection") : t("Enable detection"));
+        i18nText($('autonomy'), () => autonomy ? t("Stop tracking") : t("Track face"));
         $button('autonomy').disabled = !connected || gameActive || programActive || !vision;
-        $button('search').textContent = searching ? 'Arrêter la recherche' : 'Rechercher un visage';
+        i18nText($button('search'), () => searching ? t("Stop searching") : t("Search for a face"));
         $button('search').disabled = !connected || gameActive || programActive || !vision || !autonomy;
-        $('teach-face-status').textContent = !connected ? 'Relie ton compagnon pour faire connaissance.' : !vision ? 'Active la détection dans Explorer pour enregistrer ton visage.' : '';
+        i18nText($('teach-face-status'), () => !connected ? t("Connect your companion to get acquainted.") : !vision ? t("Enable detection in Explore to save your face.") : '');
         $button('enroll').disabled = $button('clear-faces').disabled = !connected || gameActive || programActive || !vision;
         if (enrollPending)
             $button('enroll').disabled = true;
         const faces = s.vision?.faces ?? 0, faceName = s.vision?.name, visionError = s.vision?.error;
-        $('face-count').textContent = vision ? (faces + (faces === 1 ? ' visage détecté' : ' visages détectés')) : 'Détection inactive';
+        i18nText($('face-count'), () => vision ? (faces + (faces === 1 ? t(" face detected") : t(" faces detected"))) : t("Detection off"));
         if (vision && faceName)
             $('face-count').textContent += ' · ' + faceName + ' ?';
-        $('tracking-status').textContent = !vision ? 'Active d’abord la détection.' : visionError ? 'Erreur de vision : ' + visionError : searching ? `Recherche active : ${currentName} balaie son environnement.` : s.vision?.search_reason || (autonomy ? (faces ? 'Suivi actif : la tête suit le visage en hauteur.' : 'Suivi actif : en attente d’un visage.') : 'Suivi désactivé.');
-        const t = connected ? s.telemetry ?? null : null;
-        $('battery').innerHTML = (t ? batteryLabel(t).replace(' %', '') + (t.battery_percent != null && !(t.status & 0x1000) ? ' <small>%</small>' : '') + ' <small>· ' + t.battery_voltage.toFixed(2) + ' V</small>' : '— <small>V</small>');
-        renderBattery(t, connected, s);
-        $('x').innerHTML = (t ? t.x_mm.toFixed(0) : '—') + ' <small>mm</small>';
-        $('y').innerHTML = (t ? t.y_mm.toFixed(0) : '—') + ' <small>mm</small>';
-        $('wheels').innerHTML = (t ? t.left_mmps.toFixed(0) + ' / ' + t.right_mmps.toFixed(0) : '—') + ' <small>mm/s</small>';
+        i18nText($('tracking-status'), () => !vision ? t("Enable detection first.") : visionError ? t('Vision error: {error}', { error: visionError }) : searching ? t("Searching: {currentName} is scanning his surroundings.", { currentName: currentName }) : s.vision?.search_reason || (autonomy ? (faces ? t("Tracking on: his head follows the face vertically.") : t("Tracking on: waiting for a face.")) : t("Tracking off.")));
+        const telemetry = connected ? s.telemetry ?? null : null;
+        $('battery').innerHTML = (telemetry ? batteryLabel(telemetry).replace(' %', '') + (telemetry.battery_percent != null && !(telemetry.status & 0x1000) ? ' <small>%</small>' : '') + ' <small>· ' + telemetry.battery_voltage.toFixed(2) + ' V</small>' : '— <small>V</small>');
+        renderBattery(telemetry, connected, s);
+        $('x').innerHTML = (telemetry ? telemetry.x_mm.toFixed(0) : '—') + ' <small>mm</small>';
+        $('y').innerHTML = (telemetry ? telemetry.y_mm.toFixed(0) : '—') + ' <small>mm</small>';
+        $('wheels').innerHTML = (telemetry ? telemetry.left_mmps.toFixed(0) + ' / ' + telemetry.right_mmps.toFixed(0) : '—') + ' <small>mm/s</small>';
     }
     catch (_) {
         if (listening)
@@ -1360,8 +1373,8 @@ async function poll() {
         renderSkills({ phase: 'disconnected' });
         renderMood('off');
         $('workspace').dataset.online = 'false';
-        $('hero-title').textContent = 'Console inaccessible';
-        $('welcome-message').textContent = 'Vérifie que la console tourne toujours sur ce PC, puis recharge la page.';
+        i18nText($('hero-title'), () => t("Console unreachable"));
+        i18nText($('welcome-message'), () => t("Check that the console is still running on this PC, then reload the page."));
         $button('hero-action').disabled = true;
         heroRun = null;
         renderVoice({ phase: 'disconnected' });
@@ -1369,7 +1382,7 @@ async function poll() {
         window.animationEditor?.cancel();
         window.sequenceStudio?.offline();
         window.connectionSettings?.renderStatus({ phase: 'disconnected' });
-        $('status').textContent = 'Console inaccessible';
+        i18nText($('status'), () => t("Console unreachable"));
         connected = false;
         canStop = false;
         clearInterval(driveTimer ?? undefined);
@@ -1378,14 +1391,16 @@ async function poll() {
     }
 }
 // Acquisition dates are supplied by the measured protocol, never inferred from a score.
-const MOTOR_LABELS = {
-    corps_head: 'Bouger sa tête', corps_lift: 'Bouger son bras', corps_wheels: 'Rouler sur un sol connu',
-};
+function motorLabels() {
+    return {
+        corps_head: t("Move his head"), corps_lift: t("Move his arm"), corps_wheels: t("Drive on familiar ground"),
+    };
+}
 function renderSkills(s) {
     const list = $('journal-skills');
     list.replaceChildren();
     const skills = s.phase === 'connected' ? s.apprentissage?.competences || [] : [];
-    for (const text of skills.length ? skills.map(row => MOTOR_LABELS[row.nom] || row.nom) : ['Il découvre encore ce qu’il sait faire.']) {
+    for (const text of skills.length ? skills.map(row => motorLabels()[row.nom] || row.nom) : [t("He's still discovering what he can do.")]) {
         const li = document.createElement('li');
         li.textContent = text;
         list.append(li);
@@ -1393,26 +1408,34 @@ function renderSkills(s) {
 }
 function renderGaze(s) {
     const gaze = connected ? s.regard : undefined;
-    const target = { face: 'un visage', motion: 'un mouvement', cube: 'un cube' }[gaze?.target_kind || ''];
-    const follower = { eyes: 'les yeux suivent', head: 'la tête suit', body: 'le corps se tourne', driving: 'il suit en roulant' }[gaze?.follower || ''];
-    $('gaze-status').textContent = 'Il regarde : ' + (target || 'aucune cible signalée') + (follower ? ' · ' + follower : '') + '.';
+    const target = { face: t("a face"), motion: t("movement"), cube: t("a cube") }[gaze?.target_kind || ''];
+    const follower = { eyes: t("his eyes follow"), head: t("his head follows"), body: t("his body turns"), driving: t("he follows by driving") }[gaze?.follower || ''];
+    i18nText($('gaze-status'), () => t("He's looking at: ") + (target || t("no target reported")) + (follower ? ' · ' + follower : '') + '.');
 }
 // Hands use the session's enrollment state; only consent and command metadata leave the browser.
 let handsState = {}, handsOnline = false, handsBusy = false;
 let handsLesson = null;
+function handActionLabel(value) {
+    const labels = {
+        recognize: t('Just recognize it'), stop: t('stop'), viens: t('come'), tourne: t('turn'),
+        BONJOUR: t('HELLO'), JOUER: t('PLAY'), ENCORE: t('AGAIN'), FINI: t('FINISHED'),
+        STOP: t('STOP'), OUI: t('YES'), NON: t('NO'), VIENS: t('COME'), DORMIR: t('SLEEP'), BRAVO: t('WELL DONE')
+    };
+    return labels[value] || value;
+}
 function handsActions() {
     const kind = $select('hands-kind').value;
-    const select = $select('hands-action');
+    const select = $select('hands-action'), chosen = select.value;
     select.replaceChildren();
     const actions = kind === 'gesture' ? ['stop', 'viens', 'tourne']
         : ['BONJOUR', 'JOUER', 'ENCORE', 'FINI', 'STOP', 'OUI', 'NON', 'VIENS', 'DORMIR', 'BRAVO'];
     for (const value of ['recognize', ...actions]) {
         const option = document.createElement('option');
         option.value = value;
-        option.textContent = value === 'recognize' ? 'Juste le reconnaître' : value;
+        i18nText(option, () => handActionLabel(value));
         select.append(option);
     }
-    select.value = 'recognize';
+    select.value = ['recognize', ...actions].includes(chosen) ? chosen : 'recognize';
 }
 $select('hands-kind').onchange = handsActions;
 handsActions();
@@ -1438,7 +1461,7 @@ async function handsCommand(action, data, message = '', feedback = 'hands-feedba
     handsControls();
     try {
         await post('/api/hands/' + action, data, { localError: true });
-        $(feedback).textContent = message;
+        i18nText($(feedback), () => messageText(message));
         await poll();
         return true;
     }
@@ -1455,7 +1478,7 @@ function handsIdentity(colour = false) {
     const person = $input('hands-person').value.trim();
     const consent = $input(colour ? 'colour-consent' : 'hands-consent').checked;
     if (!person || !consent)
-        throw Error('Indique ton prénom et coche ton consentement avant l’apprentissage.');
+        throw Error(t("Enter your first name and give your consent before teaching."));
     return { person, consent };
 }
 $button('hands-start').onclick = async () => {
@@ -1463,9 +1486,9 @@ $button('hands-start').onclick = async () => {
         const identity = handsIdentity(), kind = $select('hands-kind').value;
         const label = $input('hands-label').value.trim();
         if (!label)
-            throw Error('Indique le nom à apprendre.');
+            throw Error(t("Enter the name to learn."));
         const lesson = { ...identity, label, prefix: kind === 'gesture' ? 'gesture' : 'sign' };
-        if (await handsCommand(lesson.prefix + '_enroll_start', { ...lesson, action: $select('hands-action').value }, 'Prêt : fais une première démonstration.'))
+        if (await handsCommand(lesson.prefix + '_enroll_start', { ...lesson, action: $select('hands-action').value }, () => t("Ready: give a first demonstration.")))
             handsLesson = lesson;
         handsControls();
     }
@@ -1481,13 +1504,13 @@ async function handsCapture(selfCheck) {
     const lesson = handsLesson;
     try {
         for (let seconds = 3; seconds > 0; seconds--) {
-            $('hands-feedback').textContent = `${selfCheck ? 'Autovérification' : 'Démonstration'} : fais le mouvement… ${seconds}`;
+            i18nText($('hands-feedback'), () => t("{p0}: make the movement… {seconds}", { p0: selfCheck ? t("Self-check") : t("Demonstration"), seconds: seconds }));
             await new Promise(resolve => setTimeout(resolve, 1000));
             if (!handsOnline || !handsState.apprentissage)
-                throw Error('Apprentissage interrompu. Recommence une séance.');
+                throw Error(t("Learning interrupted. Start a new session."));
         }
         await post('/api/hands/' + lesson.prefix + '_enroll_sample', { ...lesson, consent: true, self_check: selfCheck }, { localError: true });
-        $('hands-feedback').textContent = selfCheck ? 'Autovérification réussie. Tu peux terminer.' : 'Démonstration enregistrée. Relâche la main avant la suivante.';
+        i18nText($('hands-feedback'), () => selfCheck ? t("Self-check successful. You can finish.") : t("Demonstration saved. Relax your hand before the next one."));
         await poll();
     }
     catch (error) {
@@ -1503,7 +1526,7 @@ $button('hands-check').onclick = () => handsCapture(true);
 $button('hands-finish').onclick = async () => {
     if (!handsLesson)
         return;
-    if (await handsCommand(handsLesson.prefix + '_enroll_finish', { ...handsLesson, consent: true }, 'Apprentissage mémorisé.')) {
+    if (await handsCommand(handsLesson.prefix + '_enroll_finish', { ...handsLesson, consent: true }, () => t("Learning saved."))) {
         handsLesson = null;
         $input('hands-consent').checked = false;
         handsControls();
@@ -1515,8 +1538,8 @@ $button('hands-colour-save').onclick = async () => {
     try {
         const identity = handsIdentity(true), label = $input('hands-colour').value.trim();
         if (!label)
-            throw Error('Indique la couleur à apprendre.');
-        if (await handsCommand('colour_learn', { ...identity, label }, 'Montre-lui l’objet et garde-le immobile. Le vocabulaire apparaîtra après observation.', 'colour-feedback'))
+            throw Error(t("Enter the color to learn."));
+        if (await handsCommand('colour_learn', { ...identity, label }, () => t("Show him the object and hold it still. The vocabulary will appear after observation."), 'colour-feedback'))
             $input('colour-consent').checked = false;
     }
     catch (error) {
@@ -1529,29 +1552,29 @@ function renderHands(s) {
     const h = handsState;
     if (!handsOnline || !h.apprentissage)
         handsLesson = null;
-    $('hands-models').textContent = h.disponible ? 'Prêt à apprendre avec toi.' : 'Les gestes ne sont pas encore disponibles sur cet ordinateur.';
-    $('hands-seen').textContent = h.dernier_signe ? `Dernier signe reconnu : ${h.dernier_signe}.`
-        : h.geste ? `Il voit le geste « ${h.geste} ».`
-            : h.mains_vues ? 'Il voit tes mains.' : '';
+    i18nText($('hands-models'), () => h.disponible ? t("Ready to learn with you.") : t("Gestures are not available on this computer yet."));
+    i18nText($('hands-seen'), () => h.dernier_signe ? t("Last sign recognized: {p0}.", { p0: h.dernier_signe })
+        : h.geste ? t("He sees the \"{p0}\" gesture.", { p0: h.geste })
+            : h.mains_vues ? t("He sees your hands.") : '');
     $('hands-seen').hidden = !$('hands-seen').textContent;
     $('hands-confirmation').hidden = !handsOnline || !h.confirmation;
     $('hands-question').textContent = h.confirmation || '';
     if (h.apprentissage && !handsBusy)
-        $('hands-feedback').textContent = `${h.apprentissage.nom} : ${h.apprentissage.demonstrations}/5 démonstrations (3 minimum).` + (h.apprentissage.autoverifie ? ' Autovérification réussie.' : '');
+        i18nText($('hands-feedback'), () => t("{p0}: {p1}/5 demonstrations (at least 3).", { p0: h.apprentissage.nom, p1: h.apprentissage.demonstrations }) + (h.apprentissage.autoverifie ? t(" Self-check successful.") : ''));
     const list = $('hands-vocabulary');
     list.replaceChildren();
     for (const [prefix, rows] of [['gesture', h.gestes || []], ['sign', h.signes || []]]) {
         for (const row of rows) {
             const li = document.createElement('li'), text = document.createElement('span');
-            text.textContent = `${row.nom} · ${row.personne.replace(/^personne:/, '')} · ${row.action === 'recognize' ? 'juste le reconnaître' : row.action}`;
+            i18nText(text, () => `${row.nom} · ${row.personne.replace(/^personne:/, '')} · ${row.action === 'recognize' ? t("just recognize it") : handActionLabel(row.action)}`);
             const remove = document.createElement('button');
             remove.className = 'btn btn-sm';
-            remove.textContent = 'Effacer ' + row.nom;
+            i18nText(remove, () => t('Delete {name}', { name: row.nom }));
             remove.disabled = !handsOnline || handsBusy;
-            remove.onclick = () => handsCommand(prefix + '_delete', { person: row.personne, label: row.nom }, 'Modèle effacé.');
+            remove.onclick = () => handsCommand(prefix + '_delete', { person: row.personne, label: row.nom }, () => t("Model deleted."));
             const relearn = document.createElement('button');
             relearn.className = 'btn btn-sm';
-            relearn.textContent = 'Réapprendre ' + row.nom;
+            i18nText(relearn, () => t('Relearn {name}', { name: row.nom }));
             relearn.disabled = !handsOnline || handsBusy || !!h.apprentissage;
             relearn.onclick = () => {
                 $input('hands-person').value = row.personne.replace(/^personne:/, '');
@@ -1568,7 +1591,7 @@ function renderHands(s) {
         }
     }
     if (!list.children.length)
-        list.textContent = 'Aucun geste ni signe appris.';
+        i18nText(list, () => t("No gestures or signs learned."));
     const colours = $('hands-colours');
     colours.replaceChildren();
     for (const row of h.couleurs || []) {
@@ -1576,14 +1599,14 @@ function renderHands(s) {
         text.textContent = `${row.nom} · ${row.personne.replace(/^personne:/, '')}`;
         const remove = document.createElement('button');
         remove.className = 'btn btn-sm';
-        remove.textContent = 'Effacer ' + row.nom;
+        i18nText(remove, () => t('Delete {name}', { name: row.nom }));
         remove.disabled = !handsOnline || handsBusy;
-        remove.onclick = () => handsCommand('colour_delete', { person: row.personne, label: row.nom }, 'Couleur effacée.', 'colour-feedback');
+        remove.onclick = () => handsCommand('colour_delete', { person: row.personne, label: row.nom }, () => t("Color deleted."), 'colour-feedback');
         li.append(text, remove);
         colours.append(li);
     }
     if (!colours.children.length)
-        colours.textContent = 'Aucune couleur apprise.';
+        i18nText(colours, () => t("No colors learned."));
     handsControls();
 }
 poll();
@@ -1595,7 +1618,7 @@ $input('voice-vocalizations').onchange = async () => {
     $input('voice-vocalizations').disabled = true;
     try {
         await post('/api/command/voice_settings', { vocalisations: $input('voice-vocalizations').checked }, { localError: true });
-        $('voice-feedback').textContent = 'Réglage vocal enregistré.';
+        i18nText($('voice-feedback'), () => t("Voice setting saved."));
     }
     catch (error) {
         $('voice-feedback').textContent = error.message;
@@ -1605,27 +1628,56 @@ $input('voice-vocalizations').onchange = async () => {
         await poll();
     }
 };
+function voiceEmotionLabel(value) {
+    const labels = {
+        joie: t('joy'), tristesse: t('sadness'), surprise: t('surprise'), colere: t('anger'),
+        peur: t('fear'), fatigue: t('tiredness'), curiosite: t('curiosity'),
+        'curiosité': t('curiosity'), babil: t('babbling')
+    };
+    return labels[value] || value;
+}
 function renderVoice(s) {
     const v = s.voix, toggle = $input('voice-vocalizations');
     toggle.disabled = voiceSaving || !v;
     if (!voiceSaving && v)
         toggle.checked = v.vocalisations;
-    $('journal-summary').textContent = [s.vie?.age, v ? `${v.vocabulaire} mot${v.vocabulaire > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'Son histoire et ses mots';
-    const stages = { babillage: 'Babillage : des sons sans mots', mots_simples: 'Mots simples', prenoms: 'Prénoms connus', phrases_courtes: 'Phrases courtes' };
-    $('voice-stage').textContent = v ? `${stages[v.stade] || v.stade} · ${v.vocabulaire} mot${v.vocabulaire > 1 ? 's' : ''} disponible${v.vocabulaire > 1 ? 's' : ''}` : 'Progression vocale indisponible.';
+    i18nText($('journal-summary'), () => [s.vie?.age, v ? (v.vocabulaire === 1 ? t('1 word') : t('{count} words', { count: v.vocabulaire })) : ''].filter(Boolean).join(' · ') || t("His story and words"));
+    const stages = { babillage: t("Babbling: sounds without words"), mots_simples: t("Simple words"), prenoms: t("Known first names"), phrases_courtes: t("Short phrases") };
+    i18nText($('voice-stage'), () => v ? t('{stage} · {words}', { stage: stages[v.stade] || v.stade, words: v.vocabulaire === 1 ? t('1 word available') : t('{count} words available', { count: v.vocabulaire }) }) : t("Voice progress unavailable."));
     const last = v?.derniere_parole;
-    $('voice-last').textContent = last ? last.texte ? `Dernière parole : « ${last.texte} »` : `Dernier son : ${last.emotion || 'vocalisation'} (sans mots)` : 'Aucune parole signalée.';
+    i18nText($('voice-last'), () => last ? last.texte ? t("Last words: \"{p0}\"", { p0: last.texte }) : t("Last sound: {p0} (without words)", { p0: last.emotion ? voiceEmotionLabel(last.emotion) : t("vocalization") }) : t("No words reported."));
     const list = $('voice-words');
     list.replaceChildren();
     for (const word of v?.mots || []) {
         const li = document.createElement('li');
         const date = word.depuis ? new Date(word.depuis) : null;
-        li.textContent = `${word.texte} · ${date && Number.isFinite(date.getTime()) ? 'connu depuis le ' + date.toLocaleDateString('fr-FR') : 'date d’acquisition non renseignée'}`;
+        i18nText(li, () => `${word.texte} · ${date && Number.isFinite(date.getTime()) ? t('known since {date}', { date: date.toLocaleDateString(uiLanguage) }) : t("acquisition date unknown")}`);
         list.append(li);
     }
     if (!list.children.length) {
         const li = document.createElement('li');
-        li.textContent = v?.vocabulaire ? 'Détail du vocabulaire indisponible.' : 'Aucun mot disponible pour le moment.';
+        i18nText(li, () => v?.vocabulaire ? t("Vocabulary details unavailable.") : t("No words available yet."));
         list.append(li);
     }
 }
+onLanguageChange(() => {
+    cubeSignature = null;
+    if (recognizer) {
+        if (listening)
+            stopListening();
+        recognizer.lang = uiLanguage;
+    }
+    renderHero(lastStatus);
+    renderSenses(lastStatus);
+    renderLife(lastStatus);
+    handsActions();
+    renderHands(lastStatus);
+    renderVoice(lastStatus);
+    renderSkills(lastStatus);
+    renderGaze(lastStatus);
+    renderGame(lastStatus.game || {}, lastStatus.cubes || [], lastStatus);
+    renderCubes(lastStatus.objects || [], lastStatus.cubes || []);
+    renderCameraFeed(camera && !$('image').hidden);
+    renderRobotCopies();
+    void poll();
+});

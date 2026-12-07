@@ -40,10 +40,10 @@ class JeuxSessionTests(unittest.TestCase):
         self.start('suite_couleurs')
         current = self.s.game
         for name in ('feu_vert', 'suite_couleurs', 'cache_cache'):
-            with self.assertRaisesRegex(RobotError, 'déjà en cours'):
+            with self.assertRaisesRegex(RobotError, 'already running'):
                 self.s.command('game_start', {'game': name, 'object_id': 7})
             self.assertIs(self.s.game, current)
-        with self.assertRaisesRegex(RobotError, 'cube est utilisé'):
+        with self.assertRaisesRegex(RobotError, 'cube is used'):
             self.s.command('cube_color', {'object_id': 7, 'color': 'red'})
         snapshot = self.s.status()['game']
         self.assertEqual(snapshot['max_length'], snapshot['total_rounds'])
@@ -104,7 +104,7 @@ class JeuxSessionTests(unittest.TestCase):
         self.s._turn_safe.return_value = False
         self.s._cube_search_tick(now + 2.3)
         self.assertTrue(self.s.cube_search['look_only'])
-        self.assertIn('sans tourner', self.s.game.phrase)
+        self.assertIn('without turning', self.s.game.phrase)
 
     def test_cache_cache_taps_on_selected_and_other_cube_are_safe(self):
         self.start('cache_cache')
@@ -121,7 +121,7 @@ class JeuxSessionTests(unittest.TestCase):
         self.s.game.tap = Mock(side_effect=ValueError('boom'))
         self.s._on_cube_signal(self.c.conn, pe.ObjectTapped(object_id=7, timestamp=1))
         self.assertEqual(self.s.game.state, 'cancelled')
-        self.assertIn('Erreur de réception', self.s.game.phrase)
+        self.assertIn('Error receiving', self.s.game.phrase)
         self.assertEqual(self.s.cube_tap_timestamps[7], 1)
 
     def test_other_cube_never_calls_game_callback(self):
@@ -253,7 +253,7 @@ class JeuxSessionTests(unittest.TestCase):
         self.s.game.tap.assert_not_called()
         self.s._on_cube_signal(self.c.conn, pe.ObjectTapped(object_id=7, timestamp=2))
         self.assertEqual(self.s.game.state, 'cancelled')
-        self.assertIn('Erreur de réception', self.s.game.phrase)
+        self.assertIn('Error receiving', self.s.game.phrase)
         self.assertEqual(self.s.cube_tap_timestamps[7], 2)
 
     def test_cancel_never_starts_a_reaction_and_resets_eyes_silently(self):
@@ -270,7 +270,7 @@ class JeuxSessionTests(unittest.TestCase):
                         elif cause == 'disconnect':
                             self.connect(connected=False)
                         else:
-                            self.s._stop_game('Transition de réveil ou sommeil.')
+                            self.s._stop_game('Wake or sleep transition.')
                         worker.assert_not_called()
                     self.s._play_companion_clip.assert_not_called()
                     self.assertFalse(self.s.game.active)
@@ -330,7 +330,7 @@ class JeuxSessionTests(unittest.TestCase):
         with patch('cozmonaute.robot.time.monotonic', return_value=now):
             self.s.command('game_ready', {})
         self.assertTrue(self.s.cube_search['look_only'])
-        self.assertIn('sans tourner', self.s.game.phrase)
+        self.assertIn('without turning', self.s.game.phrase)
         self.assertFalse(any(c[0] == 'drive' and c[1] for c in self.c.commands))
 
 
@@ -365,14 +365,14 @@ class MemoireSessionTests(unittest.TestCase):
             self.s._on_cube_signal(self.c.conn, pe.ObjectTapped(object_id=ident, timestamp=timestamp))
 
     def test_refusal_lists_missing_cubes_and_requires_explicit_confirmation(self):
-        with self.assertRaisesRegex(RobotError, 'manquants : 1, 2, 3'):
+        with self.assertRaisesRegex(RobotError, 'Missing cubes: 1, 2, 3'):
             self.s.command('game_start', {'game': 'memoire_cubes'})
         self.connect(ident=0, kind=1, factory=101)
-        with self.assertRaisesRegex(RobotError, 'manquants : 2, 3'):
+        with self.assertRaisesRegex(RobotError, 'Missing cubes: 2, 3'):
             self.s.command('game_start', {'game': 'memoire_cubes'})
         self.connect(ident=1, kind=2, factory=202)
         self.connect(ident=2, kind=3, factory=303)
-        with self.assertRaisesRegex(RobotError, 'diagnostic'):
+        with self.assertRaisesRegex(RobotError, 'three-cube check'):
             self.s.command('game_start', {'game': 'memoire_cubes'})
         self.assertTrue(self.s.brain.enabled)
         self.assertFalse(self.s.game.active)
@@ -410,7 +410,7 @@ class MemoireSessionTests(unittest.TestCase):
         self.start_memory()
         for ident in (0, 1, 2):
             for action in ('cube_color', 'cube_lights', 'cube_blink'):
-                with self.assertRaisesRegex(RobotError, 'cube est utilisé'):
+                with self.assertRaisesRegex(RobotError, 'cube is used'):
                     self.s.command(action, {'object_id': ident, 'color': 'white'})
         self.s.command('stop', {})
         self.assertEqual(self.s.game.state, 'cancelled')
@@ -550,7 +550,7 @@ class GamePreparationTests(unittest.TestCase):
         self.connect(ident=0, factory=101)
         self.connect(ident=2, kind=3, factory=303)
         self.play('memoire_cubes')
-        self.assertEqual(self.s.status()['game']['preparation']['message'], 'Secoue le cube 2 pour le réveiller.')
+        self.assertEqual(self.s.status()['game']['preparation']['message'], 'Shake cube 2 to wake it up.')
         self.detected((2,))
         self.tick(1)
         self.assertEqual(self.requests(), [(202, 1)])
@@ -559,7 +559,7 @@ class GamePreparationTests(unittest.TestCase):
         self.tick(20.1)
         preparation = self.s.status()['game']['preparation']
         self.assertEqual(preparation['state'], 'failed')
-        self.assertEqual(preparation['message'], 'Le cube 2 dort. Secoue-le, puis touche Réessayer.')
+        self.assertEqual(preparation['message'], 'Cube 2 is asleep. Shake it, then touch Try again.')
         self.assertFalse(self.s.cube_slots.reserved.get(1))
         count = len(self.requests())
         self.tick(40)
@@ -667,7 +667,7 @@ class GamePreparationTests(unittest.TestCase):
 
     def test_removed_games_are_rejected_by_play_without_preparation(self):
         for name in ('cache_cache', 'suite_couleurs'):
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Jeu inconnu'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Unknown game'):
                 self.play(name)
             self.assertIsNone(self.s.game_preparation)
 

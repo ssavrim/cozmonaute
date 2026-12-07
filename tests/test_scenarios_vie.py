@@ -1,8 +1,8 @@
-"""Scénarios de vie sur une vraie liaison PyCozmo vers un robot simulé.
+"""Life scenarios over a real PyCozmo link to a simulated robot.
 
-L’horloge civile de la mémoire avance sans accélérer le transport UDP. Les ticks
-de besoins acceptent explicitement un temps monotone ; seuls ces ticks sont
-avancés pour les quelques minutes d’activité du premier scénario.
+The memory wall clock advances without accelerating UDP transport. Needs ticks
+explicitly accept monotonic time; only these ticks advance for the few minutes
+of activity in the first scenario.
 """
 import datetime
 from pathlib import Path
@@ -104,7 +104,7 @@ class LifeScenarios(unittest.TestCase):
         session._life_tick(force=True)
 
     def test_first_connection_birth_and_minutes_of_activity(self):
-        """La naissance réelle est jouée une fois, puis âge et besoins évoluent."""
+        """The actual birth plays once, then age and needs evolve."""
         session = self.connect(require_life=False)
         self.assertTrue(session.newborn)
         self.assertIsNone((session.memoire.life() or {}).get('naissance_a'))
@@ -141,7 +141,7 @@ class LifeScenarios(unittest.TestCase):
             self.assertTrue(0 < value < initial[name], (name, initial, self.needs(session)))
 
     def test_evening_is_quieter_then_night_sleeps_on_charger(self):
-        """La soirée réduit l’énergie ; la nuit préfère dormir même batterie pleine."""
+        """Evening reduces energy; at night he prefers sleep even with a full battery."""
         self.seed_birth()
         session = self.connect()
         with session.lock:
@@ -173,7 +173,7 @@ class LifeScenarios(unittest.TestCase):
         self.assertTrue(session._rest_sleep_held())
 
     def test_reconnect_after_three_days_is_a_joyful_reunion_without_penalty(self):
-        """Trois jours restaurent des besoins neutres et une réaction de joie."""
+        """Three days restore neutral needs and a joyful reaction."""
         self.seed_birth()
         first = self.connect()
         with first.lock:
@@ -198,13 +198,13 @@ class LifeScenarios(unittest.TestCase):
             situations = [call.args[0] for call in react.call_args_list]
             self.assertFalse(any('sad' in name or 'frustrat' in name for name in situations), situations)
             self.assertTrue(wait_until(lambda: self.sim.commands('DisplayImage', since=started), 5))
-            self.assertTrue(wait_until(lambda: any('réaction : retrouvailles' in e['message'].lower()
+            self.assertTrue(wait_until(lambda: any('reaction: reunion' in e['message'].lower()
                                                    for e in session.status()['events']), 5))
         self.assertTrue(session.memoire.flush())
         self.assertEqual(session.memoire.events(kind='retrouvailles')[0]['donnees']['jours'], 3)
 
     def test_ten_days_of_holidays_freeze_age_and_do_not_count_as_absence(self):
-        """Les vacances survivent au redémarrage et leur fin ne crée aucune dette."""
+        """Holiday mode survives a restart and its end creates no debt."""
         self.seed_birth()
         first = self.connect()
         with first.lock:
@@ -232,7 +232,7 @@ class LifeScenarios(unittest.TestCase):
             self.assertGreater(value, .4)
 
     def test_whims_never_block_stop(self):
-        """Un refus de jouer actif laisse Stop atteindre le robot immédiatement."""
+        """An active refusal to play lets Stop reach the robot immediately."""
         self.seed_birth()
         session = self.connect()
         self.sim.place_robot(-100, 0, 0)

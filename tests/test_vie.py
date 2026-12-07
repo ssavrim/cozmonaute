@@ -93,13 +93,13 @@ class TestAgeAndFormatting(unittest.TestCase):
         self.assertEqual(compute_age_days(None, 1000.0), 0.0)
 
     def test_format_age(self):
-        self.assertEqual(format_age(1800), 'moins d’une heure')
-        self.assertEqual(format_age(3600), '1 heure')
-        self.assertEqual(format_age(7200), '2 heures')
-        self.assertEqual(format_age(DAY), '1 jour')
-        self.assertEqual(format_age(5 * DAY), '5 jours')
+        self.assertEqual(format_age(1800), 'less than an hour')
+        self.assertEqual(format_age(3600), '1 hour')
+        self.assertEqual(format_age(7200), '2 hours')
+        self.assertEqual(format_age(DAY), '1 day')
+        self.assertEqual(format_age(5 * DAY), '5 days')
         # Check typographic apostrophe
-        self.assertIn('’', format_age(1800))
+        self.assertNotIn('’', format_age(1800))
         self.assertNotIn("'", format_age(1800))
 
 
@@ -108,11 +108,11 @@ class TestStageTransitionsAndNoRegression(unittest.TestCase):
         res = determine_stage(age_days=0.0, current_stage=STADE_BEBE)
         self.assertEqual(res.stage, STADE_BEBE)
         self.assertEqual(res.next_stage, STADE_ENFANT)
-        self.assertIn('d’âge', res.explanation)
-        self.assertIn('visite', res.explanation)
-        self.assertIn('partie', res.explanation)
+        self.assertIn('of age', res.explanation)
+        self.assertIn('visit', res.explanation)
+        self.assertIn('game', res.explanation)
         self.assertEqual(res.needs['skills'], STAGE_ENFANT_MIN_SKILLS)
-        self.assertNotIn('compétence', res.explanation)
+        self.assertNotIn('skill', res.explanation)
 
     def test_bebe_age_only_insufficient(self):
         # Age is enough (5 days > 3), but experience is lacking
@@ -120,7 +120,7 @@ class TestStageTransitionsAndNoRegression(unittest.TestCase):
         self.assertEqual(res.stage, STADE_BEBE)
         self.assertEqual(res.needs['days'], 0.0)
         self.assertEqual(res.needs['visits'], STAGE_ENFANT_MIN_VISITS)
-        self.assertIn('visite', res.explanation)
+        self.assertIn('visit', res.explanation)
 
     def test_bebe_experience_only_insufficient(self):
         # Experience is enough, but age is only 1 day (< 3)
@@ -134,7 +134,7 @@ class TestStageTransitionsAndNoRegression(unittest.TestCase):
         self.assertEqual(res.stage, STADE_BEBE)
         self.assertGreater(res.needs['days'], 0.0)
         self.assertEqual(res.needs['visits'], 0)
-        self.assertIn('d’âge', res.explanation)
+        self.assertIn('of age', res.explanation)
 
     def test_bebe_to_enfant_transition(self):
         # Both age and experience meet criteria
@@ -161,7 +161,7 @@ class TestStageTransitionsAndNoRegression(unittest.TestCase):
         )
         self.assertEqual(res.stage, STADE_ADULTE)
         self.assertIsNone(res.next_stage)
-        self.assertEqual(res.explanation, 'Cozmo a atteint le stade adulte.')
+        self.assertEqual(res.explanation, 'Cozmo has reached the adult stage.')
 
     def test_no_regression_as_punishment(self):
         # If current stage is enfant, even with 0 age and 0 experience, stays enfant
@@ -175,8 +175,8 @@ class TestStageTransitionsAndNoRegression(unittest.TestCase):
     def test_explain_next_stage_needs(self):
         explanation = explain_next_stage_needs(STADE_BEBE, age_days=1.0, visits=1, games=0, skills=0)
         self.assertIsInstance(explanation, str)
-        self.assertIn('d’âge', explanation)
-        self.assertIn('’', explanation)
+        self.assertIn('of age', explanation)
+        self.assertNotIn('’', explanation)
         self.assertNotIn("'", explanation)
 
 
@@ -308,7 +308,7 @@ class TestBirthdaysAndLeapYears(unittest.TestCase):
         anniversaries = [m for m in due_7d if m.type == 'anniversaire']
         self.assertEqual(len(anniversaries), 1)
         self.assertEqual(anniversaries[0].sujet, '1_semaine')
-        self.assertEqual(anniversaries[0].texte, '1 semaine avec Cozmo !')
+        self.assertEqual(anniversaries[0].texte, '1 week with Cozmo!')
 
     def test_month_end_birthdays_non_leap_year(self):
         # Born on Jan 31 in non-leap year 2023
@@ -345,13 +345,13 @@ class TestBirthdaysAndLeapYears(unittest.TestCase):
         due_1y = due_milestones(birth, '2025-02-28T12:00:00.000Z')
         y1 = [m for m in due_1y if m.sujet == '1_an'][0]
         self.assertEqual(y1.a, '2025-02-28T12:00:00.000Z')
-        self.assertEqual(y1.texte, '1 an avec Cozmo !')
+        self.assertEqual(y1.texte, '1 year with Cozmo!')
 
         # 4 year birthday in 2028 (leap year) -> Feb 29, 2028
         due_4y = due_milestones(birth, '2028-02-29T12:00:00.000Z')
         y4 = [m for m in due_4y if m.sujet == '4_ans'][0]
         self.assertEqual(y4.a, '2028-02-29T12:00:00.000Z')
-        self.assertEqual(y4.texte, '4 ans avec Cozmo !')
+        self.assertEqual(y4.texte, '4 years with Cozmo!')
 
 
 class TestIdempotentMilestones(unittest.TestCase):
@@ -444,7 +444,7 @@ class TestAbsenceLevelsAndGuiltFree(unittest.TestCase):
         self.assertTrue(res.temperament_preserved)
         self.assertFalse(res.guilt)
 
-    def test_absence_retrouvailles_between_2_and_7_days(self):
+    def test_absence_reunion_between_2_and_7_days(self):
         last_act = 1000.0
         now = 1000.0 + 4.0 * DAY
         res = handle_absence(last_act, now)
@@ -480,9 +480,9 @@ class TestAbsenceLevelsAndGuiltFree(unittest.TestCase):
             res = handle_absence(1000.0, 1000.0 + days * DAY)
             self.assertFalse(res.guilt)
             self.assertTrue(res.temperament_preserved)
-            self.assertNotIn('manqué', res.greeting.lower())
-            self.assertNotIn('pourquoi', res.greeting.lower())
-            self.assertNotIn('reproche', res.greeting.lower())
+            self.assertNotIn('missed', res.greeting.lower())
+            self.assertNotIn('why', res.greeting.lower())
+            self.assertNotIn('reproach', res.greeting.lower())
 
 
 class TestLifeJournal(unittest.TestCase):
@@ -502,8 +502,8 @@ class TestLifeJournal(unittest.TestCase):
         self.assertTrue(lines[0].startswith('[2026-01-01] Naissance de Cozmo.'))
         self.assertTrue(lines[1].startswith('[2026-01-08] 1 semaine avec Cozmo !'))
         self.assertTrue(lines[2].startswith('[2026-01-15] Premier visage découvert !'))
-        self.assertTrue(lines[3].startswith('[2026-01-20] Retrouvailles chaleureuses'))
-        self.assertTrue(lines[4].startswith('[2026-01-25] Nouvelle personne connue : Léa.'))
+        self.assertTrue(lines[3].startswith('[2026-01-20] Warm reunion'))
+        self.assertTrue(lines[4].startswith('[2026-01-25] New person known: Léa.'))
 
         # Reverse order test
         lines_rev = format_life_journal(milestones, events, reverse=True)
@@ -548,7 +548,7 @@ class TestAdditionalStageRules(unittest.TestCase):
         result = determine_stage(STAGE_ADULTE_MIN_DAYS, STADE_ENFANT,
                                  visits=STAGE_ADULTE_MIN_VISITS, games=STAGE_ADULTE_MIN_GAMES)
         self.assertEqual(result.needs['skills'], STAGE_ADULTE_MIN_SKILLS)
-        self.assertIn(f'{STAGE_ADULTE_MIN_SKILLS} compétences', result.explanation)
+        self.assertIn(f'{STAGE_ADULTE_MIN_SKILLS} skills', result.explanation)
 
     def test_memory_snapshot_and_holidays(self):
         life = dict(naissance_a='2026-01-01T00:00:00.000Z', stade=STADE_BEBE, nom='Étoile')
@@ -737,7 +737,7 @@ class TestAdditionalJournalRules(unittest.TestCase):
                   {'a': '2026-01-03T11:00:00Z', 'type': 'stade', 'sujet': STADE_ENFANT}]
         lines = format_life_journal(milestones, events)
         self.assertEqual(len(lines), 3)
-        self.assertIn('stade enfant', lines[-1])
+        self.assertIn('child stage', lines[-1])
 
     def test_legacy_milestones_without_subject_keep_distinct_entries(self):
         milestones = [dict(type='anniversaire', texte='1 mois avec Cozmo !', a='2026-02-01T00:00:00Z'),
@@ -860,7 +860,7 @@ class TestReviewedJournalIdentity(unittest.TestCase):
     def test_unknown_notable_events_use_generic_text(self):
         events = [dict(type='jeu_remarquable', sujet='cube', a='2026-01-02T10:00:00Z')]
         self.assertEqual(format_life_journal(events=events),
-                         ['[2026-01-02] Événement notable : jeu_remarquable.'])
+                         ['[2026-01-02] Notable event: jeu_remarquable.'])
 
     def test_renamed_legacy_anniversaries_are_not_repeated(self):
         existing = [dict(type='anniversaire', a='2026-02-01T00:00:00Z',
@@ -878,6 +878,20 @@ class TestReviewedJournalIdentity(unittest.TestCase):
         entries.append(dict(entries[0], a='2026-02-02T00:00:00Z'))
         entries.append(dict(entries[0], sujet='autre'))
         self.assertEqual(len(format_life_journal(entries)), 3)
+
+
+class LifeLanguageTests(unittest.TestCase):
+    def test_age_and_stage_requirements_switch_to_french(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        i18n.set_language('en')
+        self.assertEqual(format_age(2 * DAY), '2 days')
+        i18n.set_language('fr')
+        self.assertEqual(format_age(1800), 'moins d’une heure')
+        self.assertEqual(format_age(3600), '1 heure')
+        self.assertEqual(format_age(2 * DAY), '2 jours')
+        self.assertEqual(determine_stage(0).explanation,
+                         'Pour devenir un enfant, il lui manque 3 jours d’âge, 3 visites et 2 parties de jeu.')
 
 
 if __name__ == '__main__':

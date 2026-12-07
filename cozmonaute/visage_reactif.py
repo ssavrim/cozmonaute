@@ -3,7 +3,7 @@
 No packets bypass the animation controller: DisplayImage shares the robot's
 audio clock. Instance hooks shorten idle lookahead and prefill silence before
 queued media, without cancelling clips or changing their queues. See
-docs/faisabilite/regard.md for the integration and measurement contract.
+docs/feasibility/gaze.md for the integration and measurement contract.
 """
 from __future__ import annotations
 

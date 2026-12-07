@@ -120,7 +120,7 @@ class MemoireTests(unittest.TestCase):
                 memory.open(SERIAL)
         self.assertFalse(memory.is_open)
         self.assertEqual(memory.snapshot()['state'], 'closed')
-        self.assertIn('Migration', memory.snapshot()['message'])
+        self.assertIn('migration', memory.snapshot()['message'])
         self.assertEqual(path.stat().st_ino, inode)
         self.assertEqual(path.read_bytes(), original_bytes)
         self.assertFalse(list(self.root.glob('*.invalide-*')))
@@ -254,7 +254,7 @@ class MemoireTests(unittest.TestCase):
         path = self.root / '0201abcd.sqlite'
         path.write_bytes(b'this is not a database' * 100)
         memory = self.memory()
-        self.assertIn('mise de côté', memory.snapshot()['message'])
+        self.assertIn('set aside', memory.snapshot()['message'])
         self.assertEqual(memory.count(), 0)
         self.assertEqual(len(list(self.root.glob('0201abcd.invalide-*.sqlite'))), 1)
 
@@ -265,7 +265,7 @@ class MemoireTests(unittest.TestCase):
         db.execute('PRAGMA user_version = {}'.format(SCHEMA_VERSION + 1))
         db.close()
         memory = self.memory()
-        self.assertIn('mise de côté', memory.snapshot()['message'])
+        self.assertIn('set aside', memory.snapshot()['message'])
         memory.record('touche')
         memory.flush()
         self.assertEqual(memory.count(), 1)
@@ -595,7 +595,7 @@ class HandMemoryTests(unittest.TestCase):
 
     def test_templates_consent_restart_delete_and_erase_scopes(self):
         memory = self.memory()
-        with self.assertRaisesRegex(ValueError, 'consentement'):
+        with self.assertRaisesRegex(ValueError, 'consent'):
             memory.save_hand_template('gesture', 'ici', 'personne:Alice', 'viens', self.template())
         memory.save_hand_template('gesture', 'ici', 'personne:Alice', 'viens', self.template(), consent=True)
         memory.flush()
@@ -778,7 +778,7 @@ class VoiceMemoryTests(unittest.TestCase):
         future = {'version': 99, 'unknown_state': ['keep']}
         memory.set_fact('voix', 'identite_vocale', future, 'observation', 'cozmonaute', 1.)
         memory.flush()
-        with self.assertRaisesRegex(ValueError, 'Version'):
+        with self.assertRaisesRegex(ValueError, 'version'):
             memory.load_voice()
         memory.save_voice(personality, Vocabulary().to_dict())
         memory.record('touche')

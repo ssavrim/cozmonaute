@@ -1,11 +1,11 @@
-// Nom de l'appli et thème clair/sombre. Chargé dans <head> pour éviter un flash du mauvais thème.
+// App name and theme, loaded in <head> to avoid flashing the wrong theme.
 (() => {
   type Theme = 'auto' | 'atelier' | 'regard';
   const root = document.documentElement;
   const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content || '';
-  const name = meta('application-name'), tagline = meta('app-tagline');
+  const name = meta('application-name');
   if (name) document.title = name;
-  const THEMES: Record<Theme, {next: Theme; label: string}> = {auto: {next: 'atelier', label: 'Thème automatique'}, atelier: {next: 'regard', label: 'Thème clair'}, regard: {next: 'auto', label: 'Thème sombre'}};
+  const THEMES: Record<Theme, {next: Theme; label: string}> = {auto: {next: 'atelier', label: t("Automatic theme")}, atelier: {next: 'regard', label: t("Light theme")}, regard: {next: 'auto', label: t("Dark theme")}};
   const ICONS: Record<Theme, string> = {
     auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
     atelier: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
@@ -17,7 +17,7 @@
   let theme: Theme = Object.hasOwn(THEMES, stored) ? stored as Theme : 'auto';
   const apply = () => { if (theme === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = theme; };
   apply();
-  // Installation comme appli (navigateurs qui le proposent, en HTTPS ou sur ce PC).
+  // App installation where the browser supports it (HTTPS or this PC).
   let installPrompt: InstallPromptEvent | null = null;
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault(); installPrompt = event as InstallPromptEvent;
@@ -31,9 +31,9 @@
   });
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-app-name]').forEach(el => { el.textContent = name; });
-    document.querySelectorAll('[data-app-tagline]').forEach(el => { el.textContent = tagline; });
-    const brand = document.querySelector('.brand');
-    if (brand && name) brand.setAttribute('aria-label', name + ', accueil');
+    document.querySelectorAll<HTMLElement>('[data-app-tagline]').forEach(el => { i18nText(el, () => t('companion for Cozmo')); });
+    const brand = document.querySelector<HTMLElement>('.brand');
+    if (brand && name) i18nAttribute(brand, 'aria-label', () => t('{name}, home', {name}));
     const install = document.getElementById('install-app');
     if (install) {
       install.hidden = !installPrompt;
@@ -47,11 +47,12 @@
     const button = document.getElementById('theme-toggle');
     if (!button) return;
     const render = () => {
-      const label = THEMES[theme].label + ' — changer';
+      const label = ({auto:t('Automatic theme'), atelier:t('Light theme'), regard:t('Dark theme')})[theme] + t(' — change');
       button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[theme]}</svg>`;
       button.setAttribute('aria-label', label); button.title = label;
     };
     render();
+    onLanguageChange(render);
     button.addEventListener('click', () => {
       theme = THEMES[theme].next; apply(); render();
       save('theme', theme);

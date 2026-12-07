@@ -1,6 +1,4 @@
-// Shapes of the console API as the interface reads them, and what the scripts share through `window`.
-// Only the fields the interface uses are listed; the server may send more.
-
+// Shapes of the API fields used by the interface and globals shared between page scripts.
 interface Telemetry {
   battery_voltage: number;
   battery_percent: number | null;
@@ -28,7 +26,7 @@ interface CompanionStatus {
   low_battery_voltage?: number;
   battery_low_voltage?: number;
   battery_critical_voltage?: number;
-  // Moods from -1 to 1, and a short explanation of each (docs/specs/etats-personnage.md).
+  // Moods from -1 to 1, and a short explanation of each (docs/specs/character-states.md).
   mood?: Partial<Record<string, number>>;
   mood_cause?: Partial<Record<string, string | null>>;
 }
@@ -165,7 +163,7 @@ interface HandsStatus {
   couleurs?: {nom: string; personne: string; confiance: number}[];
 }
 interface KnownMotorSkill { nom: string; depuis?: number | null; }
-/** Skills shown in Son journal; acquisition dates come from measured body discovery. */
+/** Skills shown in His journal; acquisition dates come from measured body discovery. */
 interface LearningStatus { competences?: KnownMotorSkill[]; }
 interface VoiceStatus {
   vocalisations: boolean; stade: string; vocabulaire: number;
@@ -179,6 +177,7 @@ interface MeetingStatus {
   familiar: boolean; error?: string | null; visual_detection: false;
 }
 interface Status {
+  language?: string;
   camera_effects?: {shaken: boolean; reward?: {kind: 'win' | 'hearts'; id: number; remaining_s: number} | null};
   cubes_multi?: {confirmed: boolean; diagnostic_running: boolean; last_result: string; cubes: {number: number; connected: boolean; state: string}[]};
   rencontre?: MeetingStatus;

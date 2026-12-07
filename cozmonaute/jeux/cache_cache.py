@@ -5,6 +5,7 @@ only a look or a turn in place, first toward the last sighting, then around.
 The adapter supplies fresh cube_seen events and confirms search_step_done.
 """
 
+from cozmonaute.i18n import _
 import math
 
 from ._base import Game
@@ -29,10 +30,10 @@ class CacheCacheGame(Game):
     def start(self, object_id, now, stage='bebe', last_distance_mm=None):
         if last_distance_mm is not None and (
                 not math.isfinite(last_distance_mm) or last_distance_mm < 0):
-            raise ValueError('Distance invalide.')
+            raise ValueError(_('Invalid distance.'))
         self._start(object_id, stage)
         self.state = 'counting'
-        self.phrase = 'Je ferme les yeux… Cache le cube !'
+        self.phrase = _("I'm closing my eyes… Hide the cube!")
         self.count_started = now
         self.deadline = now + COUNT_SECONDS
         self.hiding_deadline = now + HIDING_TIMEOUT_SECONDS
@@ -60,7 +61,7 @@ class CacheCacheGame(Game):
 
     def _search(self, now):
         self.state = 'searching'
-        self.phrase = 'Je cherche le cube… Un petit indice si tu veux !'
+        self.phrase = _("I'm looking for the cube… A little hint if you like!")
         self.search_started = now
         self.deadline = now + min(SEARCH_TIMEOUT_SECONDS, SEARCH_SECONDS_BY_STAGE[self.stage])
         self._emit('open_eyes')
@@ -118,14 +119,14 @@ class CacheCacheGame(Game):
         self.found_seconds = round(now - self.search_started, 3) if found else None
         self.results.append({'round': self.round, 'outcome': outcome,
                              'found_seconds': self.found_seconds})
-        self.phrase = 'Trouvé ! Bien joué ensemble !' if found else 'Bien caché ! On pourra réessayer ensemble.'
+        self.phrase = _('Found it! Great teamwork!') if found else _('Well hidden! We can try again together.')
         self.deadline = now + FEEDBACK_SECONDS
         self._emit('stop_search')
         if eyes_closed:
             self._emit('open_eyes')
         self._emit('celebrate' if found else 'give_up_kindly')
 
-    def cancel(self, reason='Partie arrêtée. À bientôt !'):
+    def cancel(self, reason=None):
         """Stop first, then reopen eyes even if a prior open cue was undrained."""
         was_active = self.active
         super().cancel(reason)
@@ -140,7 +141,8 @@ class CacheCacheGame(Game):
                 if self.ready_received:
                     self._search(now)
                 else:
-                    self.state, self.phrase = 'waiting_ready', 'Dis « c’est bon » quand le cube est caché.'
+                    # spoken (French voice): the ready cue stays in the learned vocabulary.
+                    self.state, self.phrase = 'waiting_ready', _('Say "c’est bon" when the cube is hidden.')
                     self.deadline = self.hiding_deadline
             elif self.state == 'counting':
                 number = max(1, math.ceil(COUNT_SECONDS - (now - self.count_started)))

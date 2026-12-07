@@ -1,8 +1,8 @@
-"""Voix de Cozmo : eSpeak NG ou Piper, voix Piper téléchargeables, hauteur et timbre réglables.
+"""Cozmo voice: eSpeak NG or Piper, downloadable Piper voices, adjustable pitch and timbre.
 
-Identifiants de voix : ``espeak:fr`` (variantes ``fr+m3``, ``fr+f3``, ``fr+croak``) ou
-``piper:<voix>:<réglage>`` avec un réglage parmi ``naturelle``, ``clair`` et ``aigu``.
-Les anciens identifiants nus (``fr``, ``fr+m3``…) restent acceptés.
+Voice identifiers: ``espeak:fr`` (variants ``fr+m3``, ``fr+f3``, ``fr+croak``) or
+``piper:<voice>:<preset>`` with a preset from ``naturelle``, ``clair`` and ``aigu``.
+Legacy bare identifiers (``fr``, ``fr+m3``...) remain accepted.
 """
 import json
 import os
@@ -13,25 +13,26 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
+from .i18n import N_, _, _ as translate
 
-ESPEAK_VARIANTS = {'fr': 'Voix par défaut', 'fr+m3': 'Plus grave', 'fr+f3': 'Plus aiguë', 'fr+croak': 'Rauque'}
+ESPEAK_VARIANTS = {'fr': N_('Default voice'), 'fr+m3': N_('Deeper'), 'fr+f3': N_('Higher'), 'fr+croak': N_('Raspy')}
 
-# Réglage : (rapport de hauteur, rapport de timbre). Le timbre est la taille apparente de la
-# bouche : au-dessus de 1, la voix paraît plus petite, sans changer la durée.
+# Preset: (pitch ratio, timbre ratio). Timbre represents apparent mouth size:
+# above 1, the voice sounds smaller, without changing its duration.
 PRESETS = {
-    'naturelle': ('Naturelle', 1.0, 1.0),
-    'clair': ('Claire, légèrement remontée', 1.35, 1.10),
-    'aigu': ('Aiguë, petit personnage', 1.65, 1.18),
+    'naturelle': (N_('Natural'), 1.0, 1.0),
+    'clair': (N_('Bright, slightly raised'), 1.35, 1.10),
+    'aigu': (N_('High-pitched, little character'), 1.65, 1.18),
 }
 
 BASE_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/'
-# Liste fermée : aucune adresse n'est acceptée depuis l'interface.
+# Closed list: the interface cannot supply an address.
 CATALOG = {
-    'siwis': {'name': 'Siwis', 'detail': 'voix féminine', 'folder': 'siwis/medium', 'model': 'fr_FR-siwis-medium', 'speaker': None},
-    'tom': {'name': 'Tom', 'detail': 'voix masculine, haute fidélité', 'folder': 'tom/medium', 'model': 'fr_FR-tom-medium', 'speaker': None},
-    'pierre': {'name': 'Pierre', 'detail': 'voix masculine', 'folder': 'upmc/medium', 'model': 'fr_FR-upmc-medium', 'speaker': 1},
-    'jessica': {'name': 'Jessica', 'detail': 'voix féminine', 'folder': 'upmc/medium', 'model': 'fr_FR-upmc-medium', 'speaker': 0},
-    'gilles': {'name': 'Gilles', 'detail': 'voix masculine, légère', 'folder': 'gilles/low', 'model': 'fr_FR-gilles-low', 'speaker': None},
+    'siwis': {'name': 'Siwis', 'detail': N_('female voice'), 'folder': 'siwis/medium', 'model': 'fr_FR-siwis-medium', 'speaker': None},
+    'tom': {'name': 'Tom', 'detail': N_('male voice, high fidelity'), 'folder': 'tom/medium', 'model': 'fr_FR-tom-medium', 'speaker': None},
+    'pierre': {'name': 'Pierre', 'detail': N_('male voice'), 'folder': 'upmc/medium', 'model': 'fr_FR-upmc-medium', 'speaker': 1},
+    'jessica': {'name': 'Jessica', 'detail': N_('female voice'), 'folder': 'upmc/medium', 'model': 'fr_FR-upmc-medium', 'speaker': 0},
+    'gilles': {'name': 'Gilles', 'detail': N_('male voice, light'), 'folder': 'gilles/low', 'model': 'fr_FR-gilles-low', 'speaker': None},
 }
 MAX_DOWNLOAD = 200 * 1024 * 1024
 
@@ -44,13 +45,13 @@ def piper_available():
         return False
 
 
-# --- Hauteur et timbre -------------------------------------------------------
+# --- Pitch and timbre -------------------------------------------------------
 
 def _pitch_track(x, rate, lo=70.0, hi=450.0, hop=0.005, frame=0.04):
-    """Hauteur par trame (Hz, 0 si non voisée) par autocorrélation normalisée.
+    """Pitch per frame (Hz, 0 if unvoiced) from normalized autocorrelation.
 
-    On retient le plus petit retard dont le pic atteint 85 % du maximum, ce qui évite de
-    prendre le double de la période (cause de grains trop longs et de craquements).
+    Keep the smallest lag whose peak reaches 85% of the maximum, avoiding a doubled
+    period (which would cause overly long grains and crackling).
     """
     step, size = int(rate * hop), int(rate * frame)
     min_lag, max_lag = int(rate / hi), min(int(rate / lo), size - 1)
@@ -86,12 +87,12 @@ def _low_pass(x, rate, hz, taps=161):
 
 
 def shift_voice(samples, rate, pitch=1.0, formant=1.0):
-    """Remonte la hauteur (``pitch``) et rétrécit le timbre (``formant``) sans changer la durée.
+    """Raise the pitch and narrow the timbre (``formant``) without changing duration.
 
-    Superposition-addition synchrone de la période (TD-PSOLA) : chaque période voisée est
-    extraite sur deux périodes, rééchantillonnée du rapport de timbre, puis replacée à un
-    écart divisé par le rapport de hauteur. Les zones non voisées sont recopiées avec un
-    recouvrement lissé. Un filtre passe-bas à 8 kHz retire le bruit du rééchantillonnage.
+    Pitch-synchronous overlap-add (TD-PSOLA): extract each voiced period over two
+    periods, resample by the timbre ratio, then replace it at an interval divided
+    by the pitch ratio. Copy unvoiced regions with a smoothed overlap. An 8 kHz
+    low-pass filter removes resampling noise.
     """
     x = np.asarray(samples, dtype=np.float64)
     if len(x) < rate // 20 or (pitch == 1.0 and formant == 1.0):
@@ -101,13 +102,13 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
         return x
 
     def period_at(position):
-        """Période locale en échantillons (0 si la zone n'est pas voisée)."""
+        """Local period in samples (0 for an unvoiced region)."""
         i = int(np.clip((position - size // 2) // step, 0, len(track) - 1))
         near = track[max(0, i - 2):i + 3]
         voiced = near[near > 0]
         return rate / float(np.median(voiced)) if track[i] > 0 and len(voiced) >= 3 else 0.0
 
-    # Marques d'analyse : une par période, sur le plus grand pic de la polarité dominante.
+    # Analysis marks: one per period, at the largest peak of the dominant polarity.
     sign = 1.0 if np.sum(np.maximum(x, 0) ** 3) >= np.sum(np.maximum(-x, 0) ** 3) else -1.0
     marks, position = [], 0.0
     while position < len(x):
@@ -128,7 +129,7 @@ def shift_voice(samples, rate, pitch=1.0, formant=1.0):
     t = 0.0
     while t < len(x):
         period = period_at(t)
-        if period <= 0:                                   # non voisé : recopie fondue
+        if period <= 0:                                   # unvoiced: cross-faded copy
             start = int(t)
             end = min(len(x), start + 2 * step)
             window = np.hanning(end - start + 2)[1:-1]
@@ -160,7 +161,7 @@ def _choice_path():
 
 
 def load_choice(default='fr'):
-    """Voix choisie à la dernière utilisation (ou ``default`` si elle est absente ou invalide)."""
+    """Last selected voice (or ``default`` if missing or invalid)."""
     try:
         voice = json.loads(_choice_path().read_text()).get('voice')
         Voices.parse(voice)
@@ -175,7 +176,7 @@ def save_choice(voice):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'voice': voice}))
     except OSError:
-        pass                                       # le choix reste valable pour cette session
+        pass                                       # the selection remains valid for this session
 
 
 # --- Voix Piper installables --------------------------------------------------
@@ -196,7 +197,7 @@ def installed(ident):
 
 
 class Downloads:
-    """Téléchargements en arrière-plan, un à la fois, avec progression."""
+    """Background downloads, one at a time, with progress."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -212,10 +213,10 @@ class Downloads:
 
     def start(self, ident, opener=urllib.request.urlopen):
         if ident not in CATALOG:
-            raise ValueError('Voix inconnue.')
+            raise ValueError(_('Unknown voice.'))
         with self.lock:
             if any(s.get('state') == 'downloading' for s in self.state.values()):
-                raise ValueError('Un téléchargement de voix est déjà en cours.')
+                raise ValueError(_('A voice download is already in progress.'))
             self.state[ident] = {'state': 'downloading', 'done': 0, 'total': 0, 'error': None}
         threading.Thread(target=self._run, args=(ident, opener), daemon=True).start()
 
@@ -234,7 +235,7 @@ class Downloads:
                         dir=data_dir(), prefix=target.name, suffix='.part', delete=False) as part:
                     total = int(response.headers.get('Content-Length') or 0)
                     if total > MAX_DOWNLOAD:
-                        raise ValueError('Fichier de voix trop volumineux.')
+                        raise ValueError(_('Voice file too large.'))
                     if suffix == '.onnx':
                         self._set(ident, total=total, done=0)
                     done = 0
@@ -244,7 +245,7 @@ class Downloads:
                             break
                         done += len(block)
                         if done > MAX_DOWNLOAD:
-                            raise ValueError('Fichier de voix trop volumineux.')
+                            raise ValueError(_('Voice file too large.'))
                         part.write(block)
                         if suffix == '.onnx':
                             self._set(ident, done=done)
@@ -256,11 +257,11 @@ class Downloads:
         except Exception as exc:
             for leftover in data_dir().glob('*.part'):
                 leftover.unlink(missing_ok=True)
-            self._set(ident, state='error', error=str(exc) or 'Téléchargement impossible.')
+            self._set(ident, state='error', error=str(exc) or _('Download failed.'))
 
 
 class Voices:
-    """Moteurs disponibles, voix installées et synthèse."""
+    """Available engines, installed voices and synthesis."""
 
     def __init__(self):
         self.downloads = Downloads()
@@ -269,7 +270,7 @@ class Voices:
 
     @staticmethod
     def parse(voice):
-        """Identifiant complet → (moteur, voix, réglage)."""
+        """Full identifier → (engine, voice, preset)."""
         if voice in ESPEAK_VARIANTS:
             return 'espeak', voice, None
         if isinstance(voice, str) and voice.startswith('espeak:') and voice[7:] in ESPEAK_VARIANTS:
@@ -277,14 +278,14 @@ class Voices:
         match = re.fullmatch(r'piper:([a-z]+):([a-z]+)', voice) if isinstance(voice, str) else None
         if match and match[1] in CATALOG and match[2] in PRESETS:
             return 'piper', match[1], match[2]
-        raise ValueError('Voix inconnue.')
+        raise ValueError(_('Unknown voice.'))
 
     def remove(self, ident):
-        """Supprime le modèle téléchargé (les voix d'un même fichier disparaissent ensemble)."""
+        """Remove the downloaded model (voices sharing a file disappear together)."""
         if ident not in CATALOG:
-            raise ValueError('Voix inconnue.')
+            raise ValueError(_('Unknown voice.'))
         if self.downloads.busy():
-            raise ValueError('Attends la fin du téléchargement en cours.')
+            raise ValueError(_('Wait for the current download to finish.'))
         model = CATALOG[ident]['model']
         same = [key for key, info in CATALOG.items() if info['model'] == model]
         for suffix in ('.onnx', '.onnx.json'):
@@ -297,15 +298,15 @@ class Voices:
                 self.downloads.state.pop(key, None)
 
     def usable(self, voice):
-        engine, name, _ = self.parse(voice)
+        engine, name, _preset = self.parse(voice)
         return True if engine == 'espeak' else piper_available() and installed(name)
 
     def snapshot(self, espeak_available):
         return {
             'engines': {'espeak': {'available': espeak_available}, 'piper': {'available': piper_available()}},
-            'espeak': [{'id': 'espeak:' + key, 'name': label} for key, label in ESPEAK_VARIANTS.items()],
-            'presets': [{'id': key, 'name': label} for key, (label, _, _) in PRESETS.items()],
-            'catalog': [{'id': key, 'name': info['name'], 'detail': info['detail'], 'installed': installed(key),
+            'espeak': [{'id': 'espeak:' + key, 'name': translate(label)} for key, label in ESPEAK_VARIANTS.items()],
+            'presets': [{'id': key, 'name': translate(label)} for key, (label, _pitch, _formant) in PRESETS.items()],
+            'catalog': [{'id': key, 'name': info['name'], 'detail': translate(info['detail']), 'installed': installed(key),
                          'download': self.downloads.snapshot(key),
                          'shared_with': [CATALOG[o]['name'] for o in CATALOG
                                          if o != key and CATALOG[o]['model'] == info['model']]}
@@ -321,20 +322,20 @@ class Voices:
             return self._loaded[ident]
 
     def synthesize(self, text, voice):
-        """Texte → (échantillons float mono, fréquence d'échantillonnage) pour une voix Piper."""
-        _, name, preset = self.parse(voice)
+        """Text → (mono float samples, sample rate) for a Piper voice."""
+        _engine, name, preset = self.parse(voice)
         if not piper_available():
-            raise ValueError('Piper n’est pas installé.')
+            raise ValueError(_('Piper is not installed.'))
         if not installed(name):
-            raise ValueError('Cette voix n’est pas installée : télécharge-la dans les réglages.')
+            raise ValueError(_('This voice is not installed: download it in Settings.'))
         from piper.config import SynthesisConfig
         piper_voice = self._voice(name)
         speaker = CATALOG[name]['speaker']
         config = SynthesisConfig(speaker_id=speaker) if speaker is not None else None
         chunks = [c.audio_int16_array for c in piper_voice.synthesize(text, config)]
         if not chunks:
-            raise ValueError('Échec de la synthèse vocale.')
+            raise ValueError(_('Speech synthesis failed.'))
         samples = np.concatenate(chunks).astype(np.float64) / 32768
         rate = piper_voice.config.sample_rate
-        _, pitch, formant = PRESETS[preset]
+        _label, pitch, formant = PRESETS[preset]
         return shift_voice(samples, rate, pitch, formant), rate

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:bonjour",
-  "label": "Signal · Bonjour",
+  "label": "Signal · Hello",
   "kind": "sound",
   "frequencies": [
     520,

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:timide",
-  "label": "Regard timide · visage et son",
+  "label": "Shy look · face and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "tracks": {

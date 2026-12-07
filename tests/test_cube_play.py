@@ -98,7 +98,7 @@ class CubePlayTests(unittest.TestCase):
     def test_blocked_push_gives_up(self):
         sim = Sim('push', push_blocked=True)
         log = sim.run()
-        self.assertEqual(log[-1], ('done', 'Le cube ne bouge pas'))
+        self.assertEqual(log[-1], ('done', "The cube isn't moving"))
 
     def test_tap_game_wins_on_tap_and_is_sad_on_timeout(self):
         win = Sim('tap').run(tap_at=5.0)
@@ -172,10 +172,10 @@ class CubePlayTests(unittest.TestCase):
         play.step(CubeSnapshot(0, 0, 0, 0))
         play.step(CubeSnapshot(1, 180, 0, 0, nav='completed'))
         out = play.step(CubeSnapshot(6, 180, 0, 0, nav='completed', looked_at=0.0))
-        self.assertEqual(out[-1], ('done', 'Cube perdu de vue'))
+        self.assertEqual(out[-1], ('done', 'Cube lost from sight'))
         play = CubePlay(CubeSnapshot(0, 0, 0, 0), (300, 0), rng=random.Random(1))
         play.step(CubeSnapshot(0, 0, 0, 0))
-        self.assertEqual(play.step(CubeSnapshot(1, 0, 0, 0, nav='failed'))[-1], ('done', 'Cube hors d’atteinte'))
+        self.assertEqual(play.step(CubeSnapshot(1, 0, 0, 0, nav='failed'))[-1], ('done', 'Cube out of reach'))
 
     def test_edge_while_pushing_stops(self):
         play = CubePlay(CubeSnapshot(0, 0, 0, 0), (300, 0), rng=random.Random(1))

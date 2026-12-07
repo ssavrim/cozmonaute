@@ -1,184 +1,184 @@
 # Cozmonaute
 
-*Compagnon pour Cozmo.* Une appli locale, dans le navigateur, pour jouer avec le
-petit robot Cozmo depuis un ordinateur relié à son Wi-Fi : le piloter, le laisser
-vivre en mode compagnon, jouer avec ses cubes et créer des séquences.
+*Companion for Cozmo.* A local app, in the browser, for playing with the
+little Cozmo robot from a computer connected to his Wi-Fi: drive him, let him
+live in companion mode, play with his cubes and create sequences.
 
-*A local, browser-based companion app for the Cozmo robot (French UI), built on
+*A local, browser-based companion app for the Cozmo robot, built on
 [PyCozmo](https://github.com/ssavrim/pycozmo).*
 
-> Projet non officiel, non affilié à Anki ni à Digital Dream Labs.
-> « Cozmo » est une marque de son propriétaire. Aucun fichier de l'application
-> d'origine n'est inclus dans ce dépôt.
+> Unofficial project, not affiliated with Anki or Digital Dream Labs.
+> "Cozmo" is a trademark of its owner. No file from the original application
+> is included in this repository.
 
-![Cozmonaute : l'espace Compagnon, thème clair](assets/screenshots/compagnon-clair.png)
+![Cozmonaute: the Companion space, light theme](assets/screenshots/readme-companion.png)
 
 <p align="center">
-  <img src="assets/screenshots/mobile-clair.png" width="260" alt="Accueil sur téléphone, thème clair">
+  <img src="assets/screenshots/readme-phone-light.png" width="260" alt="The Companion page on a phone, light theme">
   &nbsp;&nbsp;
-  <img src="assets/screenshots/mobile-sombre.png" width="260" alt="Pilotage sur téléphone, thème sombre">
+  <img src="assets/screenshots/readme-phone-dark.png" width="260" alt="The Companion page on a phone, dark theme">
 </p>
 
-| Studio, thème sombre | Jeux et jeu Feu vert |
+| Studio, dark theme | Games |
 |---|---|
-| ![Studio : demande et proposition](assets/screenshots/studio-sombre.png) | ![Jeux : connexion et choix du jeu](assets/screenshots/cubes-clair.png) |
+| ![Studio: request and suggestion](assets/screenshots/readme-studio.png) | ![Games: choosing a game](assets/screenshots/readme-games.png) |
 
-## Ce que fait l’appli
+## What the app does
 
-- **Sa voix, ses mots** : dans Compagnon → Son journal, active ou coupe les vocalisations
-  émotionnelles ; consulte son palier de parole, ses mots disponibles, leur date
-  de première mémorisation et sa dernière parole ou vocalise. Une date absente
-  reste indiquée comme non renseignée. Son vocabulaire ne prouve pas une
-  compréhension du langage.
-- **Studio sur demande** : dans **Demander**, décris une idée ou touche un exemple,
-  puis « Proposer les étapes » prépare un plan lisible sans commander Cozmo.
-  Vérifie les actions et les limites, puis touche « Lancer » ou « Enregistrer dans
-  mes créations ». « Changer ma demande » permet de recommencer. Arrêt reste
-  prioritaire ; aucune image caméra ne part à l’assistant. Sans moteur disponible,
-  une phrase le signale ; Expressions et Créations restent accessibles.
-- **Expressions et sons** : dans **Expressions**, recherche une animation ou un
-  son, touche un favori pour le jouer ou « Tout voir » pour parcourir le catalogue.
-  Les favoris se limitent aux ressources présentes, avec les expressions incluses
-  en repli. La parole se demande dans une séquence ; le volume est dans Réglages → Voix.
-- **Créations de l’assistant** : conserve une proposition pour la rejouer,
-  l’exporter en `.json` ou la supprimer après confirmation dans la liste. Importe
-  un fichier `.json` sans déclencher de lecture. Les anciennes animations composées
-  manuellement restent sur disque, hors de cette liste.
+- **His voice, his words**: in Companion → His journal, turn the emotional
+  vocalisations on or off; see his speech level, his available words, the date
+  they were first memorised and his last speech or vocalisation. A missing date
+  is shown as not recorded. His vocabulary does not prove an
+  understanding of language.
+- **Studio on demand**: in **Ask**, describe an idea or tap an example,
+  then "Suggest steps" prepares a readable plan without commanding Cozmo.
+  Check the actions and the limits, then tap "Run" or "Save to
+  my creations". "Change my request" lets you start over. Stop stays a
+  priority; no camera image is sent to the assistant. With no engine available,
+  a sentence says so; Expressions and Creations remain accessible.
+- **Expressions and sounds**: in **Expressions**, search for an animation or a
+  sound, tap a favourite to play it or "See all" to browse the catalog.
+  The favourites are limited to the resources present, with the included expressions
+  as a fallback. Speech is requested in a sequence; the volume is in Settings → Voice.
+- **Assistant creations**: keep a suggestion to replay it,
+  export it as `.json` or delete it after confirmation in the list. Import
+  a `.json` file without triggering playback. The old hand-composed
+  animations stay on disk, outside this list.
 
-- **Mains et signes** : dans Compagnon → Lui apprendre, consulte la disponibilité des modèles,
-  le geste vu et le dernier signe.
-  Installation locale : `uv run python scripts/modeles_mains.py`.
-  Apprends un geste ou un signe personnel avec un prénom,
-  un consentement explicite et 3 à 5 démonstrations avec compte à rebours.
-  Les signes demandent une autovérification supplémentaire. Choisis une action
-  ou « juste le reconnaître », puis efface ou réapprends chaque modèle depuis
-  la liste. Une reconnaissance incertaine demande « Tu as signé JOUER ? »
-  avec Oui / Non. Ce vocabulaire personnel
-  ne traduit pas la LSF. Aucun geste ni signe ne lève le verrou Arrêt.
-- **Couleurs** : donne un nom libre à une couleur, consens à sa mémorisation
-  puis montre l’objet à la caméra couleur. Le vocabulaire appris est effaçable
-  pour chaque personne. Chaque ligne affiche le prénom associé.
+- **Hands and signs**: in Companion → Teach him, see the availability of the models,
+  the gesture seen and the last sign.
+  Local installation: `uv run python scripts/modeles_mains.py` (`modeles_mains` = hand models).
+  Teach a personal gesture or sign with a first name,
+  an explicit consent and 3 to 5 demonstrations with a countdown.
+  Signs require an additional self-check. Choose an action
+  or "just recognise it", then erase or relearn each model from
+  the list. An uncertain recognition asks "Did you sign PLAY?"
+  with Yes / No. This personal vocabulary
+  does not translate LSF (French Sign Language). No gesture or sign lifts the Stop lock.
+- **Colours**: give a colour a free-form name, consent to its memorisation,
+  then show the object to the colour camera. The learned vocabulary can be erased
+  for each person. Each line shows the associated first name.
 
-- **Accueil** : les yeux de Cozmo, son état en une phrase et l'action utile du
-  moment (connecter, le réveiller, reprendre après Arrêt, retour au chargeur…).
-- **Compagnon** : toujours actif après connexion et réveil, sans bouton d’activation
-  ni case de déplacement. Jeux, Studio, apprentissages, enregistrement et diagnostics
-  le mettent en pause ; il reprend seul ensuite, après deux secondes de calme en
-  pilotage manuel. **Arrêt** le suspend jusqu’à **Reprendre**, dans la carte d’accueil,
-  y compris après reconnexion automatique. Cozmo réagit quand on le touche, le soulève ou le retourne,
-  détecte et reconnaît les visages, explore autour du chargeur et y retourne
-  seul quand sa batterie baisse. Sur le chargeur, il en descend une fois chargé,
-  ou quand on l'appelle (une tape, un cube manipulé) : tout de suite s'il a
-  chargé puis cessé de charger pendant ce séjour, sinon après au moins 2 minutes
-  sur le chargeur (il dit alors qu'il doit encore charger) ; poser le chargeur
-  au sol, la protection de bord étant brièvement suspendue pendant la descente bornée.
-  Avant toute manœuvre du chargeur, la protection doit être acquittée et une télémétrie
-  récente doit confirmer sa posture. La caméra reste allumée éveillé et s’éteint au sommeil,
-  sauf désactivation explicite. Désactiver caméra, détection, suivi ou recherche suspend
-  la reprise automatique jusqu’à réactivation de chaque commande ou nouvelle connexion
-  explicite. Après Arrêt, les désactivations et effacements restent disponibles sans
-  relancer les moteurs.
-  Le [protocole supervisé](docs/protocoles/compagnon-chargeur-supervise.md) reste à exécuter sur robot. Il juge sa
-  batterie sur une tension filtrée (médiane de quelques secondes), ignore la
-  baisse due aux roues juste après la descente et, s'il doit revenir pour
-  batterie faible peu après être descendu, charge plus longtemps la fois
-  suivante (« Ma batterie est encore faible : je recharge »). Le journal note la
-  durée de chaque charge et la tension 10 s et 60 s après la descente. Il
-  retient où il a vu chaque cube (relativement au chargeur, même après un
-  redémarrage), remarque qu'on le lui déplace hors de sa vue, le cherche
-  d'abord là où il l'a vu et, la fois suivante, proteste et le surveille de plus
-  près, sans jamais affirmer une position qu’il n’a pas vue.
-- **Regard et appels** : dans Explorer, « Il regarde » indique la cible
-  (visage, mouvement ou cube) et si les yeux, la tête ou le corps suivent ;
-  depuis l’accueil de Compagnon, active explicitement le micro pour dire son nom actuel
-  (accents et casse ignorés), « viens » ou « on joue ? » en mode compagnon.
-  L’écoute privilégie la reconnaissance locale lorsqu’elle est disponible. Selon
-  le navigateur, la transcription peut être envoyée à un service externe.
-  Elle s’arrête après une phrase ou à la demande. Les appels ne commandent aucune approche en roulant.
-  Une félicitation ou un jeu partagé peut encourager un cadeau spontané :
-  lumières, son et danse sur place, sans pousser de cube.
-- **Vie et besoins** : Compagnon montre trois anneaux (Repos, Jeu, Soins), une
-  phrase d’humeur et les actions Féliciter et Je l’ai nettoyé. Son journal rassemble
-  âge, stade, naissance, rythme, jalons, mots et compétences en mots simples.
-  Lui apprendre ouvre les parcours visage, geste, signe et couleur, avec leurs
-  consentements.
-- **Mémoire et réflexion** : Son journal présente ce qu’on a fait ensemble,
-  les dates, les résultats des jeux et les ressentis déduits. Les interprétations
-  restent séparées des observations ; la journée UTC en cours reste provisoire.
-  L’activité récente affiche les huit derniers messages distincts.
-  Réglages → Mémoire et vie privée conserve le nom, les vacances, le partage
-  volontaire des noms et l’effacement par personne, période ou en totalité.
-- **Rencontrer un autre Cozmo** : Réglages › Rencontre propose un essai
-  exploratoire désactivé par défaut. Choisis l’adresse IPv4 précise de
-  l’interface locale, le pair et les ports, puis active l’appairage. Compare
-  le code sur les deux écrans, recopie-le et confirme des deux côtés. Après
-  appairage, « Je vois l’autre Cozmo » déclare brièvement la présence de chaque
-  robot ; ce n’est pas une détection visuelle. Le salut reste sur place et
-  soumis aux protections. Arrêt ou déconnexion ferme la rencontre et impose
-  un nouvel appairage. Les essais sur deux robots restent à faire.
-- **Naissance et retrouvailles** : à la première connexion avec
-  un robot (mémoire neuve), Cozmo naît au lieu de se réveiller :
-  une histoire est tirée au hasard parmi quatre : un œil réveille l'autre,
-  une petite étincelle devient ses yeux, il découvre sa voix, ou il explore
-  prudemment son corps. Chacune a ses expressions, ses gestes de tête et de bras
-  et ses sons, sans jamais rouler. Arrêt, un soulèvement ou une déconnexion
-  l'interrompent ; il rejoue la même histoire tant que l'application reste ouverte. Le
-  premier visage qu'il voit le fait sursauter, puis il le fixe avec curiosité.
-  L'interface propose ensuite de lui donner un nom (affiché partout à la place
-  de « Cozmo ») et de faire connaissance en enregistrant son visage. Après plus
-  de deux jours sans connexion, il se réveille plus lentement, accueille le
-  premier visage avec une joie marquée (plus forte pour quelqu'un dont il se
-  souvient) et propose de jouer ; jamais de reproche pour l'absence.
-- **Personnes** : quelqu'un dont le visage est enregistré est salué par son
-  prénom une fois par visite, les yeux qui s'agrandissent de joie, souvent avec
-  une invitation à jouer, au dernier jeu fait ensemble s'il y en a un (« On
-  rejoue au Feu vert, Léa ? ») ; plus tranquille quand Cozmo a besoin de calme.
-  Un visage inconnu le rend timide : il garde ses distances et le regarde par
-  en dessous, puis, après quelques rencontres calmes, lui fait confiance et le
-  traite en ami jusqu'à son départ ; rien de ce visage n'est enregistré et la
-  confiance s'oublie avec la visite. Pour faire connaissance, Cozmo étudie le
-  visage quelques secondes (petits mouvements de tête), puis montre sa joie et
-  dit le prénom. Avec plusieurs personnes, il salue chacune et suit surtout
-  celle qu'il connaît le mieux. Le mode compagnon explique toujours son choix
-  (« Je connais Léa : on joue ? », « Je ne te connais pas encore… »).
-- **Explorer** : pilotage au clavier ou à l'écran, tête, bras, caméra en direct,
-  descente du chargeur et retour au chargeur.
-- **Jeux** : touche une carte pour lancer la préparation et la partie. Les cubes se connectent automatiquement,
-  pendant la pause du compagnon, puis clignotent deux secondes pour montrer lesquels utiliser.
-  Deux jeux : *Feu vert* (tapote au vert) et *Mémoire* (rejoue la suite sur trois cubes). Mémoire prépare et confirme les trois slots
-  sans diagnostic manuel. Réveille-moi est retiré ; son module pur et ses anciens
-  souvenirs restent lisibles. Un cube absent reçoit une consigne de réveil qui le nomme ; les
-  connexions reprennent pendant 20 secondes au maximum. **Arrêter** annule aussi la préparation.
-  La partie remplace la liste, puis l’écran de fin présente le score, les essais et **Rejouer**.
-  Couleurs et diagnostic sont dans **Réglages → Cubes** ; difficulté, progression et
-  historique sont dans **Réglages → Jeux**. `/#cubes` redirige vers `/#jeux`.
-  La sonde du 3 décembre confirme trois connexions simultanées ; une partie complète sur robot
-  reste à valider. Les seuils de secousse restent provisoires. Les commandes historiques restent
-  disponibles, et les souvenirs des anciens jeux restent lisibles. Cache-cache et Suite de couleurs
-  ne sont plus affichés ni proposés ; le stade limite les suggestions du compagnon, pas les lancements explicites.
-- **Ce que Cozmo remarque** : les derniers changements observés et ses repères
-  après un déplacement à la main (perdu, recherche en cours ou repères retrouvés).
-- **Studio** : proposer des étapes depuis une demande en langage naturel, puis
-  les lancer ou les enregistrer ; parcourir Expressions et gérer Créations. La voix
-  (eSpeak NG ou Piper) et le volume se règlent dans Réglages → Voix.
-- Thèmes clair et sombre, diagnostic dans les réglages, utilisable
-  sur téléphone et installable comme une appli.
+- **Home**: Cozmo's eyes, his state in one sentence and the useful action of the
+  moment (connect, wake him, resume after Stop, return to charger...).
+- **Companion**: always active after connection and wake-up, with no activation button
+  or move checkbox. Games, Studio, learning, recording and diagnostics
+  pause it; it then resumes on its own, after two seconds of calm in
+  manual driving. **Stop** suspends it until **Resume**, on the home card,
+  including after an automatic reconnection. Cozmo reacts when he is touched, lifted or turned over,
+  detects and recognises faces, explores around the charger and returns to it
+  on his own when his battery runs low. On the charger, he comes down from it once charged,
+  or when he is called (a tap, a cube handled): right away if he
+  charged then stopped charging during this stay, otherwise after at least 2 minutes
+  on the charger (he then says he still has to charge); put the charger
+  on the floor, the cliff protection being briefly suspended during the bounded descent.
+  Before any charger manoeuvre, the protection must be acknowledged and a recent
+  telemetry must confirm his posture. The camera stays on while awake and turns off during sleep,
+  unless explicitly disabled. Disabling camera, detection, tracking or search suspends
+  the automatic resumption until each command is re-enabled or a new explicit
+  connection. After Stop, disabling and erasing stay available without
+  restarting the motors.
+  The [supervised protocol](docs/protocols/supervised-companion-charger.md) remains to be run on the robot. He judges his
+  battery on a filtered voltage (median over a few seconds), ignores the
+  drop due to the wheels just after coming down and, if he has to return for
+  a low battery shortly after coming down, charges longer the next
+  time ("My battery is still low: I'm recharging"). The journal notes the
+  duration of each charge and the voltage 10 s and 60 s after coming down. He
+  remembers where he saw each cube (relative to the charger, even after a
+  restart), notices when it is moved out of his sight, looks for it
+  first where he saw it and, the next time, protests and watches it more
+  closely, without ever asserting a position he has not seen.
+- **Gaze and calls**: in Explore, "He is looking" shows the target
+  (face, movement or cube) and whether the eyes, head or body are following;
+  from the Companion home, explicitly activate the microphone to say his current name
+  (accents and case ignored), "come" or "shall we play?" in companion mode.
+  Listening favours local recognition when it is available. Depending on
+  the browser, the transcript may be sent to an external service.
+  It stops after one sentence or on request. Calls command no approach by rolling.
+  A praise or a shared game may encourage a spontaneous gift:
+  lights, sound and a dance on the spot, without pushing a cube.
+- **Life and needs**: Companion shows three rings (Rest, Play, Care), a
+  mood sentence and the Praise and I cleaned him actions. His journal gathers
+  age, stage, birth, rhythm, milestones, words and skills in simple words.
+  Teach him opens the face, gesture, sign and colour flows, with their
+  consents.
+- **Memory and reflection**: His journal presents what we did together,
+  the dates, the game results and the inferred feelings. The interpretations
+  stay separate from the observations; the current UTC day remains provisional.
+  Recent activity shows the last eight distinct messages.
+  Settings → Memory and privacy keeps the name, holidays, the voluntary sharing
+  of names and the erasure by person, period or in full.
+- **Meeting another Cozmo**: Settings › Meeting offers an exploratory
+  trial, disabled by default. Choose the precise IPv4 address of the
+  local interface, the peer and the ports, then enable pairing. Compare
+  the code on both screens, copy it and confirm on both sides. After
+  pairing, "I see the other Cozmo" briefly declares the presence of each
+  robot; this is not a visual detection. The greeting stays in place and is
+  subject to the protections. Stop or disconnection closes the meeting and requires
+  a new pairing. Trials on two robots remain to be done.
+- **Birth and reunions**: on the first connection with
+  a robot (fresh memory), Cozmo is born instead of waking up:
+  a story is drawn at random from four: one eye wakes the other,
+  a little spark becomes his eyes, he discovers his voice, or he cautiously
+  explores his body. Each has its expressions, its head and lift movements
+  and its sounds, without ever rolling. Stop, a lift or a disconnection
+  interrupts it; he replays the same story as long as the app stays open. The
+  first face he sees makes him startle, then he fixes on it with curiosity.
+  The interface then offers to give him a name (shown everywhere in place
+  of "Cozmo") and to get acquainted by recording his face. After more
+  than two days without a connection, he wakes up more slowly, greets the
+  first face with marked joy (stronger for someone he
+  remembers) and offers to play; never a reproach for the absence.
+- **People**: someone whose face is recorded is greeted by
+  first name once per visit, his eyes widening with joy, often with
+  an invitation to play, to the last game played together if there is one ("Shall we
+  play Green Light again, Léa?"); calmer when Cozmo needs quiet.
+  An unknown face makes him shy: he keeps his distance and looks at it from
+  below, then, after a few calm meetings, trusts it and
+  treats it as a friend until it leaves; nothing of this face is recorded and the
+  trust is forgotten with the visit. To get acquainted, Cozmo studies the
+  face for a few seconds (small head movements), then shows his joy and
+  says the first name. With several people, he greets each and mostly follows
+  the one he knows best. Companion mode always explains its choice
+  ("I know Léa: shall we play?", "I don't know you yet...").
+- **Explore**: driving by keyboard or on screen, head, lift, live camera,
+  coming down from the charger and returning to the charger.
+- **Games**: tap a card to start the preparation and the game. The cubes connect automatically,
+  during the companion's pause, then blink for two seconds to show which to use.
+  Two games: *Green Light* (tap on green) and *Memory* (replay the sequence on three cubes). Memory prepares and confirms the three slots
+  without a manual diagnostic. Wake me is removed; its pure module and its old
+  memories remain readable. An absent cube receives a wake-up instruction that names it; the
+  connections resume for 20 seconds at most. **Stop** also cancels the preparation.
+  The game replaces the list, then the end screen shows the score, the attempts and **Play again**.
+  Colours and diagnostics are in **Settings → Cubes**; difficulty, progress and
+  history are in **Settings → Games**. `/#cubes` redirects to `/#jeux` (`jeux` = games).
+  The probe of 3 December confirms three simultaneous connections; a full game on the robot
+  remains to be validated. The shake thresholds remain provisional. The historical commands remain
+  available, and the memories of the old games remain readable. Hide and seek and Color Sequence
+  are no longer displayed or offered; the stage limits the companion's suggestions, not explicit launches.
+- **What Cozmo notices**: the latest observed changes and his bearings
+  after being moved by hand (lost, search in progress or bearings found again).
+- **Studio**: suggest steps from a natural-language request, then
+  run or save them; browse Expressions and manage Creations. The voice
+  (eSpeak NG or Piper) and the volume are set in Settings → Voice.
+- Light and dark themes, diagnostics in the settings, usable
+  on a phone and installable as an app.
 
-## Guide d’utilisation
+## User guide
 
-Un guide complet en français, avec captures d’écran reproductibles, accompagne
-l’appli : [démarrage](docs/guide/01-demarrage.md), [Compagnon](docs/guide/02-compagnon.md),
-[jeux](docs/guide/03-jeux.md), [Explorer](docs/guide/04-explorer.md),
-[Studio](docs/guide/05-studio.md), [réglages et mémoire](docs/guide/06-reglages-memoire.md),
-[sécurité](docs/guide/07-securite.md), [dépannage](docs/guide/08-depannage.md) et
-[glossaire](docs/guide/09-glossaire.md). Commence par le [sommaire](docs/guide/README.md).
-Les images se régénèrent avec `scripts/guide_screenshots.py`, sans robot.
+A complete guide in English, with reproducible screenshots, accompanies
+the app: [getting started](docs/guide/01-getting-started.md), [Companion](docs/guide/02-companion.md),
+[games](docs/guide/03-games.md), [Explore](docs/guide/04-explore.md),
+[Studio](docs/guide/05-studio.md), [settings and memory](docs/guide/06-settings-and-memory.md),
+[safety](docs/guide/07-safety.md), [troubleshooting](docs/guide/08-troubleshooting.md) and
+[glossary](docs/guide/09-glossary.md). Start with the [table of contents](docs/guide/README.md).
+The images are regenerated with `scripts/guide_screenshots.py`, without a robot.
 
 ## Installation
 
-Le projet se gère avec [uv](https://docs.astral.sh/uv/getting-started/installation/),
-qui installe aussi la bonne version de Python (3.12 ou plus). Le fork PyCozmo
-est un sous-module :
+The project is managed with [uv](https://docs.astral.sh/uv/getting-started/installation/),
+which also installs the right version of Python (3.12 or later). The PyCozmo fork
+is a submodule:
 
 ```bash
 git clone --recursive https://github.com/ssavrim/cozmonaute.git
@@ -186,226 +186,227 @@ cd cozmonaute
 uv sync
 ```
 
-`uv sync` crée l'environnement `.venv` avec les versions verrouillées dans
-`uv.lock`, celles testées avec le robot. Après une mise à jour du sous-module
-(`git submodule update`), relancer `uv sync`.
+`uv sync` creates the `.venv` environment with the versions locked in
+`uv.lock`, those tested with the robot. After updating the submodule
+(`git submodule update`), run `uv sync` again.
 
-Pour que Cozmo parle, deux moteurs au choix :
+For Cozmo to speak, there are two engines to choose from:
 
-- **Piper** est installé avec Cozmonaute (voix naturelle). Il faut télécharger au moins une
-  voix : **Réglages → Voix**, bouton *Télécharger* (60 à 80 Mo par voix, une seule fois ; les
-  voix sont rangées dans `~/.local/share/cozmonaute/voices`). Trois réglages de hauteur et de
-  timbre sont proposés : naturelle, claire, aiguë.
-- **eSpeak NG**, plus léger : `sudo apt install espeak-ng`.
+- **Piper** is installed with Cozmonaute (natural voice). At least one voice must be
+  downloaded: **Settings → Voice**, *Download* button (60 to 80 MB per voice, once only; the
+  voices are stored in `~/.local/share/cozmonaute/voices`). Three pitch and
+  timbre settings are offered: natural, clear, high.
+- **eSpeak NG**, lighter: `sudo apt install espeak-ng`.
 
-Le choix du moteur et de la voix se fait dans **Réglages → Voix** et est mémorisé.
+The choice of engine and voice is made in **Settings → Voice** and is remembered.
 
-## Démarrer
+## Getting started
 
-1. Allumer Cozmo et connecter l'ordinateur à son Wi-Fi (`Cozmo_XXXXXX`).
-   Sous Linux, fixer la MTU de cette connexion à 1500, sinon la liaison se fige
-   après quelques secondes :
-   `nmcli con mod <connexion> 802-11-wireless.mtu 1500`.
-2. Lancer la console :
+1. Turn on Cozmo and connect the computer to his Wi-Fi (`Cozmo_XXXXXX`).
+   On Linux, set the MTU of this connection to 1500, otherwise the link freezes
+   after a few seconds:
+   `nmcli con mod <connection> 802-11-wireless.mtu 1500`.
+2. Start the console:
 
    ```bash
    uv run cozmonaute
    ```
 
-3. Ouvrir <http://127.0.0.1:8766> et cliquer sur **Connecter Cozmo**.
+3. Open <http://127.0.0.1:8766> and click **Connect Cozmo**.
 
-Options utiles :
+Useful options:
 
-| Option | Effet |
+| Option | Effect |
 |---|---|
-| `--auto-connect` | Se connecte dès que le robot répond, et après une perte de liaison. |
-| `--companion` | Option historique ignorée : le compagnon démarre toujours seul. |
-| `--host 0.0.0.0` | Ouvre la console au réseau local (téléphone, tablette). **Sans authentification** : toute personne du réseau peut piloter le robot. Ne jamais l'exposer sur Internet. |
-| `--allow-host NOM` | Ajoute un nom d'hôte accepté (répétable). |
-| `--resources [DOSSIER]` | Utilise les ressources d'origine préparées localement (voir plus bas). |
-| `--port`, `--robot-ip` | Port de la console (8766) et adresse du robot (172.31.1.1). |
+| `--auto-connect` | Connects as soon as the robot responds, and after a loss of link. |
+| `--companion` | Legacy option, ignored: the companion always starts on its own. |
+| `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). **No authentication**: anyone on the network can drive the robot. Never expose it to the Internet. |
+| `--allow-host NAME` | Adds an accepted host name (repeatable). |
+| `--resources [FOLDER]` | Uses the original resources prepared locally (see below). |
+| `--port`, `--robot-ip` | Console port (8766) and robot address (172.31.1.1). |
 
-La page **Réglages**, accessible par la clé de l’en-tête ou à `/settings`,
-propose Connexion, Voix, Mémoire et vie privée, Informations, Jeux et Cubes,
-ainsi que la configuration de l’assistant du Studio. Informations regroupe la
-télémétrie, le firmware, le diagnostic exportable et les options d’affichage
-(thème). Rencontre reste accessible dans les réglages.
-Le widget caméra reste visible, sans repli, dans Compagnon et Explorer.
-Dans Compagnon, une seule colonne centrée présente le cadre 4:3, une phrase et
-les liens Son journal et Lui apprendre. Les trois icônes de besoin sont des boutons :
-Repos décrit son état, la manette ouvre Jeux, la goutte déclare le nettoyage et
-répond « Nettoyé » (ou « Tout propre » s’il l’est déjà). Aucun bouton principal
-pour jouer ; seuls les états qui demandent une action en proposent un.
-Sans image, toucher ses yeux active la caméra ; l’étiquette permet de l’éteindre
-même sans image reçue. Dans Explorer, le cadre 4:3 reste à gauche des commandes
-sur ordinateur.
-Afficher le widget n’active pas la caméra. Les onglets de réglages se parcourent
-au clavier ; `/settings#robot` ouvre directement les informations. Les liens
-`/#journal` et `/#teach` ouvrent les sous-pages du compagnon.
-L’adresse enregistrée sert à la connexion manuelle et automatique ;
-`--robot-ip` permet de la remplacer pour un lancement.
+The **Settings** page, reached through the wrench in the header or at `/settings`,
+offers Connection, Voice, LLM engine, Memory, Meeting, Information, Games and Cubes. Information gathers
+telemetry, firmware, the exportable diagnostics and the display options
+(theme). Choose English or French in **Settings → Information → Language**.
+English is the source language; the selection is saved locally and also sets the
+response language for Studio requests.
+The camera widget stays visible, not collapsed, in Companion and Explore.
+In Companion, a single centred column presents the 4:3 frame, a sentence and
+the His journal and Teach him links. The three need icons are buttons:
+Rest describes his state, the controller opens Games, the drop declares the cleaning and
+answers "Cleaned" (or "All clean" if he already is). No primary button
+for playing; only the states that call for an action offer one.
+Without an image, touching his eyes activates the camera; the label allows turning it off
+even without a received image. In Explore, the 4:3 frame stays to the left of the controls
+on desktop.
+Showing the widget does not activate the camera. The settings tabs can be navigated
+by keyboard; `/settings#robot` opens the information directly. The links
+`/#journal` and `/#teach` open the companion's sub-pages.
+The saved address is used for manual and automatic connection;
+`--robot-ip` allows overriding it for one launch.
 
-Les réseaux `Cozmo_…` détectés par NetworkManager sont proposés dans le champ
-Wi-Fi. Sans réseau enregistré, le réseau Cozmo actuellement connecté est
-prérempli ; à défaut, un unique réseau détecté est proposé. **Actualiser les
-réseaux** relit la liste connue du système sans changer de connexion ni lancer
-de balayage radio. Le réseau enregistré et une saisie en cours sont préservés.
+The `Cozmo_…` networks detected by NetworkManager are offered in the Wi-Fi
+field. With no saved network, the Cozmo network currently connected is
+prefilled; failing that, a single detected network is offered. **Refresh
+networks** rereads the system's known list without changing connection or starting
+a radio scan. The saved network and any input in progress are preserved.
 
-**Enregistrer la connexion** ne change pas de réseau. **Se connecter au Wi-Fi**
-rejoint explicitement le réseau du robot via NetworkManager (`nmcli`, sous Linux),
-avec les autorisations du compte qui exécute la console. Déconnecter Cozmo avant
-ce changement. Depuis un téléphone, un changement de réseau sur l’ordinateur
-peut interrompre l’accès à la console. Sans NetworkManager, rejoindre le Wi-Fi
-depuis les réglages réseau du système.
+**Save connection** does not change network. **Connect to Wi-Fi**
+explicitly joins the robot's network via NetworkManager (`nmcli`, on Linux),
+with the permissions of the account running the console. Disconnect Cozmo before
+this change. From a phone, a network change on the computer
+may interrupt access to the console. Without NetworkManager, join the Wi-Fi
+from the system's network settings.
 
-Les paramètres de connexion restent dans `~/.config/cozmonaute/connection.json`
-(ou sous `XDG_CONFIG_HOME`), accessible seulement au compte utilisateur. Le mot
-de passe n’est pas renvoyé au navigateur ni passé dans les arguments des processus.
-Laisser le champ vide conserve le mot de passe du même réseau ; changer le nom
-du réseau nécessite d’en saisir un nouveau. Le profil Wi-Fi propre à Cozmonaute
-utilise une MTU de 1500 et ne se reconnecte pas automatiquement au niveau système.
+The connection parameters stay in `~/.config/cozmonaute/connection.json`
+(or under `XDG_CONFIG_HOME`), accessible only to the user account. The
+password is not sent back to the browser nor passed in process arguments.
+Leaving the field empty keeps the password of the same network; changing the network
+name requires entering a new one. The Wi-Fi profile specific to Cozmonaute
+uses an MTU of 1500 and does not reconnect automatically at the system level.
 
-Les apprentissages des mains sont personnels et demandent un consentement
-explicite : seuls les points des mains et leur modèle dérivé sont conservés,
-dans la mémoire SQLite locale sur ce PC, dans le dossier de données de
-Cozmonaute, jamais la vidéo ni les images de ces démonstrations. Les couleurs
-sont des statistiques locales associées au prénom consenti, sans image. Les listes « Mains et signes » permettent
-d’effacer un modèle ou une couleur ; l’effacement d’une personne ou de toute
-la mémoire supprime également ses apprentissages. Les modèles peuvent être effacés individuellement.
+The hand learnings are personal and require an explicit consent:
+only the hand landmarks and their derived model are kept,
+in the local SQLite memory on this PC, in Cozmonaute's data
+folder, never the video nor the images of these demonstrations. The colours
+are local statistics associated with the consented first name, with no image. The "Hands and signs" lists allow
+erasing a model or a colour; erasing a person or the whole
+memory also deletes their learnings. The models can be erased individually.
 
-Les visages enregistrés et la progression du jeu restent sur l'ordinateur,
-dans `~/.local/share/cozmo-console/`. La mémoire de chaque robot (ce qu'il a vécu,
-ses humeurs, sa vie) est un fichier SQLite par numéro de série, dans
-`~/.local/share/cozmo-console/memoire/` (ou sous `XDG_DATA_HOME`, ou
-`COZMO_MEMORY_DIR`), lisible seulement par le compte utilisateur. Cozmo y note
-ce qui compte : contacts, soulèvements, retournements, retours au chargeur,
-visites (un visage, puis le départ après une minute sans visage), parties
-(avec la personne reconnue qui jouait, le cas échéant) et cubes pris hors de sa
-vue. Effacer les visages enregistrés efface aussi ce que
-sa mémoire sait de ces personnes. Dans **Réglages › Mémoire** : les derniers
-souvenirs, les épisodes déduits et les réflexions explicitement marquées comme
-interprétations, son nom, son journal de vie (naissance, premier visage, personnes
-rencontrées), le partage des noms avec un assistant, et l'effacement d'une
-personne, de ce qui précède une date ou de tout (Cozmo renaît alors à la
-connexion suivante).
+The recorded faces and the game progress stay on the computer,
+in `~/.local/share/cozmo-console/`. Each robot's memory (what he has lived through,
+his moods, his life) is a SQLite file per serial number, in
+`~/.local/share/cozmo-console/memoire/` (or under `XDG_DATA_HOME`, or
+`COZMO_MEMORY_DIR`), readable only by the user account. Cozmo notes there
+what matters: contacts, lifts, turn-overs, returns to the charger,
+visits (a face, then the departure after a minute without a face), games
+(with the recognised person who played, where applicable) and cubes taken out of his
+sight. Erasing the recorded faces also erases what
+his memory knows about these people. In **Settings › Memory**: the latest
+memories, the inferred episodes and the reflections explicitly marked as
+interpretations, his name, his life journal (birth, first face, people
+met), the sharing of names with an assistant, and the erasure of a
+person, of what precedes a date or of everything (Cozmo is then reborn at the
+next connection).
 
-La rencontre réseau est volontaire, sans découverte automatique ni écoute
-sur toutes les interfaces : seuls l’interface et le pair choisis sont utilisés.
-Les deux ordinateurs doivent disposer d’un réseau local entre eux en plus de
-leur liaison à leur propre robot (voir [multi-robots](docs/faisabilite/multi-robots.md)).
-Ils échangent uniquement des messages d’appairage, de présence (alias générique
-« Cozmo », stade, humeur neutre), de visibilité déclarée et de salut : aucun
-prénom, nom personnalisé, visage, image ou souvenir personnel. Un compteur
-de familiarité associé à l’empreinte locale du pair reste sur cet ordinateur et
-s’efface avec la mémoire. L’appairage expire ; les codes doivent être comparés
-à nouveau après Arrêt, déconnexion ou redémarrage du réseau.
+The network meeting is voluntary, with no automatic discovery and no listening
+on all interfaces: only the chosen interface and peer are used.
+The two computers must have a local network between them in addition to
+their link to their own robot (see [multi-robots](docs/feasibility/multi-robots.md)).
+They exchange only pairing messages, presence (generic alias
+"Cozmo", stage, neutral mood), declared visibility and greeting: no
+first name, custom name, face, image or personal memory. A familiarity
+counter associated with the peer's local fingerprint stays on this computer and
+is erased with the memory. The pairing expires; the codes must be compared
+again after Stop, disconnection or restart of the network.
 
-## Mémoire et assistant
+## Memory and assistant
 
-Un assistant compatible MCP (Claude Code, Claude Desktop…) peut **lire** la
-mémoire de Cozmo, jamais l'écrire : le serveur `cozmonaute-memoire` ouvre le
-fichier en lecture seule, ne se connecte pas au robot et n'écoute pas le réseau
-(entrée et sortie standard). Outils : `memory_robots`, `memory_recent`,
-`memory_search` (recherche plein texte, accents ignorés), `memory_facts`,
-`memory_episodes` et `memory_reflections`. Les épisodes sont des déductions ;
-les réflexions quotidiennes sont toujours des interprétations, avec leurs sources.
-Chaque résultat donne sa source, sa nature (observation, déduction,
-interprétation), sa confiance et sa date. Les personnes y sont `personne:1`,
-`personne:2`… : leurs noms ne sont transmis que si « Partager les noms avec
-l'assistant » est coché dans Réglages › Mémoire.
+An MCP-compatible assistant (Claude Code, Claude Desktop...) can **read**
+Cozmo's memory, never write it: the `cozmonaute-memoire` server (`memoire` = memory) opens the
+file read-only, does not connect to the robot and does not listen on the network
+(standard input and output). Tools: `memory_robots`, `memory_recent`,
+`memory_search` (full-text search, accents ignored), `memory_facts`,
+`memory_episodes` and `memory_reflections`. The episodes are deductions;
+the daily reflections are always interpretations, with their sources.
+Each result gives its source, its nature (observation, deduction,
+interpretation), its confidence and its date. People appear there as `personne:1`,
+`personne:2`... (`personne` = person): their names are passed on only if "Share names with
+the assistant" is ticked in Settings › Memory.
 
 ```bash
 claude mcp add cozmonaute-memoire -- uv run --directory "$PWD" --extra mcp cozmonaute-memoire
 ```
 
-## Séquences en langage naturel
+## Natural-language sequences
 
-Dans **Studio → Demander**, écris une demande ou touche un exemple.
-Exemple : *Avance, tourne à gauche, cherche un visage et dis « Coucou ça va ? »*.
-**Proposer les étapes** analyse le texte et valide la proposition sans la lancer.
-**Lancer** transmet ensuite les étapes vérifiées à Cozmo. Les étapes et la progression s’affichent dans le Studio. Les mouvements
-restent courts et lents ; les angles et distances ne sont pas garantis.
+In **Studio → Ask**, write a request or tap an example.
+Example: *Move forward, turn left, look for a face and say "Hi, how are you?"*.
+**Suggest steps** analyses the text and validates the suggestion without running it.
+**Run** then sends the verified steps to Cozmo. The steps and the progress are shown in the Studio. The movements
+stay short and slow; angles and distances are not guaranteed.
 
-Le champ de demande apparaît quand un moteur est disponible ; sinon une phrase
-indique son absence. Expressions et Créations restent utilisables. Ouvrir
-**Réglages → Moteur LLM** pour choisir :
+The request field appears when an engine is available; otherwise a sentence
+states its absence. Expressions and Creations remain usable. Open
+**Settings → LLM engine** to choose:
 
-- **Claude** ou **Codex** : leur commande doit être installée dans le `PATH` de
-  l’ordinateur qui lance Cozmonaute, avec une authentification fonctionnelle.
-  Les CLI tournent dans un dossier temporaire, sans outils de commande activés.
-  Installé sur cet ordinateur ne signifie pas que le modèle fonctionne hors ligne.
-- **API LLM** : choisir le protocole compatible OpenAI ou Anthropic, l’adresse de
-  base (avec `/v1` si nécessaire), le modèle et éventuellement une clé. Exemple
-  local : `http://localhost:1234/v1` ou `http://localhost:11434/v1` ; API distante :
-  `https://api.openai.com/v1` ou `https://api.anthropic.com/v1`.
-  Les protocoles suivent les références officielles
+- **Claude** or **Codex**: their command must be installed in the `PATH` of
+  the computer running Cozmonaute, with working authentication.
+  The CLIs run in a temporary folder, with no command tools enabled.
+  Installed on this computer does not mean the model works offline.
+- **LLM API**: choose the OpenAI-compatible or Anthropic protocol, the base
+  address (with `/v1` if needed), the model and optionally a key. Local
+  example: `http://localhost:1234/v1` or `http://localhost:11434/v1`; remote API:
+  `https://api.openai.com/v1` or `https://api.anthropic.com/v1`.
+  The protocols follow the official references
   [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
-  et [Messages](https://platform.claude.com/docs/en/api/messages/create).
-- **Automatique** : Claude, puis Codex, puis l’API configurée, selon disponibilité.
+  and [Messages](https://platform.claude.com/docs/en/api/messages/create).
+- **Automatic**: Claude, then Codex, then the configured API, depending on availability.
 
-La détection des CLI vérifie leur installation ; une erreur d’authentification
-ou de connexion apparaît lors de l’exécution. Aucune clé ni aucun modèle n’est
-fourni par Cozmonaute. Les réglages sont conservés dans
-`~/.config/cozmonaute/llm.json` (ou sous `XDG_CONFIG_HOME`), avec des permissions
-réservées au compte utilisateur. La clé API n’est jamais renvoyée au navigateur.
+CLI detection checks their installation; an authentication or connection
+error appears at run time. No key or model is
+provided by Cozmonaute. The settings are kept in
+`~/.config/cozmonaute/llm.json` (or under `XDG_CONFIG_HOME`), with permissions
+restricted to the user account. The API key is never sent back to the browser.
 
-Le LLM reçoit le texte et les capacités disponibles, sans images de caméra.
-Le serveur n’exécute que des étapes JSON reconnues, dans la limite de 128 étapes
-et 60 secondes. La recherche de visage active la détection locale ; si aucun
-visage n’est trouvé avant son délai, la suite est interrompue. La parole utilise
-le moteur et la voix choisis dans les réglages (eSpeak NG ou Piper). **Arrêt**
-annule aussi une analyse en cours : une réponse tardive ne lance pas de séquence.
-L’assistant choisit les cubes selon la demande : `cube` et `wait_tap` acceptent
-un champ optionnel `cube`, entier 1, 2 ou 3. Sans numéro, un cube connecté est
-utilisé. Au lancement, l’application connecte les cubes nécessaires dans les slots
-et les fait clignoter. Si un cube manque, elle indique lequel réveiller ; secoue-le,
-puis touche de nouveau Lancer ou Jouer. Aucun sélecteur de cube n’est nécessaire.
-Le compagnon se met en pause pendant la séquence et reprend seul ensuite.
+The LLM receives the text and the available capabilities, without camera images.
+The server runs only recognised JSON steps, within the limit of 128 steps
+and 60 seconds. The face search activates local detection; if no
+face is found before its timeout, the rest is interrupted. Speech uses
+the engine and voice chosen in the settings (eSpeak NG or Piper). **Stop**
+also cancels an analysis in progress: a late reply does not start a sequence.
+The assistant chooses the cubes according to the request: `cube` and `wait_tap` accept
+an optional `cube` field, an integer 1, 2 or 3. Without a number, a connected cube is
+used. At launch, the application connects the cubes needed in the slots
+and makes them blink. If a cube is missing, it says which to wake; shake it,
+then tap Run or Play again. No cube selector is needed.
+The companion pauses during the sequence and resumes on its own afterwards.
 
-## Créations (expérimental)
+## Creations (experimental)
 
-**Studio → Créations** liste uniquement les séquences enregistrées depuis
-l’assistant ou importées au même format. Chaque carte donne le nom, le nombre
-d’étapes et la date, avec **Jouer**, **Exporter** (`.json`) et **Supprimer**
-(confirmation dans la carte). **Importer un fichier .json** valide sans rien lancer.
+**Studio → Creations** lists only the sequences saved from
+the assistant or imported in the same format. Each card gives the name, the number
+of steps and the date, with **Play**, **Export** (`.json`) and **Delete**
+(confirmation in the card). **Import a .json file** validates without running anything.
 
-Le parseur est exactement celui des propositions : format `cozmo-rea.program`,
-version 1, opérations et champs connus seulement, 128 étapes après répétition,
-60 secondes, fichier de 64 Kio au plus. Les cubes suivent les mêmes règles à
-l’import. Le stockage atomique accepte 100 créations au plus, avec des noms uniques
-(80 caractères au plus) et des identifiants de fichier indépendants des titres.
-Dossier : `~/.local/share/cozmo-console/creations/studio/`, sous `XDG_DATA_HOME`
-ou `COZMO_CREATIONS` si ces chemins sont personnalisés. Les anciennes recettes
-restent dans `sounds/` et `animations/`, sans apparaître dans la nouvelle liste.
+The parser is exactly that of the suggestions: `cozmo-rea.program` format,
+version 1, known operations and fields only, 128 steps after repetition,
+60 seconds, file of 64 KiB at most. The cubes follow the same rules on
+import. The atomic storage accepts 100 creations at most, with unique names
+(80 characters at most) and file identifiers independent of the titles.
+Folder: `~/.local/share/cozmo-console/creations/studio/`, under `XDG_DATA_HOME`
+or `COZMO_CREATIONS` if these paths are customised. The old recipes
+stay in `sounds/` and `animations/`, without appearing in the new list.
 
-API Studio : `GET /api/studio/creations`, `POST /api/studio/creations/save`
-avec `{ "program": … }`, `/import` avec `{ "json": "contenu du fichier" }`,
-`/play` et `/delete` avec `{ "id": "identifiant" }` ;
-`GET /api/studio/creations/<id>.json` exporte la séquence.
-La lecture passe par `program_start`, la protection commune des mouvements et Arrêt.
+Studio API: `GET /api/studio/creations`, `POST /api/studio/creations/save`
+with `{ "program": … }`, `/import` with `{ "json": "contents of the file" }`,
+`/play` and `/delete` with `{ "id": "identifier" }`;
+`GET /api/studio/creations/<id>.json` exports the sequence.
+Playback goes through `program_start`, the shared movement protection and Stop.
 
-Les modules de composition et leur API historique restent disponibles pour
-les anciennes recettes, sans éditeur dans l’interface :
+The composition modules and their historical API remain available for
+the old recipes, with no editor in the interface:
 
-Avec un catalogue local sélectionné (voir plus bas), tu peux écrire tes propres
-sons et animations sous forme de recettes JSON. Une recette ne copie jamais tes
-ressources : elle les désigne par leur nom ou leur identifiant, et le son est
-recomposé à chaque lecture.
+With a local catalog selected (see below), you can write your own
+sounds and animations as JSON recipes. A recipe never copies your
+resources: it designates them by name or identifier, and the sound is
+recomposed at each playback.
 
-Routes historiques de composition (hors interface) : `POST /api/creations/preview`, `/load`, `/save` et
-`/play` transmettent les commandes `creation_*` et renvoient leur résultat.
-L’aperçu et la sauvegarde attendent `{ "document": … }`, le chargement
-`{ "kind": "animation", "name": "mon_salut" }`. Les corps sont limités à
-256 Kio, comme les documents de création. `POST /api/creations/sound` renvoie
-un WAV généré depuis `emotion`, `intensity` et `pitch_hz` ; les valeurs sont
-validées et bornées par le même parseur de timeline.
+Historical composition routes (outside the interface): `POST /api/creations/preview`, `/load`, `/save` and
+`/play` forward the `creation_*` commands and return their result.
+Preview and save expect `{ "document": … }`, loading
+`{ "kind": "animation", "name": "mon_salut" }`. The bodies are limited to
+256 KiB, like the creation documents. `POST /api/creations/sound` returns
+a WAV generated from `emotion`, `intensity` and `pitch_hz`; the values are
+validated and bounded by the same timeline parser.
 
-Dossier de stockage : `~/.local/share/cozmo-console/creations` (`sounds/` et
-`animations/`), modifiable avec `COZMO_CREATIONS`. Les noms sont en minuscules,
-chiffres et soulignements (40 caractères au plus).
+Storage folder: `~/.local/share/cozmo-console/creations` (`sounds/` and
+`animations/`), changeable with `COZMO_CREATIONS`. Names are in lowercase,
+digits and underscores (40 characters at most).
 
-Un son : des variantes tirées au hasard selon leur poids (un média ou un
-événement sonore, volume de 0 à 1).
+A sound: variants drawn at random according to their weight (a medium or a
+sound event, volume from 0 to 1).
 
 ```json
 {"version": 1, "kind": "sound", "name": "salut", "label": "Salut",
@@ -413,9 +414,9 @@ Un son : des variantes tirées au hasard selon leur poids (un média ou un
               {"event": "Play__Robot_Vo__Greeting", "weight": 1}]}
 ```
 
-Une animation : des pistes découpées et décalées dans une animation existante
-(`face`, `head`, `lift`, `lights`, `audio`, `wheels`, `events`), des points clés
-écrits à la main (tête, bras, lumières) et des sons placés dans le temps.
+An animation: tracks cut and offset from an existing animation
+(`face`, `head`, `lift`, `lights`, `audio`, `wheels`, `events`), hand-written
+keyframes (head, lift, lights) and sounds placed in time.
 
 ```json
 {"version": 1, "kind": "animation", "name": "bonjour_long", "label": "Bonjour long",
@@ -424,59 +425,59 @@ Une animation : des pistes découpées et décalées dans une animation existant
            {"sound": "salut", "at_ms": 200, "volume": 1}]}
 ```
 
-L'API : `GET /api/creations` liste les recettes, `POST /api/creations`
-enregistre une recette valide, `POST /api/creations/delete` (`kind`, `name`) la
-supprime. Elles se jouent avec les commandes habituelles `animation` (`name`) et
-`voice` (`id`), identifiant `mine:<nom>`.
+The API: `GET /api/creations` lists the recipes, `POST /api/creations`
+saves a valid recipe, `POST /api/creations/delete` (`kind`, `name`) deletes
+it. They are played with the usual `animation` (`name`) and
+`voice` (`id`) commands, identifier `mine:<name>`.
 
-Exports : `GET /api/creations/animation/<nom>.bin` (clip FlatBuffers ; les
-sons de création sont remplacés par un événement sonore de leur variante, ou
-retirés s'il n'y en a pas), `/api/creations/animation/<nom>.wav` (bande son
-mélangée) et `/api/creations/sound/<nom>.wav`.
+Exports: `GET /api/creations/animation/<name>.bin` (FlatBuffers clip; the
+creation sounds are replaced by a sound event of their variant, or
+removed if there is none), `/api/creations/animation/<name>.wav` (mixed
+soundtrack) and `/api/creations/sound/<name>.wav`.
 
-## Catalogue des séquences propres
+## Catalog of own sequences
 
-Les animations, les quatre variantes de naissance et les signaux sonores sont
-décrits dans [`cozmonaute/resources/sequences/`](cozmonaute/resources/sequences/README.md).
-Un index charge les fichiers JSON ; chaque séquence possède des pistes
-horodatées pour le visage, la tête, le bras, les lumières et le son, sur le modèle
-des clips `.bin` Anki. Ajouter ou modifier une chorégraphie se fait dans ces
-ressources, sans écrire de fonction Python. Elles sont livrées avec l’application
-et fonctionnent sans les ressources d’origine.
+The animations, the four birth variants and the sound signals are
+described in [`cozmonaute/resources/sequences/`](cozmonaute/resources/sequences/README.md).
+An index loads the JSON files; each sequence has timestamped tracks
+for the face, head, lift, lights and sound, modelled on
+the Anki `.bin` clips. Adding or modifying a choreography is done in these
+resources, without writing a Python function. They ship with the application
+and work without the original resources.
 
-## Sécurité
+## Safety
 
-- Le bouton **Arrêt** (en haut, ou rond rouge sur téléphone) arrête tous les
-  moteurs. Les roues s'arrêtent aussi seules après 600 ms sans commande.
-- Cozmo n'a pas de détection générale d'obstacles : utilisez-le au sol, dans un
-  espace dégagé, loin des bords et sous surveillance, surtout en mode compagnon
-  et pendant le retour au chargeur.
-- La connexion initialise le robot et peut recalibrer sa tête et son bras.
+- The **Stop** button (at the top, or the round red one on a phone) stops all
+  motors. The wheels also stop on their own after 600 ms without a command.
+- Cozmo has no general obstacle detection: use him on the floor, in a
+  clear space, away from edges and under supervision, especially in companion mode
+  and during the return to the charger.
+- Connecting initialises the robot and may recalibrate his head and lift.
 
-## Ressources d'origine (facultatif)
+## Original resources (optional)
 
-L'appli fonctionne seule, avec ses propres expressions, lumières et sons. Si
-vous possédez l'application Cozmo d'origine (version Android 3.4.0, APK et OBB),
-Cozmonaute peut aussi jouer ses animations avec leurs sons. Ces fichiers ne
-sont jamais distribués : ils sont préparés sur votre machine, dans le dossier
-`resources/` (ignoré par Git), puis utilisés avec `--resources`.
+The app works on its own, with its own expressions, lights and sounds. If
+you own the original Cozmo application (Android version 3.4.0, APK and OBB),
+Cozmonaute can also play its animations with their sounds. These files are
+never distributed: they are prepared on your machine, in the
+`resources/` folder (ignored by Git), then used with `--resources`.
 
-Une commande de préparation automatique est en cours d'écriture. En attendant,
-le dossier doit contenir :
+An automatic preparation command is being written. In the meantime,
+the folder must contain:
 
-- `obb/assets/cozmo_resources/…` : le contenu extrait de l'OBB (animations, sons) ;
-- `audio-index.csv`, `wwiser-candidate-media.json` et `wwise-media-params.json` :
-  les index qui relient les animations à leurs sons ;
-- `marker-catalog-local.json` (facultatif) : les repères visuels du chargeur et
-  des cubes (la détection des repères en a besoin). Les symboles des cubes affichés
-  dans l'interface viennent d'abord de la bibliothèque de marqueurs que PyCozmo
-  prépare depuis l'APK (`pycozmo_resources.py prepare`), et de ce catalogue à défaut ;
-- et le décodeur [`vgmstream-cli`](https://github.com/vgmstream/vgmstream) dans
-  le `PATH`, dans `vendor/bin/` ou désigné par `VGMSTREAM_CLI`.
+- `obb/assets/cozmo_resources/…`: the contents extracted from the OBB (animations, sounds);
+- `audio-index.csv`, `wwiser-candidate-media.json` and `wwise-media-params.json`:
+  the indexes that link the animations to their sounds;
+- `marker-catalog-local.json` (optional): the visual markers of the charger and
+  the cubes (marker detection needs it). The cube symbols shown
+  in the interface come first from the marker library that PyCozmo
+  prepares from the APK (`pycozmo_resources.py prepare`), and from this catalog otherwise;
+- and the [`vgmstream-cli`](https://github.com/vgmstream/vgmstream) decoder in
+  the `PATH`, in `vendor/bin/` or designated by `VGMSTREAM_CLI`.
 
-## Développement
+## Development
 
-Tests :
+Tests:
 
 ```bash
 uv run python -m unittest discover -s tests
@@ -484,34 +485,34 @@ node tests/test_interface.js
 npm run check:js
 ```
 
-Pour ajouter une dépendance : `uv add <paquet>` (met à jour `pyproject.toml` et `uv.lock`).
+To add a dependency: `uv add <package>` (updates `pyproject.toml` and `uv.lock`).
 
-L'interface utilise Tailwind CSS et daisyUI, compilés dans
-`cozmonaute/static/style.css` (aucun CDN). Après une modification de
-`frontend/styles.css` ou des classes dans `cozmonaute/static/` :
+The interface uses Tailwind CSS and daisyUI, compiled into
+`cozmonaute/static/style.css` (no CDN). After a change to
+`frontend/styles.css` or to the classes in `cozmonaute/static/`:
 
 ```bash
 npm ci --ignore-scripts
 npm run build:css
 ```
 
-Les scripts de l'interface sont écrits en TypeScript dans `frontend/ts/` (types de
-l'API dans `frontend/ts/globals.d.ts`) et compilés dans `cozmonaute/static/*.js`,
-livrés avec l'application comme le CSS : Python et le navigateur n'ont besoin
-d'aucun outil Node. Ne pas modifier les `.js` de `cozmonaute/static/` à la main.
-Après une modification de `frontend/ts/` :
+The interface scripts are written in TypeScript in `frontend/ts/` (API types
+in `frontend/ts/globals.d.ts`) and compiled into `cozmonaute/static/*.js`,
+shipped with the application like the CSS: Python and the browser need
+no Node tooling. Do not edit the `.js` files of `cozmonaute/static/` by hand.
+After a change to `frontend/ts/`:
 
 ```bash
 npm ci --ignore-scripts
-npm run build:js     # vérifie les types, puis régénère cozmonaute/static/*.js
-npm run check:js     # échoue si les .js livrés ne correspondent plus aux sources
+npm run build:js     # checks the types, then regenerates cozmonaute/static/*.js
+npm run check:js     # fails if the shipped .js no longer match the sources
 ```
 
-Les captures du README se régénèrent avec un robot simulé, sans robot ni caméra :
+The README screenshots are regenerated with a simulated robot, without a robot or camera:
 `uv run --with playwright python scripts/screenshots.py`.
-La démonstration couvre le direct illustré (scène dessinée de la maquette), les yeux
-en pause, le nettoyage, Arrêt et les largeurs de 320 px à 1440 px. Le serveur utilise
-le port 41000 (modifiable avec `COZMO_SCREENSHOT_PORT`) ; les captures de mémoire attendent les données effectivement chargées.
+The demonstration covers the illustrated live view (drawn scene of the mock-up), the paused
+eyes, the cleaning, Stop and widths from 320 px to 1440 px. The server uses
+port 41000 (changeable with `COZMO_SCREENSHOT_PORT`); the memory screenshots wait for the data to be actually loaded.
 
-La charte graphique et les règles d'interface sont dans [DESIGN.md](DESIGN.md).
-Les licences des composants tiers sont dans [`third_party/`](third_party/).
+The visual charter and the interface rules are in [DESIGN.md](DESIGN.md).
+The licences of the third-party components are in [`third_party/`](third_party).

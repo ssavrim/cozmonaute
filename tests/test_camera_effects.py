@@ -50,7 +50,7 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
         return self.session.command('return_to_charger', {'purpose': 'rest'})
 
     def test_known_charger_uses_common_return_and_protected_wheels(self):
-        self.assertEqual(self.moon()['message'], 'Il rentre se reposer')
+        self.assertEqual(self.moon()['message'], 'He is going back to rest')
         self.assertTrue(self.session.brain.enabled)
         self.assertEqual(self.session.home_purpose, 'rest')
         self.assertEqual(self.session.docking['motion_origin'], 'compagnon')
@@ -90,7 +90,7 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
     def test_already_on_charger_has_no_movement(self):
         self.client.robot_status = 0x1000
         before = list(self.client.commands)
-        self.assertEqual(self.moon()['message'], 'Il se repose déjà.')
+        self.assertEqual(self.moon()['message'], 'He is already resting.')
         self.assertEqual(self.client.commands, before)
         self.assertIsNone(self.session.docking)
 
@@ -105,7 +105,7 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
                                {'Content-Type': 'application/json'})
             response = connection.getresponse()
             body = json.loads(response.read())
-            self.assertEqual((response.status, body), (200, {'ok': True, 'message': 'Il se repose déjà.'}))
+            self.assertEqual((response.status, body), (200, {'ok': True, 'message': 'He is already resting.'}))
         finally:
             connection.close()
             server.shutdown()
@@ -127,20 +127,20 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
     def test_refusals_do_not_start_a_return(self):
         s, c = self.session, self.client
         cases = [
-            ('offline', [(s, 'phase', 'lost')], 'hors ligne'),
-            ('manual', [(s, 'drive_deadline', self.now + .6)], 'pilotage'),
-            ('manual quiet', [(s, 'companion_resume_after', self.now + 1)], 'pilotage'),
-            ('held', [(c, 'robot_status', 0x8)], 'plat'),
-            ('falling', [(c, 'robot_status', 0x20)], 'plat'),
-            ('edge', [(c, 'robot_status', 0x4000)], 'bord'),
-            ('stale', [(s, 'state_at', self.now - 1)], 'Télémétrie'),
-            ('cliff guard', [(s, 'cliff_guard_receipt', None)], 'Protection de bord'),
-            ('raw cliff', [(c, 'cliff_raw', None)], 'Capteur de bord'),
-            ('sleep', [(s, 'lifecycle', 'asleep')], 'reprise'),
-            ('wheels', [(s, 'companion_wheels', False)], 'reprise'),
-            ('learning', [(s, 'learning_mode', 'body')], 'activité'),
-            ('cube play', [(s, 'cube_play', object())], 'partie'),
-            ('cube search', [(s, 'cube_search', object())], 'partie'),
+            ('offline', [(s, 'phase', 'lost')], 'offline'),
+            ('manual', [(s, 'drive_deadline', self.now + .6)], 'Driving'),
+            ('manual quiet', [(s, 'companion_resume_after', self.now + 1)], 'Driving'),
+            ('held', [(c, 'robot_status', 0x8)], 'flat'),
+            ('falling', [(c, 'robot_status', 0x20)], 'flat'),
+            ('edge', [(c, 'robot_status', 0x4000)], 'edge'),
+            ('stale', [(s, 'state_at', self.now - 1)], 'Telemetry'),
+            ('cliff guard', [(s, 'cliff_guard_receipt', None)], 'Edge protection'),
+            ('raw cliff', [(c, 'cliff_raw', None)], 'edge sensor'),
+            ('sleep', [(s, 'lifecycle', 'asleep')], 'resume'),
+            ('wheels', [(s, 'companion_wheels', False)], 'resume'),
+            ('learning', [(s, 'learning_mode', 'body')], 'activity'),
+            ('cube play', [(s, 'cube_play', object())], 'game'),
+            ('cube search', [(s, 'cube_search', object())], 'game'),
         ]
         for name, changes, message in cases:
             with self.subTest(name=name), ExitStack() as stack:
@@ -153,26 +153,26 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
                 self.assertIsNone(s.charger_search)
         for activity in (s.game, s.program):
             with patch.object(type(activity), 'active', new_callable=PropertyMock, return_value=True):
-                with self.assertRaisesRegex(RobotError, 'partie|séquence'):
+                with self.assertRaisesRegex(RobotError, 'game|sequence'):
                     self.moon()
         with patch.object(s, '_shake_priority', return_value=True):
-            with self.assertRaisesRegex(RobotError, 'étourdi'):
+            with self.assertRaisesRegex(RobotError, 'dizzy'):
                 self.moon()
         with patch.object(s, '_accel', return_value=(0, 9810, 0)):
-            with self.assertRaisesRegex(RobotError, 'plat'):
+            with self.assertRaisesRegex(RobotError, 'flat'):
                 self.moon()
 
     def test_search_refuses_unsafe_turn_missing_markers_and_camera_opt_out(self):
         s = self.session
         s.charger_home = None
         with patch.object(s, '_turn_safe', return_value=False):
-            with self.assertRaisesRegex(RobotError, 'sans risque'):
+            with self.assertRaisesRegex(RobotError, 'safely'):
                 self.moon()
         with patch.object(s, '_turn_safe', return_value=True):
-            with self.assertRaisesRegex(RobotError, 'reconnaître'):
+            with self.assertRaisesRegex(RobotError, 'recognise'):
                 self.moon()
             s.companion_disabled_controls.add('camera')
-            with self.assertRaisesRegex(RobotError, 'caméra'):
+            with self.assertRaisesRegex(RobotError, 'camera'):
                 self.moon()
         self.assertFalse(s.camera_enabled)
 
@@ -182,7 +182,7 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
         self.assertTrue(self.session.motion.stop_latched)
         self.assertIsNone(self.session.docking)
         before = list(self.client.commands)
-        with self.assertRaisesRegex(RobotError, 'Arrêt'):
+        with self.assertRaisesRegex(RobotError, 'Stop requested|Arrêt'):
             self.moon()
         self.assertTrue(self.session.motion.stop_latched)
         self.assertEqual(self.client.commands, before)
@@ -194,7 +194,7 @@ class MoonReturnTests(DockingFixture, unittest.TestCase):
         s.life = {'stade': 'adulte', 'naissance_a': None, 'nom': None}
         with patch.object(s, '_announce_intention') as announcement:
             self.moon()
-            self.assertEqual(announcement.call_args.kwargs['phrase'], 'Je rentre me reposer.')
+            self.assertEqual(announcement.call_args.kwargs['phrase'], 'I am going back to rest.')
         self.assertIsNotNone(s.pending_home)
         s.motion.stop(self.client)
         self.now += .6

@@ -4,17 +4,18 @@ Thresholds remain provisional; no collection, session analysis or command line
 measurement tool is shipped. Only validated external thresholds may enable
 additional gestures in gestes_cube.
 """
+from cozmonaute.i18n import N_
 import math
 
 GESTURE_LABELS = {
     'immobile': 'immobile',
-    'tape': 'tapé',
-    'secoue': 'secoué',
-    'retourne': 'retourné sur une autre face',
-    'glisse': 'glissé sans le lever',
-    'souleve': 'soulevé de 5 cm puis reposé',
-    'lache': 'lâché de 2 cm',
-    'manipulation': 'manipulation ordinaire',
+    'tape': N_('tapped'),
+    'secoue': N_('shaken'),
+    'retourne': N_('turned onto another face'),
+    'glisse': N_('slid without lifting'),
+    'souleve': N_('lifted 5 cm then put down'),
+    'lache': N_('dropped from 2 cm'),
+    'manipulation': N_('ordinary handling'),
 }
 
 

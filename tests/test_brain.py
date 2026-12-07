@@ -39,7 +39,7 @@ class BrainTests(unittest.TestCase):
         for visible in (False, True):
             self.brain.start(0)
             self.assertEqual(self.brain.step(obs(1, called_by_name=True, face=visible)), [('answer_name',)])
-            self.assertIn('visage visible' if visible else 'je ne vois personne', self.brain.reason)
+            self.assertIn('visible face' if visible else 'I see no one', self.brain.reason)
         self.assertEqual(self.brain.step(obs(2, called_by_name=True, falling=True)), [('react', 'falling')])
         self.assertEqual(self.brain.step(obs(3, called_by_name=True, link_ok=False)), [('halt',)])
 
@@ -141,7 +141,7 @@ class BrainTests(unittest.TestCase):
             self.assertFalse(self.brain.step(obs(now + delay - .01, **context)))
             now += delay
         self.assertFalse(self.brain.step(obs(now + 10000, **context)))
-        self.assertNotIn('j’attends de revoir', self.brain.reason)
+        self.assertNotIn('waiting to see', self.brain.reason)
         context['frame_loss_id'] = 20
         self.assertEqual(self.brain.step(obs(now + 10001, **context)), [('relocalise',)])
 
@@ -160,7 +160,7 @@ class BrainTests(unittest.TestCase):
                 actions = self.brain.step(obs(self.brain.ATTENTION_AFTER, frame_lost=True,
                                                camera_ok=True, **context))
                 self.assertIn(('react', 'attention'), actions)
-                self.assertIn('je ne sais plus où je suis', self.brain.reason)
+                self.assertIn("I've lost my bearings", self.brain.reason)
 
     def test_exhausted_relocalisation_allows_protected_local_exploration(self):
         self.brain.relocalise_attempts = len(self.brain.SEARCH_RETRY_DELAYS)
@@ -168,7 +168,7 @@ class BrainTests(unittest.TestCase):
         actions = self.brain.step(obs(1, frame_lost=True, can_find_charger=True,
                                       wheels_allowed=True, can_explore=True))
         self.assertIn(('explore',), actions)
-        self.assertIn('je ne sais plus où je suis', self.brain.reason)
+        self.assertIn("I've lost my bearings", self.brain.reason)
 
     def test_lost_frame_timeout_restores_normal_choices_even_with_charger_search_available(self):
         self.brain.step(obs(1, frame_lost=True, frame_loss_id=1, can_find_charger=True))
@@ -176,7 +176,7 @@ class BrainTests(unittest.TestCase):
         actions = self.brain.step(obs(2 + self.brain.FRAME_LOST_TIMEOUT, frame_lost=True,
                                       frame_loss_id=1, can_find_charger=True))
         self.assertTrue(any(a[0] == 'react' for a in actions))
-        self.assertNotIn('je ne sais plus où je suis', self.brain.reason)
+        self.assertNotIn("I've lost my bearings", self.brain.reason)
 
     def test_running_relocalisation_yields_to_interactions(self):
         self.assertEqual(self.brain.step(obs(1, relocalising=True, docking=True, poked=True)),
@@ -184,7 +184,7 @@ class BrainTests(unittest.TestCase):
 
     def test_running_relocalisation_has_an_honest_reason_without_docking(self):
         self.assertEqual(self.brain.step(obs(1, relocalising=True, docking=True)), [])
-        self.assertIn('sans m’en approcher', self.brain.reason)
+        self.assertIn('without approaching it', self.brain.reason)
 
     def test_relocalisation_yields_to_people_touch_and_cube(self):
         for interaction in ({'poked': True}, {'cube_tapped': True}, {'face': True}):
@@ -285,7 +285,7 @@ class BrainTests(unittest.TestCase):
             with self.subTest(context=context):
                 self.brain.start(0)
                 self.assertEqual(self.brain.step(obs(1, needs={'repos': .1}, **context)), [])
-                self.assertIn('repose ici', self.brain.reason)
+                self.assertIn('resting here', self.brain.reason)
                 self.assertTrue(self.brain.step(obs(50, needs={'repos': .1}, face=True, **context)))
 
     def test_low_play_need_increases_play_weight_and_stage_limits_replay(self):
@@ -314,7 +314,7 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(23, can_explore=True, needs={'repos': .1, 'jeu': 1},
                                              availability=.1)), [])
         self.assertEqual(self.brain.state, 'resting')
-        self.assertIn('repose', self.brain.reason)
+        self.assertIn('resting', self.brain.reason)
 
     def test_locked_last_game_falls_back_to_plain_known_greeting(self):
         self.brain.play_wish = True
@@ -328,7 +328,7 @@ class BrainTests(unittest.TestCase):
         actions = self.brain.step(obs(1, cube_seen=True, whims=refusal, whim_available=True))
         self.assertNotIn(('play_cube',), actions)
         self.assertIn(('consume_whim', 'play_cube'), actions)
-        self.assertIn('calme', self.brain.reason)
+        self.assertIn('calm', self.brain.reason)
         self.assertEqual(self.brain.step(obs(2, falling=True, whims=refusal)), [('react', 'falling')])
         self.assertEqual(self.brain.step(obs(3, link_ok=False, whims=refusal)), [('halt',)])
 
@@ -346,7 +346,7 @@ class BrainTests(unittest.TestCase):
         self.brain.step(obs(20, can_explore=True, activity_level=.5, day_energy=.7))
         other.step(obs(20, can_explore=True))
         self.assertGreater(self.brain.next_explore_at, other.next_explore_at)
-        self.assertIn('tranquille', self.brain.reason)
+        self.assertIn('quiet', self.brain.reason)
 
     def test_body_shake_interrupts_pickup_and_busy_reactions_with_repeat_response(self):
         for count, reaction in ((1, 'robot_shaken'), (2, 'robot_shaken'), (3, 'robot_shaken')):
@@ -458,7 +458,7 @@ class BrainTests(unittest.TestCase):
         self.brain.step(obs(1))
         self.brain.step(obs(2, battery_voltage=3.5))
         self.assertEqual(self.brain.step(obs(12, battery_voltage=3.5)), [('react', 'battery_critical')])
-        self.assertIn('chargeur', self.brain.reason)
+        self.assertIn('charger', self.brain.reason)
         self.assertEqual(self.brain.step(obs(13, battery_voltage=3.5)), [])
         # Tired, but still answers a touch.
         self.assertEqual(self.brain.step(obs(14, battery_voltage=3.5, poked=True)), [('react', 'poked')])
@@ -552,7 +552,7 @@ class ChargerDecisionTests(unittest.TestCase):
         self.assertNotIn(('leave_charger',), self.brain.step(obs(60, poked=True, **on)))
         self.assertNotIn(('leave_charger',), self.brain.step(obs(122, **on)))
         self.assertEqual(self.brain.step(obs(130, poked=True, **on)), [('leave_charger',)])
-        self.assertIn('appelle', self.brain.reason)
+        self.assertIn('called', self.brain.reason)
 
     def test_a_cube_handled_calls_the_robot_off_its_charger(self):
         on = dict(on_charger=True, charging=True)
@@ -577,7 +577,7 @@ class ChargerDecisionTests(unittest.TestCase):
     def test_not_charging_without_a_charge_seen_is_not_full(self):
         self.brain.step(obs(1, on_charger=True))
         self.assertEqual(self.brain.step(obs(60, cube_tapped=True, on_charger=True)), [('react', 'cube')])
-        self.assertIn('charger un peu', self.brain.reason)
+        self.assertIn('charge a little longer', self.brain.reason)
         self.assertEqual(self.brain.step(obs(130, poked=True, on_charger=True)), [('leave_charger',)])
 
     def test_the_end_of_a_charge_measured_by_the_session_survives_a_restart(self):
@@ -589,14 +589,14 @@ class ChargerDecisionTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(1, on_charger=True)), [])
         self.assertEqual(self.brain.step(obs(1000, on_charger=True)), [])
         self.assertEqual(self.brain.step(obs(1802, on_charger=True)), [('leave_charger',)])
-        self.assertIn('Longue charge', self.brain.reason)
+        self.assertIn('Long charge', self.brain.reason)
 
     def test_a_call_too_early_in_a_charge_says_why(self):
         on = dict(on_charger=True, charging=True)
         self.brain.step(obs(1, **on))
         self.assertEqual(self.brain.step(obs(30, cube_tapped=True, **on)), [('react', 'cube')])
-        self.assertIn('charger un peu', self.brain.reason)
-        self.assertIn('Cube manipulé', self.brain.reason)
+        self.assertIn('charge a little longer', self.brain.reason)
+        self.assertIn('Cube handled', self.brain.reason)
 
     def test_the_charge_measured_by_the_session_survives_a_restart(self):
         on = dict(on_charger=True, charging=True)
@@ -627,7 +627,7 @@ class ChargerDecisionTests(unittest.TestCase):
         self.brain.step(obs(2, battery_voltage=3.5, can_find_charger=True))
         self.assertEqual(self.brain.step(obs(12, battery_voltage=3.5, can_find_charger=True)),
                          [('react', 'battery_critical'), ('find_charger',)])
-        self.assertIn('cherche', self.brain.reason)
+        self.assertIn('looking', self.brain.reason)
 
 
 class BatteryDecisionTests(unittest.TestCase):
@@ -710,10 +710,10 @@ class WeakStayTests(unittest.TestCase):
         self.brain.step(obs(1, charging=True, **self.on))
         self.brain.step(obs(20, **self.on))
         self.assertEqual(self.brain.step(obs(300, poked=True, **self.on)), [('react', 'poked')])
-        self.assertEqual(self.brain.reason, 'Touché ; ma batterie est encore faible : je recharge')
-        self.assertNotIn('charger un peu', self.brain.reason)
+        self.assertEqual(self.brain.reason, "Touched ; my battery is still low: I'm charging")
+        self.assertNotIn('charge a little longer', self.brain.reason)
         self.assertEqual(self.brain.step(obs(905, cube_tapped=True, **self.on)), [('leave_charger',)])
-        self.assertIn('appelle', self.brain.reason)
+        self.assertIn('called', self.brain.reason)
 
 
 class ExploreAndSleepTests(unittest.TestCase):
@@ -859,12 +859,12 @@ class CubeTakenAgainTests(unittest.TestCase):
     def test_first_time_is_as_before(self):
         brain, actions = self.decide(1)
         self.assertEqual(actions, [('react', 'cube'), ('look_for_cube',)])
-        self.assertEqual(brain.reason, 'Cube manipulé')
+        self.assertEqual(brain.reason, 'Cube handled')
 
     def test_again_says_so_and_still_looks_for_it(self):
         brain, actions = self.decide(3)
         self.assertEqual(actions, [('react', 'cube_again'), ('look_for_cube',)])
-        self.assertEqual(brain.reason, 'On m’a déjà pris mon cube 3 fois cette semaine')
+        self.assertEqual(brain.reason, 'My cube has already been taken 3 times this week')
 
 
 class LyingWaverTests(unittest.TestCase):
@@ -889,7 +889,7 @@ class BodyDiscoveryDecisionTests(unittest.TestCase):
     def test_first_days_calm_daytime_proposes_body_discovery(self):
         brain = self.brain()
         self.assertEqual(brain.step(obs(1, stage='bebe', body_discovery_ready=True)), [('discover_body',)])
-        self.assertEqual(brain.reason, 'Je découvre ma tête et mon bras')
+        self.assertEqual(brain.reason, "I'm discovering my head and arm")
         self.assertEqual(brain.step(obs(2, stage='bebe', body_discovery_ready=True)), [])
 
     def test_neutral_inputs_and_physical_events_keep_their_decisions(self):

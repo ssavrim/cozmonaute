@@ -312,7 +312,7 @@ class CompanionAlwaysTests(unittest.TestCase):
             self.watchdog_tick(check_errors=False)
             self.assertEqual(self.s.companion_errors, 1)
             self.assertAlmostEqual(self.s.companion_resume_after, self.now + 2)
-            self.assertIn('erreur', self.s.status()['companion']['pause_reason'])
+            self.assertIn('error', self.s.status()['companion']['pause_reason'])
             events = len(self.s.event_journal.records())
             for _ in range(10):
                 self.watchdog_tick(check_errors=False)
@@ -438,7 +438,8 @@ class CompanionAlwaysTests(unittest.TestCase):
             self.assertTrue(self.s.companion_wanted)
         self.s.command('stop', {})
         self.s._companion_resume_tick(self.now)
-        with self.assertRaisesRegex(RobotError, 'Arrêt demandé'):
+        # The drive refusal comes from protection.py, whose messages are translated separately.
+        with self.assertRaisesRegex(RobotError, 'Stop requested|Arrêt demandé'):
             self.s.command('drive', {'left':10, 'right':10})
         self.assertTrue(self.s.motion.stop_latched)
         self.s.command('resume', {})

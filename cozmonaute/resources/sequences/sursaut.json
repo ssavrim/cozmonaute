@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:sursaut",
-  "label": "Sursaut puis regard curieux · visage, bras et son",
+  "label": "Startle then curious look · face, arm and sound",
   "kind": "animation",
   "face_renderer": "procedural",
   "tracks": {

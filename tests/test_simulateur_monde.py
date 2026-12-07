@@ -1,4 +1,4 @@
-"""Simulateur : le monde physique, le rendu caméra et l’encodage d’image, sans réseau."""
+"""Simulator: physical world, camera rendering and image encoding, without networking."""
 import io
 import json
 import math
@@ -277,8 +277,8 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual((args.host, args.serial, args.cubes, args.off_charger), ('127.0.0.9', 0x00C0FFEE, 1, True))
         self.assertEqual(parse_args([]).serial, CONSOLE_SERIAL)
         line = describe(SimulatedCozmo(markers=False))
-        self.assertIn('sur le chargeur', line)
-        self.assertIn('4,60 V', line)
+        self.assertIn('on the charger', line)
+        self.assertIn('4.60 V', line)
 
 
 if __name__ == '__main__':

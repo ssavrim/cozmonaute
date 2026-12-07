@@ -1,5 +1,7 @@
 """Bounded automatic cube preparation for the existing program runner."""
 
+from .i18n import _
+
 
 def restore(session):
     preparation = session.program.preparation
@@ -16,7 +18,7 @@ def tick(session, now):
     preparation = run.preparation
     try:
         if session.motion.stop_latched:
-            session._stop_program('Préparation arrêtée.')
+            session._stop_program(_('Preparation stopped.'))
             return
         problem = session._program_problem(now, run.plan, None, camera_start=run.plan.uses('search_face'), check_cube=False)
         if problem:
@@ -25,14 +27,14 @@ def tick(session, now):
         if preparation.get('blink_until') is not None:
             if any(session.cube_connections.get(slot, {}).get('factory_id') != factory
                    for slot, factory in run.cubes.values()):
-                session._stop_program('Un cube a été déconnecté. Secoue-le, puis touche Jouer ou Lancer à nouveau.')
+                session._stop_program(_('A cube was disconnected. Shake it, then tap Play or Run again.'))
                 return
             if now < preparation['blink_until']:
                 return
             restore(session)
             run.preparation = None
             run.started_at = now
-            run.reason = 'Séquence démarrée.'
+            run.reason = _('Sequence started.')
             return
         needed = run.plan.cube_numbers
         bindings = {}
@@ -49,9 +51,9 @@ def tick(session, now):
                 bindings[None] = candidates[0]
         missing = needed - bindings.keys()
         number = next(iter(sorted((missing or needed) - {None})), None)
-        label = f'Le cube {number}' if number else 'Un cube'
         if now >= preparation['deadline']:
-            session._stop_program(label + ' dort. Secoue-le, puis touche Jouer ou Lancer à nouveau.', failed=True)
+            session._stop_program(_('Cube {number} is asleep. Shake it, then tap Play or Run again.', number=number) if number
+                                  else _('A cube is asleep. Shake it, then tap Play or Run again.'), failed=True)
             return
         if not missing:
             run.cubes = bindings
@@ -60,11 +62,11 @@ def tick(session, now):
             preparation['lights'] = [(slot, factory, session.cube_connections[slot].get('color', 'off'))
                                      for slot, factory in chosen]
             preparation['blink_until'] = now + session.CUBE_BLINK_S
-            run.reason = 'Utilise les cubes qui clignotent.' if len(chosen) > 1 else 'Utilise le cube qui clignote.'
-            for slot, _ in chosen:
+            run.reason = _('Use the blinking cubes.') if len(chosen) > 1 else _('Use the blinking cube.')
+            for slot, _factory in chosen:
                 session._cube_blink(slot, now)
             return
-        run.reason = (f'Secoue le cube {number}' if number else 'Secoue un cube') + ' pour le réveiller.'
+        run.reason = _('Shake cube {number} to wake it.', number=number) if number else _('Shake a cube to wake it.')
         if any(slot not in session.cube_slots.connected for slot in session.cube_slots.reserved):
             return
         candidates = [(factory, obj) for factory, obj in session.objects.items()
@@ -76,4 +78,4 @@ def tick(session, now):
             factory, obj = candidates[0]
             session._request_cube_connection(session.client, factory, obj['type_value'], now=now)
     except Exception:
-        session._stop_program('Préparation des cubes impossible. Secoue les cubes, puis réessaie.', failed=True)
+        session._stop_program(_('Preparing the cubes failed. Shake the cubes, then try again.'), failed=True)

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:naissance_yeux",
-  "label": "Un œil réveille l’autre",
+  "label": "One eye wakes the other",
   "kind": "lifecycle",
   "face_renderer": "procedural",
   "lifecycle": "birth:yeux",

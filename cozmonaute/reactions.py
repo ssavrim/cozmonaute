@@ -24,6 +24,7 @@ class Reaction:
     sequence: str | None = None  # optional session-only authored sequence; fallback stays publicly playable
 
 
+# spoken (French voice)
 REACTIONS = {
     'startle': Reaction((), 'rea:sursaut', None),
     'robot_shaken': Reaction((), 'rea:sursaut', 'Oh !'),
@@ -88,7 +89,7 @@ REACTIONS = {
     'face_track': Reaction(('InteractWithFacesInitialUnnamed', 'InteractWithFaceTrackingIdle'), 'rea:curieux', None),
     'face_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue ?',
                           speak=('On joue ?', 'Tape-m’en cinq !'), vary=True),
-    # Life (docs/use_cases/a-naissance-quotidien.md): always our own sequences, the same with or without a catalog.
+    # Life (docs/use-cases/a-birth-daily-life.md): always our own sequences, the same with or without a catalog.
     # The very first face after the birth: a start, then a long curious stare; a newborn does not talk yet.
     'first_face': Reaction((), 'rea:sursaut', None),
     # The first face after days without the robot: marked joy and a wish to play; never a reproach.
@@ -98,7 +99,7 @@ REACTIONS = {
     'reunion_known': Reaction((), 'rea:joie_forte', 'Te revoilà !',
                               speak=('{nom} ! Te revoilà ! On joue ?', 'Youpi, {nom} est là ! On joue ?',
                                      'Coucou {nom} ! On joue ensemble ?')),
-    # People (docs/use_cases/b-personnes.md); {nom} and {jeu} are filled in by the session.
+    # People (docs/use-cases/b-people.md); {nom} and {jeu} are filled in by the session.
     # Someone it knows (B1): eyes that widen, the name, an invitation to play, the last game played together.
     'face_known': Reaction(('AcknowledgeFaceNamed', 'NamedFaceInitialGreeting'), 'rea:ravi', 'Coucou !',
                            speak=('Coucou {nom} !', 'Salut {nom} !', 'Oh, {nom} !'), vary=True),

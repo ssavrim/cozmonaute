@@ -144,7 +144,7 @@ class CorpsSessionTests(unittest.TestCase):
         self.s._learning_open('body', self.now)
         wheel = BodyTrial('wheels', 0., 10., 1.)
         self.assertFalse(self.s._begin_learning_trial(wheel, Motion(left=10, right=10, duration_s=1), self.now))
-        self.assertIn('tête', self.s.learning_reason)
+        self.assertIn('head', self.s.learning_reason)
 
     def test_autonomous_body_planner_receives_real_floor_evidence(self):
         from cozmonaute.edges import TableMemory
@@ -229,7 +229,7 @@ class CorpsSessionTests(unittest.TestCase):
     def test_stack_status_and_notice_are_based_on_recent_3d_evidence(self):
         self.camera(70, name='LIGHTCUBE2', z=66)
         world = self.s.world.snapshot(self.now)
-        self.assertEqual(world['piles'][0]['phrase'], 'Le cube 2 est sur le cube 1.')
+        self.assertEqual(world['piles'][0]['phrase'], 'Cube 2 is on cube 1.')
         self.assertIn('pile', [row['type'] for row in world['changements']])
         self.assertEqual(self.s.world.snapshot(self.now + 4)['piles'], [])
         self.s.world.frame_lost(self.now)

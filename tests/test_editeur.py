@@ -11,6 +11,7 @@ from pycozmo.anim import PreprocessedClip
 from pycozmo.protocol_encoder import (AnimBackpackLights, AnimHead, AnimLift,
                                       DisplayImage, OutputAudio)
 
+from cozmonaute import i18n
 from cozmonaute.audio import FRAME_SAMPLES, ROBOT_SAMPLE_RATE, pcm_to_packets
 from cozmonaute.creations import CreationError, MAX_DURATION_MS, compose, parse_animation
 from cozmonaute.editeur import (
@@ -117,7 +118,7 @@ class ValidationTests(unittest.TestCase):
         for value, (low, high) in zip(timeline.tracks['face'][0].value, FACE_LIMITS):
             self.assertTrue(low <= value <= high)
         joined = ' '.join(timeline.messages)
-        for word in ('Durée', 'Tête', 'Bras', 'Visage', 'Lumières', 'Volume', 'Voix'):
+        for word in ('Duration', 'Head', 'Lift', 'Face', 'Lights', 'Volume', 'Voice'):
             self.assertIn(word, joined)
         self.assertEqual(len(timeline.messages), len(set(timeline.messages)))
         self.assertGreaterEqual(parse_timeline(document(duration_ms=-5)).duration_ms, 66)
@@ -185,9 +186,9 @@ class SamplingTests(unittest.TestCase):
                 self.assertTrue(lo <= right[track] <= hi)
                 self.assertLessEqual(abs(right[track] - left[track]) / seconds, speed + 1e-6)
             self.assertTrue(all(lo <= v <= hi for v, (lo, hi) in zip(right['face'], FACE_LIMITS)))
-        self.assertIn('Vitesse de tête', ' '.join(sampled.messages))
-        self.assertIn('Vitesse de bras', ' '.join(sampled.messages))
-        self.assertIn('dépassement de courbe', ' '.join(sampled.messages))
+        self.assertIn('Head speed limited', ' '.join(sampled.messages))
+        self.assertIn('Lift speed limited', ' '.join(sampled.messages))
+        self.assertIn('curve overshoot', ' '.join(sampled.messages))
 
     def test_preview_is_bounded_serializable_and_matches_samples(self):
         timeline = full_document()
@@ -268,14 +269,14 @@ class CompileTests(unittest.TestCase):
         pcm = encode.call_args.args[0]
         self.assertEqual(np.max(pcm), MAX_AUDIO_PEAK)
         self.assertTrue(np.all(pcm[:6 * FRAME_SAMPLES] == 0))
-        self.assertIn('Volume du mélange limité', ' '.join(clip.messages))
+        self.assertIn('Mix volume limited', ' '.join(clip.messages))
         self.assertEqual(len(clip.sound_cues), 2)
         late = document({'sound': [{'at_ms': MAX_DURATION_MS - 800, 'sound': 'a'},
                                    {'at_ms': MAX_DURATION_MS, 'sound': 'a'}]}, MAX_DURATION_MS)
         clip = compile_timeline(late, load_sound=lambda _: np.ones(ROBOT_SAMPLE_RATE))
         self.assertLessEqual(clip.duration_ms, MAX_DURATION_MS)
         self.assertLessEqual(max(clip.keyframes), MAX_DURATION_MS)
-        self.assertIn('Son raccourci', ' '.join(clip.messages))
+        self.assertIn('Sound shortened', ' '.join(clip.messages))
         self.assertLessEqual(clip.sound_cues[0]['end_ms'], MAX_DURATION_MS - 660)
 
     def test_pcm_validation_and_starting_pose(self):
@@ -291,7 +292,7 @@ class CompileTests(unittest.TestCase):
         with self.assertRaises(CreationError):
             compile_timeline(timeline, load_sound=unavailable)
         clip = compile_timeline(timeline, load_sound=lambda _: [1e200, -1e200])
-        self.assertIn('plage PCM', ' '.join(clip.messages))
+        self.assertIn('16-bit PCM range', ' '.join(clip.messages))
         pose = document({'head': [{'at_ms': 0, 'deg': 20}], 'lift': [{'at_ms': 0, 'mm': 45}]})
         sampled = sample_timeline(pose, initial_head_deg=20, initial_lift_mm=45)
         self.assertEqual(sampled.frames[0]['head'], 20)
@@ -326,6 +327,28 @@ class CompileTests(unittest.TestCase):
                    if any(isinstance(p, OutputAudio) for p in ps)]
         self.assertEqual(indices, list(range(870)))
         self.assertEqual(max(clip.keyframes), MAX_DURATION_MS)
+
+
+class FrenchMessageTests(unittest.TestCase):
+    def setUp(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+
+    def test_clamp_messages_keep_their_french_wording(self):
+        timeline = parse_timeline(document({
+            'head': [{'at_ms': 0, 'deg': -100}],
+            'lift': [{'at_ms': 0, 'mm': 0}],
+            'lights': [{'at_ms': 0, 'rgb': [0, 255, 3]}],
+        }, duration_ms=1))
+        joined = ' '.join(timeline.messages)
+        for text in ('Durée limitée aux possibilités du robot.', 'Tête\u00a0: position limitée entre -25 et 44.',
+                     'Bras\u00a0: position limitée entre 32 et 92.'):
+            self.assertIn(text, joined)
+
+    def test_errors_are_translated(self):
+        with self.assertRaises(CreationError) as raised:
+            parse_timeline(document({}))
+        self.assertEqual(str(raised.exception), 'Ajoutez au moins un point clé.')
 
 
 if __name__ == '__main__':

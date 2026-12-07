@@ -29,7 +29,7 @@ class FirmwareTests(unittest.TestCase):
             self.assertEqual(describe_firmware({'version': version}, 2381)['version_relation'], relation)
         report = describe_firmware({'version': 2381, 'build': 'FACTORY'}, 2381)
         self.assertTrue(report['factory'])
-        self.assertIn('récupération', report['message'])
+        self.assertIn('Recovery', report['message'])
         self.assertEqual(describe_firmware({'version': 2381, 'messageEngineToRobotHash': '0'*32}, 3000)['schema_relation'], 'unknown')
 
     def test_malformed_and_nonfinite_identity_never_produces_false_version(self):
@@ -78,3 +78,14 @@ class ShareableDiagnosticsTests(unittest.TestCase):
         self.assertEqual(report['connection']['phase'], 'lost')
         self.assertFalse(report['connection']['telemetry_fresh'])
         self.assertEqual(report['firmware']['state'], 'invalid')
+
+
+class FirmwareLanguageTests(unittest.TestCase):
+    def test_messages_and_named_field_errors_switch_to_french(self):
+        from cozmonaute import i18n
+        self.addCleanup(i18n.set_language, 'en')
+        i18n.set_language('fr')
+        report = describe_firmware({'version': 2381}, 2381)
+        self.assertEqual(report['message'], 'Version annoncée égale à la cible du protocole.')
+        self.assertEqual(firmware_identity({'version': 'bad'})['issues'][0],
+                         'Champ numérique invalide\u00a0: version')

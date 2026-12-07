@@ -4,6 +4,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from cozmonaute import i18n
 from cozmonaute.brain import Observation
 from test_vie_session import SessionFixture
 
@@ -24,7 +25,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.s._disconnect_now()
         before = self.s.besoins.values()
         for method in (self.s.praise, self.s.declare_maintenance):
-            with self.subTest(method=method.__name__), self.assertRaisesRegex(ValueError, 'Connecte Cozmo'):
+            with self.subTest(method=method.__name__), self.assertRaisesRegex(ValueError, 'Connect Cozmo'):
                 method()
         self.assertEqual(self.s.besoins.values(), before)
 
@@ -39,7 +40,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
             s.faces, s.face_time = [(0, 0, 100, 100)], now
             s._start_cube_play(s.client, now, game='tap', autonomous=True)
             s.faces, s.face_time = [], 0
-            with patch.object(s.cube_play, 'step', return_value=[('done', 'Jeu avec le cube terminé')]):
+            with patch.object(s.cube_play, 'step', return_value=[('done', i18n._('Cube play finished'))]):
                 s._cube_play_tick(now)
         s.memoire.flush()
         self.assertEqual(s.memoire.count('jeu_fini'), 2)
@@ -79,7 +80,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.s._needs_tick(now)
         self.s._needs_tick(now + self.s.NEEDS_REST_PERIOD)
         self.assertGreater(needs.values()['repos'], .7)
-        self.assertIn('chargeur', self.s.status()['besoins']['repos']['cause'])
+        self.assertIn('charger', self.s.status()['besoins']['repos']['cause'])
         self.s._mood_event('jeu_gagne')
         self.assertGreater(needs.values()['jeu'], .3)
         self.s.declare_maintenance('nettoyage')
@@ -129,7 +130,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
             s._brain_tick(now)
             self.assertEqual(react.call_args.args[0], 'hesitate')
         self.assertIsNone(s.cube_play)
-        self.assertIn('repos', s.brain.reason)
+        self.assertIn('rest', s.brain.reason)
         self.assertEqual(len(s.besoins.whim_history), 1)
         s.pending_home = (s.client, now + 1, False, s.brain_generation)
         s.command('stop', {})
@@ -146,18 +147,18 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
             self.s._start_cube_play(self.s.client, now, autonomous=True)
             weights = choose.call_args.args[1]
             self.assertEqual(set(weights), {'inspect', 'tap'})
-            self.s._stop_cube_play('Terminé')
+            self.s._stop_cube_play(i18n._('Finished'))
         import random
         for seed in range(100):
             self.s.variant_chooser.rng = random.Random(seed)
             self.s._start_cube_play(self.s.client, now, autonomous=True)
             self.assertIn(self.s.cube_play.game, ('inspect', 'tap'))
-            self.s._stop_cube_play('Terminé')
+            self.s._stop_cube_play(i18n._('Finished'))
         # Explicit commands remain available even for a baby.
         for game in ('carry', 'roll', 'push'):
             self.s.command('cube_play', {'game': game})
             self.assertEqual(self.s.cube_play.game, game)
-            self.s._stop_cube_play('Terminé')
+            self.s._stop_cube_play(i18n._('Finished'))
         self.born(days=40, stage='adulte')
         for game in ('push', 'carry', 'roll'):
             with patch.object(self.s.variant_chooser, 'choose', return_value=game) as choose:
@@ -165,11 +166,11 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
                 self.assertEqual(self.s.cube_play.game, game)
                 self.assertTrue(all(weight == 1 for weight in choose.call_args.args[1].values()))
                 self.assertNotIn('feu_vert', choose.call_args.args[1])
-                self.s._stop_cube_play('Terminé')
+                self.s._stop_cube_play(i18n._('Finished'))
         for game in ('carry', 'roll', 'push'):
             self.s.command('cube_play', {'game': game})
             self.assertEqual(self.s.cube_play.game, game)
-            self.s._stop_cube_play('Terminé')
+            self.s._stop_cube_play(i18n._('Finished'))
 
     def test_low_play_does_not_turn_a_live_exploration_into_rest(self):
         self.born(stage='adulte')
@@ -182,7 +183,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.assertEqual(observation.whims['explore']['preference'], 'jeu')
         self.assertIn(('explore',), s.brain.step(observation))
         self.assertEqual(s.brain.state, 'exploring')
-        self.assertIn('envie de jouer', s.brain.reason)
+        self.assertIn('wanting to play', s.brain.reason)
         self.assertEqual(len(s.besoins.whim_history), 0)
 
     def test_cube_cooldown_and_safety_do_not_spend_a_pending_whim(self):
@@ -230,8 +231,8 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.assertNotIn('batterie_faible', data)
         self.assertEqual(data['motif'], 'repos')
         messages = [entry['message'] for entry in s.event_journal.records()]
-        self.assertIn('Je suis fatigué : je rentre me reposer', messages)
-        self.assertFalse(any('Batterie basse : retour' in message for message in messages))
+        self.assertIn("I'm tired: I'm going home to rest", messages)
+        self.assertFalse(any('Low battery: return' in message for message in messages))
 
     def test_completed_games_count_once_and_aborted_starts_do_not_count(self):
         self.born()
@@ -239,8 +240,8 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         s.brain.start(now)
         s.cube_seen = {'at': now, 'distance': 100, 'xy': (100, 0)}
         s.besoins.needs['jeu'] = .1
-        failures = ('Cube hors d’atteinte', 'Cube perdu de vue', 'Bord détecté près du cube',
-                    'Jeu avec le cube interrompu', 'Prise du cube trop longue')
+        failures = (i18n._('Cube out of reach'), i18n._('Cube lost from view'), i18n._('Edge detected near the cube'),
+                    i18n._('Cube play interrupted'), i18n._('Cube pickup took too long'))
         with patch.object(s, '_play_companion_clip'):
             for reason in failures:
                 with self.subTest(reason=reason):
@@ -255,7 +256,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
                     patch('cozmonaute.robot.threading.Thread'):
                 s._cube_play_tick(now)
             self.assertEqual(s.besoins.values()['jeu'], .1)
-            with patch.object(s.cube_play, 'step', return_value=[('done', 'Jeu avec le cube terminé')]):
+            with patch.object(s.cube_play, 'step', return_value=[('done', i18n._('Cube play finished'))]):
                 s._cube_play_tick(now)
             s.memoire.flush()
             self.assertEqual(s.memoire.count('jeu_solo'), 1)
@@ -275,7 +276,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
             with self.subTest(game=game):
                 s.besoins.needs['jeu'] = .1
                 s._start_cube_play(s.client, now, game=game)
-                with patch.object(s.cube_play, 'step', return_value=[('react', 'cube_sad'), ('done', 'Jeu avec le cube terminé')]), \
+                with patch.object(s.cube_play, 'step', return_value=[('react', 'cube_sad'), ('done', i18n._('Cube play finished'))]), \
                         patch('cozmonaute.robot.threading.Thread'):
                     s._cube_play_tick(now)
                 s.memoire.flush()
@@ -294,7 +295,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.assertEqual(observation.availability, 1)
         self.assertEqual(observation.whims, {})
         self.assertEqual(s.brain.step(observation), [('react', 'maintenance')])
-        self.assertIn('nettoyage', s.brain.reason)
+        self.assertIn('cleaning', s.brain.reason)
         self.assertFalse(any('maintenance' in action for action in s.brain.step(observation)))
         # Exploration remains available after the occasional request.
         s.brain.next_explore_at = now
@@ -338,7 +339,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         s, now = self.s, time.monotonic()
         s.brain.start(now)
         s.cube_seen = {'at': now, 'distance': 100, 'xy': (100, 0)}
-        for game, reason in (('push', 'Le cube ne bouge pas'), ('carry', 'Prise du cube trop longue')):
+        for game, reason in (('push', i18n._("The cube isn't moving")), ('carry', i18n._('Cube pickup took too long'))):
             with self.subTest(game=game):
                 s.besoins.needs['jeu'] = .1
                 s._start_cube_play(s.client, now, game=game)
@@ -348,6 +349,30 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
                 self.assertAlmostEqual(s.besoins.values()['jeu'], .3)
         s.memoire.flush()
         self.assertEqual(s.memoire.count('jeu_solo'), 2)
+
+    def test_cube_completion_reasons_keep_their_effect_in_both_languages(self):
+        self.addCleanup(i18n.set_language, 'en')
+        self.born(stage='adulte')
+        s, now = self.s, time.monotonic()
+        s.brain.start(now)
+        s.cube_seen = {'at': now, 'distance': 100, 'xy': (100, 0)}
+        cases = [('tap', 'Cube play finished'), ('push', "The cube isn't moving"),
+                 ('carry', 'Cube pickup took too long')]
+        for code in ('en', 'fr'):
+            i18n.set_language(code)
+            for game, reason in cases:
+                with self.subTest(language=code, reason=reason):
+                    s.besoins.needs['jeu'] = .1
+                    before = s.memoire.count('jeu_solo')
+                    s._start_cube_play(s.client, now, game=game)
+                    s.cube_play_pickup_attempted = game == 'carry'
+                    with patch.object(s.cube_play, 'step', return_value=[('done', i18n._(reason))]):
+                        s._cube_play_tick(now)
+                    s.memoire.flush()
+                    self.assertIsNone(s.cube_play)
+                    self.assertAlmostEqual(s.besoins.values()['jeu'], .3)
+                    self.assertEqual(s.memoire.count('jeu_solo'), before + 1)
+                    self.assertEqual(s.event_journal.records()[-1]['message'], i18n._(reason))
 
     def test_pickup_that_cannot_start_is_aborted_without_play_credit(self):
         self.born(stage='adulte')

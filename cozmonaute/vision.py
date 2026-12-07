@@ -1,12 +1,13 @@
 """In-memory face detection with a bounded one-frame queue.
 
 Every face in view is compared with the recorded ones; the comparison of a face it does not know is dropped at once,
-never written (docs/exigences/ethique-vie-privee.md, ETH-05). Only the largest face of the latest frame stays in RAM,
+never written (docs/requirements/ethics-privacy.md, ETH-05). Only the largest face of the latest frame stays in RAM,
 for an enrollment the person asks for.
 """
 import queue
 import threading
 import time
+from .i18n import _
 
 
 class FaceVision:
@@ -15,9 +16,9 @@ class FaceVision:
         self.cv2 = cv2
         self.detector = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
         if self.detector.empty():
-            raise RuntimeError('Modèle de détection de visage introuvable.')
+            raise RuntimeError(_('The face detection model was not found.'))
         if not hasattr(cv2, 'face'):
-            raise RuntimeError('Module de reconnaissance OpenCV indisponible.')
+            raise RuntimeError(_('The OpenCV recognition module is unavailable.'))
         from .face_registry import FaceRegistry
         self.registry = FaceRegistry(cv2)
         self.inference_lock = threading.Lock()
@@ -89,7 +90,7 @@ class FaceVision:
         if not crops:
             latest = self.latest_face()
             if latest is None:
-                raise ValueError('Aucun visage récent dans la caméra.')
+                raise ValueError(_('No recent face in the camera.'))
             crops = [latest[0]]
         self.registry.enroll(name, crops)
 

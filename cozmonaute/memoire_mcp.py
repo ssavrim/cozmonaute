@@ -1,14 +1,16 @@
-"""Read-only MCP server on the memory of the robots (docs/specs/memoire.md, "Lecture par MCP").
+"""Read-only MCP server on the memory of the robots (docs/specs/memory.md, "Lecture par MCP").
 
 An assistant that speaks the Model Context Protocol can read what Cozmo lived and believes, never write it: each call
 opens the SQLite file of the robot read-only, and the server never connects to the robot. The tools are plain methods
 of ``MemoryReader``, which can be used and tested without the MCP SDK; ``build_server`` exposes them through the SDK
 (``pip install cozmonaute[mcp]``) and ``main`` runs the server on the standard input and output of the process.
 
-Names of people are shared only when the setting "Partager les noms avec l'assistant" is on (``partage.json`` in the
+Names of people are shared only when the setting "Share names with the assistant" is on (``partage.json`` in the
 memory folder, written by the console); otherwise a person is ``personne:1``, ``personne:2``..., stable for the life of
 the server. Search is a full-text index built in RAM at each call, so that nothing of it is left on disk.
 """
+from cozmonaute.i18n import _
+from cozmonaute import i18n
 import argparse
 from datetime import datetime, timezone
 import functools
@@ -38,7 +40,7 @@ def _limit(value, default=20):
     if value is None:
         return default
     if type(value) is not int or value < 1:
-        raise ToolError('limit doit être un entier positif.')
+        raise ToolError(_('limit must be a positive integer.'))
     return min(value, MAX_LIMIT)
 
 
@@ -49,7 +51,7 @@ def _since(value):
     try:
         moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
     except ValueError as exc:
-        raise ToolError('since : une date ISO 8601, par exemple 2026-11-27 ou 2026-11-27T10:00:00Z.') from exc
+        raise ToolError(_('since: an ISO 8601 date, for example 2026-11-27 or 2026-11-27T10:00:00Z.')) from exc
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
     return iso(moment.timestamp())
@@ -90,21 +92,21 @@ class MemoryReader:
         if robot is None:
             robots = self.robots()
             if not robots:
-                raise ToolError('Aucune mémoire de robot : Cozmo n’a encore rien vécu avec la console.')
+                raise ToolError(_('No robot memory: Cozmo has not experienced anything with the console yet.'))
             robot = robots[0]['robot']
         elif not isinstance(robot, str) or not _ROBOT.fullmatch(robot):
-            raise ToolError('robot : 8 chiffres hexadécimaux, comme le donne memory_robots.')
+            raise ToolError(_('robot: 8 hexadecimal digits, as returned by memory_robots.'))
         path = self.root / (robot + '.sqlite')
         if not path.exists():
-            raise ToolError('Pas de mémoire pour le robot ' + robot + '.')
+            raise ToolError(_('No memory for robot {robot}.', robot=robot))
         try:
             db = sqlite3.connect('file:{}?mode=ro'.format(quote(str(path))), uri=True)
             db.execute('PRAGMA query_only = ON')
             if db.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
                 db.close()
-                raise ToolError('Mémoire d’une version inconnue.')
+                raise ToolError(_('Unknown memory version.'))
         except sqlite3.Error as exc:
-            raise ToolError('Mémoire illisible ({}).'.format(type(exc).__name__)) from exc
+            raise ToolError(_('Unreadable memory ({error}).', error=type(exc).__name__)) from exc
         db.row_factory = sqlite3.Row
         return db
 
@@ -125,8 +127,7 @@ class MemoryReader:
             return subject
         real = next((real for real, alias in self._aliases.items() if alias == subject), None)
         if real is None:
-            raise ToolError('Personne inconnue : les noms ne sont pas partagés ; utilise un sujet renvoyé par '
-                            'memory_recent ou memory_search.')
+            raise ToolError(_('Unknown person: names are not shared; use a subject returned by memory_recent or memory_search.'))
         return real
 
     # Rows
@@ -145,7 +146,7 @@ class MemoryReader:
         except ValueError:
             data = {}
         return self._public({'id': row['id'], 'date': row['a'], 'type': row['type'],
-                'libelle': EVENT_LABELS.get(row['type'], row['type'].replace('_', ' ')),
+                'libelle': i18n._(EVENT_LABELS.get(row['type'], row['type'].replace('_', ' '))),
                 'sujet': row['sujet'], 'donnees': data, 'source': row['source'],
                 'nature': 'observation', 'confiance': 1.0, 'importance': row['importance']}, shared, people)
 
@@ -190,7 +191,7 @@ class MemoryReader:
                 value, sources = json.loads(fact['valeur']), json.loads(fact['preuves'])
                 if not isinstance(value, dict) or value.get('view_version') != 1 or not sources or len(sources) > 100:
                     continue
-                marks = ','.join('?' for _ in sources)
+                marks = ','.join('?' for _unused in sources)
                 rows = [dict(r) for r in db.execute('SELECT * FROM evenements WHERE id IN (' + marks + ')', sources)]
                 if len(rows) != len(sources):
                     continue
@@ -209,7 +210,7 @@ class MemoryReader:
         """The latest events, newest first."""
         limit = _limit(limit)
         if type is not None and type not in EVENT_LABELS:
-            raise ToolError('type inconnu ; types : ' + ', '.join(sorted(EVENT_LABELS)) + '.')
+            raise ToolError(_('Unknown type; types: {types}.', types=', '.join(sorted(EVENT_LABELS))))
         shared, db = self._shared(), self._open(robot)
         try:
             rows = db.execute('SELECT * FROM evenements' + (' WHERE type = ?' if type else '')
@@ -222,7 +223,7 @@ class MemoryReader:
     def facts(self, subject, robot=None):
         """What Cozmo believes about a subject (cube1, chargeur, personne:1...)."""
         if not isinstance(subject, str) or not subject:
-            raise ToolError('sujet manquant.')
+            raise ToolError(_('Missing subject.'))
         shared = self._shared()
         real = self._unmask(subject, shared)
         db = self._open(robot)
@@ -236,10 +237,10 @@ class MemoryReader:
         """Events and facts whose words match all the words of the query (accents ignored, word starts match)."""
         limit, since = _limit(limit), _since(since)
         if not isinstance(query, str) or len(query) > MAX_QUERY:
-            raise ToolError('query : un texte de {} caractères au plus.'.format(MAX_QUERY))
+            raise ToolError(_('query: text of at most {limit} characters.', limit=MAX_QUERY))
         words = _WORD.findall(query)
         if not words:
-            raise ToolError('query : au moins un mot.')
+            raise ToolError(_('query: at least one word.'))
         shared, db = self._shared(), self._open(robot)
         index = sqlite3.connect(':memory:')
         try:
@@ -253,7 +254,7 @@ class MemoryReader:
             for ident, row in events.items():
                 data = self._event(row, shared, people)['donnees']
                 subject = self._mask(row['sujet'], shared) or ''
-                text = ' '.join((EVENT_LABELS.get(row['type'], ''), row['type'].replace('_', ' '),
+                text = ' '.join((i18n._(EVENT_LABELS.get(row['type'], '')), row['type'].replace('_', ' '),
                                  subject.replace(':', ' '), _words(data)))
                 index.execute('INSERT INTO t VALUES (?, ?, ?)', ('evenement', ident, text))
             for ident, row in facts.items():
@@ -326,14 +327,13 @@ def build_server(reader):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Serveur MCP en lecture seule sur la mémoire de Cozmo (entrée et '
-                                                 'sortie standard).')
-    parser.add_argument('--dossier', help='dossier des mémoires (par défaut celui de la console)')
+    parser = argparse.ArgumentParser(description=_("Read-only MCP server for Cozmo's memory (standard input and output)."))
+    parser.add_argument('--dossier', help=_("Memory directory (defaults to the console's directory)"))
     args = parser.parse_args(argv)
     try:
         server = build_server(MemoryReader(args.dossier))
     except ImportError:
-        parser.exit(1, 'Le paquet MCP (2.x) manque : pip install cozmonaute[mcp]\n')
+        parser.exit(1, _('The MCP package (2.x) is missing: pip install cozmonaute[mcp]\n'))
     server.run()
     return 0
 
