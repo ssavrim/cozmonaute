@@ -1,0 +1,85 @@
+# Cozmonaute agent instructions
+
+This file is the shared source of repository instructions for Codex and Claude
+Code. Edit it to update the instructions; `CLAUDE.md` imports `@AGENTS.md`.
+These instructions apply throughout the repository; more specific instructions
+in a subdirectory take precedence for that subtree.
+
+## Project context
+
+Cozmonaute is a local Python 3.12+ browser application that controls a physical
+Cozmo robot through a pinned PyCozmo fork. Read [README.md](README.md) for setup
+and supported behavior. Before changing the interface, read [DESIGN.md](DESIGN.md).
+Consult the relevant contracts in [docs/specs/](docs/specs/) and distinguish
+implemented behavior from proposals and trials still awaiting hardware validation.
+
+## Setup and commands
+
+Run commands from the repository root.
+
+| Purpose | Command |
+| --- | --- |
+| Initialize the pinned submodule after cloning | `git submodule update --init --recursive` |
+| Install locked Python dependencies | `uv sync` |
+| Install frontend build dependencies | `npm ci --ignore-scripts` |
+| Start the local console | `uv run cozmonaute` |
+| Run Python tests | `uv run python -m unittest discover -s tests` |
+| Run a focused Python test file | `uv run python -m unittest discover -s tests -p 'test_protection.py'` |
+| Run interface tests | `node tests/test_interface.js` |
+| Build TypeScript and check types | `npm run build:js` |
+| Check shipped JavaScript matches TypeScript | `npm run check:js` |
+| Rebuild styles | `npm run build:css` |
+| Check server translation catalogs | `uv run python scripts/check_locales.py` |
+| Check documentation links | `uv run python scripts/check_doc_links.py` |
+
+Use the focused test command with the relevant filename during development.
+For application changes, run the Python suite; for frontend changes, also run
+the interface tests and JavaScript consistency check. For documentation-only
+changes, check links. Report which checks ran and any failures or unavailable
+dependencies. Automated checks do not establish validation on a physical robot.
+
+## Sources and generated files
+
+- Edit TypeScript in `frontend/ts/`; API declarations live in
+  `frontend/ts/globals.d.ts`. Never hand-edit `cozmonaute/static/*.js`.
+  Run `npm run build:js` and include the regenerated JavaScript in the change.
+- After modifying `frontend/styles.css` or CSS classes in
+  `cozmonaute/static/`, run `npm run build:css` and include the resulting
+  `cozmonaute/static/style.css`. The application ships these assets and must
+  work without Node tooling or a CDN at runtime.
+- Add or change built-in choreographies in
+  [cozmonaute/resources/sequences/](cozmonaute/resources/sequences/README.md).
+- Use `uv add <package>` for Python dependency changes and keep `uv.lock`
+  consistent. Preserve the pinned `third_party/pycozmo` submodule revision
+  unless the task specifically requires changing the fork or its pin.
+
+## Robot behavior and data
+
+- Preserve the shared motion protection, Stop priority, explicit Resume after
+  Stop, and the 600 ms wheel-command timeout. Consult
+  [the motion contract](docs/specs/motion-protection.md) before changing motor
+  paths; use the existing motion gate and its bounded exceptions.
+- Keep automated verification on fakes or the simulator. Physical trials follow
+  the supervised protocols in [docs/protocols/](docs/protocols/).
+- Preserve explicit consent, local storage and erasure for personal learnings.
+  The memory MCP server stays read-only and does not connect to the robot.
+  Keep observations, deductions and interpretations distinguishable.
+- Keep original application resources and secrets out of Git. The ignored
+  `resources/`, APK/OBB files, `.env`, local databases and personal data are
+  not distributable project assets.
+
+## Language and documentation
+
+- Keep repository documentation and source messages in English; French is a
+  translation. Follow the existing Python `_()` / `N_()` and frontend `t()` /
+  `data-i18n` mechanisms. Use literal source strings and named placeholders,
+  and update the applicable catalogs in `cozmonaute/locales/fr/`.
+- Update the relevant documentation when behavior or setup changes. Keep this
+  file concise and durable; link to detailed contracts rather than copying
+  them or recording temporary task progress here.
+
+## Instruction file references
+
+- [Codex: custom instructions with AGENTS.md](https://developers.openai.com/codex/guides/agents-md/)
+- [Claude Code: project memory and imports](https://code.claude.com/docs/en/memory)
+- [Claude Code: best practices](https://code.claude.com/docs/en/best-practices)
