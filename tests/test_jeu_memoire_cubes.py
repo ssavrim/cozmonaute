@@ -71,7 +71,7 @@ class MemoireCubesTests(unittest.TestCase):
         self.assertEqual(game.score, 1)
         self.assertEqual(game.results[-1]['outcome'], 'wrong')
         self.assertEqual(game.snapshot()['current_step'], game.input_index)
-        self.assertIn('Bien essayé', game.phrase)
+        self.assertIn('Good try', game.phrase)
         self.assertTrue(all(c == 'off' for c in game.colors.values()))
         game.tick(game.deadline)
         self.assertEqual(game.state, 'finished')

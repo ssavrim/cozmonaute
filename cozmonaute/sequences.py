@@ -9,6 +9,7 @@ import math
 from .audio import ROBOT_SAMPLE_RATE
 from .sequence_catalog import CATALOG
 from .sequence_render import face_image, eye, face_params, procedural_image, tone, packets_from
+from .i18n import _
 
 ANIMATIONS = CATALOG.labels('animation')
 # Session-only reactions stay outside the manual animation catalogue.
@@ -36,14 +37,14 @@ EXPRESSIVE = {name: partial(_script, name) for name in ANIMATIONS | LIFECYCLE | 
 def animation(name, still=False):
     """Build a public or companion clip, optionally leaving head and lift still."""
     if not isinstance(name, str) or name not in ANIMATIONS and name not in COMPANION:
-        raise ValueError('Animation inconnue.')
+        raise ValueError(_('Unknown animation.'))
     return _render(name, still)
 
 
 def expressive(name, still=False):
     """Build a procedural clip, including lifecycle-only stories."""
     if not isinstance(name, str) or name not in EXPRESSIVE:
-        raise ValueError('Animation expressive inconnue.')
+        raise ValueError(_('Unknown expressive animation.'))
     return _render(name, still)
 
 

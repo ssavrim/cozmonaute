@@ -4,6 +4,7 @@ Coordinates use millimetres and headings use radians in one reported origin.
 The map describes the caller's scene. Sensor mapping, visual localization and
 charger docking remain separate functions. Control requires fresh pose samples.
 """
+from cozmonaute.i18n import _
 from dataclasses import dataclass
 import heapq
 import math
@@ -32,35 +33,35 @@ def reason_message(reason):
     if reason is None:
         return None
     messages = {
-        'link_or_pose_stale': 'La liaison ou la pose du robot est trop ancienne.',
-        'pose_stale': 'La pose du robot est trop ancienne.',
-        'pose_unavailable': 'La pose du robot est indisponible.',
-        'origin_changed': 'Le référentiel du robot a changé.',
-        'connection_changed': 'La connexion du robot a changé.',
-        'disconnected': 'La navigation a été interrompue par la déconnexion.',
-        'picked_up_cliff_or_charger': 'Navigation arrêtée après un signal de prise en main, de bord ou de chargeur.',
-        'lifecycle_changed': 'Navigation interrompue par une transition de réveil ou de sommeil.',
-        'battery_unavailable': 'La tension de batterie est indisponible.',
-        'low_battery': 'Navigation arrêtée pour batterie basse.',
-        'requested_stop': 'Navigation arrêtée à la demande.',
-        'manual_drive': 'Navigation interrompue par le pilotage manuel.',
-        'new_navigation': 'Le trajet précédent a été interrompu.',
-        'planning_failed': 'Aucun trajet n’a pu être préparé sur la carte déclarée.',
-        'planner_start_failed': 'Le calcul du trajet n’a pas pu démarrer.',
-        'pose_changed_during_planning': 'La pose a changé pendant le calcul du trajet.',
-        'segment_blocked_from_current_pose': 'Le segment suivant rencontre un obstacle déclaré depuis la pose reçue.',
-        'outside_declared_free_space': 'La pose reçue sort de l’espace libre déclaré.',
-        'command_lease_expired': 'Le renouvellement des commandes de déplacement a expiré.',
-        'timeout': 'La durée maximale du trajet est atteinte.',
-        'no_observed_progress': 'La pose reçue ne progresse plus vers la cible.',
-        'wheel_command_failed': 'Une commande des roues a échoué.',
-        'navigation_update_failed': 'La mise à jour du trajet a échoué.',
-        'pose_observed_in_tolerance': 'Cible atteinte selon la pose reçue.',
-        'stop_not_confirmed': 'L’envoi de la commande d’arrêt a échoué.',
+        'link_or_pose_stale': _('The robot connection or pose is too old.'),
+        'pose_stale': _('The robot pose is too old.'),
+        'pose_unavailable': _('The robot pose is unavailable.'),
+        'origin_changed': _('The robot reference frame changed.'),
+        'connection_changed': _('The robot connection changed.'),
+        'disconnected': _('Navigation interrupted by disconnection.'),
+        'picked_up_cliff_or_charger': _('Navigation stopped after a pickup, cliff or charger signal.'),
+        'lifecycle_changed': _('Navigation interrupted by a wake or sleep transition.'),
+        'battery_unavailable': _('Battery voltage is unavailable.'),
+        'low_battery': _('Navigation stopped for low battery.'),
+        'requested_stop': _('Navigation stopped on request.'),
+        'manual_drive': _('Navigation interrupted by manual driving.'),
+        'new_navigation': _('The previous path was interrupted.'),
+        'planning_failed': _('No path could be prepared on the declared map.'),
+        'planner_start_failed': _('Path planning could not start.'),
+        'pose_changed_during_planning': _('The pose changed during path planning.'),
+        'segment_blocked_from_current_pose': _('The next segment meets a declared obstacle from the received pose.'),
+        'outside_declared_free_space': _('The received pose is outside the declared free space.'),
+        'command_lease_expired': _('Movement command renewal expired.'),
+        'timeout': _('The maximum path duration was reached.'),
+        'no_observed_progress': _('The received pose is no longer moving toward the target.'),
+        'wheel_command_failed': _('A wheel command failed.'),
+        'navigation_update_failed': _('Path update failed.'),
+        'pose_observed_in_tolerance': _('Target reached according to the received pose.'),
+        'stop_not_confirmed': _('Sending the stop command failed.'),
     }
-    message = messages.get(reason.split(':', 1)[0], 'Navigation interrompue.')
+    message = messages.get(reason.split(':', 1)[0], _('Navigation interrupted.'))
     if ': stop_not_confirmed' in reason:
-        message += ' L’envoi de la commande d’arrêt a échoué.'
+        message = _('{reason} Sending the stop command failed.', reason=message)
     return message
 
 
@@ -146,7 +147,7 @@ class FloorMap:
             segment_intersects_rectangle(start, end, r) for r in self.inflated_obstacles)
 
     def grid_point(self, node):
-        a, b, _, _ = self.center_bounds
+        a, b, _unused, _unused = self.center_bounds
         return a + node[0] * self.cell_mm, b + node[1] * self.cell_mm
 
 
@@ -257,7 +258,7 @@ def plan_navigation(request, start):
         costs, parents = {start_node: 0.0}, {}
         expanded = 0
         while frontier:
-            _, cost, node = heapq.heappop(frontier)
+            _unused, cost, node = heapq.heappop(frontier)
             if cost != costs[node]:
                 continue
             if node == goal_node:
@@ -454,9 +455,9 @@ class NavigationRun:
 
     def snapshot(self):
         return {'state': self.state, 'reason': self.reason, 'run_id': self.run_id,
-                'message': {'planning': 'Calcul du trajet sur la carte déclarée.',
-                            'turning': 'Alignement sur le trajet.', 'driving': 'Déplacement vers la cible.',
-                            'settling': 'Vérification de la pose et de l’arrêt.'}.get(self.state, reason_message(self.reason)),
+                'message': {'planning': _('Planning the path on the declared map.'),
+                            'turning': _('Aligning with the path.'), 'driving': _('Moving toward the target.'),
+                            'settling': _('Checking the pose and stop.')}.get(self.state, reason_message(self.reason)),
                 'origin_id': self.request.origin_id if self.request else None,
                 'goal': dict(zip(('x_mm', 'y_mm', 'heading_rad'), self.request.goal)) if self.request else None,
                 'path_mm': [list(p) for p in self.plan.points] if self.plan else [],
@@ -498,7 +499,7 @@ def dock_reverse_command(pose, home):
     rate is -sin(h - h0). A robot left of the axis (lateral > 0) therefore needs
     a heading slightly above h0 to drift back while reversing.
     """
-    _, lateral = charger_frame((pose.x_mm, pose.y_mm), home)
+    _unused, lateral = charger_frame((pose.x_mm, pose.y_mm), home)
     desired = home[2] + max(-DOCK_CROSS_MAX_RAD, min(DOCK_CROSS_MAX_RAD, DOCK_CROSS_GAIN * lateral))
     error = angle(desired - pose.heading_rad)
     steer = max(-DOCK_STEER_MAX_MMPS, min(DOCK_STEER_MAX_MMPS, DOCK_HEADING_GAIN * error))

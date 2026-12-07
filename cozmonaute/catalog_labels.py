@@ -1,4 +1,4 @@
-"""Readable French categories and labels for the local animation and sound catalog.
+"""Readable categories and labels for the local animation and sound catalog.
 
 Names come from the user's local resources (e.g. ``anim_reacttoblock_react_01``
 or ``Robot_VO__Shared_Happy_Long_01_WM.wav``). Only the naming scheme is used
@@ -6,68 +6,74 @@ here; no resource is embedded.
 """
 import re
 
+from .i18n import N_, _, _ as translate
+
 ANIMATION_GROUPS = [
-    ('Séquences du projet', ('rea:',)),
-    ('Émotions et réactions', ('reacttoblock', 'react2block', 'reacttocliff', 'reacttoface', 'reacttppl', 'poked',
-                               'pokedreaction', 'dizzy', 'hiccup', 'majorfail', 'majorwin', 'fistbump', 'greeting',
-                               'bored', 'neutral', 'sparking')),
-    ('Vie quotidienne', ('energy', 'repair', 'keepalive', 'lookinplaceforfaces', 'gotosleep', 'launch', 'pause',
-                         'upgrade', 'workout', 'hiking')),
-    ('Jeux', ('memorymatch', 'rtpmemorymatch', 'mm', 'speedtap', 'keepaway', 'rtpkeepaway', 'pyramid', 'pounce',
-              'guarddog', 'peekaboo', 'gamesetup', 'bouncer', 'rollblock', 'laser')),
-    ('Exploration', ('explorer', 'freeplay', 'driving', 'loco', 'petdetection', 'motiontrack')),
-    ('Parole et chant', ('cozmosays', 'cozmosings', 'dancing', 'endmambo', 'vc', 'meetcozmo')),
-    ('Code Lab et divers', ()),
+    (N_('Project sequences'), ('rea:',)),
+    (N_('Emotions and reactions'), ('reacttoblock', 'react2block', 'reacttocliff', 'reacttoface', 'reacttppl', 'poked', 'pokedreaction', 'dizzy', 'hiccup', 'majorfail', 'majorwin', 'fistbump', 'greeting', 'bored', 'neutral', 'sparking')),
+    (N_('Daily life'), ('energy', 'repair', 'keepalive', 'lookinplaceforfaces', 'gotosleep', 'launch', 'pause', 'upgrade', 'workout', 'hiking')),
+    (N_('Games'), ('memorymatch', 'rtpmemorymatch', 'mm', 'speedtap', 'keepaway', 'rtpkeepaway', 'pyramid', 'pounce', 'guarddog', 'peekaboo', 'gamesetup', 'bouncer', 'rollblock', 'laser')),
+    (N_('Exploration'), ('explorer', 'freeplay', 'driving', 'loco', 'petdetection', 'motiontrack')),
+    (N_('Speech and singing'), ('cozmosays', 'cozmosings', 'dancing', 'endmambo', 'vc', 'meetcozmo')),
+    (N_('Code Lab and misc'), ()),
 ]
 
 PREFIX_LABELS = {
-    'reacttoblock': 'Réagit au cube', 'react2block': 'Réagit au cube', 'reacttocliff': 'Bord', 'reacttoface': 'Visage',
-    'reacttppl': 'Personne', 'poked': 'Touché', 'pokedreaction': 'Touché', 'dizzy': 'Étourdi', 'hiccup': 'Hoquet',
-    'majorfail': 'Gros échec', 'majorwin': 'Grande victoire', 'fistbump': 'Check', 'greeting': 'Salut', 'bored': 'Ennui',
-    'neutral': 'Neutre', 'sparking': 'Étincelle', 'energy': 'Énergie', 'repair': 'Réparation', 'keepalive': 'Vivant',
-    'lookinplaceforfaces': 'Cherche des visages', 'gotosleep': 'Sommeil', 'launch': 'Réveil', 'pause': 'Pause',
-    'upgrade': 'Amélioration', 'workout': 'Exercice', 'hiking': 'Balade', 'memorymatch': 'Mémoire',
-    'rtpmemorymatch': 'Mémoire', 'mm': 'Mémoire', 'speedtap': 'Tap rapide', 'keepaway': 'Chat et souris',
-    'rtpkeepaway': 'Chat et souris', 'pyramid': 'Pyramide', 'pounce': 'Bond', 'guarddog': 'Chien de garde',
-    'peekaboo': 'Coucou', 'gamesetup': 'Préparation du jeu', 'bouncer': 'Rebonds', 'rollblock': 'Fait rouler le cube',
-    'laser': 'Laser', 'explorer': 'Explorateur', 'freeplay': 'Jeu libre', 'driving': 'Conduite', 'loco': 'Déplacement',
-    'petdetection': 'Animal', 'motiontrack': 'Suit le mouvement', 'cozmosays': 'Cozmo dit', 'cozmosings': 'Cozmo chante',
-    'dancing': 'Danse', 'endmambo': 'Mambo', 'vc': 'Commande vocale', 'meetcozmo': 'Rencontre', 'codelab': 'Code Lab',
+    'reacttoblock': N_('Reacts to cube'), 'react2block': N_('Reacts to cube'), 'reacttocliff': N_('Edge'),
+    'reacttoface': N_('Face'), 'reacttppl': N_('Person'), 'poked': N_('Poked'), 'pokedreaction': N_('Poked'),
+    'dizzy': N_('Dizzy'), 'hiccup': N_('Hiccup'), 'majorfail': N_('Major fail'), 'majorwin': N_('Major win'),
+    'fistbump': N_('Fist bump'), 'greeting': N_('Greeting'), 'bored': N_('Boredom'), 'neutral': N_('Neutral'),
+    'sparking': N_('Spark'), 'energy': N_('Energy'), 'repair': N_('Repair'), 'keepalive': N_('Alive'),
+    'lookinplaceforfaces': N_('Looks for faces'), 'gotosleep': N_('Sleep'), 'launch': N_('Wake-up'),
+    'pause': N_('Pause'), 'upgrade': N_('Upgrade'), 'workout': N_('Workout'), 'hiking': N_('Hiking'),
+    'memorymatch': N_('Memory'), 'rtpmemorymatch': N_('Memory'), 'mm': N_('Memory'), 'speedtap': N_('Speed tap'),
+    'keepaway': N_('Cat and mouse'), 'rtpkeepaway': N_('Cat and mouse'), 'pyramid': N_('Pyramid'),
+    'pounce': N_('Pounce'), 'guarddog': N_('Guard dog'), 'peekaboo': N_('Peekaboo'), 'gamesetup': N_('Game setup'),
+    'bouncer': N_('Bounces'), 'rollblock': N_('Rolls the cube'), 'laser': N_('Laser'), 'explorer': N_('Explorer'),
+    'freeplay': N_('Free play'), 'driving': N_('Driving'), 'loco': N_('Locomotion'), 'petdetection': N_('Pet'),
+    'motiontrack': N_('Follows motion'), 'cozmosays': N_('Cozmo says'), 'cozmosings': N_('Cozmo sings'),
+    'dancing': N_('Dancing'), 'endmambo': N_('Mambo'), 'vc': N_('Voice command'), 'meetcozmo': N_('Meeting'),
+    'codelab': N_('Code Lab'),
 }
 
 SOUND_GROUPS = {
-    'shared': 'Expressions', 'react': 'Réactions', 'nurture': 'Besoins', 'effort': 'Efforts', 'dizzy': 'Réactions',
-    'sparked': 'Étincelles', 'gp': 'Jeux', 'pyramid': 'Jeux', 'fist': 'Jeux', 'singing': 'Chant', 'word': 'Mots',
-    'pet': 'Animaux', 'codelab': 'Code Lab', 'onboarding': 'Découverte', 'meet': 'Découverte', 'cs': 'Découverte',
-    'hiking': 'Balade',
+    'shared': N_('Expressions'), 'react': N_('Reactions'), 'nurture': N_('Needs'), 'effort': N_('Efforts'),
+    'dizzy': N_('Reactions'), 'sparked': N_('Sparks'), 'gp': N_('Games'), 'pyramid': N_('Games'), 'fist': N_('Games'),
+    'singing': N_('Singing'), 'word': N_('Words'), 'pet': N_('Animals'), 'codelab': N_('Code Lab'),
+    'onboarding': N_('Discovery'), 'meet': N_('Discovery'), 'cs': N_('Discovery'), 'hiking': N_('Hiking'),
 }
 
 
 WORDS = {
-    'short': 'court', 'long': 'long', 'medium': 'moyen', 'fail': 'échec', 'happy': 'joyeux', 'angry': 'fâché',
-    'getout': 'sortie', 'getin': 'entrée', 'loop': 'boucle', 'idle': 'repos', 'curious': 'curieux', 'react': 'réaction',
-    'lose': 'perd', 'severe': 'fort', 'stuck': 'coincé', 'request': 'demande', 'win': 'gagne', 'play': 'joue',
-    'fix': 'répare', 'thinking': 'réfléchit', 'start': 'début', 'wake': 'réveil', 'wakeup': 'réveil',
-    'surprised': 'surpris', 'surprise': 'surprise', 'sad': 'triste', 'fakeout': 'feinte', 'struggle': 'peine',
-    'detection': 'détection', 'success': 'réussite', 'muttering': 'marmonne', 'mutter': 'marmonne', 'snore': 'ronfle',
-    'turtle': 'tortue', 'roll': 'roule', 'shake': 'secoue', 'pickup': 'soulevé', 'fussy': 'grognon',
-    'giggle': 'gloussement', 'idea': 'idée', 'level': 'niveau', 'cat': 'chat', 'dog': 'chien', 'drive': 'roule',
-    'reaction': 'réaction', 'end': 'fin', 'bump': 'cogne', 'excited': 'excité', 'inhale': 'inspire',
-    'suspicious': 'méfiant', 'stop': 'arrêt', 'fast': 'rapide', 'turn': 'tourne', 'growl': 'grogne', 'heavy': 'lourd',
-    'face': 'visage', 'interested': 'intéressé', 'player': 'joueur', 'down': 'bas', 'grunt': 'grogne', 'hum': 'fredonne',
-    'tired': 'fatigué', 'squint': 'plisse les yeux', 'big': 'grand', 'look': 'regarde', 'bored': 'ennuyé',
-    'disappointed': 'déçu', 'frantic': 'affolé', 'pain': 'douleur', 'frustrated': 'frustré', 'hiccup': 'hoquet',
-    'roar': 'rugit', 'sneeze': 'éternue', 'confused': 'perplexe', 'laugh': 'rit', 'focused': 'concentré',
-    'awe': 'émerveillé', 'spin': 'tourbillon', 'jolt': 'sursaut', 'concern': 'inquiet', 'yes': 'oui', 'no': 'non',
-    'hello': 'bonjour', 'goodbye': 'au revoir', 'sleep': 'sommeil', 'asleep': 'endormi', 'fall': 'tombe',
-    'scared': 'peur', 'afraid': 'peur', 'eat': 'mange', 'hungry': 'faim', 'singing': 'chant', 'sing': 'chante',
-    'dance': 'danse', 'celebrate': 'fête', 'yawn': 'bâille', 'cry': 'pleure', 'love': 'amour', 'edge': 'bord',
-    'lift': 'bras', 'loud': 'fort', 'quiet': 'doux', 'charged': 'chargé', 'complete': 'terminé', 'got': 'a eu',
+    'short': N_('short'), 'long': N_('long'), 'medium': N_('medium'), 'fail': N_('fail'), 'happy': N_('happy'),
+    'angry': N_('angry'), 'getout': N_('get out'), 'getin': N_('get in'), 'loop': N_('loop'), 'idle': N_('idle'),
+    'curious': N_('curious'), 'react': N_('reaction'), 'lose': N_('loses'), 'severe': N_('severe'),
+    'stuck': N_('stuck'), 'request': N_('request'), 'win': N_('wins'), 'play': N_('plays'), 'fix': N_('fixes'),
+    'thinking': N_('thinking'), 'start': N_('start'), 'wake': N_('wake'), 'wakeup': N_('wake up'),
+    'surprised': N_('surprised'), 'surprise': N_('surprise'), 'sad': N_('sad'), 'fakeout': N_('fake-out'),
+    'struggle': N_('struggle'), 'detection': N_('detection'), 'success': N_('success'), 'muttering': N_('mutters'),
+    'mutter': N_('mutters'), 'snore': N_('snores'), 'turtle': N_('turtle'), 'roll': N_('rolls'),
+    'shake': N_('shakes'), 'pickup': N_('picked up'), 'fussy': N_('fussy'), 'giggle': N_('giggle'),
+    'idea': N_('idea'), 'level': N_('level'), 'cat': N_('cat'), 'dog': N_('dog'), 'drive': N_('drives'),
+    'reaction': N_('reaction'), 'end': N_('end'), 'bump': N_('bumps'), 'excited': N_('excited'),
+    'inhale': N_('inhales'), 'suspicious': N_('suspicious'), 'stop': N_('stop'), 'fast': N_('fast'),
+    'turn': N_('turns'), 'growl': N_('growls'), 'heavy': N_('heavy'), 'face': N_('face'),
+    'interested': N_('interested'), 'player': N_('player'), 'down': N_('down'), 'grunt': N_('grunts'),
+    'hum': N_('hums'), 'tired': N_('tired'), 'squint': N_('squints'), 'big': N_('big'), 'look': N_('looks'),
+    'bored': N_('bored'), 'disappointed': N_('disappointed'), 'frantic': N_('frantic'), 'pain': N_('pain'),
+    'frustrated': N_('frustrated'), 'hiccup': N_('hiccup'), 'roar': N_('roars'), 'sneeze': N_('sneezes'),
+    'confused': N_('confused'), 'laugh': N_('laughs'), 'focused': N_('focused'), 'awe': N_('awe'), 'spin': N_('spin'),
+    'jolt': N_('jolt'), 'concern': N_('concerned'), 'yes': N_('yes'), 'no': N_('no'), 'hello': N_('hello'),
+    'goodbye': N_('goodbye'), 'sleep': N_('sleep'), 'asleep': N_('asleep'), 'fall': N_('falls'),
+    'scared': N_('scared'), 'afraid': N_('afraid'), 'eat': N_('eats'), 'hungry': N_('hungry'),
+    'singing': N_('singing'), 'sing': N_('sings'), 'dance': N_('dances'), 'celebrate': N_('celebrates'),
+    'yawn': N_('yawns'), 'cry': N_('cries'), 'love': N_('love'), 'edge': N_('edge'), 'lift': N_('lift'),
+    'loud': N_('loud'), 'quiet': N_('quiet'), 'charged': N_('charged'), 'complete': N_('complete'), 'got': N_('got'),
 }
 
 
 def _translate(tokens):
-    return [WORDS.get(t.lower(), t) for t in tokens]
+    return [translate(WORDS[t.lower()]) if t.lower() in WORDS else t for t in tokens]
 
 
 def _humanize(tokens):
@@ -81,31 +87,37 @@ def _humanize(tokens):
         text.append(tokens[i])
         i += 1
     label = ' '.join(_translate(text))
-    return label + (f' (tête {angle}°)' if angle is not None else '')
+    return label + (' ' + _('(head {angle}°)', angle=angle) if angle is not None else '')
+
+
+def animation_group_names():
+    """The animation groups in display order, in the current language."""
+    return [translate(group) for group, _prefixes in ANIMATION_GROUPS]
 
 
 def animation_group(name):
     if name.startswith('rea:'):
-        return ANIMATION_GROUPS[0][0]
+        return translate(ANIMATION_GROUPS[0][0])
     prefix = name.split('_')[1] if name.startswith('anim_') and '_' in name[5:] else ''
     for group, prefixes in ANIMATION_GROUPS[1:]:
         if prefix in prefixes:
-            return group
-    return ANIMATION_GROUPS[-1][0]
+            return translate(group)
+    return translate(ANIMATION_GROUPS[-1][0])
 
 
 def animation_label(name):
     if not name.startswith('anim_'):
         return name
     tokens = name[5:].split('_')
-    head = PREFIX_LABELS.get(tokens[0], tokens[0].capitalize())
+    head = translate(PREFIX_LABELS[tokens[0]]) if tokens[0] in PREFIX_LABELS else tokens[0].capitalize()
     rest = _humanize(tokens[1:])
-    return f'{head} · {rest}' if rest else head
+    return _('{head} · {rest}', head=head, rest=rest) if rest else head
 
 
 def sound_group(name):
     match = re.match(r'robot_vo__([a-z]+)', name.lower())
-    return SOUND_GROUPS.get(match.group(1), 'Autres') if match else 'Autres'
+    group = SOUND_GROUPS.get(match.group(1)) if match else None
+    return translate(group) if group else _('Other')
 
 
 def sound_label(name):
@@ -113,7 +125,7 @@ def sound_label(name):
     if not match:
         return name
     tokens = [t for t in re.split(r'_+', match.group(1)) if t]
-    if tokens and SOUND_GROUPS.get(tokens[0].lower()):
+    if tokens and tokens[0].lower() in SOUND_GROUPS:
         tokens = tokens[1:]
     words = _translate(tokens)
     return (' '.join(words[:1]).capitalize() + (' ' + ' '.join(words[1:]) if len(words) > 1 else '')) or name

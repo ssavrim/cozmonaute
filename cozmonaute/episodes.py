@@ -39,6 +39,8 @@ Feeling is dormant for production spectacle/sequence-only humeur rows; numeric
 mood values must be recorded before a feeling can be derived.
 """
 
+from cozmonaute.i18n import _, N_
+from cozmonaute import i18n
 from collections import Counter
 from collections.abc import Mapping
 from datetime import date, datetime, timezone
@@ -69,16 +71,16 @@ CONFIDENCE_FREQUENCY_WEIGHT = .5
 PERSON_PREFIX = 'personne:'
 DEDUCTION = 'déduction'
 INTERPRETATION = 'interprétation'
-_GAMES = {'feu_vert': 'Feu vert', 'cache_cache': 'Cache-cache',
-          'reveille_moi': 'Réveille-moi', 'suite_couleurs': 'Suite de couleurs', 'memoire_cubes': 'Mémoire',
-          'inspect': 'inspection du cube', 'tap': 'tape le cube',
-          'pounce': 'coup de bras', 'push': 'pousser le cube',
-          'carry': 'porter le cube', 'roll': 'rouler le cube'}
-_LOSS_PHRASES = {'feu_vert': 'au Feu vert', 'cache_cache': 'au Cache-cache',
-                 'reveille_moi': 'à Réveille-moi', 'suite_couleurs': 'à la Suite de couleurs', 'memoire_cubes': 'à la Mémoire'}
-_MOODS = {'calme': ('agité', 'calme'), 'confiance': ('hésitant', 'confiant'),
-          'envie_de_jouer': ('peu enclin à jouer', 'joueur'),
-          'sociabilite': ('peu sociable', 'sociable')}
+_GAMES = {'feu_vert': N_('Green Light'), 'cache_cache': N_('Hide and Seek'),
+          'reveille_moi': N_('Wake Me Up'), 'suite_couleurs': N_('Color Sequence'), 'memoire_cubes': N_('Memory'),
+          'inspect': N_('cube inspection'), 'tap': N_('tap the cube'),
+          'pounce': N_('arm swing'), 'push': N_('push the cube'),
+          'carry': N_('carry the cube'), 'roll': N_('roll the cube')}
+_LOSS_PHRASES = {'feu_vert': N_('at Green Light'), 'cache_cache': N_('at Hide and Seek'),
+                 'reveille_moi': N_('at Wake Me Up'), 'suite_couleurs': N_('at Color Sequence'), 'memoire_cubes': N_('at Memory')}
+_MOODS = {'calme': (N_('restless'), N_('calm')), 'confiance': (N_('hesitant'), N_('confident')),
+          'envie_de_jouer': (N_('not inclined to play'), N_('playful')),
+          'sociabilite': (N_('not sociable'), N_('sociable'))}
 _KINDS = {'visage_vu', 'retrouvailles', 'personne_partie', 'jeu_fini', 'jeu_solo',
           'competence', 'apprentissage_debut', 'apprentissage', 'apprentissage_fin',
           'sommeil_debut', 'sommeil_fin', 'humeur', 'cube_retrouve', 'cube_perdu',
@@ -152,7 +154,7 @@ def _seconds(value):
     if isinstance(value, str):
         return _seconds(datetime.fromisoformat(value.replace('Z', '+00:00')))
     if type(value) not in (int, float) or not math.isfinite(value):
-        raise ValueError('Date invalide.')
+        raise ValueError(_('Invalid date.'))
     return float(value)
 
 
@@ -162,7 +164,7 @@ def _iso(value):
 
 def _duration(value):
     if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-        raise ValueError('Durée invalide.')
+        raise ValueError(_('Invalid duration.'))
     return value
 
 
@@ -231,7 +233,7 @@ def _feeling(events):
         return None
     key = max(sorted(latest), key=lambda k: abs(latest[k][0]))
     value, ident = latest[key]
-    return {'label': (_MOODS[key][value >= 0] if abs(value) >= PROVISIONAL_FEELING_THRESHOLD else 'neutre'),
+    return {'label': (i18n._(_MOODS[key][value >= 0]) if abs(value) >= PROVISIONAL_FEELING_THRESHOLD else _('neutral')),
             'mood': key, 'value': value, 'nature': DEDUCTION,
             'confidence': CONFIDENCE_FEELING, 'sources': [ident]}
 
@@ -239,10 +241,10 @@ def _feeling(events):
 def _evidence_scope(events, complete, total_count):
     rows = list(events)
     if type(complete) is not bool:
-        raise ValueError('Complétude invalide.')
+        raise ValueError(_('Invalid completeness.'))
     if total_count is not None:
         if type(total_count) is not int or total_count < len(rows):
-            raise ValueError('Nombre total invalide.')
+            raise ValueError(_('Invalid total count.'))
         complete = complete and total_count == len(rows)
     return rows, complete
 
@@ -357,7 +359,7 @@ def recall_person(events, person, *, now, recent_seconds=PROVISIONAL_RECENT_LOSS
     events, complete = _evidence_scope(events, complete, total_count)
     now, window = _seconds(now), _duration(recent_seconds)
     if not isinstance(person, str) or not person.strip():
-        raise ValueError('Personne invalide.')
+        raise ValueError(_('Invalid person.'))
     person = person if _person(person) else PERSON_PREFIX + person.strip()
     episodes = segment_episodes(events, now=now)
     games = [ep for ep in episodes if ep['kind'] == 'jeu' and ep['shared'] and person in ep['participants']]
@@ -405,7 +407,7 @@ def recall_person(events, person, *, now, recent_seconds=PROVISIONAL_RECENT_LOSS
 
 
 def _times(count):
-    return {1: 'une fois', 2: 'deux fois', 3: 'trois fois'}.get(count, '{} fois'.format(count))
+    return {1: _('once'), 2: _('twice'), 3: _('three times')}.get(count, _('{count} times', count=count))
 
 
 def daily_reflection(events, *, now, day=None, share_names=False, tz=timezone.utc,
@@ -421,7 +423,7 @@ def daily_reflection(events, *, now, day=None, share_names=False, tz=timezone.ut
     today = datetime.fromtimestamp(now, tz).date()
     day = today if day is None else date.fromisoformat(day) if isinstance(day, str) else day
     if type(day) is not date:
-        raise ValueError('Jour invalide.')
+        raise ValueError(_('Invalid day.'))
     episodes = segment_episodes(events, now=now)
     def on_day(moment):
         return datetime.fromtimestamp(_seconds(moment['at']), tz).date() == day
@@ -439,21 +441,21 @@ def daily_reflection(events, *, now, day=None, share_names=False, tz=timezone.ut
     for ep, moment in games:
         key = (tuple(ep['participants']) if ep['shared'] else (), ep['shared'])
         groups.setdefault(key, []).append((ep, moment))
-    people_seen = sorted({person for people, _ in groups for person in people})
+    people_seen = sorted({person for people, _unused in groups for person in people})
     for (people, shared), group in groups.items():
-        phrase = 'j’ai joué ' + ('' if complete else 'au moins ') + _times(len(group))
+        phrase = _('I played {times}', times=_times(len(group))) if complete else _('I played at least {times}', times=_times(len(group)))
         if people:
-            masked = 'une personne' if len(people_seen) == 1 else 'la personne {}'.format(people_seen.index(people[0]) + 1)
-            phrase += ' avec ' + (people[0][len(PERSON_PREFIX):] if share_names is True else masked)
+            masked = _('someone') if len(people_seen) == 1 else _('person {number}', number=people_seen.index(people[0]) + 1)
+            phrase = _('{play} with {person}', play=phrase, person=(people[0][len(PERSON_PREFIX):] if share_names is True else masked))
         elif shared:
-            phrase += ' à un jeu partagé'
+            phrase = _('{play} at a shared game', play=phrase)
         else:
-            phrase += ' en solo'
+            phrase = _('{play} on my own', play=phrase)
         clauses.append(phrase)
-        sources.extend(m['id'] for _, m in group)
-    losses = sorted({ep['game'] for ep, _ in games if ep['outcome'] == 'lost' and ep['game'] in _LOSS_PHRASES})
+        sources.extend(m['id'] for _unused, m in group)
+    losses = sorted({ep['game'] for ep, _unused in games if ep['outcome'] == 'lost' and ep['game'] in _LOSS_PHRASES})
     for game in losses:
-        clauses.append('j’ai perdu ' + _LOSS_PHRASES[game])
+        clauses.append(_('I lost {game}', game=i18n._(_LOSS_PHRASES[game])))
     # When games exist, they are enough for a short reflection. Other evidence
     # is summarized only when it actually supports the selected clause.
     if not games:
@@ -462,34 +464,34 @@ def daily_reflection(events, *, now, day=None, share_names=False, tz=timezone.ut
                 seen = [m for m in moments if m['kind'] in ('visage_vu', 'retrouvailles')]
                 if not seen:
                     continue
-                name = ep['participants'][0][len(PERSON_PREFIX):] if ep['participants'] and share_names is True else 'une personne'
-                clauses.append('j’ai vu ' + name)
+                name = ep['participants'][0][len(PERSON_PREFIX):] if ep['participants'] and share_names is True else _('someone')
+                clauses.append(_('I saw {person}', person=name))
                 sources.extend(m['id'] for m in seen)
             elif ep['kind'] == 'apprentissage':
                 core = [m for m in moments if m['kind'].startswith('apprentissage') or m['kind'] == 'competence']
                 if not core:
                     continue
-                clauses.append('une séance d’apprentissage a été enregistrée')
+                clauses.append(_('a learning session was recorded'))
                 sources.extend(m['id'] for m in core)
             elif ep['kind'] == 'sommeil':
-                for kind, wording in [('sommeil_debut', 'un début de sommeil'), ('sommeil_fin', 'une fin de sommeil')]:
+                for kind in ('sommeil_debut', 'sommeil_fin'):
                     explicit = [m for m in moments if m['kind'] == kind]
                     if explicit:
-                        clauses.append(wording + ' a été enregistré' + ('e' if kind == 'sommeil_fin' else ''))
+                        clauses.append(_('a sleep ending was recorded') if kind == 'sommeil_fin' else _('a sleep beginning was recorded'))
                         sources.extend(m['id'] for m in explicit)
-    prefix = 'Aujourd’hui, ' if day == today else 'Le ' + day.isoformat() + ', '
+    prefix = _('Today, ') if day == today else _('On {date}, ', date=day.isoformat())
     if not complete:
-        prefix = 'D’après mes souvenirs incomplets, '
+        prefix = _('From my incomplete memories, ')
     # Repeated sightings do not need repeated clauses, but keep all evidence.
     clauses = list(dict.fromkeys(clauses))
-    text = prefix + (' et '.join(clauses) if clauses else 'je n’ai pas assez de souvenirs pour résumer cette journée') + '.'
-    people = sorted({p for ep, _ in (games if games else other) for p in ep['participants']})
+    text = _('{prefix}{summary}.', prefix=prefix, summary=_(' and ').join(clauses) if clauses else _("I don't have enough memories to summarize this day"))
+    people = sorted({p for ep, _unused in (games if games else other) for p in ep['participants']})
     return {'_person_binding': _person_binding(people[0]) if len(people) == 1 else None,
             'day': day.isoformat(), 'text': text, 'nature': INTERPRETATION, 'source': 'cozmonaute',
             'confidence': (CONFIDENCE_DERIVED if complete else CONFIDENCE_INCOMPLETE_CAP) if clauses else 0.,
             'complete': complete, 'game_count': len(games),
             'person_count': len(people),
-            'loss_counts': dict(sorted(Counter(ep['game'] for ep, _ in games
+            'loss_counts': dict(sorted(Counter(ep['game'] for ep, _unused in games
                                               if ep['outcome'] == 'lost' and ep['game'] in _LOSS_PHRASES).items())),
             'sources': sorted(set(sources))}
 
@@ -512,22 +514,22 @@ def as_fact(view, *, subject=None):
     """
     nature = {DEDUCTION: 'deduction', INTERPRETATION: 'interpretation'}.get(view.get('nature'))
     if nature is None:
-        raise ValueError('Nature dérivée attendue.')
+        raise ValueError(_('Derived nature expected.'))
     people = view.get('participants', []) or ([view['person']] if view.get('person') else [])
     if len(people) > 1:
-        raise ValueError('Une vue persistée doit appartenir à un seul sujet.')
+        raise ValueError(_('A persisted view must belong to a single subject.'))
     if people:
         if subject is not None and subject != people[0]:
-            raise ValueError('Sujet différent des preuves personnelles.')
+            raise ValueError(_('View subject differs from personal evidence.'))
         subject = people[0]
     if not isinstance(subject, str) or not subject:
-        raise ValueError('Sujet de la vue persistée requis.')
+        raise ValueError(_('A subject is required for a persisted view.'))
     if 'day' in view and view.get('person_count', 0):
         if (view['person_count'] > 1 or not _person(subject)
                 or view.get('_person_binding') != _person_binding(subject)):
-            raise ValueError('Réflexion personnelle : un seul sujet personne correspondant requis.')
+            raise ValueError(_('Personal reflection requires a single matching person subject.'))
     elif not people and _person(subject):
-        raise ValueError('Une vue anonyme ne peut pas être attribuée à une personne.')
+        raise ValueError(_('An anonymous view cannot be attributed to a person.'))
     sources = list(dict.fromkeys(view['sources']))
     value = {'view_version': 1, 'nature': view['nature'], 'sources': sources,
              'complete': view.get('complete', True)}
@@ -551,10 +553,10 @@ def as_fact(view, *, subject=None):
         value['activity_count'] = favourite.get('count', 0)
         value['loss_count'] = len(view['recently_lost_games']['value'])
     else:
-        raise ValueError('Vue inconnue.')
+        raise ValueError(_('Unknown view.'))
     for payload in (value, sources):
         if len(json.dumps(payload, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()) > MAX_DATA_BYTES:
-            raise ValueError('Vue trop volumineuse ; découper les preuves.')
+            raise ValueError(_('View too large; split the evidence.'))
     return {'subject': subject, 'value': value, 'nature': nature, 'source': 'cozmonaute',
             'confidence': view['confidence'], 'evidence': sources.copy()}
 

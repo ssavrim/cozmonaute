@@ -1,3 +1,4 @@
+from cozmonaute import i18n
 import errno
 import hashlib
 import hmac
@@ -503,6 +504,9 @@ class MeetingTests(unittest.TestCase):
 
 
 class UDPTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language('en')
+
     def endpoints(self):
         # Only ports allocated to this worktree are used, including raw senders.
         for port in range(41020, 41038, 2):
@@ -518,14 +522,14 @@ class UDPTests(unittest.TestCase):
                 if not isinstance(exc, OSError):
                     raise
                 if exc.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
-                    self.skipTest('UDP loopback interdit dans cet environnement : ' + str(exc))
+                    self.skipTest('UDP loopback forbidden in this environment: ' + str(exc))
                 if exc.errno == errno.EADDRINUSE:
                     continue
                 raise
             self.addCleanup(a.stop)
             self.addCleanup(b.stop)
             return a, b
-        self.fail('Aucun couple de ports libre dans la plage 41020–41039')
+        self.fail('No free port pair in range 41020–41039')
 
     def wait_poll(self, transport):
         select.select([transport._socket], [], [], .5)
@@ -598,6 +602,7 @@ class UDPTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 'unreachable')
 
     def test_bind_failure_is_french_protocol_error_with_original_cause(self):
+        i18n.set_language('fr')
         transport = r.UDPTransport('127.0.0.1', 41020, ('127.0.0.1', 41021))
         for error in (errno.EADDRINUSE, errno.EADDRNOTAVAIL, errno.EPERM):
             with self.subTest(error=error), patch.object(socket, 'socket') as create_socket:
@@ -639,7 +644,7 @@ class UDPTests(unittest.TestCase):
         a, b = self.endpoints()
         self.assertEqual(b._socket.getpeername(), a.address)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as foreign:
-            foreign.bind(('127.0.0.1', 41039))
+            foreign.bind(('127.0.0.1', 41019))
             for _ in range(r.MESSAGES_PER_WINDOW + 5):
                 foreign.sendto(b'foreign', b.address)
             a.send(b'peer')

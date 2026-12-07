@@ -6,6 +6,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from cozmonaute import i18n
 from cozmonaute.settings import ConnectionSettings
 from cozmonaute.autoconnect import AutoConnector
 
@@ -58,7 +59,7 @@ class ConnectionSettingsTests(unittest.TestCase):
         with patch('cozmonaute.settings.shutil.which', return_value=None):
             with self.assertRaisesRegex(ValueError, 'NetworkManager'): self.settings.connect_wifi()
         with patch('cozmonaute.settings.shutil.which', return_value='/usr/bin/nmcli'):
-            with self.assertRaisesRegex(ValueError, 'mot de passe'): self.settings.connect_wifi()
+            with self.assertRaisesRegex(ValueError, 'its password'): self.settings.connect_wifi()
 
     def test_wifi_activation_hides_secret_uses_private_temporary_file_and_cleans_up(self):
         self.save()
@@ -99,7 +100,7 @@ class ConnectionSettingsTests(unittest.TestCase):
             self.settings.connect_wifi(); self.settings.worker.join(3)
         result = self.settings.snapshot()
         self.assertEqual(result['wifi']['state'], 'error')
-        self.assertIn('autorisations', result['wifi']['message'])
+        self.assertIn('permissions', result['wifi']['message'])
         self.assertNotIn('test-password', json.dumps(result))
 
     def test_save_and_duplicate_activation_are_blocked_while_connecting(self):
@@ -112,15 +113,15 @@ class ConnectionSettingsTests(unittest.TestCase):
                 patch('cozmonaute.settings.subprocess.run', side_effect=nmcli):
             self.settings.connect_wifi()
             self.assertTrue(started.wait(2))
-            with self.assertRaisesRegex(ValueError, 'déjà'): self.settings.connect_wifi()
-            with self.assertRaisesRegex(ValueError, 'Attends'): self.settings.save({'robot_ip': '172.31.1.3'})
+            with self.assertRaisesRegex(ValueError, 'already in progress'): self.settings.connect_wifi()
+            with self.assertRaisesRegex(ValueError, 'Wait for'): self.settings.save({'robot_ip': '172.31.1.3'})
             release.set(); self.settings.worker.join(3)
 
     def test_corrupt_configuration_falls_back_and_can_be_repaired(self):
         self.path.write_text('invalid json')
         settings = ConnectionSettings(self.path)
         self.assertEqual(settings.robot_ip, '172.31.1.1')
-        self.assertIn('illisibles', settings.snapshot()['error'])
+        self.assertIn('unreadable', settings.snapshot()['error'])
         settings.save({'robot_ip': '172.31.1.2'})
         self.assertIsNone(settings.snapshot()['error'])
 
@@ -158,5 +159,14 @@ class ConnectionSettingsTests(unittest.TestCase):
                 result = self.settings.wifi_networks()
                 self.assertEqual(result['networks'], [])
                 self.assertEqual(bool(result['error']), reply.returncode != 0)
+
+    def test_messages_are_translated_when_french_is_selected(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+        with patch('cozmonaute.settings.shutil.which', return_value=None):
+            self.assertIn('NetworkManager (nmcli) est absent', self.settings.wifi_networks()['error'])
+        with self.assertRaisesRegex(ValueError, 'mot de passe'):
+            self.settings.connect_wifi()
+
 
 if __name__ == '__main__': unittest.main()

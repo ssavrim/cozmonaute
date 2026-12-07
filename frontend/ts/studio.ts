@@ -14,7 +14,7 @@
   async function api<T>(path: string, data?: unknown): Promise<T> {
     const response = await fetch(path, data === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'La console n’a pas pu traiter la demande.');
+    if (!response.ok) throw new Error(result.error || t("The console could not process the request."));
     return result;
   }
   function busy() {return pending || !!status.llm?.running || !!status.program?.active || !!status.game?.active || !!status.navigation?.active;}
@@ -22,14 +22,14 @@
   function controls() {
     const analyzing = pending || !!status.llm?.running;
     button('studio-run').disabled = !engine?.available || busy() || saving || !$<HTMLTextAreaElement>('studio-request').value.trim();
-    button('studio-run').textContent = analyzing ? 'Préparation des étapes…' : 'Proposer les étapes';
+    i18nText(button('studio-run'), () => analyzing ? t("Preparing steps…") : t("Suggest steps"));
     $<HTMLTextAreaElement>('studio-request').disabled = busy();
     for (const example of document.querySelectorAll<HTMLButtonElement>('[data-studio-example]')) example.disabled = busy();
     $('studio-stop').hidden = !analyzing && !status.program?.active;
     button('llm-save').disabled = analyzing || saving;
     button('studio-launch').disabled = !proposal || !playable();
     button('studio-save').disabled = !proposal || storing || saved;
-    button('studio-save').textContent = saved ? 'Enregistrée dans mes créations' : 'Enregistrer dans mes créations';
+    i18nText(button('studio-save'), () => saved ? t("Saved to my creations") : t("Save to my creations"));
     button('studio-change').disabled = busy();
     button('studio-import').disabled = storing;
     for (const play of document.querySelectorAll<HTMLButtonElement>('[data-studio-play]')) play.disabled = !playable();
@@ -54,20 +54,20 @@
     };
   });
   function describe(step: ProgramStep): string {
-    const colors: Record<string,string> = {red:'rouge', green:'vert', blue:'bleu', white:'blanc', off:'éteint'};
+    const colors: Record<string,string> = {red:t("red"), green:t("green"), blue:t("blue"), white:t("white"), off:t("off")};
     const cube = step.cube ? `cube ${step.cube}` : 'cube';
     switch (step.op) {
-      case 'drive': return `${step.left === step.right ? step.left >= 0 ? 'Avancer' : 'Reculer' : step.left < step.right ? 'Tourner à gauche' : 'Tourner à droite'} · ${step.ms / 1000} s · roues ${step.left} / ${step.right} mm/s`;
-      case 'head': return `Orienter la tête à ${step.degrees}°`;
-      case 'lift': return `Placer le bras à ${step.mm} mm`;
-      case 'speech': return `Dire « ${step.text} »`;
-      case 'search_face': return `Chercher un visage · au plus ${step.ms / 1000} s`;
-      case 'wait_face': return `Attendre un visage · au plus ${step.ms / 1000} s`;
-      case 'wait_tap': return `Attendre un tapotement sur le ${cube} · au plus ${step.ms / 1000} s`;
-      case 'wait': return `Attendre ${step.ms / 1000} s`;
-      case 'backpack': return `Lumières du dos : ${colors[step.color]}`;
-      case 'cube': return `Lumières du ${cube} : ${colors[step.color]}`;
-      case 'face': case 'sound': return `Jouer ${step.op === 'face' ? 'l’expression' : 'le son'} « ${({'rea:bonjour':'Bonjour','rea:curieux':'Curieux','rea:reveil':'Réveil','rea:sommeil':'Sommeil'} as Record<string,string>)[step.name] || step.name} »`;
+      case 'drive': return t("{p0} · {p1} s · wheels {p2} / {p3} mm/s", {p0: step.left === step.right ? step.left >= 0 ? t("Move forward") : t("Move backward") : step.left < step.right ? t("Turn left") : t("Turn right"), p1: step.ms / 1000, p2: step.left, p3: step.right});
+      case 'head': return t("Turn head to {p0}°", {p0: step.degrees});
+      case 'lift': return t("Move arm to {p0} mm", {p0: step.mm});
+      case 'speech': return t("Say \"{p0}\"", {p0: step.text});
+      case 'search_face': return t("Search for a face · up to {p0} s", {p0: step.ms / 1000});
+      case 'wait_face': return t("Wait for a face · up to {p0} s", {p0: step.ms / 1000});
+      case 'wait_tap': return t("Wait for a tap on {cube} · up to {p1} s", {cube: cube, p1: step.ms / 1000});
+      case 'wait': return t("Wait {p0} s", {p0: step.ms / 1000});
+      case 'backpack': return t("Backpack lights: {p0}", {p0: colors[step.color]});
+      case 'cube': return t("{cube} lights: {p1}", {cube: cube, p1: colors[step.color]});
+      case 'face': case 'sound': return t("Play {p0} \"{p1}\"", {p0: step.op === 'face' ? t("the expression") : t("the sound"), p1: ({'rea:bonjour':t("Hello"),'rea:curieux':t("Curious"),'rea:reveil':t("Wake-up"),'rea:sommeil':t("Sleep")} as Record<string,string>)[step.name] || step.name});
       default: return step.op;
     }
   }
@@ -107,14 +107,14 @@
     $('studio-request-form').hidden = !result.available;
     $('studio-plan-empty').hidden = !result.available || !!proposal;
     $('llm-availability').hidden = result.available;
-    $('llm-availability').textContent = result.available ? '' : 'Aucun assistant n’est disponible sur cet ordinateur.';
+    i18nText($('llm-availability'), () => result.available ? '' : t("No assistant is available on this computer."));
     if (fill) {
       select('llm-provider').value = result.config.provider;
       select('llm-api-type').value = result.config.api_type;
       input('llm-base-url').value = result.config.base_url;
       input('llm-model').value = result.config.model;
       input('llm-api-key').value = '';
-      input('llm-api-key').placeholder = result.has_api_key ? 'Clé enregistrée · laisse vide pour la conserver' : 'Facultative pour un serveur local';
+      i18nAttribute(input('llm-api-key'), 'placeholder', () => result.has_api_key ? t("Saved key · leave empty to keep it") : t("Optional for a local server"));
       input('llm-clear-key').checked = false;
       apiFields();
     }
@@ -124,24 +124,24 @@
   select('llm-provider').onchange = apiFields;
   $<HTMLFormElement>('llm-config-form').onsubmit = async event => {
     event.preventDefault(); saving = true; controls();
-    $('llm-config-status').textContent = 'Enregistrement…';
+    i18nText($('llm-config-status'), () => t("Saving…"));
     const config: LlmConfig & {api_key?: string} = {provider:select('llm-provider').value, api_type:select('llm-api-type').value,
       base_url:input('llm-base-url').value, model:input('llm-model').value};
     if (input('llm-clear-key').checked) config.api_key = '';
     else if (input('llm-api-key').value) config.api_key = input('llm-api-key').value;
-    try { setEngine(await api<Engine>('/api/llm', config), true); $('llm-config-status').textContent = 'Réglages enregistrés.'; }
+    try { setEngine(await api<Engine>('/api/llm', config), true); i18nText($('llm-config-status'), () => t("Settings saved.")); }
     catch (error) { $('llm-config-status').textContent = (error as Error).message; }
     finally { saving = false; controls(); }
   };
   $<HTMLFormElement>('studio-request-form').onsubmit = async event => {
     event.preventDefault(); if (button('studio-run').disabled) return;
     const id = ++requestId; pending = true; invalidate();
-    $('studio-message').textContent = `L’assistant prépare les étapes pour ${robotName()}…`;
+    i18nText($('studio-message'), () => t("The assistant is preparing steps for {p0}…", {p0: robotName()}));
     try {
       const result = await api<{program:Program}>('/api/studio/plan', {text:$<HTMLTextAreaElement>('studio-request').value});
       if (id !== requestId) return;
       proposal = result.program; saved = false; showPlan(proposal);
-      $('studio-message').textContent = 'Proposition prête. Vérifie les étapes avant de lancer.';
+      i18nText($('studio-message'), () => t("Proposal ready. Check the steps before running."));
       status.llm = {running:false};
     } catch (error) {if (id === requestId) $('studio-message').textContent = (error as Error).message;}
     finally {if (id === requestId) {pending = false; controls();}}
@@ -152,7 +152,7 @@
     try {
       await api('/api/command/program_start', {program:proposal});
       if (id !== requestId) return;
-      status.program = {active:true}; $('studio-message').textContent = 'Séquence lancée.';
+      status.program = {active:true}; i18nText($('studio-message'), () => t("Sequence started."));
     } catch (error) {if (id === requestId) $('studio-message').textContent = (error as Error).message;}
     finally {if (id === requestId) {pending = false; controls();}}
   };
@@ -163,14 +163,14 @@
     try {
       const item = await api<Creation>('/api/studio/creations/save', {program});
       if (program === proposal) saved = true;
-      $('studio-message').textContent = `« ${item.name} » enregistrée dans mes créations.`;
+      i18nText($('studio-message'), () => t("\"{p0}\" saved to my creations.", {p0: item.name}));
       await refreshCreations();
     } catch (error) {$('studio-message').textContent = (error as Error).message;}
     finally {storing = false; controls();}
   };
   button('studio-stop').onclick = async () => {
     window.sequenceStudio?.cancelPending();
-    try {await api('/api/command/program_stop', {}); $('studio-message').textContent = 'Arrêt demandé. La demande en cours est annulée.';}
+    try {await api('/api/command/program_stop', {}); i18nText($('studio-message'), () => t("Stop requested. The current request is cancelled."));}
     catch (error) {$('studio-message').textContent = (error as Error).message;}
     controls();
   };
@@ -180,35 +180,35 @@
   }
   function renderCreations() {
     const list = $('studio-creations'); list.replaceChildren();
-    if (!creations.length) {const item = document.createElement('li'); item.className = 'note'; item.textContent = 'Pas encore de création. Enregistre une proposition ou importe un fichier .json.'; list.append(item);}
+    if (!creations.length) {const item = document.createElement('li'); item.className = 'note'; i18nText(item, () => t("No creations yet. Save a proposal or import a .json file.")); list.append(item);}
     for (const creation of creations) {
       const item = document.createElement('li'); item.className = 'studio-creation panel card bg-base-100';
-      const title = document.createElement('h3'); title.textContent = deleting === creation.id ? `Supprimer « ${creation.name} » ?` : creation.name;
+      const title = document.createElement('h3'); i18nText(title, () => deleting === creation.id ? t("Delete \"{p0}\"?", {p0: creation.name}) : creation.name);
       const meta = document.createElement('p'); meta.className = 'note';
-      meta.textContent = deleting === creation.id ? 'Cette action est définitive.' : `${creation.step_count} étape${creation.step_count > 1 ? 's' : ''} · ${new Date(creation.created_at).toLocaleDateString('fr-FR')}`;
+      i18nText(meta, () => deleting === creation.id ? t("This action is permanent.") : t('{steps} · {date}', {steps:creation.step_count === 1 ? t('1 step') : t('{count} steps', {count:creation.step_count}), date:new Date(creation.created_at).toLocaleDateString(uiLanguage)}));
       const actions = document.createElement('div'); actions.className = 'feature-actions';
       let focusTarget: HTMLButtonElement | null = null;
       if (deleting === creation.id) {
-        const confirm = action('Supprimer', async () => {
+        const confirm = action(t("Delete creation"), async () => {
           if (storing) return; storing = true; controls();
-          try {await api('/api/studio/creations/delete', {id:creation.id}); deleting = null; await refreshCreations(); $('studio-creations-message').textContent = 'Création supprimée.'; $('studio-import').focus();}
+          try {await api('/api/studio/creations/delete', {id:creation.id}); deleting = null; await refreshCreations(); i18nText($('studio-creations-message'), () => t("Creation deleted.")); $('studio-import').focus();}
           catch (error) {$('studio-creations-message').textContent = (error as Error).message;}
           finally {storing = false; controls();}
         });
-        const cancel = action('Annuler', () => {deleting = null; renderCreations();});
+        const cancel = action(t("Cancel"), () => {deleting = null; renderCreations();});
         actions.append(confirm, cancel); focusTarget = cancel;
       } else {
-        const play = action('Jouer', async () => {
+        const play = action(t("Play"), async () => {
           if (!playable()) return;
           const id = ++requestId; pending = true; controls();
-          try {await api('/api/studio/creations/play', {id:creation.id}); if (id === requestId) {status.program = {active:true}; $('studio-creations-message').textContent = 'Séquence lancée.';}}
+          try {await api('/api/studio/creations/play', {id:creation.id}); if (id === requestId) {status.program = {active:true}; i18nText($('studio-creations-message'), () => t("Sequence started."));}}
           catch (error) {if (id === requestId) $('studio-creations-message').textContent = (error as Error).message;}
           finally {if (id === requestId) {pending = false; controls();}}
         }, true);
         play.dataset.studioPlay = creation.id; play.disabled = !playable();
-        const download = document.createElement('a'); download.className = 'btn'; download.textContent = 'Exporter';
+        const download = document.createElement('a'); download.className = 'btn'; i18nText(download, () => t("Export"));
         download.href = '/api/studio/creations/' + encodeURIComponent(creation.id) + '.json'; download.download = 'creation-' + creation.id + '.json';
-        actions.append(play, download, action('Supprimer', () => {deleting = creation.id; renderCreations();}));
+        actions.append(play, download, action(t("Delete creation"), () => {deleting = creation.id; renderCreations();}));
       }
       item.append(title, meta, actions); list.append(item);
       focusTarget?.focus();
@@ -223,19 +223,19 @@
     const file = input('studio-import-file').files?.[0]; if (!file || storing) return;
     storing = true; controls();
     try {
-      if (!file.name.toLowerCase().endsWith('.json')) throw new Error('Choisis un fichier .json.');
-      if (file.size > 65536) throw new Error('Fichier trop volumineux (64 Kio au plus).');
+      if (!file.name.toLowerCase().endsWith('.json')) throw new Error(t("Choose a .json file."));
+      if (file.size > 65536) throw new Error(t("File too large (64 KiB maximum)."));
       const item = await api<Creation>('/api/studio/creations/import', {json:await file.text()});
-      await refreshCreations(); $('studio-creations-message').textContent = `« ${item.name} » importée. Rien n’a été lancé.`;
+      await refreshCreations(); i18nText($('studio-creations-message'), () => t("\"{p0}\" imported. Nothing was started.", {p0: item.name}));
     } catch (error) {$('studio-creations-message').textContent = (error as Error).message;}
     finally {input('studio-import-file').value = ''; storing = false; controls();}
   };
   window.sequenceStudio = {
-    cancelPending() {requestId++; pending = false; status.llm = {running:false}; invalidate(); $('studio-message').textContent = 'Demande annulée.';},
+    cancelPending() {requestId++; pending = false; status.llm = {running:false}; invalidate(); i18nText($('studio-message'), () => t("Request cancelled."));},
     renderStatus(next) {
       status = next;
       const run = next.program || {};
-      $('studio-run-status').textContent = run.active ? `${run.reason || 'Séquence en cours.'}${run.step ? ` · Étape ${run.step} sur ${run.total_steps}` : ''}` : run.reason || '';
+      i18nText($('studio-run-status'), () => run.active ? `${run.reason || t("Sequence in progress.")}${run.step ? t(" · Step {p0} of {p1}", {p0: run.step, p1: run.total_steps}) : ''}` : run.reason || '');
       [...$('studio-plan-steps').children].forEach((item, index) => {
         item.classList.toggle('studio-step-done', index < (run.results?.length || 0));
         if (run.active && index === (run.step || 1) - 1) item.setAttribute('aria-current','step'); else item.removeAttribute('aria-current');
@@ -245,7 +245,8 @@
     offline() {status = {phase:'disconnected'}; controls();}
   };
   api<Engine>('/api/llm').then(result => setEngine(result, true)).catch(() => {
-    $('llm-availability').textContent = 'Aucun assistant n’est disponible sur cet ordinateur.'; controls();
+    i18nText($('llm-availability'), () => t("No assistant is available on this computer.")); controls();
   });
+  onLanguageChange(() => { if (proposal) showPlan(proposal); renderCreations(); controls(); void refreshCreations(); });
   void refreshCreations();
 })();

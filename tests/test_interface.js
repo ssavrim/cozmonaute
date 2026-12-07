@@ -1,4 +1,11 @@
-const assert = require('node:assert/strict');
+const strictAssert = require('node:assert/strict');
+// Typography is tested separately by the catalog test.
+const normalize = value => typeof value === 'string' ? value.replaceAll('\u00a0', ' ') : Array.isArray(value) ? value.map(normalize) : value;
+const assert = Object.assign(function (...args) { return strictAssert(...args); }, strictAssert, {
+  equal(actual, expected, message) { strictAssert.equal(normalize(actual), normalize(expected), message); },
+  deepEqual(actual, expected, message) { strictAssert.deepEqual(normalize(actual), normalize(expected), message); },
+  match(actual, expected, message) { strictAssert.match(normalize(actual), expected, message); }
+});
 const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync('cozmonaute/static/index.html', 'utf8');
@@ -11,7 +18,7 @@ assert.match(html, /id="settings-panel-voice"[\s\S]*id="volume"/);
 assert.doesNotMatch(html, /data-advanced|data-mode|id="mode-toggle"|Mode atelier|Atelier|settings-panel-workshop|data-settings-tab="workshop"/);
 assert.doesNotMatch(html, /id="(?:cube-bench|bench-[a-z-]+|learning-[a-z-]+|stacking-[a-z-]+|motor-[a-z-]+|world-[a-z0-9-]+|teach-letter|hands-spelling|hands-letters|hands-clear|hands-install|hands-technical-status|hands-performance|gaze-latency|objects)"/);
 assert.doesNotMatch(html, /src="\/bench\.js"|value="letter"/);
-assert.match(html, /data-settings-tab="meeting">Rencontre</);
+assert.match(html, /data-settings-tab="meeting"[^>]*>Meeting</);
 assert.ok(!fs.existsSync('cozmonaute/static/bench.js'), 'bench.js is gone');
 const calls = [], elements = new Map(), listeners = {};
 let statusExtra = {};
@@ -30,11 +37,11 @@ const views = ['companion', 'explore', 'jeux', 'studio'].map(view => ({
 }));
 const panels = [...views.map((view, index) => ({dataset:{viewPanel:view.dataset.view}, hidden:index !== 0})), ...['journal', 'teach'].map(view => ({dataset:{viewPanel:view}, hidden:true}))];
 function element(id) {
-  if (!elements.has(id)) elements.set(id, {id, focus(){this.focused = true}, children:[], style:{setProperty(name, value){this[name] = value}}, setAttribute(name, value){this[name] = value}, value: '', dataset: {}, classList: {remove(){}, toggle(){}}, replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}, setPointerCapture(){}, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
+  if (!elements.has(id)) elements.set(id, {id, focus(){this.focused = true}, children:[], style:{setProperty(name, value){this[name] = value}}, getAttribute(name){return this[name] ?? null}, setAttribute(name, value){this[name] = value}, value: '', dataset: {}, classList: {remove(){}, toggle(){}}, replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}, setPointerCapture(){}, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
   return elements.get(id);
 }
 const context = {console, clearTimeout(){}, setTimeout(){return 1}, setInterval(){return 1}, clearInterval(){}, URL, confirm(){return false},
- document: {getElementById: element,
+ document: {documentElement:{}, getElementById: element,
    querySelector(selector){
      if (selector === '[data-drive="forward"]') {
        const drive = element('drive-forward');
@@ -44,10 +51,12 @@ const context = {console, clearTimeout(){}, setTimeout(){return 1}, setInterval(
      }
      return this.querySelectorAll(selector)[0] || null;
    },
-   querySelectorAll(selector){return selector === '[data-game]' ? gameChoices : selector === '.activity-nav [data-view]' ? views : selector === '[data-view]' ? [...views,element('workspace')] : selector === '[data-view-panel]' ? panels : []}, addEventListener(){}, createElement(){return {children:[], replaceChildren(...items){this.children=items}, dataset:{}, style:{setProperty(){}}, classList:{toggle(){}, add(){}}, setAttribute(name, value){this[name]=value}, append(...items){this.children.push(...items)}}}},
+   querySelectorAll(selector){return selector === '[data-game]' ? gameChoices : selector === '.activity-nav [data-view]' ? views : selector === '[data-view]' ? [...views,element('workspace')] : selector === '[data-view-panel]' ? panels : []}, addEventListener(){}, createElement(){return {getAttribute(name){return this[name] ?? null},children:[], replaceChildren(...items){this.children=items}, dataset:{}, style:{setProperty(){}}, classList:{toggle(){}, add(){}}, setAttribute(name, value){this[name]=value}, append(...items){this.children.push(...items)}}}},
  window: {SpeechRecognition: LocalSpeech, addEventListener(name, fn){listeners[name] = fn}},
  fetch: async (url, opts) => {
    calls.push([url, opts]);
+   if (url === '/api/locale/fr') return {ok:true,json:async()=>frenchCatalog};
+   if (url === '/api/locale/en') return {ok:true,json:async()=>({})};
    if (url === '/api/command/called_by_name' && callError) return {ok:false,json:async()=>({error:'Robot non connecté.'})};
    if (url === '/api/command/game_play' && JSON.parse(opts.body).name !== 'feu_vert') {
      const name = JSON.parse(opts.body).name;
@@ -58,17 +67,31 @@ const context = {console, clearTimeout(){}, setTimeout(){return 1}, setInterval(
    return {ok:true,json:async()=>url === '/api/status' ? {phase:'connected', lifecycle:'awake', game, ...statusExtra, vision:{enabled:true,faces:1,autonomy:true}} : {voices:[],animations:[]}};
  }};
 const baseCreateElement = context.document.createElement;
+const frenchCatalog = JSON.parse(fs.readFileSync('cozmonaute/locales/fr/ui.json', 'utf8'));
 vm.createContext(context);
+vm.runInContext(fs.readFileSync('cozmonaute/static/i18n.js', 'utf8'), context);
 vm.runInContext(fs.readFileSync('cozmonaute/static/app.js', 'utf8'), context);
 setImmediate(async () => {
+  assert.equal(vm.runInContext('uiLanguage', context), 'en');
+  assert.equal(element('status').textContent, 'Connected');
+  assert.equal(vm.runInContext("t('Uncatalogued {name}', {name:'Pixel'})", context), 'Uncatalogued Pixel');
+  statusExtra = {language:'fr'};
+  await vm.runInContext('poll()', context);
+  assert.equal(vm.runInContext('uiLanguage', context), 'fr');
+  statusExtra = {language:'en'};
+  await vm.runInContext('poll()', context);
+  assert.equal(vm.runInContext('uiLanguage', context), 'en');
+  statusExtra = {};
+  // The main behavioral regression exercises English, the default language.
+
   statusExtra = {voix:{vocalisations:true, stade:'prenoms', vocabulaire:2,
     mots:[{texte:'bonjour',depuis:'2026-11-22T10:00:00Z'},{texte:'Léa',depuis:null}],
     derniere_parole:{type:'word',texte:'bonjour',emotion:'joie'}}};
   await vm.runInContext('poll()', context);
-  assert.match(element('voice-stage').textContent, /Prénoms connus.*2 mots/);
+  assert.match(element('voice-stage').textContent, /Known first names.*2 words/);
   assert.match(element('voice-words').children[0].textContent, /bonjour.*2026/);
-  assert.match(element('voice-words').children[1].textContent, /Léa.*non renseignée/);
-  assert.match(element('voice-last').textContent, /« bonjour »/);
+  assert.match(element('voice-words').children[1].textContent, /Léa.*date unknown/);
+  assert.match(element('voice-last').textContent, /"bonjour"/);
   element('voice-vocalizations').checked = false;
   const vocalSave = element('voice-vocalizations').onchange();
   assert.equal(element('voice-vocalizations').disabled, true);
@@ -77,7 +100,7 @@ setImmediate(async () => {
   assert.deepEqual(JSON.parse(vocalCall[1].body), {vocalisations:false});
   statusExtra.voix.derniere_parole = {type:'babil',texte:'',emotion:'curiosité'};
   await vm.runInContext('poll()', context);
-  assert.match(element('voice-last').textContent, /sans mots/);
+  assert.match(element('voice-last').textContent, /without words/);
   statusExtra = {};
   await vm.runInContext('poll()', context);
   assert.equal(element('voice-vocalizations').disabled, true);
@@ -85,23 +108,23 @@ setImmediate(async () => {
   statusExtra = {apprentissage:{competences:[{nom:'corps_head',depuis:1700000000},{nom:'corps_lift',depuis:null}]},
     regard:{follower:'driving',target_kind:'cube'}};
   await vm.runInContext('poll()', context);
-  assert.deepEqual(element('journal-skills').children.map(item => item.textContent), ['Bouger sa tête', 'Bouger son bras']);
-  assert.match(element('gaze-status').textContent, /un cube.*il suit en roulant/);
+  assert.deepEqual(element('journal-skills').children.map(item => item.textContent), ['Move his head', 'Move his arm']);
+  assert.match(element('gaze-status').textContent, /a cube.*he follows by driving/);
   statusExtra = {phase:'disconnected', apprentissage:{competences:[{nom:'corps_head',depuis:1700000000}]}};
   await vm.runInContext('poll()', context);
-  assert.match(element('journal-skills').children[0].textContent, /découvre encore/);
+  assert.match(element('journal-skills').children[0].textContent, /still discovering/);
   statusExtra = {apprentissage:{}};
   await vm.runInContext('poll()', context);
-  assert.match(element('journal-skills').children[0].textContent, /découvre encore/);
+  assert.match(element('journal-skills').children[0].textContent, /still discovering/);
 
   // Personal hand learning never sends enrollment before explicit consent.
   vm.runInContext("renderHands({phase:'connected',mains:{dernier_signe:'BONJOUR'}})", context);
-  assert.equal(element('hands-seen').textContent, 'Dernier signe reconnu : BONJOUR.');
+  assert.equal(element('hands-seen').textContent, 'Last sign recognized: BONJOUR.');
   assert.equal(element('hands-seen').hidden, false);
   const handsCalls = () => calls.filter(([url]) => url.startsWith('/api/hands/'));
   statusExtra = {mains:{disponible:false, raison:'Modèles absents.'}};
   await vm.runInContext('poll()', context);
-  assert.match(element('hands-models').textContent, /gestes ne sont pas encore disponibles/);
+  assert.match(element('hands-models').textContent, /Gestures are not available on this computer yet/);
   assert.doesNotMatch(element('hands-models').textContent, /Atelier/);
   assert.equal(element('hands-seen').hidden, true);
   assert.equal(element('hands-start').disabled, true);
@@ -112,7 +135,7 @@ setImmediate(async () => {
     couleurs:[{nom:'rouge',personne:'personne:Léa',confiance:.72}, {nom:'rouge',personne:'personne:Alice',confiance:.4}]};
   statusExtra = {mains:hands};
   await vm.runInContext('poll()', context);
-  assert.match(element('hands-models').textContent, /Prêt à apprendre/);
+  assert.match(element('hands-models').textContent, /Ready to learn/);
   assert.equal(element('hands-question').textContent, 'Tu as signé JOUER ?');
   await element('hands-yes').onclick(); await element('hands-no').onclick();
   assert.deepEqual(handsCalls().slice(-2).map(([, opts])=>JSON.parse(opts.body)), [{yes:true},{yes:false}]);
@@ -121,7 +144,7 @@ setImmediate(async () => {
   let beforeHands = handsCalls().length;
   await element('hands-start').onclick();
   assert.equal(handsCalls().length, beforeHands);
-  assert.match(element('hands-feedback').textContent, /consentement/);
+  assert.match(element('hands-feedback').textContent, /consent/);
   element('hands-consent').checked = true;
   hands.apprentissage = {type:'sign',nom:'JOUER',demonstrations:0,autoverifie:false};
   await element('hands-start').onclick();
@@ -168,13 +191,13 @@ setImmediate(async () => {
     assert.ok(!element('hands-colours').children[index].children[0].textContent.includes('statistiques'));
     assert.ok(!element('hands-colours').children[index].children[0].textContent.includes(' %'));
   }
-  assert.equal(element('hands-vocabulary').children[1].children[0].textContent, 'A · Léa · juste le reconnaître');
+  assert.equal(element('hands-vocabulary').children[1].children[0].textContent, 'A · Léa · just recognize it');
   await element('hands-vocabulary').children[1].children[1].onclick();
   assert.equal(handsCalls().at(-1)[0], '/api/hands/sign_delete');
   assert.deepEqual(JSON.parse(handsCalls().at(-1)[1].body), {person:'personne:Léa',label:'A'});
   element('hands-vocabulary').children[1].children[2].onclick();
   assert.equal(element('hands-kind').value, 'sign');
-  assert.match(fs.readFileSync('cozmonaute/static/index.html', 'utf8'), /id="hands-colour-save"[^>]*>Montre-lui l’objet<\/button>/);
+  assert.match(fs.readFileSync('cozmonaute/static/index.html', 'utf8'), /id="hands-colour-save"[^>]*>Show him the object<\/button>/);
   statusExtra = {phase:'disconnected'};
   await vm.runInContext('poll()', context);
   assert.equal(element('hands-start').disabled, true);
@@ -182,8 +205,8 @@ setImmediate(async () => {
   statusExtra = {};
   await vm.runInContext('poll()', context);
   assert.equal(speech.starts, 0, 'no microphone before explicit activation');
-  assert.match(element('listen-privacy').textContent, /sur cet appareil/);
-  assert.match(fs.readFileSync('cozmonaute/static/index.html', 'utf8'), /Selon ton navigateur, la transcription peut être envoyée à un service externe/);
+  assert.match(element('listen-privacy').textContent, /on this device/);
+  assert.match(fs.readFileSync('cozmonaute/static/index.html', 'utf8'), /Depending on your browser, transcription may be sent to an external service/);
   assert.equal(speech.processLocally, true, 'transcription must stay on the device');
   const heard = text => speech.onresult({results:[[{transcript:text}]]});
   const callCount = () => calls.filter(([url]) => url === '/api/command/called_by_name').length;
@@ -192,18 +215,24 @@ setImmediate(async () => {
   statusExtra = {companion:{enabled:true}, life:{name:'Étoile'}, regard:{follower:'eyes',target_kind:'motion', point:[.2,.3]}};
   await vm.runInContext('poll()', context);
   assert.match(element('listen-help').textContent, /Étoile/);
-  assert.match(element('gaze-status').textContent, /Il regarde : un mouvement/);
-  assert.match(element('gaze-status').textContent, /les yeux suivent/);
-  for (const [follower, label] of [['head', 'la tête suit'], ['body', 'le corps se tourne'], [null, 'un visage']]) {
+  assert.match(element('gaze-status').textContent, /He's looking at: movement/);
+  assert.match(element('gaze-status').textContent, /his eyes follow/);
+  for (const [follower, label] of [['head', 'his head follows'], ['body', 'his body turns'], [null, 'a face']]) {
     vm.runInContext(`renderGaze({regard:{target_kind:'face',follower:${JSON.stringify(follower)}}})`, context);
     assert.ok(element('gaze-status').textContent.includes(label));
     assert.doesNotMatch(element('gaze-status').textContent, /non renseigné|cible des yeux/);
   }
   element('listen').onclick();
   assert.equal(speech.starts, 1);
-  for (const text of ['ETOILE !', 'Viens.', 'On joue ?']) await heard(text);
+  for (const text of ['ETOILE !', 'Come.', "Let's play?"]) await heard(text);
   assert.equal(callCount(), 3, 'custom name, accents, case and short invitations');
-  assert.match(element('listen-status').textContent, /appel transmis à Étoile/);
+  assert.match(element('listen-status').textContent, /call sent to Étoile/);
+  speech.onend();
+  await vm.runInContext("setUILanguage('fr')", context);
+  assert.match(element('listen-status').textContent, /^Entendu.*appel transmis à Étoile/);
+  await vm.runInContext("setUILanguage('en')", context);
+  assert.match(element('listen-status').textContent, /^Heard:.*call sent to Étoile/);
+  element('listen').onclick();
   await heard('Bonjour étoile');
   assert.equal(calls.filter(([url]) => url === '/api/command/speech').length, 1, 'explicit greeting wins over name call');
   assert.equal(calls.find(([url]) => url === '/api/command/called_by_name')[1].body, '{}', 'no transcript sent');
@@ -214,21 +243,27 @@ setImmediate(async () => {
   assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, 1);
   callError = true;
   await heard('Étoile');
-  assert.match(element('listen-status').textContent, /commande non transmise/);
+  assert.match(element('listen-status').textContent, /command not sent/);
+  speech.onend();
+  await vm.runInContext("setUILanguage('fr')", context);
+  assert.match(element('listen-status').textContent, /^Entendu.*commande non transmise/);
+  await vm.runInContext("setUILanguage('en')", context);
+  assert.match(element('listen-status').textContent, /^Heard:.*command not sent/);
+  element('listen').onclick();
   callError = false;
   const beforeStop = callCount();
   element('listen').onclick();
   assert.equal(speech.stops, 1);
-  assert.equal(element('listen').textContent, 'Activer le micro');
+  assert.equal(element('listen').textContent, 'Enable microphone');
   await heard('Étoile');
   assert.equal(callCount(), beforeStop, 'late result after stopping is ignored');
   statusExtra = {companion:{enabled:false}, regard:{target_kind:'cube'}};
   await vm.runInContext('poll()', context);
-  assert.match(element('gaze-status').textContent, /un cube/);
+  assert.match(element('gaze-status').textContent, /a cube/);
   element('listen').onclick();
   await heard('Cozmo');
   assert.equal(callCount(), beforeStop);
-  assert.match(element('listen-status').textContent, /attends la fin de sa pause/);
+  assert.match(element('listen-status').textContent, /wait until his pause ends/);
   await heard('Cozmo, active le compagnon');
   assert.equal(calls.filter(([url]) => url === '/api/command/companion').length, 0);
   await heard('Cozmo bonjour');
@@ -245,10 +280,10 @@ setImmediate(async () => {
   element('listen').onclick();
   game.active = false;
   speech.onerror({error:'language-not-supported'});
-  assert.match(element('listen-status').textContent, /installe le français/);
-  assert.equal(element('listen').textContent, 'Activer le micro');
+  assert.match(element('listen-status').textContent, /install English/);
+  assert.equal(element('listen').textContent, 'Enable microphone');
   speech.onend();
-  assert.match(element('listen-status').textContent, /installe le français/, 'end must preserve the error');
+  assert.match(element('listen-status').textContent, /install English/, 'end must preserve the error');
   statusExtra.life = {name:'Луна'};
   statusExtra.companion.enabled = true;
   await vm.runInContext('poll()', context);
@@ -268,13 +303,14 @@ setImmediate(async () => {
       window:{SpeechRecognition:constructor, addEventListener(){}},
       document:{...context.document, getElementById:localElement, querySelectorAll(){return []}}
     });
-    const privacyNote = 'Selon ton navigateur, la transcription peut être envoyée à un service externe.';
+    const privacyNote = 'Depending on your browser, transcription may be sent to an external service.';
     localElement('listen-privacy').textContent = privacyNote;
+    vm.runInContext(fs.readFileSync('cozmonaute/static/i18n.js', 'utf8'), unsupportedContext);
     vm.runInContext(fs.readFileSync('cozmonaute/static/app.js', 'utf8'), unsupportedContext);
     await vm.runInContext('poll()', unsupportedContext);
     assert.equal(localElement('listen').disabled, !constructor);
     assert.equal(localElement('listen-privacy').textContent, privacyNote);
-    if (!constructor) assert.match(localElement('listen-status').textContent, /indisponible/);
+    if (!constructor) assert.match(localElement('listen-status').textContent, /unavailable/);
     else {
       assert.equal(vm.runInContext('localRecognition', unsupportedContext), false);
       localElement('listen').onclick();
@@ -290,27 +326,27 @@ setImmediate(async () => {
   }
   statusExtra = {};
   await vm.runInContext('poll()', context);
-  assert.match(element('gaze-status').textContent, /aucune cible/);
+  assert.match(element('gaze-status').textContent, /no target/);
   calls.length = 0;
   assert.equal(element('workspace').dataset.online, 'true', 'connecté : les commandes remplacent les explications');
-  assert.equal(element('hero-title').textContent, 'Il prend ses marques.');
+  assert.equal(element('hero-title').textContent, "He's finding his feet.");
   assert.equal(element('hero-action').textContent, '');
   assert.equal(element('hero-action').hidden, true);
   assert.equal(element('hero-eyes').dataset.state, 'happy');
   statusExtra = {companion:{enabled:false, stopped:true}};
   await vm.runInContext('poll()', context);
-  assert.equal(element('hero-action').textContent, 'Reprendre');
+  assert.equal(element('hero-action').textContent, 'Resume');
   assert.equal(element('companion-state').hidden, true);
-  assert.equal(element('welcome-message').textContent, 'Il reste immobile jusqu’à ta reprise.');
+  assert.equal(element('welcome-message').textContent, 'He stays still until you resume.');
   await element('hero-action').onclick();
   assert.equal(calls.filter(([url]) => url === '/api/command/resume').length, 1);
   statusExtra = {companion:{enabled:true, stopped:false}};
   await vm.runInContext('poll()', context);
-  assert.equal(element('companion-state').textContent, 'Compagnon actif');
+  assert.equal(element('companion-state').textContent, 'Companion active');
   statusExtra = {companion:{enabled:false, stopped:false, pause_reason:'caméra désactivée'}};
   await vm.runInContext('poll()', context);
-  assert.equal(element('companion-state').textContent, 'Compagnon en pause : caméra désactivée');
-  assert.notEqual(element('hero-action').textContent, 'Reprendre');
+  assert.equal(element('companion-state').textContent, 'Companion paused: caméra désactivée');
+  assert.notEqual(element('hero-action').textContent, 'Resume');
   assert.equal(calls.filter(([url]) => url === '/api/command/companion').length, 0);
   statusExtra = {};
   await vm.runInContext('poll()', context);
@@ -318,7 +354,7 @@ setImmediate(async () => {
   context.fetch = async (url, opts) => url === '/api/camera' ? {ok:false} : cameraFetch(url, opts);
   vm.runInContext('camera = true; renderCamera()', context);
   await vm.runInContext('loadImage()', context);
-  assert.match(element('camera')['aria-label'], /Désactiver la caméra/);
+  assert.match(element('camera')['aria-label'], /Disable camera/);
   assert.ok(element('camera')['aria-label'].includes(element('camera-status').textContent));
   await element('camera').onclick();
   assert.equal(JSON.parse(calls.filter(([url]) => url === '/api/command/camera').at(-1)[1].body).enabled, false);
@@ -327,7 +363,7 @@ setImmediate(async () => {
   context.fetch = async (url, opts) => url === '/api/camera'
     ? {ok:true, blob:async()=>new Blob(['frame'])} : cameraFetch(url, opts);
   await vm.runInContext('loadImage()', context);
-  assert.match(element('camera')['aria-label'], /Désactiver la caméra/);
+  assert.match(element('camera')['aria-label'], /Disable camera/);
   assert.ok(element('camera')['aria-label'].includes(element('camera-status').textContent));
   await element('camera').onclick();
   assert.equal(JSON.parse(calls.filter(([url]) => url === '/api/command/camera').at(-1)[1].body).enabled, false);
@@ -373,9 +409,9 @@ setImmediate(async () => {
   assert.deepEqual(JSON.parse(gameRequest[1].body), {name:'feu_vert'});
   assert.equal(element('game-level').disabled, true);
   assert.equal(element('game-start').disabled, false, 'arrêter reste disponible');
-  assert.equal(element('game-start').textContent, 'Arrêter la partie');
+  assert.equal(element('game-start').textContent, 'Stop game');
   assert.equal(vm.runInContext('active', context), null);
-  assert.equal(element('hero-action').textContent, 'Voir la partie');
+  assert.equal(element('hero-action').textContent, 'View game');
   views[2].click();
   assert.equal(element('hero-action').hidden, true, 'already in games: no redundant navigation');
   views[0].click();
@@ -384,14 +420,14 @@ setImmediate(async () => {
   assert.equal(element('hero-action').hidden, true);
   assert.deepEqual(panels.map(panel => panel.hidden), [true, true, false, true, true, true]);
   await element('game-start').onclick();
-  assert.equal(element('game-start').textContent, 'Rejouer');
+  assert.equal(element('game-start').textContent, 'Play again');
   statusExtra = {telemetry:{status:0, battery_voltage:4, x_mm:0, y_mm:0, left_mmps:0, right_mmps:0}, vie:{jeux_debloques:[]}, cubes:[]};
   await vm.runInContext('poll()', context);
   await chooseGame('memoire_cubes');
   assert.equal(element('game-start').disabled, false, 'les cubes sont préparés automatiquement');
-  assert.equal(element('game-title').textContent, 'Mémoire');
+  assert.equal(element('game-title').textContent, 'Memory');
   assert.equal(element('game-status').textContent, 'À toi !');
-  assert.match(element('game-score').textContent, /Manche 1 sur 3/);
+  assert.match(element('game-score').textContent, /Round 1 of 3/);
   await element('game-start').onclick();
   for (const name of ['feu_vert']) {
     await chooseGame(name);
@@ -401,24 +437,24 @@ setImmediate(async () => {
   }
   game = {name:'feu_vert', active:false, state:'idle', preparation:{name:'feu_vert', state:'connecting', message:'Secoue le cube 2 pour le réveiller.'}};
   await vm.runInContext('poll()', context);
-  assert.equal(element('game-start').textContent, 'Arrêter la partie');
+  assert.equal(element('game-start').textContent, 'Stop game');
   assert.equal(element('game-start').disabled, false);
   assert.equal(element('game-status').textContent, 'Secoue le cube 2 pour le réveiller.');
   assert.ok(gameChoices.every(button => button.disabled));
   await element('game-start').onclick();
   assert.equal(element('game-screen').hidden, true, 'Stop revient à la liste');
-  assert.notEqual(element('hero-title').textContent, 'Préparation interrompue');
+  assert.notEqual(element('hero-title').textContent, 'Preparation interrupted');
   game = {state:'cancelled', active:false, preparation:{name:'memoire_cubes', state:'cancelled', message:'Arrêt demandé.'}};
   await vm.runInContext('poll()', context);
   assert.equal(element('game-screen').hidden, true);
-  assert.notEqual(element('hero-title').textContent, 'Préparation interrompue');
+  assert.notEqual(element('hero-title').textContent, 'Preparation interrupted');
   game = {name:'memoire_cubes', state:'idle', active:false, preparation:{name:'memoire_cubes', state:'failed', message:'Le cube 3 dort. Secoue-le, puis touche Réessayer.'}};
   vm.runInContext("gameChoice = 'feu_vert'; dismissedGame = null", context);
   await vm.runInContext('poll()', context);
-  assert.equal(element('game-title').textContent, 'Mémoire', 'l’échec suit le jeu après rechargement');
+  assert.equal(element('game-title').textContent, 'Memory', 'l’échec suit le jeu après rechargement');
   assert.match(element('game-status').textContent, /cube 3/);
   assert.match(element('welcome-message').textContent, /cube 3/);
-  assert.equal(element('game-start').textContent, 'Réessayer');
+  assert.equal(element('game-start').textContent, 'Try again');
   assert.equal(element('game-check-cubes').hidden, false);
   game = {name:'feu_vert', state:'finished', active:false, score:2, total_rounds:6, best_ms:410,
     results:[{round:1,outcome:'hit',elapsed_ms:410},{round:2,outcome:'early'},{round:3,outcome:'miss'}]};
@@ -428,16 +464,16 @@ setImmediate(async () => {
   assert.equal(element('game-score').textContent, '2 / 6');
   assert.equal(element('game-results').children.length, 3);
   assert.equal(element('game-results').children[0].className, 'success');
-  assert.match(element('game-record').textContent, /0,41 s.*Record 6 \/ 6/);
+  assert.match(element('game-record').textContent, /0.41 s.*Best score 6 \/ 6/);
   statusExtra.progress = {level:0,levels:[{}]};
   await vm.runInContext('poll()', context);
-  assert.equal(element('game-record').textContent, 'Meilleur temps 0,41 s');
+  assert.equal(element('game-record').textContent, 'Best time 0.41 s');
   await element('game-start').onclick();
   assert.equal(JSON.parse(calls.filter(([url]) => url === '/api/command/game_play').at(-1)[1].body).name, 'feu_vert');
   await element('game-start').onclick();
   game = {name:'memoire_cubes', state:'finished', active:false, score:2, total_rounds:3};
   await vm.runInContext('poll()', context);
-  assert.match(element('game-record').textContent, /2 suites retrouvées/);
+  assert.match(element('game-record').textContent, /2 sequences remembered/);
   await element('game-change').onclick();
   await vm.runInContext('poll()', context);
   assert.equal(element('game-screen').hidden, true, 'changer de jeu garde la liste ouverte au prochain état');
@@ -449,7 +485,7 @@ setImmediate(async () => {
   statusExtra.telemetry.battery_voltage = 3.2;
   await vm.runInContext('poll()', context);
   assert.ok(gameChoices.every(button => button.disabled));
-  assert.match(element('game-list-note').textContent, /Recharge/);
+  assert.match(element('game-list-note').textContent, /Charge/);
   statusExtra.telemetry.battery_voltage = 4;
   statusExtra.cubes = [{object_id:7, factory_id:11, type:'Block_LIGHTCUBE1', color:'blue'},
                        {object_id:8, factory_id:12, type:'Block_LIGHTCUBE2', color:'green'}];
@@ -494,15 +530,15 @@ setImmediate(async () => {
   assert.equal(element('sense-age').textContent, '4 jours');
   assert.equal(element('sense-stage').textContent, 'Enfant');
   assert.match(element('sense-stage-next').textContent, /26 jours d’âge et 8 parties/);
-  assert.equal(element('sense-day').textContent, 'Soirée calme · en vacances');
+  assert.equal(element('sense-day').textContent, 'Soirée calme · on holiday');
   assert.equal(element('mood-repos').dataset.level, 'ok');
-  assert.match(element('mood-repos')['aria-label'], /Repos : reposé$/);
+  assert.match(element('mood-repos')['aria-label'], /Rest: rested$/);
   assert.equal(element('need-repos-icon').href, '#mood-sun');
   assert.equal(element('mood-jeu').dataset.level, 'mid');
-  assert.match(element('mood-jeu').title, /Jeu : envie de jouer.*Ouvrir les jeux/);
+  assert.match(element('mood-jeu').title, /Play: wants to play.*Open games/);
   vm.runInContext(`renderSenses({phase:'connected', besoins:{entretien:{valeur:.2,cause:'temps'}}})`, context);
   assert.equal(element('life-maintenance').dataset.level, 'low');
-  assert.match(element('life-maintenance')['aria-label'], /Soins : très sale.*déclarer nettoyé/);
+  assert.match(element('life-maintenance')['aria-label'], /Care: very dirty.*Mark him as cleaned/);
   const maintenanceCount = () => calls.filter(([url]) => url === '/api/memory/maintenance').length;
   const beforeCleaning = maintenanceCount();
   const cleaning = element('life-maintenance').onclick();
@@ -510,37 +546,37 @@ setImmediate(async () => {
   await element('life-maintenance').onclick();
   await cleaning;
   assert.equal(maintenanceCount(), beforeCleaning + 1);
-  assert.equal(element('life-care-status').textContent, 'Nettoyé');
+  assert.equal(element('life-care-status').textContent, 'Cleaned');
   vm.runInContext(`renderSenses({phase:'connected', besoins:{entretien:{valeur:.9,cause:'nettoyage'}}})`, context);
   await element('life-maintenance').onclick();
   assert.equal(maintenanceCount(), beforeCleaning + 1, 'already clean: no repeated declaration');
-  assert.equal(element('life-care-status').textContent, 'Tout propre');
+  assert.equal(element('life-care-status').textContent, 'All clean');
   vm.runInContext("companionFeedback = ''", context);
   vm.runInContext(`renderSenses({phase:'disconnected'})`, context);
   assert.equal(element('sense-age').textContent, '—');
   assert.equal(element('sense-stage-next').textContent, '');
-  assert.match(element('mood-repos')['aria-label'], /état inconnu/);
+  assert.match(element('mood-repos')['aria-label'], /unknown state/);
   assert.equal(element('life-maintenance').disabled, true);
   vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', companion:{enabled:true},
     telemetry:{status:0,battery_voltage:3.5}, charger_search:{state:'failed',active:false}})`, context);
-  assert.equal(element('welcome-message').textContent, 'Je n’ai pas trouvé mon chargeur. Pose-moi dessus.');
+  assert.equal(element('welcome-message').textContent, "I couldn't find my charger. Put me on it.");
   // Sa vie : la naissance, son nom, l'invitation à faire connaissance.
   vm.runInContext(`renderHero({phase:'connected', lifecycle:'waking', lifecycle_variant:'birth', life:{name:null, newborn:true}})`, context);
-  assert.equal(element('hero-title').textContent, 'Cozmo vient au monde…');
+  assert.equal(element('hero-title').textContent, 'Cozmo is being born…');
   assert.equal(element('hero-action').disabled, true, 'rien à lancer pendant la naissance ; Arrêt reste disponible');
   vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', telemetry:{status:0, battery_voltage:4, x_mm:0, y_mm:0, left_mmps:0, right_mmps:0}, companion:{enabled:false},
     life:{name:null, newborn:true}})`, context);
-  assert.equal(element('welcome-message').textContent, 'Il va vivre sa naissance.');
+  assert.equal(element('welcome-message').textContent, "He's about to experience his birth.");
   const born = {name:null, born_at:'2026-11-27T10:00:00.000Z', newborn:false, first_face:true, known_faces:0, invite:true, reunion_days:null};
   vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', telemetry:{status:0, battery_voltage:4, x_mm:0, y_mm:0, left_mmps:0, right_mmps:0}, companion:{enabled:true}, life:${JSON.stringify(born)}})`, context);
-  assert.equal(element('hero-action').textContent, 'Lui donner un nom', 'après la naissance, l’accueil invite à le nommer');
+  assert.equal(element('hero-action').textContent, 'Give him a name', 'après la naissance, l’accueil invite à le nommer');
   vm.runInContext(`renderHero({phase:'connected', lifecycle:'awake', telemetry:{status:0, battery_voltage:4, x_mm:0, y_mm:0, left_mmps:0, right_mmps:0}, companion:{enabled:true}, life:${JSON.stringify({...born, name:'Pixel'})}})`, context);
-  assert.equal(element('hero-title').textContent, 'Pixel est avec toi', 'son nom remplace « Cozmo »');
-  assert.equal(element('hero-action').textContent, 'Faire connaissance');
+  assert.equal(element('hero-title').textContent, 'Pixel is with you', 'son nom remplace « Cozmo »');
+  assert.equal(element('hero-action').textContent, 'Get acquainted');
   vm.runInContext(`renderLife({phase:'connected', life:${JSON.stringify({...born, name:'Pixel'})}})`, context);
   assert.equal(element('life-invite').hidden, false);
   assert.equal(element('life-invite-name').hidden, true, 'déjà nommé : seule la rencontre reste proposée');
-  assert.equal(element('sense-birth').textContent, 'Le 27 novembre 2026');
+  assert.equal(element('sense-birth').textContent, 'On November 27, 2026');
   element('life-name').value = '  Nougat ';
   await element('life-name-save').onclick();
   const naming = calls.find(([url]) => url === '/api/memory/name');
@@ -568,17 +604,17 @@ setImmediate(async () => {
   assert.equal(element('battery-badge').dataset.level, 'ok', 'voltage uses the same server threshold as games and the greeting');
   assert.equal(element('hero-context').hidden, true, 'ordinary posture and battery stay quiet');
   assert.equal(element('hero-action').hidden, true);
-  assert.equal(vm.runInContext('moodSentence(lastStatus)', context), 'Confiant et joueur, un peu agité.');
+  assert.equal(vm.runInContext('moodSentence(lastStatus)', context), 'Confident and playful, a little restless.');
   assert.equal(element('events').children.length, 2, 'identical recent messages appear once');
   assert.equal(element('events').children[0].textContent, 'Neo est prêt');
   statusExtra.telemetry.battery_voltage = 3.4;
   await vm.runInContext('poll()', context);
   assert.equal(element('battery-badge').dataset.level, 'low');
-  assert.equal(element('hero-context').textContent, 'Batterie basse');
-  assert.match(element('game-status').textContent, /Recharge Neo/);
+  assert.equal(element('hero-context').textContent, 'Low battery');
+  assert.match(element('game-status').textContent, /Charge Neo/);
   statusExtra.telemetry.status = 0x8;
   await vm.runInContext('poll()', context);
-  assert.match(element('hero-context').textContent, /Dans tes bras/);
+  assert.match(element('hero-context').textContent, /In your arms/);
   // Settings and the journal share memory data, including stages and birthdays.
 
   const memory = {state:'open', robot:'1234', souvenirs:[], personnes:[], partage_noms:false, partage_possible:true,
@@ -604,14 +640,14 @@ setImmediate(async () => {
   context.document.createElement = () => ({append(...children){this.children = children;}});
   vm.runInContext(fs.readFileSync('cozmonaute/static/memory.js', 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(element('memory-episodes').children[0].children[0].textContent, /Feu vert.*personne|Feu vert.*1/);
-  assert.match(element('memory-episodes').children[0].children[0].textContent, /Pixel a perdu.*Impression : calme/);
-  assert.match(element('memory-episodes').children[0].children[1].textContent, /Souvenirs incomplets/);
+  assert.match(element('memory-episodes').children[0].children[0].textContent, /Green Light.*person|Green Light.*1/);
+  assert.match(element('memory-episodes').children[0].children[0].textContent, /Pixel lost.*Impression: calm/);
+  assert.match(element('memory-episodes').children[0].children[1].textContent, /Incomplete memories/);
   assert.doesNotMatch(element('memory-episodes').children[0].children[1].textContent, /Déduction/);
-  assert.match(element('memory-episodes').children[0].children[0].textContent, /Cache-cache.*Suite de couleurs/);
+  assert.match(element('memory-episodes').children[0].children[0].textContent, /Hide and Seek.*Color Sequence/);
   assert.equal(element('memory-reflections').children.length, 1);
   assert.match(element('memory-reflections').children[0].children[0].textContent, /Cache-cache.*Suite de couleurs/);
-  assert.match(element('memory-reflections').children[0].children[1].textContent, /Interprétation$/);
+  assert.match(element('memory-reflections').children[0].children[1].textContent, /Interpretation$/);
   assert.equal(element('memory-holidays').checked, false);
   assert.equal(element('memory-holidays').disabled, false);
   assert.equal(element('memory-milestones').items.length, 2);
@@ -699,7 +735,7 @@ setImmediate(async () => {
   context.window.connectionSettings.renderStatus({phase:'disconnected'});
   assert.equal(element('meeting-enable').disabled, true, 'unknown status disables actions');
   // The editor can prepare, preview, save and reload offline; robot playback stays gated.
-  context.document.createElement = () => ({children:[], style:{}, setAttribute(name,value){this[name]=value}, append(...items){this.children.push(...items)}});
+  context.document.createElement = () => ({getAttribute(name){return this[name] ?? null},children:[], style:{}, setAttribute(name,value){this[name]=value}, append(...items){this.children.push(...items)}});
   element('studio-request-form').closest = () => ({hidden:false});
   const editorCalls = [], stored = [], revoked = [];
   context.Blob = Blob; context.Uint8Array = Uint8Array; context.atob = atob;
@@ -731,7 +767,7 @@ setImmediate(async () => {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element('editor-tracks').children.length, 5);
   assert.equal(element('editor-play').disabled, true);
-  assert.match(element('editor-creations').children[0].textContent, /première animation/);
+  assert.match(element('editor-creations').children[0].textContent, /first animation/);
   const trackLine = index => element('editor-tracks').children[index].children[1];
   trackLine(0).children[0].onclick();
   assert.equal(element('editor-update').disabled, false);
@@ -743,7 +779,7 @@ setImmediate(async () => {
   assert.equal(prevented, true);
   assert.equal(trackLine(0).children[0].textContent, '510 ms');
   element('editor-at').value = '1000'; element('editor-update').onclick();
-  assert.match(element('editor-feedback').textContent, /autre point/);
+  assert.match(element('editor-feedback').textContent, /Another point/);
   trackLine(0).children[0].onkeydown({key:'Delete',preventDefault(){}});
   assert.equal(trackLine(0).children.length, 1);
   element('editor-track').value = 'sound'; element('editor-track').onchange();
@@ -761,7 +797,7 @@ setImmediate(async () => {
   await element('editor-save').onclick();
   assert.equal(stored.length, 1);
   assert.equal(stored[0].tracks.sound[0].voice.emotion, 'joie');
-  assert.equal(element('editor-creations').children[0].children[1].textContent, 'Ouvrir');
+  assert.equal(element('editor-creations').children[0].children[1].textContent, 'Open');
   await element('editor-creations').children[0].children[1].onclick();
   assert.equal(element('editor-name').value, 'mon_salut');
   assert.equal(revoked.length, 2);
@@ -789,8 +825,8 @@ setImmediate(async () => {
   const requestPanel = {hidden:false};
   element('studio-request-form').closest = () => requestPanel;
   element('studio-request-form').setAttribute = () => {};
-  context.document.createElement = () => ({children:[],dataset:{},focus(){},classList:{toggle(){},add(){},remove(){}},
-    setAttribute(){},removeAttribute(){},append(...items){this.children.push(...items)}});
+  context.document.createElement = () => ({getAttribute(name){return this[name] ?? null},children:[],dataset:{},focus(){},classList:{toggle(){},add(){},remove(){}},
+    setAttribute(name,value){this[name]=value},removeAttribute(){},append(...items){this.children.push(...items)}});
   element('studio-request-layout').classList = {add(){},remove(){}};
   element('studio-import-file').click = () => {};
   context.fetch = async (url, options) => {
@@ -823,8 +859,14 @@ setImmediate(async () => {
   assert.equal(element('studio-creations').children[0].children[0].textContent, studioSaved[0].name, 'hostile titles are text');
   const creationActions = () => element('studio-creations').children[0].children[2].children;
   assert.match(creationActions()[1].href, /a{32}\.json$/);
+  assert.equal(creationActions()[2].textContent, 'Delete creation');
+  vm.runInContext('uiLanguage = "fr"; uiCatalog = ' + JSON.stringify(frenchCatalog) + '; applyTranslations(); Array.from(i18nRenderers).at(-1)();', context);
+  assert.equal(creationActions()[2].textContent, 'Supprimer');
+  assert.equal(vm.runInContext("t('Delete')", context), 'Effacer', 'Memory keeps its own wording');
+  vm.runInContext('uiLanguage = "en"; uiCatalog = {}; applyTranslations(); Array.from(i18nRenderers).at(-1)();', context);
+  assert.equal(creationActions()[2].textContent, 'Delete creation');
   creationActions()[2].onclick();
-  assert.match(element('studio-creations').children[0].children[0].textContent, /Supprimer/);
+  assert.match(element('studio-creations').children[0].children[0].textContent, /Delete/);
   assert.equal(studioCalls.some(([url]) => url.endsWith('/creations/delete')), false, 'delete needs inline confirmation');
   creationActions()[1].onclick();
   await creationActions()[0].onclick();
@@ -858,7 +900,7 @@ setImmediate(async () => {
   vm.runInContext(fs.readFileSync('cozmonaute/static/studio.js','utf8'),context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element('studio-request-form').hidden,true);
-  assert.equal(element('llm-availability').textContent, 'Aucun assistant n’est disponible sur cet ordinateur.');
+  assert.equal(element('llm-availability').textContent, 'No assistant is available on this computer.');
   element('studio-tab-expressions').onclick();
   assert.equal(element('studio-panel-expressions').hidden, false, 'expressions remain reachable without an engine');
   element('studio-tab-creations').onclick();
@@ -898,7 +940,7 @@ setImmediate(async () => {
   assert.deepEqual(mediaCalls.at(-1), ['/api/command/voice',{id:'rea:bonjour'}]);
   context.document.querySelectorAll = previousQueryAll;
   context.window.consolePost = previousPost;
-  console.log('Studio : proposition, sauvegarde, import borné, titres échappés, export, confirmation de suppression, lecture, absence d’assistant et bibliothèque vérifiés.');
+  console.log('Studio: suggestions, saving, bounded imports, escaped titles, export, deletion confirmation, playback, missing assistant and library verified.');
   // Camera review, moon action and effects use the same DOM shared with Explorer.
   const effectFetch = context.fetch;
   context.document.createElement = baseCreateElement;
@@ -919,7 +961,7 @@ setImmediate(async () => {
   assert.equal(element('camera-eyes').dataset.state, 'happy');
   assert.match(html, /id="hero-eyes"/);
   assert.match(html, /id="camera-eyes"/);
-  assert.match(html, /id="camera-empty"[^>]+aria-label="Toucher pour voir par ses yeux/);
+  assert.match(html, /id="camera-empty"[^>]+aria-label="Touch to see through his eyes/);
   snapshot.error = 'Une erreur identique.';
   await vm.runInContext('poll()', context);
   await element('hero-action').onclick();
@@ -928,7 +970,7 @@ setImmediate(async () => {
   await vm.runInContext('poll()', context);
   snapshot.error = 'Une erreur identique.';
   await vm.runInContext('poll()', context);
-  assert.equal(element('hero-action').textContent, 'Fermer');
+  assert.equal(element('hero-action').textContent, 'Close');
   assert.equal(element('error').hidden, false, 'a cleared then recurring error reappears');
   snapshot.error = null;
   await vm.runInContext('poll()', context);
@@ -950,11 +992,11 @@ setImmediate(async () => {
   await vm.runInContext('poll()', context);
   assert.equal(element('mood-repos').hidden, false);
   assert.equal(element('mood-repos-info').hidden, true);
-  assert.match(element('mood-repos')['aria-label'], /fatigué.*Rentrer se reposer/);
+  assert.match(element('mood-repos')['aria-label'], /tired.*Return home to rest/);
   const moonCalls = () => calls.filter(([url]) => url === '/api/command/return_to_charger');
   const beforeMoon = moonCalls().length;
   const returning = element('mood-repos').onclick();
-  assert.equal(element('camera-status').textContent, 'Il rentre se reposer');
+  assert.equal(element('camera-status').textContent, "He's going home to rest");
   await element('mood-repos').onclick();
   await returning;
   assert.equal(moonCalls().length, beforeMoon + 1);
@@ -971,13 +1013,13 @@ setImmediate(async () => {
   snapshot.companion.stopped = true;
   await vm.runInContext('poll()', context);
   await element('mood-repos').onclick();
-  assert.match(element('camera-status').textContent, /Reprendre/);
+  assert.match(element('camera-status').textContent, /Resume/);
   assert.equal(moonCalls().length, beforeMoon + 1, 'moon never resumes a Stop');
   snapshot.phase = 'lost';
   snapshot.companion.stopped = false;
   await vm.runInContext('poll()', context);
   await element('mood-repos').onclick();
-  assert.match(element('camera-status').textContent, /hors ligne/);
+  assert.match(element('camera-status').textContent, /offline/);
   assert.equal(moonCalls().length, beforeMoon + 1);
   snapshot.phase = 'connected';
   const normalEffectFetch = context.fetch;
@@ -1068,7 +1110,7 @@ setImmediate(async () => {
   await element('life-maintenance').onclick();
   assert.equal(feed.dataset.care, 'ok');
   assert.equal(feed.dataset.wipe, 'true');
-  assert.equal(element('life-care-status').textContent, 'Nettoyé');
+  assert.equal(element('life-care-status').textContent, 'Cleaned');
   vm.runInContext('cameraWipeUntil = 0; renderCameraFeed(true)', context);
   assert.equal(feed.dataset.wipe, 'false');
   snapshot.vie = {phase:'soiree'};
@@ -1082,7 +1124,7 @@ setImmediate(async () => {
     snapshot.camera_effects = {shaken:false,reward:{kind,id:1,remaining_s:4}};
     await vm.runInContext('poll().then(() => renderCameraFeed(true))', context);
     assert.equal(feed.dataset.reward, kind);
-    assert.equal(element('camera-status').textContent, kind === 'win' ? 'Gagné !' : 'Il est content');
+    assert.equal(element('camera-status').textContent, kind === 'win' ? 'Won!' : "He's happy");
     vm.runInContext('cameraStatusAt = Date.now() - 5000; renderCameraFeed(true)', context);
     assert.equal(feed.dataset.reward, '', 'reward expires without waiting for another server poll');
   }
@@ -1105,11 +1147,11 @@ setImmediate(async () => {
   snapshot.camera_effects.shaken = true;
   await vm.runInContext('poll()', context);
   assert.equal(feed.dataset.effect, 'shaken');
-  assert.equal(element('camera-status').textContent, 'Étourdi');
+  assert.equal(element('camera-status').textContent, 'Dizzy');
   snapshot.companion.orientation = 'on_back';
   await vm.runInContext('poll()', context);
   assert.equal(feed.dataset.effect, 'back');
-  assert.equal(element('camera-status').textContent, 'Sur le dos');
+  assert.equal(element('camera-status').textContent, 'On his back');
   // Stop also rejects a frame whose request began before the button was pressed.
   const inFlightFetch = context.fetch;
   let releaseFrame, releaseStop;
@@ -1163,7 +1205,111 @@ setImmediate(async () => {
   assert.match(css, /\.camera-effects \{ display: none; pointer-events: none;/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.companion-layout \.camera-effects \*[\s\S]*animation: none !important/);
   context.fetch = effectFetch;
-  console.log('Caméra : revue, lune, refus, nettoyage, douze effets, fraîcheur, priorité et Explorer vérifiés sans navigateur.');
-  console.log('Interface voix et éditeur : vocabulaire daté, silence, points, courbes, clavier, son, aperçu, sauvegarde, chargement et Arrêt vérifiés.');
-  console.log('Interface : sans Atelier, compétences du journal, suivi en roulant, mains, signes, consentement, couleurs apprises, épisodes, interprétations, effacement, appairage volontaire, navigation, arrêt, couleurs par cube, deux jeux, Studio sur demande, vie, besoins, soins, vacances et journal vérifiés.');
+  console.log('Camera: review, moon, refusal, cleaning, twelve effects, freshness, priority and Explore verified without a browser.');
+  console.log('Voice interface and editor: dated vocabulary, silence, points, curves, keyboard, sound, preview, saving, loading and Stop verified.');
+  console.log('Interface: Workshop removal, journal skills, following while driving, hands, signs, consent, learned colours, episodes, interpretations, clearing, voluntary pairing, navigation, Stop, per-cube colours, two games, Studio requests, life, needs, care, holidays and journal verified.');
 });
+
+// Exercise the real language controller independently of robot and layout fixtures.
+(async function testLanguageController() {
+  const catalog = JSON.parse(fs.readFileSync('cozmonaute/locales/fr/ui.json', 'utf8'));
+  const makeElement = (textContent = '', dataset = {}, attributes = {}) => ({
+    textContent, dataset, attributes, value:'', disabled:false, isConnected:true,
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    hasAttribute(name) { return Object.hasOwn(this.attributes, name); },
+    replaceChildren(...children) { this.children = children; }
+  });
+  const text = makeElement('Settings', {i18n:'Settings'});
+  const robotCopy = makeElement('Connect Cozmo', {i18n:'Connect Cozmo'}, {'data-i18n-robot':''});
+  const field = makeElement('', {i18nAttr:'placeholder'}, {placeholder:'Say hello, then look for a face…'});
+  field.value = 'Unfinished request';
+  const icon = makeElement('', {i18nAttr:'title,aria-label'}, {title:'Settings', 'aria-label':'Settings'});
+  const select = makeElement(), status = makeElement(), serverMessage = makeElement();
+  const requests = [];
+  let savedLanguage = 'en', failCatalog = false;
+  const languageContext = vm.createContext({console, robotName:()=>'Pixel',
+    document: {documentElement:{}, addEventListener(){},
+      getElementById(id) { return id === 'interface-language' ? select : status; },
+      createElement() { return makeElement(); },
+      querySelectorAll(selector) {
+        return selector === '[data-i18n]' ? [text, robotCopy]
+          : selector === '[data-i18n-attr]' ? [field, icon]
+          : selector === '[data-i18n-robot]' ? [robotCopy]
+          : selector === '#interface-language' ? [select] : [];
+      }},
+    fetch: async (url, options) => {
+      requests.push([url, options]);
+      if (url === '/api/language') {
+        if (options?.method === 'POST') savedLanguage = JSON.parse(options.body).language;
+        return {ok:true, json:async()=>({language:savedLanguage, supported:[{code:'en',name:'English'},{code:'fr',name:'Français'}]})};
+      }
+      return {ok:!failCatalog, json:async()=>url.endsWith('/fr') ? catalog : {}};
+    }});
+  languageContext.serverMessage = serverMessage;
+  vm.runInContext(fs.readFileSync('cozmonaute/static/i18n.js', 'utf8'), languageContext);
+  await vm.runInContext('initializeLanguage()', languageContext);
+  assert.equal(text.textContent, 'Settings');
+  assert.equal(languageContext.document.documentElement.lang, 'en');
+  assert.equal(field.getAttribute('placeholder'), 'Say hello, then look for a face…');
+  assert.equal(text.dataset.i18nOriginal, 'Settings');
+  assert.equal(field.getAttribute('data-i18n-original-placeholder'), 'Say hello, then look for a face…');
+  assert.deepEqual(select.children.map(option => option.value), ['en', 'fr']);
+  select.value = 'fr';
+  await select.onchange();
+  assert.equal(savedLanguage, 'fr');
+  assert.equal(text.textContent, 'Réglages');
+  assert.equal(robotCopy.textContent, 'Connecter Pixel');
+  assert.equal(icon.getAttribute('aria-label'), 'Réglages');
+  assert.equal(icon.getAttribute('title'), 'Réglages');
+  assert.equal(field.getAttribute('placeholder'), 'Dis bonjour, puis cherche un visage…');
+  assert.equal(field.value, 'Unfinished request');
+  assert.equal(languageContext.document.documentElement.lang, 'fr');
+  assert.equal(vm.runInContext("t('Missing {name}', {name:'<b>Pixel</b>'})", languageContext), 'Missing <b>Pixel</b>');
+  // Incoming server text is never reverse-translated by the controller.
+  vm.runInContext("i18nText(serverMessage, () => t('Settings'))", languageContext);
+  serverMessage.textContent = 'Server-owned message: Réglages';
+  select.value = 'en';
+  await select.onchange();
+  assert.equal(text.textContent, 'Settings');
+  assert.equal(icon.getAttribute('aria-label'), 'Settings');
+  assert.equal(field.getAttribute('placeholder'), 'Say hello, then look for a face…');
+  assert.equal(serverMessage.textContent, 'Server-owned message: Réglages');
+  // Robot-name updates must preserve state rendered over an initial static message.
+  robotCopy.textContent = 'Pixel is asleep';
+  vm.runInContext('renderRobotCopies()', languageContext);
+  assert.equal(robotCopy.textContent, 'Pixel is asleep');
+  assert.equal(languageContext.document.documentElement.lang, 'en');
+  assert.ok(requests.some(([url]) => url === '/api/locale/en'));
+  assert.ok(requests.some(([url]) => url === '/api/locale/fr'));
+  failCatalog = true;
+  select.value = 'fr';
+  await select.onchange();
+  assert.equal(select.disabled, false);
+  assert.equal(select.value, 'en');
+  assert.equal(text.textContent, 'Settings');
+  assert.equal(status.textContent, 'Could not load the language.');
+  failCatalog = false;
+  const workingFetch = languageContext.fetch;
+  for (const failure of ['http', 'network']) {
+    languageContext.fetch = async (url, options) => {
+      if (url === '/api/language' && !options?.method) {
+        if (failure === 'network') throw new Error('Offline');
+        return {ok:false};
+      }
+      return workingFetch(url, options);
+    };
+    select.onchange = null;
+    await vm.runInContext('initializeLanguage()', languageContext);
+    assert.equal(typeof select.onchange, 'function', 'failed preference GET keeps the selector usable');
+    select.value = 'fr';
+    await select.onchange();
+    assert.equal(text.textContent, 'Réglages');
+    assert.equal(icon.getAttribute('aria-label'), 'Réglages');
+    assert.equal(field.getAttribute('placeholder'), 'Dis bonjour, puis cherche un visage…');
+    select.value = 'en';
+    await select.onchange();
+    assert.equal(text.textContent, 'Settings');
+  }
+  console.log('Language: English startup, persisted switching, French text and attributes, input preservation, English restoration, missing keys and catalog failures verified.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

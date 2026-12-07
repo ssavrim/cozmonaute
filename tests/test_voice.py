@@ -9,7 +9,7 @@ from unittest import mock
 
 import numpy as np
 
-from cozmonaute import voice
+from cozmonaute import i18n, voice
 
 
 def harmonic(rate=22050, seconds=1.0, f0=150.0):
@@ -113,7 +113,7 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(list(voice.data_dir().iterdir()), [])
             with self.assertRaises(ValueError):
                 voices.remove('inconnue')
-            voices.remove('siwis')                       # déjà absente : sans effet
+            voices.remove('siwis')                       # already absent: no effect
 
     def test_remove_refused_while_downloading(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
@@ -129,6 +129,20 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual({v['id'] for v in snap['catalog']}, set(voice.CATALOG))
             self.assertTrue(all(not v['installed'] for v in snap['catalog']))
             self.assertEqual([p['id'] for p in snap['presets']], list(voice.PRESETS))
+
+    def test_snapshot_labels_follow_the_language(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
+            english = voice.Voices().snapshot(True)
+            self.assertEqual(english['espeak'][0]['name'], 'Default voice')
+            self.assertEqual(english['presets'][0]['name'], 'Natural')
+            i18n.set_language('fr')
+            self.addCleanup(i18n.set_language, 'en')
+            french = voice.Voices().snapshot(True)
+            self.assertEqual(french['espeak'][0]['name'], 'Voix par défaut')
+            self.assertEqual(french['presets'][1]['name'], 'Claire, légèrement remontée')
+            self.assertEqual(french['catalog'][0]['detail'], 'voix féminine')
+            with self.assertRaisesRegex(ValueError, 'Voix inconnue'):
+                voice.Voices.parse('nope')
 
 
 if __name__ == '__main__':

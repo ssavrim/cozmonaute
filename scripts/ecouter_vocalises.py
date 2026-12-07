@@ -16,17 +16,17 @@ from cozmonaute.vocalises import EMOTIONS, Personality, synthesize
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Exporter les vocalises en WAV mono pour les écouter.')
-    parser.add_argument('folder', type=Path, help='Dossier de destination des fichiers WAV.')
-    parser.add_argument('--seed', type=int, default=0, help='Graine initiale reproductible.')
-    parser.add_argument('--variants', type=int, default=3, help='Nombre de prises par émotion (1 à 20).')
-    parser.add_argument('--intensity', type=float, default=.6, help='Intensité de 0 à 1.')
-    parser.add_argument('--pitch', type=float, default=430, help='Hauteur de base, de 260 à 650 Hz.')
-    parser.add_argument('--timbre', type=float, default=1, help='Timbre de .75 à 1.35.')
+    parser = argparse.ArgumentParser(description='Export vocalizations as mono WAV files for listening.')
+    parser.add_argument('folder', type=Path, help='Destination folder for WAV files.')
+    parser.add_argument('--seed', type=int, default=0, help='Reproducible initial seed.')
+    parser.add_argument('--variants', type=int, default=3, help='Number of takes per emotion (1 to 20).')
+    parser.add_argument('--intensity', type=float, default=.6, help='Intensity from 0 to 1.')
+    parser.add_argument('--pitch', type=float, default=430, help='Base pitch, from 260 to 650 Hz.')
+    parser.add_argument('--timbre', type=float, default=1, help='Timbre from .75 to 1.35.')
     parser.add_argument('--stage', choices=('bebe', 'enfant', 'adulte'), default='bebe')
     args = parser.parse_args(argv)
     if not 1 <= args.variants <= 20:
-        parser.error('Le nombre de prises doit être entre 1 et 20.')
+        parser.error('The number of takes must be between 1 and 20.')
     # Validate the synthesis parameters before creating files or directories.
     try:
         personality = Personality(args.pitch, args.timbre)
@@ -51,7 +51,7 @@ def main(argv=None):
         'intensity': args.intensity, 'base_pitch_hz': args.pitch,
         'timbre': args.timbre, 'stage': args.stage, 'clips': metadata,
     }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    print(f'{len(clips)} fichiers WAV et leurs repères écrits dans {args.folder}.')
+    print(f'{len(clips)} WAV files and their timing markers written to {args.folder}.')
     return 0
 
 

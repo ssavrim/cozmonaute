@@ -48,8 +48,8 @@ class StudioCubeTests(unittest.TestCase):
         connect.assert_called_once_with(self.client, 12, 2, now=1000)
         self.tick(1020)
         self.assertEqual(self.session.program.state, 'failed')
-        self.assertIn('cube 2', self.session.program.reason)
-        self.assertIn('Secoue-le', self.session.program.reason)
+        self.assertIn('Cube 2', self.session.program.reason)
+        self.assertIn('Shake it', self.session.program.reason)
         self.assertEqual(self.session.program.results, [])
 
     def test_stop_during_preparation_never_dispatches_program_or_resumes_it(self):

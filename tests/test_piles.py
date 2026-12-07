@@ -1,4 +1,6 @@
 """Synthetic metric geometry; these tests do not validate hardware thresholds."""
+
+from cozmonaute import i18n
 from dataclasses import replace
 import math
 import unittest
@@ -188,6 +190,9 @@ class FusionTests(unittest.TestCase):
 
 
 class SupportTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language('en')
+
     def setUp(self):
         self.bottom = position()
         self.top = position('LIGHTCUBE2', (220, 0, 66))
@@ -201,6 +206,7 @@ class SupportTests(unittest.TestCase):
         return result
 
     def test_positive_french_explanation_and_confidence(self):
+        i18n.set_language('fr')
         result = on_top_of(self.top, self.bottom, 10)
         self.assertTrue(result.on_top)
         self.assertEqual(result.explanation, 'cube 2 sur cube 1')

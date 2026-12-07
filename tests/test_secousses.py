@@ -624,7 +624,7 @@ class ShakeSessionTests(SessionFixture, unittest.TestCase):
                 self.s._detect_robot_shake(self.c, clock[0])
         self.assertEqual(type(sends[0][1]).__name__, 'DisplayImage')
         self.assertAlmostEqual(sends[0][0] - 10.09, .002)
-        self.assertTrue(any('premier paquet 2.0 ms' in r['message']
+        self.assertTrue(any('first packet 2.0 ms' in r['message']
                             for r in self.s.event_journal.records()))
         self.s.command('stop', {})
         count = len(sends)

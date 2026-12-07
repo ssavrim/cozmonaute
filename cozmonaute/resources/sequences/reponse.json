@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:reponse",
-  "label": "Réponse à mon nom · visage et son",
+  "label": "Response to my name · face and sound",
   "kind": "companion",
   "face_renderer": "procedural",
   "tracks": {

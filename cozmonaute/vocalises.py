@@ -22,6 +22,7 @@ from types import MappingProxyType
 import numpy as np
 
 from .audio import ROBOT_SAMPLE_RATE, compress, one_pole
+from .i18n import _
 
 
 # Provisional: useful acoustic band and listening levels need robot measurements.
@@ -43,9 +44,9 @@ def _bounded(value, low, high, label):
     try:
         value = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError(f'{label} invalide.') from exc
+        raise ValueError(_('{label} is invalid.', label=label)) from exc
     if not np.isfinite(value) or not low <= value <= high:
-        raise ValueError(f'{label} doit être entre {low} et {high}.')
+        raise ValueError(_('{label} must be between {low} and {high}.', low=low, high=high, label=label))
     return value
 
 
@@ -61,8 +62,8 @@ class Personality:
     timbre: float = 1.0
 
     def __post_init__(self):
-        object.__setattr__(self, 'base_pitch', _bounded(self.base_pitch, 260, 650, 'Hauteur'))
-        object.__setattr__(self, 'timbre', _bounded(self.timbre, .75, 1.35, 'Timbre'))
+        object.__setattr__(self, 'base_pitch', _bounded(self.base_pitch, 260, 650, _('Pitch')))
+        object.__setattr__(self, 'timbre', _bounded(self.timbre, .75, 1.35, _('Timbre')))
 
 
 @dataclass(frozen=True)
@@ -165,7 +166,7 @@ def _source(pitch, vowel, consonant, personality, recipe, intensity, rng):
     elif consonant == 'w':
         voice *= .2 + .8 * np.minimum(x / .4, 1)
     noise = rng.standard_normal(len(pitch))
-    for _ in range(4):
+    for _round in range(4):
         noise = one_pole(noise, 2600, rate)
     noise = one_pole(noise, 450, rate, high_pass=True)
     noise /= max(float(np.sqrt(np.mean(noise ** 2))), 1e-12)
@@ -191,23 +192,23 @@ def synthesize(emotion, *, intensity=.6, personality=None, seed=0,
     enfant adds articulations, adulte has more varied gestures at lower pitch.
     """
     if not isinstance(emotion, str) or emotion not in (*EMOTIONS, 'babil'):
-        raise ValueError('Émotion inconnue.')
-    intensity = _bounded(intensity, 0, 1, 'Intensité')
+        raise ValueError(_('Unknown emotion.'))
+    intensity = _bounded(intensity, 0, 1, _('Intensity'))
     if personality is None:
         personality = Personality()
     if not isinstance(personality, Personality):
-        raise ValueError('Personnalité vocale invalide.')
+        raise ValueError(_('Invalid vocal personality.'))
     if isinstance(seed, (bool, np.bool_)) or not isinstance(seed, (int, np.integer)) or seed < 0:
-        raise ValueError('Graine invalide : entier positif ou nul requis.')
+        raise ValueError(_('Invalid seed: a non-negative integer is required.'))
     if not isinstance(stage, str) or stage not in STAGES:
-        raise ValueError('Stade inconnu.')
+        raise ValueError(_('Unknown stage.'))
     if type(babbling) is not bool:
-        raise ValueError('Réglage de babil invalide.')
+        raise ValueError(_('Invalid babbling setting.'))
     babbling = babbling or emotion == 'babil'
     recipe = _BABBLE if emotion == 'babil' else RECIPES[emotion]
     units = recipe.units if syllables is None else syllables
     if isinstance(units, (bool, np.bool_)) or not isinstance(units, (int, np.integer)) or not 1 <= units <= MAX_SYLLABLES:
-        raise ValueError('Nombre de syllabes invalide : de 1 à 6.')
+        raise ValueError(_('Invalid syllable count: 1 to 6.'))
     rng = np.random.default_rng(seed)
     baby_pitch = {'bebe': 1.16, 'enfant': 1.04, 'adulte': 1.0}[stage] if babbling else 1.0
     duration = np.clip(recipe.unit_s * rng.uniform(.92, 1.08), MIN_SYLLABLE_S, MAX_SYLLABLE_S)
@@ -255,7 +256,7 @@ def synthesize(emotion, *, intensity=.6, personality=None, seed=0,
                              stop / ROBOT_SAMPLE_RATE))
     # Reuse the audio chain; a final gate removes filter tails into silent gaps.
     signal = one_pole(signal, SPEAKER_LOW_HZ, ROBOT_SAMPLE_RATE, high_pass=True)
-    for _ in range(2):
+    for _round in range(2):
         signal = one_pole(signal, SPEAKER_HIGH_HZ, ROBOT_SAMPLE_RATE)
     signal = compress(signal * PROVISIONAL_SOURCE_GAIN, threshold_db=PROVISIONAL_COMPRESSOR_DB, ratio=2.5,
                       attack_s=.004, release_s=.050, output_db=0)

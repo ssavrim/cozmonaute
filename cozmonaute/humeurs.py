@@ -1,10 +1,12 @@
-"""Character moods: confidence, wish to play, sociability and calm (docs/specs/etats-personnage.md).
+"""Character moods: confidence, wish to play, sociability and calm (docs/specs/character-states.md).
 
 Built on the emotion model of PyCozmo (pycozmo.emotions: decay along a graph since the
 last strengthening, repetition penalty per event), with our own types and events: no
 prepared resources are needed. RobotSession applies the events; brain.py only reads
 the values, so that its decisions stay pure.
 """
+from cozmonaute.i18n import _, N_
+from cozmonaute import i18n
 from collections import deque
 from datetime import datetime
 import time
@@ -13,8 +15,8 @@ from pycozmo.emotions import DecayGraph, EmotionEvent, EmotionType, Mood, Node
 
 
 MOODS = ('confiance', 'envie_de_jouer', 'sociabilite', 'calme')
-LABELS = {'confiance': 'Confiance', 'envie_de_jouer': 'Envie de jouer', 'sociabilite': 'Sociabilité',
-          'calme': 'Calme'}
+LABELS = {'confiance': N_('Confidence'), 'envie_de_jouer': N_('Wish to play'), 'sociabilite': N_('Sociability'),
+          'calme': N_('Calm')}
 
 # Decay graph of each mood: (age in s, factor). Initial values, to be tuned on the robot.
 DECAY = {
@@ -30,28 +32,28 @@ NO_PENALTY = ((0, 1), (1, 1))
 
 # Event: (affectors, repetition penalized, (singular, plural) used to explain a mood).
 EVENTS = {
-    'cube_retrouve': ({'confiance': .2}, True, ('cube retrouvé', 'cubes retrouvés')),
-    'cube_perdu': ({'confiance': -.15}, False, ('recherche de cube ratée', 'recherches de cube ratées')),
+    'cube_retrouve': ({'confiance': .2}, True, (N_('cube found'), N_('cubes found'))),
+    'cube_perdu': ({'confiance': -.15}, False, (N_('failed cube search'), N_('failed cube searches'))),
     'recherche_visage_vaine': ({'confiance': -.05, 'sociabilite': .1}, False,
-                               ('recherche de visage vaine', 'recherches de visage vaines')),
-    'retour_chargeur_reussi': ({'confiance': .15}, False, ('retour au chargeur réussi', 'retours au chargeur réussis')),
-    'retour_chargeur_rate': ({'confiance': -.2}, False, ('retour au chargeur raté', 'retours au chargeur ratés')),
-    'jeu_gagne': ({'envie_de_jouer': .3, 'confiance': .1}, True, ('partie réussie', 'parties réussies')),
-    'jeu_perdu': ({'envie_de_jouer': -.1, 'confiance': -.05}, True, ('partie perdue', 'parties perdues')),
-    'jeu_long': ({'envie_de_jouer': -.2}, True, ('longue partie', 'longues parties')),
-    'secoue_apres': ({'calme': -.1}, False, ('étourdissement', 'étourdissements')),
-    'secoue_fort': ({'calme': -.3}, False, ('fort étourdissement', 'forts étourdissements')),
-    'secoue': ({'calme': -.2}, False, ('secousse de Cozmo', 'secousses de Cozmo')),
-    'touche': ({'calme': -.08}, False, ('tape', 'tapes')),
-    'souleve': ({'calme': -.15}, False, ('soulèvement', 'soulèvements')),
-    'retourne': ({'calme': -.2}, False, ('retournement', 'retournements')),
-    'cube_manipule': ({'calme': -.03, 'envie_de_jouer': .05}, True, ('cube manipulé', 'cubes manipulés')),
-    'visage_vu': ({'sociabilite': .2}, True, ('visage retrouvé', 'visages retrouvés')),
-    'interaction_longue': ({'sociabilite': -.2}, True, ('longue rencontre', 'longues rencontres')),
-    'repos': ({'calme': .3}, True, ('sieste', 'siestes')),
-    'felicitation': ({'confiance': .2}, True, ('félicitation', 'félicitations')),
+                               (N_('unsuccessful face search'), N_('unsuccessful face searches'))),
+    'retour_chargeur_reussi': ({'confiance': .15}, False, (N_('successful return to charger'), N_('successful returns to charger'))),
+    'retour_chargeur_rate': ({'confiance': -.2}, False, (N_('failed return to charger'), N_('failed returns to charger'))),
+    'jeu_gagne': ({'envie_de_jouer': .3, 'confiance': .1}, True, (N_('successful game'), N_('successful games'))),
+    'jeu_perdu': ({'envie_de_jouer': -.1, 'confiance': -.05}, True, (N_('lost game'), N_('lost games'))),
+    'jeu_long': ({'envie_de_jouer': -.2}, True, (N_('long game'), N_('long games'))),
+    'secoue_apres': ({'calme': -.1}, False, (N_('dizzy spell'), N_('dizzy spells'))),
+    'secoue_fort': ({'calme': -.3}, False, (N_('severe dizzy spell'), N_('severe dizzy spells'))),
+    'secoue': ({'calme': -.2}, False, (N_('Cozmo shake'), N_('Cozmo shakes'))),
+    'touche': ({'calme': -.08}, False, (N_('tap'), N_('taps'))),
+    'souleve': ({'calme': -.15}, False, (N_('pickup'), N_('pickups'))),
+    'retourne': ({'calme': -.2}, False, (N_('turnover'), N_('turnovers'))),
+    'cube_manipule': ({'calme': -.03, 'envie_de_jouer': .05}, True, (N_('cube handled'), N_('cubes handled'))),
+    'visage_vu': ({'sociabilite': .2}, True, (N_('face found'), N_('faces found'))),
+    'interaction_longue': ({'sociabilite': -.2}, True, (N_('long meeting'), N_('long meetings'))),
+    'repos': ({'calme': .3}, True, (N_('nap'), N_('naps'))),
+    'felicitation': ({'confiance': .2}, True, (N_('praise'), N_('praises'))),
     # Someone again after days without the robot: glad, and keen to play (never a reproach).
-    'retrouvailles': ({'envie_de_jouer': .5, 'sociabilite': .3}, True, ('retrouvailles', 'retrouvailles')),
+    'retrouvailles': ({'envie_de_jouer': .5, 'sociabilite': .3}, True, (N_('reunion'), N_('reunion'))),
 }
 # After this long without the robot, moods start again from neutral.
 NEUTRAL_AFTER = 24 * 3600.0
@@ -79,7 +81,7 @@ class Humeurs:
         default = _graph(DEFAULT_PENALTY)
         types = {name: EmotionType(name, _graph(DECAY[name]), default, clock=self.clock) for name in MOODS}
         events = {name: EmotionEvent(name, affectors, None if penalized else _graph(NO_PENALTY))
-                  for name, (affectors, penalized, _) in EVENTS.items()}
+                  for name, (affectors, penalized, _unused) in EVENTS.items()}
         self.mood = Mood(types, events, default_repetition_penalty=default, clock=self.clock)
 
     def reset(self):
@@ -100,7 +102,7 @@ class Humeurs:
         return {name: value for name, value in self.mood.values().items()}
 
     def cause(self, name, window=CAUSE_WINDOW):
-        """A short French explanation of a mood away from neutral, from recent events; None if none."""
+        """A short explanation of a mood away from neutral, from recent events; None if none."""
         value = self.values()[name]
         if abs(value) < .05:
             return None
@@ -114,7 +116,7 @@ class Humeurs:
             return None
         event = max(counts, key=lambda e: (counts[e] * abs(EVENTS[e][0][name]), e))
         singular, plural = EVENTS[event][2]
-        return '{} {}'.format(counts[event], plural if counts[event] > 1 else singular)
+        return _('{count} {event}', count=counts[event], event=i18n._(plural if counts[event] > 1 else singular))
 
     # Persistence through the robot's memory
 

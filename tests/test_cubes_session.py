@@ -1,4 +1,6 @@
 """Cube discovery, persistent colours, gesture routing and world observations."""
+
+from cozmonaute import i18n
 import math
 from pathlib import Path
 import tempfile
@@ -16,6 +18,9 @@ from test_robot import FakeRobot, place
 
 
 class CubeSessionTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language('en')
+
     def setUp(self):
         self.s = RobotSession()
         self.s.closed.set()
@@ -158,7 +163,7 @@ class CubeSessionTests(unittest.TestCase):
         self.s.world_changes.clear()
         self.s.world.seen('LIGHTCUBE1', (300, 0), 1, 300, self.now)
         self.s._brain_tick(self.now)
-        self.assertEqual(self.s.brain.reason, 'Tiens, je vois le cube 1 ailleurs qu’au dernier endroit vu.')
+        self.assertEqual(self.s.brain.reason, 'Look, I can see cube 1 somewhere other than its last known place.')
         self.assertIn('notice', [call.args[5] for call in self.s._play_companion_clip.call_args_list])
 
     def test_a_known_cube_appearing_again_is_a_notice_without_a_new_discovery(self):
@@ -166,7 +171,7 @@ class CubeSessionTests(unittest.TestCase):
         self.s.cube_discoveries.clear()
         self.s.world.seen('LIGHTCUBE1', (200, 0), 1, 200, self.now)
         self.s._brain_tick(self.now)
-        self.assertEqual(self.s.brain.reason, 'Tiens, je vois le cube 1.')
+        self.assertEqual(self.s.brain.reason, 'Look, I can see cube 1.')
         self.assertIn('notice', [call.args[5] for call in self.s._play_companion_clip.call_args_list])
 
     def test_frame_loss_after_pickup_and_protected_visual_relocalisation(self):
@@ -242,7 +247,7 @@ class CubeSessionTests(unittest.TestCase):
                 self.assertIsNone(self.s.charger_search)
                 self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'perdu')
                 self.assertEqual(self.s.world.relocalisation(self.now)['perdu_a'], self.now)
-                self.assertIn('j’attends de revoir', self.s.charger_search_result['reason'])
+                self.assertIn('waiting to see my charger again', self.s.charger_search_result['reason'])
 
     def test_relocalisation_never_starts_with_wheels_disabled(self):
         self.s.world.frame_lost(self.now)
@@ -344,6 +349,7 @@ class CubeSessionTests(unittest.TestCase):
         self.assertFalse(self.s.cube_accel_streams)
 
     def test_validated_gesture_sentence_uses_cube_type_and_french_label(self):
+        i18n.set_language('fr')
         self.connect(ident=7, kind=3)
         self.s.cube_gestures.feed = Mock(return_value=[{'cube': 7, 'geste': 'souleve'}])
         self.s._on_cube_signal(self.c.conn, pe.ObjectAccel(object_id=7))
@@ -381,7 +387,7 @@ class CubeSessionTests(unittest.TestCase):
                     try:
                         self.assertEqual(session.cube_gestures.enabled, {'tape', 'secoue'})
                         self.assertIn('fichier', session.cube_gestures.validation)
-                        self.assertIn('Seuils des cubes illisibles', str(session.events))
+                        self.assertIn('Cube thresholds unreadable', str(session.events))
                     finally:
                         session.close()
 
@@ -407,7 +413,7 @@ class CubeSessionTests(unittest.TestCase):
         self.s.world.seen('LIGHTCUBE1', (400, 0), 1, 400, self.now)
         self.s._world_changes_tick()
         self.assertEqual(len(self.s.world_changes), 1)
-        self.assertIn('ailleurs', self.s.world_changes[0])
+        self.assertIn('somewhere other than', self.s.world_changes[0])
         self.s._brain_tick(self.now)
         self.s.companion_busy_until = 0
         self.s._brain_tick(self.now + .1)
@@ -461,7 +467,7 @@ class CubesDiagnosticTests(unittest.TestCase):
                 patch.object(self.s.memoire, 'add_milestone') as milestone:
             for ident, kind, factory in ((7, 1, 101), (8, 2, 202), (9, 3, 303)):
                 self.connect(ident=ident, kind=kind, factory=factory)
-            milestone.assert_called_once_with('premier_cube', 'Découverte du cube 1')
+            milestone.assert_called_once_with('premier_cube', 'Discovered cube 1')
 
     def test_one_slot_replacements_are_recorded_and_never_confirmed(self):
         self.detected_three()
@@ -475,11 +481,11 @@ class CubesDiagnosticTests(unittest.TestCase):
         self.assertFalse(status['confirmed'])
         self.assertFalse(status['diagnostic_running'])
         self.assertEqual(status['connected_count'], 1)
-        self.assertIn('Cubes manquants : 1, 2', status['last_result'])
+        self.assertIn('Missing cubes: 1, 2', status['last_result'])
         replaced = [r for r in status['reports'] if r['replacement']]
         self.assertEqual([r['previous_factory_id'] for r in replaced], [101, 202])
         self.assertTrue(any('object_id=1, factory_id=303' in e['message']
-                            and 'ancien factory_id=202' in e['message'] for e in self.s.events))
+                            and 'previous factory_id=202' in e['message'] for e in self.s.events))
         self.s._connect_available_cube(self.c, self.now + 40)
         self.assertEqual(self.requests(), [101, 202, 303])
 
@@ -489,7 +495,7 @@ class CubesDiagnosticTests(unittest.TestCase):
         self.s._connect_available_cube(self.c, self.now)
         self.assertEqual(self.requests(), [])
         self.assertIsNone(self.s.cubes_multi_diagnostic)
-        with self.assertRaisesRegex(Exception, 'explicitement'):
+        with self.assertRaisesRegex(Exception, 'explicitly'):
             self.s.command('cubes_diagnostic', {}, _user=False)
         self.assertIsNone(self.s.cubes_multi_diagnostic)
 
@@ -561,7 +567,7 @@ class CubesDiagnosticTests(unittest.TestCase):
             self.s.state_at = clock.return_value
             self.s._game_tick(clock.return_value)
             self.assertIsNone(self.s.cube_connect_pending)
-            self.assertTrue(any('Changement de cube annulé : déconnexion non confirmée.' == e['message']
+            self.assertTrue(any('Cube change cancelled: disconnection not confirmed.' == e['message']
                                 for e in self.s.events))
             self.connect(ident=1, kind=1, factory=101, connected=False)
             self.assertEqual(self.requests(), [])
@@ -575,7 +581,7 @@ class CubesDiagnosticTests(unittest.TestCase):
                     self.assertIsNone(self.s.cube_connect_pending)
                     self.assertEqual(self.s.cube_slots.reserved, {})
                     self.assertEqual(self.s.events[-1]['message'],
-                                     'Changement de cube impossible : demande de connexion non envoyée.')
+                                     'Cannot change cube: connection request not sent.')
 
     def test_diagnostic_and_automatic_timeout_free_abandoned_slots(self):
         self.detected_three()
@@ -593,20 +599,20 @@ class CubesDiagnosticTests(unittest.TestCase):
         self.assertEqual([(p.factory_id, p.slot) for p in packets[-2:]], [(101, 0), (0, 0)])
         self.assertEqual(self.s.cube_slots.reserved, {})
 
-    def test_manual_slot_allocation_errors_are_french_robot_errors(self):
+    def test_manual_slot_allocation_errors_are_actionable_robot_errors(self):
         self.detected_three()
         for slot, kind, factory in ((0, 1, 101), (1, 2, 202), (2, 3, 303)):
             self.connect(ident=slot, kind=kind, factory=factory)
         self.s.cubes_multi_confirmed = True
         self.s.objects[404] = dict(self.s.objects[101])
-        with self.assertRaisesRegex(RobotError, 'Aucun emplacement de cube disponible ou cube de ce type déjà réservé'):
+        with self.assertRaisesRegex(RobotError, 'No cube slot available, or a cube of this type is already reserved'):
             self.s.command('cube_connect', {'factory_id': 404})
 
     def test_manual_request_cannot_add_a_second_pending_cube(self):
         self.detected_three()
         self.s._connect_available_cube(self.c, self.now)
         self.assertEqual(self.requests(), [101])
-        with self.assertRaisesRegex(Exception, 'déjà en cours'):
+        with self.assertRaisesRegex(Exception, 'already in progress'):
             self.s.command('cube_connect', {'factory_id': 202})
         self.assertEqual(self.requests(), [101])
 
@@ -625,18 +631,18 @@ class CubesDiagnosticTests(unittest.TestCase):
         self.s.command('stop', {})
         self.tick(self.now + 80)
         self.assertEqual(len(self.requests()), count)
-        self.assertIn('arrêté', self.s.status()['cubes_multi']['last_result'])
+        self.assertIn('stopped', self.s.status()['cubes_multi']['last_result'])
 
     def test_status_distinguishes_detection_connection_and_missing_cube(self):
         self.s.objects = {101: {'type_value': 1, 'seen_at': self.now, 'rssi': -40, 'type': 'Block_LIGHTCUBE1'}}
         self.connect(ident=7, kind=2, factory=202)
         cubes = self.s.status()['cubes_multi']['cubes']
-        self.assertEqual([c['state'] for c in cubes], ['détecté', 'connecté', 'indisponible'])
+        self.assertEqual([c['state'] for c in cubes], ['detected', 'connected', 'unavailable'])
         self.assertEqual([c['available'] for c in cubes], [True, True, False])
         self.s.command('cubes_diagnostic', {})
         self.tick(self.now + 4.1)
         self.assertIsNone(self.s.cubes_multi_diagnostic)
-        self.assertIn('manquants : 1, 3', self.s.status()['cubes_multi']['last_result'])
+        self.assertIn('cubes: 1, 3', self.s.status()['cubes_multi']['last_result'])
 
     def test_duplicate_factory_ids_or_cube_types_never_confirm(self):
         for duplicate_kind in (False, True):
@@ -654,7 +660,7 @@ class CubesDiagnosticTests(unittest.TestCase):
         self.s._cubes_diagnostic_tick(self.now + self.s.TELEMETRY_TIMEOUT + 1)
         self.assertEqual(self.requests(), [101])
         self.assertIsNone(self.s.cubes_multi_diagnostic)
-        self.assertIn('télémétrie perdue', self.s.status()['cubes_multi']['last_result'])
+        self.assertIn('telemetry lost', self.s.status()['cubes_multi']['last_result'])
 
 
 if __name__ == '__main__':

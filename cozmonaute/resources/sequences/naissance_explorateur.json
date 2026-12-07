@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:naissance_explorateur",
-  "label": "Le petit explorateur prudent",
+  "label": "The cautious little explorer",
   "kind": "lifecycle",
   "face_renderer": "procedural",
   "lifecycle": "birth:explorateur",

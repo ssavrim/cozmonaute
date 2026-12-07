@@ -203,7 +203,7 @@ class SignLearningTests(unittest.TestCase):
         self.assertEqual(result.candidate, "JOUER")
         self.assertIsNone(result.label)
         self.assertFalse(result.actionable)
-        self.assertEqual(result.confirmation, "Tu as signé JOUER ?")
+        self.assertEqual(result.confirmation, 'Did you sign JOUER?')
         self.assertFalse(model.recognize_once("JOUER", sign(offset=0.04)))
         model.enroll("STOP", sign_demos(), consent=True)
         result = model.recognize(sign())

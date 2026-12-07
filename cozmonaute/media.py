@@ -8,10 +8,15 @@ import subprocess
 import tempfile
 import wave
 from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
+from . import i18n
+from .i18n import _
 
 
 CREATION_PREFIX = 'mine:'
-CREATION_GROUP = 'Mes créations'
+
+
+def creation_group():
+    return _('My creations')
 
 
 class MediaLibrary:
@@ -43,11 +48,11 @@ class MediaLibrary:
     def voices(self):
         from .catalog_labels import sound_group, sound_label
         from .sequences import SOUNDS
-        own = [{'id': ident, 'name': name, 'group': 'Signaux du projet', 'source': ident} for ident, name in SOUNDS.items()]
+        own = [{'id': ident, 'name': i18n._(name), 'group': _('Project signals'), 'source': ident} for ident, name in SOUNDS.items()]
         local = [{'id': ident, 'name': sound_label(name), 'group': sound_group(name), 'source': name}
-                 for ident, (name, _) in self.media.items() if 'robot_vo' in name.lower()]
+                 for ident, (name, _path) in self.media.items() if 'robot_vo' in name.lower()]
         mine = [{'id': CREATION_PREFIX + doc['name'], 'name': str(doc.get('label') or doc['name']),
-                 'group': CREATION_GROUP, 'source': CREATION_PREFIX + doc['name']}
+                 'group': creation_group(), 'source': CREATION_PREFIX + doc['name']}
                 for doc in self._stored('sound')]
         return own + sorted(local, key=lambda v: (v['group'], v['name'].lower())) + mine
 
@@ -105,7 +110,7 @@ class MediaLibrary:
             if name in ANIMATIONS:
                 info = {'duration_ms': expressive_ms(name) if name in EXPRESSIVE else 1300, 'sound': name in EXPRESSIVE,
                         'motion': False, 'moves_head': name in EXPRESSIVE}
-                label = ANIMATIONS[name]
+                label = i18n._(ANIMATIONS[name])
             else:
                 info = details.get(name, {'duration_ms': None, 'sound': False, 'motion': False, 'moves_head': False})
                 label = animation_label(name)
@@ -114,9 +119,11 @@ class MediaLibrary:
             info = self._creation_animation_info(doc)
             if info is not None:
                 entries.append({'id': CREATION_PREFIX + doc['name'], 'name': str(doc.get('label') or doc['name']),
-                                'group': CREATION_GROUP, **info})
-        order = {g: i for i, (g, _) in enumerate(__import__('cozmonaute.catalog_labels', fromlist=['x']).ANIMATION_GROUPS)}
-        return sorted(entries, key=lambda e: (order.get(e['group'], 99 if e['group'] != CREATION_GROUP else 100), e['name'].lower()))
+                                'group': creation_group(), **info})
+        from .catalog_labels import animation_group_names
+        order = {group: index for index, group in enumerate(animation_group_names())}
+        mine = creation_group()
+        return sorted(entries, key=lambda e: (order.get(e['group'], 99 if e['group'] != mine else 100), e['name'].lower()))
 
     # --- User creations -------------------------------------------------------
 
@@ -138,7 +145,7 @@ class MediaLibrary:
             return parse_timeline(document, self._known_timeline_sound)
         catalog = self.originals()
         if catalog is None:
-            raise CreationError('Ressources d’origine non sélectionnées.')
+            raise CreationError(_('Original resources not selected.'))
         kind = document.get('kind') if isinstance(document, dict) else None
         event_id = catalog.event_ids().get
         if kind == 'animation':
@@ -151,10 +158,10 @@ class MediaLibrary:
     def _creation_recipe(self, kind, ident):
         from .creations import CreationError
         if not isinstance(ident, str) or not ident.startswith(CREATION_PREFIX):
-            raise CreationError('Création inconnue.')
+            raise CreationError(_('Unknown creation.'))
         document = self.creations.get(kind, ident[len(CREATION_PREFIX):])
         if document is None:
-            raise CreationError('Création inconnue.')
+            raise CreationError(_('Unknown creation.'))
         return self.parse_creation(document)
 
     def _known_timeline_sound(self, name):
@@ -190,7 +197,7 @@ class MediaLibrary:
                 return catalog.media_pcm(name)
             if name in catalog.event_ids():
                 return catalog.event_pcm(catalog.event_ids()[name])
-        raise ValueError('Son existant indisponible.')
+        raise ValueError(_('Existing sound unavailable.'))
 
     @staticmethod
     def measured_pose(client):
@@ -239,7 +246,7 @@ class MediaLibrary:
         key = json.dumps([document, deps], sort_keys=True)
         if key not in self._creation_info:
             try:
-                clip, _ = self._compose(self.parse_creation(document))
+                clip, _info = self._compose(self.parse_creation(document))
             except (ValueError, OSError, KeyError, AttributeError, TypeError):
                 self._creation_info[key] = None
             else:
@@ -284,11 +291,11 @@ class MediaLibrary:
             pcm = self._decode_wem_pcm(self.media[variant.media][1])
         elif variant.media is not None:
             if catalog is None:
-                raise CreationError('Ressources d’origine non sélectionnées.')
+                raise CreationError(_('Original resources not selected.'))
             pcm = catalog.media_pcm(variant.media)
         else:
             if catalog is None:
-                raise CreationError('Ressources d’origine non sélectionnées.')
+                raise CreationError(_('Original resources not selected.'))
             pcm = catalog.event_pcm(variant.event_id)
         return np.clip(np.round(np.asarray(pcm, dtype=np.float64) * variant.volume), -32768, 32767).astype(np.int16)
 
@@ -298,7 +305,7 @@ class MediaLibrary:
         from .original_media import clip_to_bin, pcm_to_wav
         from pycozmo import anim_encoder as enc
         if fmt not in ('bin', 'wav') or kind not in ('sound', 'animation') or (kind == 'sound' and fmt == 'bin'):
-            raise CreationError('Format d’export invalide.')
+            raise CreationError(_('Invalid export format.'))
         ident = CREATION_PREFIX + name
         recipe = self._creation_recipe(kind, ident)
         filename = f'{name}.{fmt}'
@@ -309,7 +316,7 @@ class MediaLibrary:
         if isinstance(clip, CompiledTimeline):
             if fmt == 'wav':
                 if not len(clip.pcm):
-                    raise CreationError('Cette animation n’a pas de son.')
+                    raise CreationError(_('This animation has no sound.'))
                 return pcm_to_wav(clip.pcm), filename, 'audio/wav'
             # v2 packet archive retains synthesized audio (FlatBuffers only names Wwise events).
             import struct
@@ -324,7 +331,7 @@ class MediaLibrary:
         if fmt == 'wav':
             track = self.originals().audio_track(clip, self._pick_resolver(sounds))
             if track is None:
-                raise CreationError('Cette animation n’a pas de son.')
+                raise CreationError(_('This animation has no sound.'))
             import numpy as np
             from .audio import ROBOT_SAMPLE_RATE
             # Keep the sound aligned with the animation: leading silence up to its start.
@@ -382,7 +389,7 @@ class MediaLibrary:
         from .sequences import animation, expressive
         names = self.LIFECYCLE_NAMES
         if kind not in names:
-            raise ValueError('Transition inconnue.')
+            raise ValueError(_('Unknown transition.'))
         original = self._original_lifecycle(kind) if kind in ('wake', 'sleep') else None
         if original:
             try:
@@ -400,7 +407,7 @@ class MediaLibrary:
         from .sequences import sound
         names = self.LIFECYCLE_NAMES
         if kind not in names:
-            raise ValueError('Transition inconnue.')
+            raise ValueError(_('Unknown transition.'))
         from .sequences import EXPRESSIVE
         if kind not in ('wake', 'sleep') or self._original_lifecycle(kind) or names[kind] in EXPRESSIVE:
             return []   # The clip carries its own sounds.
@@ -429,7 +436,7 @@ class MediaLibrary:
         catalog = self.originals()
         if catalog is not None and catalog.has(name):
             return catalog.clip(name, motion=motion, still=still)
-        raise ValueError('Animation inconnue.')
+        raise ValueError(_('Unknown animation.'))
 
     def play_animation(self, client, name, motion=False, *, gate=None, origin='animation'):
         clip = self.build_animation(name, motion, **self.measured_pose(client))
@@ -439,7 +446,7 @@ class MediaLibrary:
             # Standalone media previews retain face/head/lift playback. Wheel clips
             # need a session-owned gate whose monitor can enforce their lease.
             if motion or gate.has_wheels(clip):
-                raise ValueError('Animation avec roues : contrôleur de mouvement requis.')
+                raise ValueError(_('Animation with wheels: a motion controller is required.'))
         return gate.play_clip(origin, client, clip)
 
     def cube_symbol(self, cube):
@@ -457,7 +464,7 @@ class MediaLibrary:
             catalog = self.originals()
             path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
             if path is None or not path.is_file():
-                raise ValueError('Catalogue des marqueurs absent.')
+                raise ValueError(_('The marker catalog is missing.'))
             import json
             cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
         return cache[cube]
@@ -480,7 +487,7 @@ class MediaLibrary:
             return pcm_to_packets(self._creation_pcm(self._creation_recipe('sound', ident)))
         name, path = self.media.get(str(ident), (None, None))
         if not path or 'robot_vo' not in name.lower():
-            raise ValueError('Son vocal inconnu.')
+            raise ValueError(_('Unknown vocal sound.'))
         return self._decode_wem(path)
 
     @staticmethod
@@ -507,14 +514,14 @@ class MediaLibrary:
                 subprocess.run([decoder, '-o', str(wav), str(path)], check=True,
                                timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             except FileNotFoundError as exc:
-                raise ValueError('Décodeur vgmstream-cli introuvable.') from exc
+                raise ValueError(_('The vgmstream-cli decoder was not found.')) from exc
             except (subprocess.SubprocessError, OSError) as exc:
-                raise ValueError('Ce son ne peut pas être décodé.') from exc
+                raise ValueError(_('This sound cannot be decoded.')) from exc
             import numpy as np
             with wave.open(str(wav), 'rb') as source:
                 rate, channels, width, frames = source.getframerate(), source.getnchannels(), source.getsampwidth(), source.getnframes()
                 if width != 2 or channels not in (1, 2) or rate <= 0 or frames > rate * 60:
-                    raise ValueError('Format ou durée audio non pris en charge.')
+                    raise ValueError(_('Unsupported audio format or duration.'))
                 samples = np.frombuffer(source.readframes(frames), dtype='<i2').reshape(-1, channels).astype(np.float32).mean(axis=1)
         return samples, rate
 
@@ -537,7 +544,7 @@ class MediaLibrary:
         return self.espeak_available() or (piper_available() and any(installed(name) for name in CATALOG))
 
     def voice_usable(self, voice):
-        """La voix est connue et utilisable maintenant (moteur présent, modèle installé)."""
+        """The voice is known and usable now (engine available, model installed)."""
         engine = self.speech.parse(voice)[0]
         return self.espeak_available() if engine == 'espeak' else self.speech.usable(voice)
 
@@ -546,8 +553,8 @@ class MediaLibrary:
 
     def synthesize(self, text, voice='fr'):
         if not isinstance(text, str) or not text.strip() or len(text) > 140:
-            raise ValueError('Saisissez un texte de 1 à 140 caractères.')
-        engine, name, _ = self.speech.parse(voice)
+            raise ValueError(_('Enter a text of 1 to 140 characters.'))
+        engine, name, _preset = self.speech.parse(voice)
         if engine == 'piper':
             from .audio import pcm_to_packets, resample
             samples, rate = self.speech.synthesize(text, voice)
@@ -567,8 +574,8 @@ class MediaLibrary:
                                check=True, timeout=15, stdout=subprocess.DEVNULL,
                                stderr=subprocess.PIPE, env=env)
             except FileNotFoundError as exc:
-                raise ValueError('Synthèse vocale eSpeak NG indisponible.') from exc
+                raise ValueError(_('eSpeak NG speech synthesis is unavailable.')) from exc
             except (subprocess.SubprocessError, OSError) as exc:
-                raise ValueError('Échec de la synthèse vocale.') from exc
+                raise ValueError(_('Speech synthesis failed.')) from exc
             from .audio import load_wav
             return load_wav(str(wav))

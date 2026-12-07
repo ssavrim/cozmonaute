@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:reveil",
-  "label": "Signal · Réveil",
+  "label": "Signal · Wake",
   "kind": "sound",
   "frequencies": [
     440,

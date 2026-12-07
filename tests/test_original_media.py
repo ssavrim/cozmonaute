@@ -1,4 +1,4 @@
-"""Catalogue local d'origine : sons des animations, grille de 33 ms, réveil/sommeil."""
+"""Local original catalog: animation sounds, 33 ms grid, wake/sleep."""
 import csv
 import json
 import os
@@ -11,6 +11,7 @@ from unittest.mock import patch
 from pycozmo import anim_encoder as enc
 from pycozmo.protocol_encoder import AnimBody, AnimHead, DisplayImage, DriveWheels, OutputAudio, TurnInPlaceAtSpeed
 
+from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
                                        clip_to_bin, on_grid, pcm_to_wav)
@@ -145,12 +146,12 @@ class CatalogTests(unittest.TestCase):
 
     def test_missing_decoder_keeps_a_silent_clip(self):
         def broken(*_):
-            raise ValueError('Décodeur vgmstream-cli introuvable.')
+            raise ValueError('The vgmstream-cli decoder was not found.')
         catalog = OriginalCatalog(self.root, broken)
         clip = catalog.clip('anim_gotosleep_getin_01')
         self.assertEqual(self.audio_slots(clip), {})
         self.assertTrue(any(isinstance(p, DisplayImage) for ps in clip.keyframes.values() for p in ps))
-        self.assertIn('introuvable', catalog.last_audio[0][2])
+        self.assertIn('not found', catalog.last_audio[0][2])
 
 
 class CreationRenderTests(unittest.TestCase):
@@ -178,7 +179,7 @@ class CreationRenderTests(unittest.TestCase):
                                       table.get)
         self.assertEqual([(at, int(p[0]), v) for at, p, v in sounds], [(0, 1200, 0.25), (0, 1100, 0.5)])
         self.assertEqual([x[2] for x in self.catalog.last_audio],
-                         ['Robot_SFX__Sad_01.wav', 'Robot_VO__Fall_Asleep_01.wav', 'aucun média'])
+                         ['Robot_SFX__Sad_01.wav', 'Robot_VO__Fall_Asleep_01.wav', 'no media'])
         clip = self.catalog.render(self.source(self.base, self.base + 1), resolve=table.get)
         self.assertTrue(any(isinstance(p, OutputAudio) for ps in clip.keyframes.values() for p in ps))
 
@@ -291,6 +292,20 @@ class MediaLibraryTests(unittest.TestCase):
             library = MediaLibrary(root=str(self.root))
             library.play_animation(client, 'anim_energy_wakeup_01')
         self.assertTrue(any(isinstance(p, OutputAudio) for p in played[0].keyframes[0]))
+
+
+class FrenchMessageTests(unittest.TestCase):
+    def setUp(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+
+    def test_group_labels_and_errors_use_the_french_wording(self):
+        from cozmonaute.catalog_labels import animation_label, sound_group
+        self.assertEqual(sound_group('Robot_VO__Nurture_Hungry_01.wav'), 'Besoins')
+        self.assertEqual(animation_label('anim_hiking_getin_01'), 'Balade · entrée 01')
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, 'Animation inconnue'):
+                OriginalCatalog(Path(tmp), lambda path: b'').clip('anim_does_not_exist')
 
 
 if __name__ == '__main__':

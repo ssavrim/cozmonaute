@@ -355,7 +355,7 @@ class HttpTests(unittest.TestCase):
 
     def test_self_contained_interface_assets_are_served(self):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)
-        for path in ('/', '/settings', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/style.css', '/console-mark.svg',
+        for path in ('/', '/settings', '/i18n.js', '/settings.js', '/app.js', '/studio.js', '/brand.js', '/style.css', '/console-mark.svg',
                      '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                      '/icons/maskable-512.png', '/icons/apple-touch-icon.png'):
             c.request('GET', path)
@@ -380,6 +380,7 @@ class HttpTests(unittest.TestCase):
         page = (Path(__file__).resolve().parents[1] / 'cozmonaute/static/index.html').read_text(encoding='utf-8')
         self.assertIn(f'<meta name="application-name" content="{manifest["short_name"]}">', page)
         self.assertEqual(manifest['display'], 'standalone')
+        self.assertEqual(manifest['lang'], 'en')
         self.assertEqual({icon['sizes'] for icon in manifest['icons']}, {'192x192', '512x512'})
 
     def test_catalog_exposes_usable_ids_and_readable_labels_without_assets(self):
@@ -439,7 +440,7 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(self.json_request('POST', '/api/memory/' + path, body, 'https://example.com')[0], 403)
             code, result = self.json_request('POST', '/api/memory/' + path, body)
             self.assertEqual(code, 400)
-            self.assertIn('Connecte Cozmo', result['error'])
+            self.assertIn('Connect Cozmo', result['error'])
         session.memoire.open(0x1234)
         session.memoire.set_life(naissance_a=iso(session.memoire.clock()))
         session.memoire.flush()
@@ -464,7 +465,7 @@ class HttpTests(unittest.TestCase):
         code, result = self.json_request('POST', '/api/memory/maintenance', {})
         self.assertEqual(code, 200)
         self.assertGreater(result['entretien']['valeur'], .2)
-        self.assertIn('nettoyage', result['entretien']['cause'])
+        self.assertIn('cleaning', result['entretien']['cause'])
 
     def test_llm_configuration_is_same_origin_and_masks_key(self):
         data = {'provider': 'api', 'base_url': 'http://localhost:1234/v1', 'model': 'test', 'api_key': 'secret-test'}
@@ -577,7 +578,7 @@ class HttpTests(unittest.TestCase):
             self.robot.status = lambda: {'phase': 'connected'}
             code, result = self.json_request('POST', '/api/settings/wifi/connect', {})
             self.assertEqual(code, 400)
-            self.assertIn('Déconnecte', result['error'])
+            self.assertIn('Disconnect Cozmo', result['error'])
             connect.assert_not_called()
             self.robot.status = lambda: {'phase': 'disconnected'}
             code, result = self.json_request('POST', '/api/settings/wifi/connect', {})
@@ -695,8 +696,8 @@ class CreationHttpTests(unittest.TestCase):
         listed = json.loads(self.call('GET', '/api/creations')[2])
         self.assertEqual([d['name'] for d in listed['animations']], ['combo'])
         catalog = json.loads(self.call('GET', '/api/catalog')[2])
-        self.assertIn('mine:combo', [a['id'] for a in catalog['animations'] if a['group'] == 'Mes créations'])
-        self.assertIn('mine:hello', [v['id'] for v in catalog['voices'] if v['group'] == 'Mes créations'])
+        self.assertIn('mine:combo', [a['id'] for a in catalog['animations'] if a['group'] == 'My creations'])
+        self.assertIn('mine:hello', [v['id'] for v in catalog['voices'] if v['group'] == 'My creations'])
         self.assertEqual(json.loads(self.call('POST', '/api/creations/delete', {'kind': 'animation', 'name': 'combo'})[2]), {'deleted': True})
         self.assertEqual(json.loads(self.call('POST', '/api/creations/delete', {'kind': 'animation', 'name': 'combo'})[2]), {'deleted': False})
 
@@ -762,7 +763,7 @@ class EditorHttpTests(CreationHttpTests):
         preview = json.loads(raw)
         self.assertGreater(len(preview['frames']), 2)
         self.assertEqual(base64.b64decode(preview['frames'][0]['image'])[:8], b'\x89PNG\r\n\x1a\n')
-        self.assertTrue(any('Tête' in message for message in preview['messages']))
+        self.assertTrue(any('Head' in message for message in preview['messages']))
         self.assertLessEqual(max(f['head_deg'] for f in preview['frames']), 44)
         self.assertLessEqual(max(f['lift_mm'] for f in preview['frames']), 92)
         code, _, raw = self.call('POST', '/api/creations/save', {'document': document})
@@ -799,7 +800,7 @@ class EditorHttpTests(CreationHttpTests):
         for route in ('preview', 'save', 'load', 'play', 'sound'):
             code, _, raw = self.call('POST', '/api/creations/' + route, {'padding': 'x' * MAX_DOCUMENT_BYTES})
             self.assertEqual(code, 400, raw)
-            self.assertIn('volumineuse', json.loads(raw)['error'])
+            self.assertIn('too large', json.loads(raw)['error'])
         for route in ('preview', 'save'):
             self.assertEqual(self.call('POST', '/api/creations/' + route, {'document': {'version': 999}})[0], 400)
 

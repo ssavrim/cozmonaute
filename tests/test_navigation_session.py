@@ -258,7 +258,7 @@ class NavigationSessionTests(unittest.TestCase):
         self.session.client = self.client
         self.session.phase = 'connected'
         self.session.state_at = self.now
-        with self.assertRaisesRegex(RobotError, 'référence'):
+        with self.assertRaisesRegex(RobotError, 'reference'):
             self.session.command('navigate', previous)
         self.assertEqual(self.client.commands, [])
         self.start()

@@ -138,7 +138,7 @@ class SimulateurCubes3Tests(unittest.TestCase):
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
                 probe.bind((cls.HOST, cls.PORT))
         except OSError as exc:
-            raise unittest.SkipTest('UDP local indisponible : ' + str(exc))
+            raise unittest.SkipTest('Local UDP unavailable: ' + str(exc))
 
     def connect(self, slots=3):
         self.sim = SimulatedCozmo(self.HOST, port=self.PORT, markers=False,
@@ -176,7 +176,7 @@ class SimulateurCubes3Tests(unittest.TestCase):
                 self.assertIn(self.s.game.state, ('showing', 'gap'))
                 self.s.game.deadline = time.monotonic()
                 self.s._game_tick(time.monotonic())
-        self.fail('La séquence ne passe pas à la réponse.')
+        self.fail('The sequence never reaches the input phase.')
 
     def number_for_factory(self, factory):
         return next(n for n, cube in self.sim.world.cubes.items() if cube.factory_id == factory)
@@ -221,13 +221,13 @@ class SimulateurCubes3Tests(unittest.TestCase):
         self.input_phase()
         self.sim.set_cube_available(2, False)
         self.assertTrue(wait_until(lambda: self.s.game.state == 'cancelled'))
-        self.assertIn('déconnecté', self.s.game.phrase)
+        self.assertIn('disconnected', self.s.game.phrase)
         status = self.s.status()['cubes_multi']
         self.assertFalse(status['confirmed'])
         self.assertEqual(status['connected_count'], 2)
         self.assertFalse(status['cubes'][1]['connected'])
         self.assertTrue(all(cube['color'] == 'off' for cube in self.s.cube_connections.values()))
-        with self.assertRaisesRegex(RobotError, 'manquants : 2'):
+        with self.assertRaisesRegex(RobotError, 'Missing cubes: 2'):
             self.s.command('game_start', {'game': 'memoire_cubes'})
 
     def test_reduced_capacity_does_not_remap_slots_and_refuses_memory(self):
@@ -235,8 +235,8 @@ class SimulateurCubes3Tests(unittest.TestCase):
         self.assertFalse(status['confirmed'])
         self.assertEqual(status['connected_count'], 1)
         self.assertFalse(any(r['replacement'] for r in status['reports']))
-        self.assertIn('non confirmée', status['last_result'])
-        with self.assertRaisesRegex(RobotError, 'Cubes manquants'):
+        self.assertIn('not confirmed', status['last_result'])
+        with self.assertRaisesRegex(RobotError, 'Missing cubes'):
             self.s.command('game_start', {'game': 'memoire_cubes'})
 
     def test_free_slot_interrupts_memory_and_preserves_other_slots(self):

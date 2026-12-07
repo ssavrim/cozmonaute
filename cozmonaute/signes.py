@@ -8,6 +8,7 @@ enrollment, and ``forget`` erases them. All PROVISIONAL thresholds require
 independent evaluation with signers; synthetic tests establish no LSF accuracy.
 """
 
+from cozmonaute.i18n import _
 from dataclasses import dataclass, replace
 import math
 
@@ -378,8 +379,8 @@ class SignResult:
 
     @property
     def confirmation(self):
-        """French confirmation prompt for uncertain candidates, otherwise None."""
-        return f"Tu as signé {self.candidate.upper()} ?" if self.status == "uncertain" else None
+        """Localized confirmation prompt for uncertain candidates, otherwise None."""
+        return _('Did you sign {sign}?', sign=self.candidate.upper()) if self.status == "uncertain" else None
 
 
 class SignClassifier:

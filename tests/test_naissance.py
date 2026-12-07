@@ -1,4 +1,4 @@
-"""Birth, reunions and the name of Cozmo (docs/use_cases/a-naissance-quotidien.md, A1 and A3; I3)."""
+"""Birth, reunions and the name of Cozmo (docs/use-cases/a-birth-daily-life.md, A1 and A3; I3)."""
 from datetime import datetime
 from pathlib import Path
 import random
@@ -38,7 +38,7 @@ class LifeBrainTests(unittest.TestCase):
     def test_a_reunion_with_someone_remembered_is_strong_joy_then_an_invitation_to_play(self):
         self.assertEqual(self.brain.step(obs(1, face=True, reunion_days=4.2, reunion_known=True)),
                          [('turn_to_face',), ('react', 'reunion_known')])
-        self.assertIn('4 jours', self.brain.reason)
+        self.assertIn('4 days', self.brain.reason)
         self.assertNotIn('?', self.brain.reason)
         # No other greeting right after; then the next meeting is an invitation to play.
         self.assertEqual(self.brain.step(obs(5, face=True)), [])
@@ -534,7 +534,7 @@ class LifeSessionTests(unittest.TestCase):
         s.command('enroll_face', {'name': 'Alice'})
         s.memoire.flush()
         self.assertEqual(s.memoire.events(limit=1)[0]['type'], 'personne_connue')
-        self.assertEqual(s.memoire.milestones()[-1]['texte'], 'Fait connaissance avec Alice')
+        self.assertEqual(s.memoire.milestones()[-1]['texte'], 'Got acquainted with Alice')
 
 
 class BirthClipTests(unittest.TestCase):

@@ -9,13 +9,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import i18n
 from .robot import RobotError, RobotSession
 from .programs import compile_program
 from .llm import SequencePlanner
 from .settings import ConnectionSettings
+from .i18n import _
 
 STATIC = Path(__file__).parent / 'static'
-STATIC_FILES = ('/', '/settings', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/studio.js', '/editor.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
+STATIC_FILES = ('/', '/settings', '/i18n.js', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/studio.js', '/editor.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
 
@@ -32,7 +34,7 @@ def web_manifest():
     icons = [{'src': '/icons/icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
              {'src': '/icons/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
              {'src': '/icons/maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]
-    return {'name': f'{name} · {tagline}' if tagline else name, 'short_name': name, 'lang': 'fr',
+    return {'name': f'{name} · {tagline}' if tagline else name, 'short_name': name, 'lang': 'en',
             'start_url': '/', 'scope': '/', 'display': 'standalone',
             'background_color': '#f7f5f0', 'theme_color': '#0f1419', 'icons': icons}
 LOOPBACK_NAMES = frozenset({'127.0.0.1', 'localhost'})
@@ -79,11 +81,15 @@ def local_names(bind):
     return names
 
 
-def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, settings=None):
+def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, settings=None, language_preference=None):
     allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
     planner = planner if planner is not None else SequencePlanner()
     robot.stop_callback = planner.cancel
     settings = settings if settings is not None else ConnectionSettings()
+    language_preference = language_preference if language_preference is not None else i18n.LanguagePreference()
+
+    def language_view():
+        return {'language': i18n.language(), 'supported': [{'code': code, 'name': name} for code, name in i18n.SUPPORTED]}
 
     def memory_view(view=None):
         return {**(robot.memory_view() if view is None else view), 'rythme': robot.status().get('vie')}
@@ -137,14 +143,22 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
 
         def do_GET(self):
             if not self.valid_host():
-                return self.reply(403, {'error': 'Hôte refusé.'})
+                return self.reply(403, {'error': _('Host refused.')})
             path = urlparse(self.path).path
             if path == '/api/status':
                 status = robot.status()
                 status['voix'] = voice_view(status.get('voix'))
                 status['auto_connect'] = auto.snapshot() if auto else {'enabled': False}
                 status['llm'] = {'running': planner.running}
+                status['language'] = i18n.language()
                 self.reply(200, status)
+            elif path == '/api/language':
+                self.reply(200, language_view())
+            elif path.startswith('/api/locale/'):
+                try:
+                    self.reply(200, i18n.ui_catalog(path.rsplit('/', 1)[-1]))
+                except ValueError:
+                    self.reply(404, {'error': i18n._('Unsupported language.')})
             elif path == '/api/meeting':
                 self.reply(200, robot.status().get('rencontre', {}))
             elif path == '/api/diagnostics':
@@ -202,23 +216,23 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 try:
                     data = (STATIC / name).read_bytes()
                 except FileNotFoundError:     # the review bundle ships without the app icons
-                    return self.reply(404, {'error': 'Introuvable.'})
+                    return self.reply(404, {'error': _('Not found.')})
                 kind = 'font/woff2' if name.endswith('.woff2') else mimetypes.guess_type(name)[0]
                 self.reply(200, data, kind or 'application/octet-stream')
             else:
-                self.reply(404, {'error': 'Introuvable.'})
+                self.reply(404, {'error': _('Not found.')})
 
         def download_creation(self, path):
             from .creations import NAME_RE, CreationError
             parts = path[len('/api/creations/'):].split('/')
-            stem, _, fmt = parts[-1].rpartition('.')
+            stem, _dot, fmt = parts[-1].rpartition('.')
             if len(parts) != 2 or parts[0] not in ('sound', 'animation') or NAME_RE.fullmatch(stem) is None \
                     or fmt not in ('bin', 'wav', 'json') or (parts[0] == 'sound' and fmt == 'bin'):
-                return self.reply(400, {'error': 'Export invalide.'})
+                return self.reply(400, {'error': _('Invalid export.')})
             media = robot.media
             document = media.creations.get(parts[0], stem)
             if document is None:
-                return self.reply(404, {'error': 'Création inconnue.'})
+                return self.reply(404, {'error': _('Unknown creation.')})
             if fmt == 'json':
                 return self.reply(200, document, headers={'Content-Disposition': f'attachment; filename="{stem}.json"'})
             try:
@@ -226,18 +240,18 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             except CreationError as exc:
                 return self.reply(400, {'error': str(exc)})
             except (ValueError, OSError) as exc:
-                return self.reply(500, {'error': str(exc) or 'Erreur interne.'})
+                return self.reply(500, {'error': str(exc) or _('Internal error.')})
             self.reply(200, data, content_type, {'Content-Disposition': f'attachment; filename="{filename}"'})
 
         def do_POST(self):
             if not self.valid_host():
-                return self.reply(403, {'error': 'Hôte refusé.'})
+                return self.reply(403, {'error': _('Host refused.')})
             origin = self.headers.get('Origin')
             host = self.headers.get('Host', '')
             if origin and origin != 'http://' + host:
-                return self.reply(403, {'error': 'Origine refusée.'})
+                return self.reply(403, {'error': _('Origin refused.')})
             if self.headers.get_content_type() != 'application/json':
-                return self.reply(415, {'error': 'JSON requis.'})
+                return self.reply(415, {'error': _('JSON required.')})
             try:
                 size = int(self.headers.get('Content-Length', '0'))
                 path = urlparse(self.path).path
@@ -250,10 +264,10 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     from .programs import MAX_DOCUMENT_BYTES as STUDIO_BYTES
                     limit = STUDIO_BYTES * 6 + 1024
                 if size < 0 or size > limit:
-                    raise ValueError('Requête trop volumineuse.')
+                    raise ValueError(_('Request too large.'))
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
-                    raise ValueError('Objet JSON requis.')
+                    raise ValueError(_('JSON object required.'))
                 if path == '/api/program/validate':
                     return self.reply(200, compile_program(data.get('program')).summary())
                 elif path in ('/api/creations/preview', '/api/creations/load', '/api/creations/save', '/api/creations/play'):
@@ -291,6 +305,9 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     return self.reply(200, {'saved': recipe.name})
                 elif path == '/api/creations/delete':
                     return self.reply(200, {'deleted': robot.media.creations.delete(data.get('kind'), data.get('name'))})
+                elif path == '/api/language':
+                    language_preference.save(data.get('language'))
+                    return self.reply(200, language_view())
                 elif path == '/api/llm':
                     return self.reply(200, planner.configure(data))
                 elif path == '/api/settings':
@@ -301,7 +318,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 elif path.startswith('/api/meeting/'):
                     operation = path.rsplit('/', 1)[-1]
                     if operation not in ('settings', 'interface', 'code', 'pair', 'seen'):
-                        return self.reply(404, {'error': 'Commande de rencontre inconnue.'})
+                        return self.reply(404, {'error': _('Unknown meeting command.')})
                     result = robot.command('rencontre_' + operation, data)
                     return self.reply(200, result)
                 elif path == '/api/memory/erase':
@@ -310,7 +327,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     return self.reply(200, memory_view(robot.memory_share(data)))
                 elif path == '/api/memory/holidays':
                     if type(data.get('enabled')) is not bool:
-                        raise ValueError('Indique si les vacances sont activées.')
+                        raise ValueError(_('Say whether holiday mode is on.'))
                     if data['enabled']:
                         robot.start_holidays()
                     else:
@@ -324,13 +341,13 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     return self.reply(200, memory_view(robot.memory_name(data)))
                 elif path == '/api/settings/wifi/connect':
                     if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
-                        raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')
+                        raise ValueError(_('Disconnect Cozmo before changing the Wi-Fi network.'))
                     resume = auto is not None and not auto.paused
                     if auto:
                         auto.user_disconnected()
                     try:
                         if robot.status().get('phase') in ('connected', 'connecting', 'disconnecting'):
-                            raise ValueError('Déconnecte Cozmo avant de changer de réseau Wi-Fi.')
+                            raise ValueError(_('Disconnect Cozmo before changing the Wi-Fi network.'))
                         result = settings.connect_wifi(on_finish=auto.user_connected if resume else None)
                     except Exception:
                         if resume:
@@ -353,7 +370,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     name = data.get('name')
                     kind = data.get('op', 'face')
                     if not isinstance(name, str) or kind not in ('face', 'sound') or name not in (SOUNDS if kind == 'sound' else ANIMATIONS):
-                        raise ValueError('Animation ou son inconnu.')
+                        raise ValueError(_('Unknown animation or sound.'))
                     source = CATALOG.sound(name) if kind == 'sound' else CATALOG.sequence(name)
                     tracks = {'face': [], 'head': [], 'lift': [], 'lights': [], 'sound': []}
                     if kind == 'sound':
@@ -386,12 +403,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 elif path in ('/api/studio/creations/save', '/api/studio/creations/import'):
                     expected = 'json' if path.endswith('/import') else 'program'
                     if set(data) != {expected}:
-                        raise ValueError('Champs de création invalides.')
+                        raise ValueError(_('Invalid creation fields.'))
                     raw = data['json'] if expected == 'json' else json.dumps(data['program'], ensure_ascii=False)
                     return self.reply(200, robot.media.studio_creations.save(raw))
                 elif path in ('/api/studio/creations/delete', '/api/studio/creations/play'):
                     if set(data) != {'id'}:
-                        raise ValueError('Identifiant de création requis.')
+                        raise ValueError(_('Creation identifier required.'))
                     if path.endswith('/delete'):
                         return self.reply(200, {'deleted': robot.media.studio_creations.delete(data['id'])})
                     document = robot.media.studio_creations.get(data['id'])
@@ -403,7 +420,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     return self.reply(200, planner.run(robot, data))
                 elif path == '/api/connect':
                     if settings.snapshot()['wifi']['state'] == 'connecting':
-                        raise ValueError('Attends la fin de la connexion Wi-Fi avant de connecter Cozmo.')
+                        raise ValueError(_('Wait for the Wi-Fi connection to finish before connecting Cozmo.'))
                     if auto:
                         auto.connect(data.get('ip') or settings.robot_ip)
                     else:
@@ -428,7 +445,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                                       'gesture_delete', 'sign_enroll_start', 'sign_enroll_sample',
                                       'sign_enroll_finish', 'sign_delete', 'sign_confirm',
                                       'colour_learn', 'colour_delete'):
-                        return self.reply(404, {'error': 'Commande de mains inconnue.'})
+                        return self.reply(404, {'error': _('Unknown hands command.')})
                     robot.command(action, data)
                 elif path == '/api/command/called_by_name':
                     robot.command('called_by_name', {})
@@ -440,12 +457,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     if path == '/api/command/return_to_charger' and isinstance(result, dict) and result.get('message'):
                         return self.reply(200, {'ok': True, 'message': result['message']})
                 else:
-                    return self.reply(404, {'error': 'Introuvable.'})
+                    return self.reply(404, {'error': _('Not found.')})
                 self.reply(200, {'ok': True})
             except (ValueError, TypeError, RecursionError, RobotError) as exc:
                 self.reply(400, {'error': str(exc)})
             except Exception as exc:
-                self.reply(500, {'error': str(exc) or 'Erreur interne.'})
+                self.reply(500, {'error': str(exc) or _('Internal error.')})
 
         def valid_host(self):
             port = str(self.server.server_address[1])
@@ -470,23 +487,23 @@ def interrupt_on_signals():
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Console locale de contrôle Cozmo')
+    parser = argparse.ArgumentParser(description='Local Cozmo control console')
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--host', default='127.0.0.1',
-                        help='Adresse d’écoute. 0.0.0.0 ouvre la console au réseau local, sans authentification : '
-                             'toute personne du réseau peut alors piloter le robot.')
+                        help='Listening address. 0.0.0.0 opens the console to the local network, without authentication: '
+                             'anyone on the network can then drive the robot.')
     parser.add_argument('--auto-connect', action='store_true',
-                        help='Se connecter au robot dès qu’il répond sur son réseau, et après une perte de liaison. '
-                             '« Déconnecter » suspend ce comportement jusqu’à la prochaine connexion manuelle.')
-    parser.add_argument('--robot-ip', help='Adresse du robot (prioritaire sur l’adresse enregistrée dans Réglages).')
+                        help='Connect to the robot as soon as it answers on its network, and after a lost link. '
+                             '"Disconnect" suspends this behaviour until the next manual connection.')
+    parser.add_argument('--robot-ip', help='Robot address (takes precedence over the address saved in Settings).')
     parser.add_argument('--companion', action='store_true',
-                        help='Option historique ignorée : le compagnon démarre toujours automatiquement.')
+                        help='Legacy option, ignored: the companion always starts automatically.')
     parser.add_argument('--allow-host', action='append', default=[], metavar='NOM',
-                        help='Nom ou adresse supplémentaire accepté dans l’en-tête Host (répétable).')
+                        help='Additional name or address accepted in the Host header (repeatable).')
     parser.add_argument('--resources', nargs='?', const=str(Path(__file__).resolve().parents[1] / 'resources'),
                         metavar='DOSSIER',
-                        help='Catalogue local d’animations et sons d’origine (par défaut le dossier resources/ du projet). '
-                             'Équivaut à COZMO_RESOURCES ; réveil et sommeil utilisent alors les animations d’origine.')
+                        help='Local catalog of original animations and sounds (the resources/ folder of the project by default). '
+                             'Same as COZMO_RESOURCES; waking and sleeping then use the original animations.')
     args = parser.parse_args()
     if args.resources:
         import os
@@ -504,16 +521,19 @@ def main():
     allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
     auto = None
     settings = ConnectionSettings(robot_ip=args.robot_ip)
+    language_preference = i18n.LanguagePreference()
+    i18n.set_language(language_preference.load())
     if args.auto_connect:
         from .autoconnect import AutoConnector
         auto = AutoConnector(robot, settings.robot_ip)
         auto.start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(robot, allowed, auto, settings=settings))
-    print(f'Console : http://127.0.0.1:{args.port}', flush=True)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(robot, allowed, auto, settings=settings,
+                                                                       language_preference=language_preference))
+    print(f'Console: http://127.0.0.1:{args.port}', flush=True)
     if not loopback:
         for name in sorted(allowed - LOOPBACK_NAMES):
             print(f'          http://{name}:{args.port}', flush=True)
-        print('Attention : console ouverte au réseau, sans authentification.', flush=True)
+        print('Warning: the console is open to the network, without authentication.', flush=True)
     try:
         interrupt_on_signals()
         server.serve_forever()

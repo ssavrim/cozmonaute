@@ -1,10 +1,11 @@
 """Local memory of one robot: what happened, what Cozmo believes, its states and its life.
 
-One SQLite file per robot serial number (docs/specs/memoire.md). Writes go through
+One SQLite file per robot serial number (docs/specs/memory.md). Writes go through
 one worker thread, so callers that hold the robot lock never wait on the disk;
 reads are short and take the memory's own lock. Without a root directory the
 memory lives in RAM only (tests, or a session that was not given a folder).
 """
+from cozmonaute.i18n import _, N_
 from datetime import datetime, timezone
 import json
 import os
@@ -33,12 +34,12 @@ EVENT_TYPES = {
 }
 # How each event reads, for the interface and the assistant.
 EVENT_LABELS = {
-    'objet_deplace_hors_vue': 'cube déplacé hors de ma vue', 'cube_retrouve': 'cube retrouvé',
-    'cube_perdu': 'cube introuvable', 'jeu_fini': 'partie terminée', 'jeu_solo': 'jeu en solo terminé', 'visage_vu': 'visage vu',
-    'personne_partie': 'personne partie', 'touche': 'touché', 'souleve': 'soulevé', 'retourne': 'retourné',
-    'retour_chargeur': 'retour au chargeur', 'humeur': 'humeur', 'naissance': 'naissance',
-    'anniversaire': 'anniversaire', 'stade': 'nouveau stade', 'competence': 'nouvelle compétence',
-    'personne_connue': 'nouvelle personne connue', 'retrouvailles': 'retrouvailles',
+    'objet_deplace_hors_vue': N_('cube moved out of my sight'), 'cube_retrouve': N_('cube found'),
+    'cube_perdu': N_('cube not found'), 'jeu_fini': N_('game finished'), 'jeu_solo': N_('solo game finished'), 'visage_vu': N_('face seen'),
+    'personne_partie': N_('person left'), 'touche': N_('touched'), 'souleve': N_('picked up'), 'retourne': N_('turned over'),
+    'retour_chargeur': N_('return to charger'), 'humeur': N_('mood'), 'naissance': N_('birth'),
+    'anniversaire': N_('birthday'), 'stade': N_('new stage'), 'competence': N_('new skill'),
+    'personne_connue': N_('new person known'), 'retrouvailles': N_('reunion'),
 }
 EVENT_SOURCES = ('robot', 'interface')
 PERSON_PREFIX = 'personne:'
@@ -130,14 +131,14 @@ def _subject(value):
     if value is None:
         return None
     if not isinstance(value, str) or not value or len(value) > MAX_SUBJECT:
-        raise ValueError('Sujet invalide')
+        raise ValueError(_('Invalid subject'))
     return value
 
 
 def person_subject(label):
     """The subject under which a person (a face label) is remembered."""
     if not isinstance(label, str) or not label.strip():
-        raise ValueError('Personne invalide')
+        raise ValueError(_('Invalid person'))
     return _subject(PERSON_PREFIX + label.strip())
 
 
@@ -149,7 +150,7 @@ def _json(value, limit=MAX_DATA_BYTES):
     text = json.dumps(value if value is not None else {}, ensure_ascii=False, separators=(',', ':'),
                       allow_nan=False)
     if len(text.encode()) > limit:
-        raise ValueError('Données trop volumineuses')
+        raise ValueError(_('Data too large'))
     return text
 
 
@@ -179,7 +180,7 @@ class Memoire:
 
         Returns a token that `close(token=...)` accepts, so a late caller only closes its own opening."""
         if type(serial) is not int or not 0 < serial < 2**32:
-            raise ValueError('Numéro de série invalide')
+            raise ValueError(_('Invalid serial number'))
         self.close()
         robot = '{:08x}'.format(serial)
         with self.lock:
@@ -194,7 +195,7 @@ class Memoire:
                     db = self._connect(path)
                 except MigrationError as exc:
                     self.state = 'closed'
-                    self.message = 'Migration de la mémoire impossible : {}'.format(exc)
+                    self.message = _('Memory migration failed: {error}', error=exc)
                     raise
                 except (sqlite3.DatabaseError, UnsupportedMemory) as exc:
                     aside = path.with_name('{}.invalide-{}.sqlite'.format(robot, int(self.clock())))
@@ -203,8 +204,7 @@ class Memoire:
                         if source.exists():
                             source.replace(Path(str(aside) + suffix))
                     db = self._connect(path)
-                    message = ('Mémoire illisible ({}) : mise de côté, Cozmo repart avec une mémoire vide.'
-                               .format(type(exc).__name__))
+                    message = (_('Unreadable memory ({error}): set aside, Cozmo starts again with an empty memory.', error=type(exc).__name__))
             self.db, self.path, self.robot = db, path, robot
             self.state = 'open' if path is not None else 'memory'
             self.message = message
@@ -346,7 +346,7 @@ class Memoire:
                     except Exception as exc:
                         if db.in_transaction:
                             db.execute('ROLLBACK')
-                        self.message = 'Écriture en mémoire impossible : {}'.format(exc)
+                        self.message = _('Unable to write to memory: {error}', error=exc)
             finally:
                 q.task_done()
 
@@ -363,13 +363,13 @@ class Memoire:
     def _submit(self, write):
         with self.lock:
             if self._queue is None:
-                raise MemoryClosed('Mémoire fermée')
+                raise MemoryClosed(_('Memory closed'))
             self._queue.put(write)
 
     def _read(self, query, args=()):
         with self.lock:
             if self.db is None:
-                raise MemoryClosed('Mémoire fermée')
+                raise MemoryClosed(_('Memory closed'))
             cursor = self.db.execute(query, args)
             names = [column[0] for column in cursor.description]
             return [dict(zip(names, row)) for row in cursor.fetchall()]
@@ -387,9 +387,9 @@ class Memoire:
     def record(self, kind, subject=None, data=None, source='robot'):
         """Remember an event; returns at once, the write is done by the worker."""
         if kind not in EVENT_TYPES:
-            raise ValueError('Type d’événement inconnu')
+            raise ValueError(_('Unknown event type'))
         if source not in EVENT_SOURCES:
-            raise ValueError('Source inconnue')
+            raise ValueError(_('Unknown source'))
         row = (iso(self.clock()), kind, _subject(subject), _json(data), source, EVENT_TYPES[kind])
         def write(db):
             db.execute('BEGIN')
@@ -401,7 +401,7 @@ class Memoire:
     def events(self, limit=20, kind=None, since=None, subject=None):
         """The latest events, newest first."""
         if type(limit) is not int or not 1 <= limit <= 100:
-            raise ValueError('Limite invalide')
+            raise ValueError(_('Invalid limit'))
         where, args = self._event_filter(kind, since, subject)
         rows = self._read('SELECT id, a, type, sujet, donnees, source, importance FROM evenements'
                           + where + ' ORDER BY a DESC, id DESC LIMIT ?', args + [limit])
@@ -444,13 +444,13 @@ class Memoire:
         an observation or a deduction."""
         subject = _subject(subject)
         if subject is None or not isinstance(predicate, str) or not 0 < len(predicate) <= MAX_SUBJECT:
-            raise ValueError('Fait invalide')
+            raise ValueError(_('Invalid fact'))
         if nature not in FACT_NATURES or source not in FACT_SOURCES:
-            raise ValueError('Nature ou source inconnue')
+            raise ValueError(_('Unknown nature or source'))
         if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
-            raise ValueError('Confiance invalide')
+            raise ValueError(_('Invalid confidence'))
         if source == 'assistant' and nature != 'interpretation':
-            raise ValueError('Ce qui vient de l’assistant est une interprétation')
+            raise ValueError(_('Anything from the assistant is an interpretation'))
         evidence = [int(i) for i in evidence]
         now = iso(self.clock())
         row = (subject, predicate, _json(value), nature, source, float(confidence), now, now, _json(evidence),
@@ -554,7 +554,7 @@ class Memoire:
             if not isinstance(value, dict) or value.get('view_version') != 1 or not sources or len(sources) > 100:
                 continue
             # Reconstruct only from retained original evidence, not from fact prose.
-            marks = ','.join('?' for _ in sources)
+            marks = ','.join('?' for _unused in sources)
             evidence = self._read('SELECT id, a, type, sujet, donnees, source FROM evenements '
                                   'WHERE id IN (' + marks + ')', sources)
             if len(evidence) != len(sources):
@@ -583,7 +583,7 @@ class Memoire:
         personality = Personality(**personality)
         vocabulary = Vocabulary.from_dict(vocabulary)
         if type(enabled) is not bool:
-            raise ValueError('Réglage vocal invalide.')
+            raise ValueError(_('Invalid voice setting.'))
         now = iso(self.clock())
         values = [('voix', 'identite_vocale', {'version': 1, 'personality': asdict(personality),
                                              'enabled': enabled})]
@@ -592,7 +592,7 @@ class Memoire:
             value = asdict(word)
             if word.category == 'name':
                 if not is_person(subject):
-                    raise ValueError('Sujet du prénom invalide.')
+                    raise ValueError(_('Invalid name subject.'))
                 # Names live only in subjects, which the read-only server masks.
                 value = {'exposures': word.exposures, 'first_use': word.first_use,
                          'last_use': word.last_use, 'repetitions': int(word.repeated)}
@@ -616,7 +616,7 @@ class Memoire:
                     continue
                 if row[1] == 'identite_vocale':
                     if isinstance(value, dict) and 'version' in value and value['version'] != 1:
-                        raise ValueError('Version de voix inconnue : mémoire conservée.')
+                        raise ValueError(_('Unknown voice version: memory kept.'))
                     key = ('identity',)
                 else:
                     try:
@@ -640,7 +640,7 @@ class Memoire:
     def _voice_word(subject, value):
         from .parole import Vocabulary
         if not isinstance(value, dict):
-            raise ValueError('Mot mémorisé invalide.')
+            raise ValueError(_('Invalid stored word.'))
         if is_person(subject):
             # Also read older name facts, without trusting their duplicated name.
             value = {'text': subject[len(PERSON_PREFIX):], 'category': 'name', 'person_id': subject,
@@ -659,7 +659,7 @@ class Memoire:
             return None
         if (not isinstance(identity, dict) or type(identity.get('version')) is not int
                 or identity['version'] != 1 or type(identity.get('enabled')) is not bool):
-            raise ValueError('Version de voix inconnue.')
+            raise ValueError(_('Unknown voice version.'))
         Personality(**identity['personality'])
         vocabulary = Vocabulary.from_dict({'version': 1, 'words': [self._voice_word(row['sujet'], json.loads(row['valeur'])) for row in rows
                                             if row['predicat'].startswith('vocabulaire_vocal:')]})
@@ -693,19 +693,19 @@ class Memoire:
     def save_hand_template(self, kind, label, owner, action, landmarks, *, consent=False):
         """Store validated landmark coordinates only, never camera or face data."""
         if consent is not True:
-            raise ValueError('Ton consentement explicite est nécessaire pour cet apprentissage.')
+            raise ValueError(_('Your explicit consent is required for this learning.'))
         from .gestes_mains import GestureClassifier
         from .signes import SignClassifier
         factories = {'gesture': GestureClassifier, 'sign': SignClassifier}
         if kind not in factories or not isinstance(label, str) or not 0 < len(label) <= 60:
-            raise ValueError('Modèle de main invalide.')
+            raise ValueError(_('Invalid hand model.'))
         owner = _subject(owner)
         if not is_person(owner) or not isinstance(action, str) or len(action) > 60:
-            raise ValueError('Personne ou action invalide.')
+            raise ValueError(_('Invalid person or action.'))
         model = factories[kind].from_dict(landmarks)
         data = model.to_dict()
         if set(data['templates']) != {label}:
-            raise ValueError('Un seul modèle est attendu.')
+            raise ValueError(_('Exactly one model is expected.'))
         payload = _json(data, limit=1048576)
         row = (kind, label, owner, iso(self.clock()), action, payload)
         self._submit(lambda db: db.execute('INSERT OR REPLACE INTO modeles_mains VALUES (?, ?, ?, ?, ?, ?)', row))
@@ -730,11 +730,11 @@ class Memoire:
 
     def save_colour_vocabulary(self, owner, data, *, consent=False, compact=False):
         if consent is not True:
-            raise ValueError('Ton consentement explicite est nécessaire pour cet apprentissage.')
+            raise ValueError(_('Your explicit consent is required for this learning.'))
         from .couleurs import ColourVocabulary
         owner = _subject(owner)
         if not is_person(owner):
-            raise ValueError('Personne invalide.')
+            raise ValueError(_('Invalid person.'))
         vocabulary = ColourVocabulary.from_dict(data)
         payload = _json(vocabulary.to_dict(), limit=262144)
         row = (owner, iso(self.clock()), payload)
@@ -761,13 +761,13 @@ class Memoire:
         rows = []
         for name, (value, age) in states.items():
             if not isinstance(name, str) or not 0 < len(name) <= MAX_SUBJECT:
-                raise ValueError('Nom d’état invalide')
+                raise ValueError(_('Invalid state name'))
             if not -1 <= float(value) <= 1 or not float(age) >= 0:
-                raise ValueError('Valeur d’état invalide')
+                raise ValueError(_('Invalid state value'))
             rows.append((name, float(value), float(age)))
         details = {name: _json(value, limit=262144) for name, value in (details or {}).items()}
         if set(details) - {row[0] for row in rows}:
-            raise ValueError('Détails sans état')
+            raise ValueError(_('Details without a state'))
         now = iso(self.clock())
 
         def write(db):
@@ -797,14 +797,14 @@ class Memoire:
 
     def set_life(self, **fields):
         if not fields or set(fields) - set(LIFE_FIELDS):
-            raise ValueError('Champ de vie inconnu')
+            raise ValueError(_('Unknown life field'))
         for name, value in fields.items():
             if name in ('vacances_cumul_s', 'activite_vacances_cumul_s'):
                 if type(value) not in (int, float) or not 0 <= value < float('inf'):
-                    raise ValueError('Durée de vacances invalide')
+                    raise ValueError(_('Invalid holiday duration'))
                 continue
             if value is not None and (not isinstance(value, str) or len(value) > MAX_SUBJECT):
-                raise ValueError('Valeur de vie invalide')
+                raise ValueError(_('Invalid life value'))
         names = sorted(fields)
 
         def write(db):
@@ -821,7 +821,7 @@ class Memoire:
 
     def add_milestone(self, kind, text, subject=None, at=None):
         if kind not in MILESTONE_TYPES or not isinstance(text, str) or not 0 < len(text) <= MAX_TEXT:
-            raise ValueError('Jalon invalide')
+            raise ValueError(_('Invalid milestone'))
         row = (iso(self.clock()) if at is None else iso(from_iso(at)), kind, _subject(subject), text)
         def write(db):
             db.execute('BEGIN')
@@ -888,13 +888,13 @@ class Memoire:
         """Erase everything, one person, every person, or what is older than `before`; waits until done unless
         `wait` is false. Erasing everything makes the next connection a birth."""
         if scope not in ERASE_SCOPES:
-            raise ValueError('Portée inconnue')
+            raise ValueError(_('Unknown scope'))
         if scope == 'personne':
             subject = _subject(subject)
             if subject is None:
-                raise ValueError('Personne manquante')
+                raise ValueError(_('Missing person'))
         if scope == 'avant' and type(before) not in (int, float):
-            raise ValueError('Date manquante')
+            raise ValueError(_('Missing date'))
         done = threading.Event()
         erased_at = iso(self.clock())
 
@@ -951,7 +951,7 @@ class Memoire:
             self._episodes_cache = self._reflection_cache = None
             self._submit(write)
         if wait and not done.wait(timeout):
-            raise TimeoutError('Effacement trop long')
+            raise TimeoutError(_('Erasure took too long'))
 
 
 class MemoryClosed(RuntimeError):

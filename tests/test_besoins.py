@@ -79,9 +79,9 @@ class BesoinsTests(unittest.TestCase):
 
     def test_labels_and_naming(self):
         self.assertEqual(set(LABELS.keys()), set(NEEDS))
-        self.assertEqual(LABELS['repos'], 'Repos')
-        self.assertEqual(LABELS['jeu'], 'Jeu')
-        self.assertEqual(LABELS['entretien'], 'Entretien')
+        self.assertEqual(LABELS['repos'], 'Rest')
+        self.assertEqual(LABELS['jeu'], 'Play')
+        self.assertEqual(LABELS['entretien'], 'Care')
         self.assertEqual(set(LABELS_TRAITS.keys()), set(TRAITS))
 
     # Needs updates and recovery
@@ -211,13 +211,13 @@ class BesoinsTests(unittest.TestCase):
         self.b.apply('activite_longue')
 
         cause_repos = self.b.cause('repos')
-        self.assertEqual(cause_repos, '3 longues activités')
+        self.assertEqual(cause_repos, '3 long activities')
         self.assertNotIn("'", cause_repos)
 
         # Single event grammar
         self.b.reset()
         self.b.apply('activite_longue')
-        self.assertEqual(self.b.cause('repos'), '1 longue activité')
+        self.assertEqual(self.b.cause('repos'), '1 long activity')
 
         # Outside CAUSE_WINDOW, returns None
         self.clock.now += CAUSE_WINDOW + 1.0
@@ -226,11 +226,11 @@ class BesoinsTests(unittest.TestCase):
     def test_cause_explains_recovery_events(self):
         self.b.needs['repos'] = 0.8
         self.b.apply('sommeil_chargeur')
-        self.assertEqual(self.b.cause('repos'), '1 sommeil sur le chargeur')
+        self.assertEqual(self.b.cause('repos'), '1 sleep on the charger')
 
         self.b.apply('jeu_gagne')
         self.b.apply('jeu_gagne')
-        self.assertEqual(self.b.cause('jeu'), '2 parties gagnées')
+        self.assertEqual(self.b.cause('jeu'), '2 games won')
 
     def test_cause_filters_strictly_by_sign_independent_of_event_order(self):
         # Order 1: restoring event then depleting event leaves repos low (< 0.8)
@@ -240,7 +240,7 @@ class BesoinsTests(unittest.TestCase):
         b1.apply('activite_longue')    # -0.25 -> 0.20
         self.assertLess(b1.values()['repos'], NEED_DEPLETED_THRESHOLD)
         # Must strictly explain with the depleting event, NEVER with restoring event
-        self.assertEqual(b1.cause('repos'), '1 longue activité')
+        self.assertEqual(b1.cause('repos'), '1 long activity')
 
         # Order 2: depleting event then restoring event leaves repos low (< 0.8)
         b2 = Besoins(clock=self.clock, wall=self.wall)
@@ -248,7 +248,7 @@ class BesoinsTests(unittest.TestCase):
         b2.apply('activite_longue')    # -0.25 -> 0.0
         b2.apply('sieste')             # +0.3 -> 0.3
         self.assertLess(b2.values()['repos'], NEED_DEPLETED_THRESHOLD)
-        self.assertEqual(b2.cause('repos'), '1 longue activité')
+        self.assertEqual(b2.cause('repos'), '1 long activity')
 
         # When need is high (>= 0.8), explain with restoring event even if depleting event present
         b3 = Besoins(clock=self.clock, wall=self.wall)
@@ -256,12 +256,12 @@ class BesoinsTests(unittest.TestCase):
         b3.apply('activite_longue')    # -0.25 -> 0.45
         b3.apply('sommeil_chargeur')   # +0.4 -> 0.85
         self.assertGreaterEqual(b3.values()['repos'], NEED_DEPLETED_THRESHOLD)
-        self.assertEqual(b3.cause('repos'), '1 sommeil sur le chargeur')
+        self.assertEqual(b3.cause('repos'), '1 sleep on the charger')
 
     def test_alias_names_in_cause(self):
         self.b.apply('activite_longue')
-        self.assertEqual(self.b.cause('energie'), '1 longue activité')
-        self.assertEqual(self.b.cause('energy'), '1 longue activité')
+        self.assertEqual(self.b.cause('energie'), '1 long activity')
+        self.assertEqual(self.b.cause('energy'), '1 long activity')
 
     # Whims (K2, PERS-06)
 
@@ -291,7 +291,7 @@ class BesoinsTests(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertTrue(w.refused)
         self.assertEqual(w.preference, 'repos')
-        self.assertIn('fatigué', w.reason)
+        self.assertIn('tired', w.reason)
         self.assertNotIn("'", w.reason)
 
         # Recovery actions are not refused even when rest is low
@@ -305,7 +305,7 @@ class BesoinsTests(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertTrue(w.refused)
         self.assertEqual(w.preference, 'jeu')
-        self.assertIn('jouer', w.reason)
+        self.assertIn('play', w.reason)
         self.assertNotIn("'", w.reason)
 
     def test_whim_triggers_when_maintenance_is_low(self):
@@ -314,7 +314,7 @@ class BesoinsTests(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertTrue(w.refused)
         self.assertEqual(w.preference, 'entretien')
-        self.assertIn('entretien', w.reason)
+        self.assertIn('maintenance', w.reason)
         self.assertNotIn("'", w.reason)
 
     def test_whim_triggers_when_mood_is_agitated(self):
@@ -322,7 +322,7 @@ class BesoinsTests(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertTrue(w.refused)
         self.assertEqual(w.preference, 'calme')
-        self.assertIn('agité', w.reason)
+        self.assertIn('restless', w.reason)
         self.assertNotIn("'", w.reason)
 
     def test_whim_triggers_when_mood_dislikes_play(self):
@@ -330,7 +330,7 @@ class BesoinsTests(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertTrue(w.refused)
         self.assertEqual(w.preference, 'repos')
-        self.assertIn('Pas envie de jouer pour l’instant', w.reason)
+        self.assertIn('Not in the mood to play right now', w.reason)
         self.assertNotIn("'", w.reason)
 
     def test_spontaneous_attention_whim_requires_presence(self):
@@ -346,7 +346,7 @@ class BesoinsTests(unittest.TestCase):
         self.assertIsNotNone(w_present)
         self.assertFalse(w_present.refused)
         self.assertEqual(w_present.preference, 'attention')
-        self.assertIn('Petite envie d’attention spontanée', w_present.reason)
+        self.assertIn('A little spontaneous wish for attention', w_present.reason)
         self.assertNotIn("'", w_present.reason)
 
     def test_spontaneous_whims_scale_continuously_with_tendency(self):
@@ -482,14 +482,14 @@ class BesoinsTests(unittest.TestCase):
         self.b.apply('bravo')
         self.assertEqual(len(self.b.recent), 1)
         self.assertAlmostEqual(self.b.traits()['affectueux'], TRAIT_BASELINE + TRAIT_CHANGE_PER_EVENT)
-        self.assertEqual(self.b.cause('affectueux'), 'Nourri par 1 félicitation')
+        self.assertEqual(self.b.cause('affectueux'), 'Nurtured by 1 praise')
 
         # 1 praise via apply('felicitation')
         self.b.reset()
         self.b.apply('felicitation')
         self.assertEqual(len(self.b.recent), 1)
         self.assertAlmostEqual(self.b.traits()['affectueux'], TRAIT_BASELINE + TRAIT_CHANGE_PER_EVENT)
-        self.assertEqual(self.b.cause('affectueux'), 'Nourri par 1 félicitation')
+        self.assertEqual(self.b.cause('affectueux'), 'Nurtured by 1 praise')
 
     def test_praise_clamped_to_max(self):
         for _ in range(10):
@@ -520,17 +520,17 @@ class BesoinsTests(unittest.TestCase):
     def test_all_event_traits_recorded_and_explained_with_exact_strings(self):
         # Exploration
         self.b.apply('exploration')
-        self.assertEqual(self.b.cause('curieux'), 'Nourri par 1 exploration')
+        self.assertEqual(self.b.cause('curieux'), 'Nurtured by 1 exploration')
         self.b.apply('exploration')
-        self.assertEqual(self.b.cause('curieux'), 'Nourri par 2 explorations')
+        self.assertEqual(self.b.cause('curieux'), 'Nurtured by 2 explorations')
 
         # Caresse
         self.b.apply('caresse')
-        self.assertEqual(self.b.cause('affectueux'), 'Nourri par 1 caresse')
+        self.assertEqual(self.b.cause('affectueux'), 'Nurtured by 1 stroke')
 
         # Secousse
         self.b.apply('secousse')
-        self.assertEqual(self.b.cause('prudent'), 'Nourri par 1 secousse')
+        self.assertEqual(self.b.cause('prudent'), 'Nurtured by 1 shake')
 
         # Outside CAUSE_WINDOW, cause returns None when nothing recently fed it
         self.clock.now += CAUSE_WINDOW + 1.0
@@ -539,8 +539,8 @@ class BesoinsTests(unittest.TestCase):
 
     def test_temperament_aliases(self):
         self.b.apply('exploration')
-        self.assertEqual(self.b.cause('bold'), 'Nourri par 1 exploration')
-        self.assertEqual(self.b.cause('curieux'), 'Nourri par 1 exploration')
+        self.assertEqual(self.b.cause('bold'), 'Nurtured by 1 exploration')
+        self.assertEqual(self.b.cause('curieux'), 'Nurtured by 1 exploration')
 
     def test_temperament_reversion_over_long_time(self):
         # Boost trait
@@ -650,7 +650,7 @@ class BesoinsTests(unittest.TestCase):
         b.tick(3600.0)
         self.assertEqual(b.values()['repos'], 0.75)
         b.apply('activite_longue')
-        self.assertEqual(b.cause('repos'), '1 longue activité')
+        self.assertEqual(b.cause('repos'), '1 long activity')
         b.record_activity('explore')
         b.apply('bravo')
         self.assertEqual(b.activity_preference('explore'), PRAISE_PREFERENCE_BOOST)
@@ -701,7 +701,7 @@ class BesoinsTests(unittest.TestCase):
         saved = json.loads(json.dumps(self.b.saved(), allow_nan=False))
         other = Besoins()
         other.restore(saved, elapsed_seconds=2.0)
-        self.assertEqual(other.cause('repos'), '1 longue activité')
+        self.assertEqual(other.cause('repos'), '1 long activity')
         other.apply('bravo')
         self.assertEqual(other.activity_preference('dance'), PRAISE_PREFERENCE_BOOST)
         other.restore(saved, elapsed_seconds=PRAISE_ACTIVITY_WINDOW_SECONDS + 1.0)
@@ -775,7 +775,7 @@ class BesoinsTests(unittest.TestCase):
         self.clock.now += TRAIT_WINDOW_SECONDS - 1.0
         self.b.tick(self.clock.now)
         self.assertGreater(self.b.traits()['curieux'], TRAIT_BASELINE)
-        self.assertEqual(self.b.trait_cause('curieux'), 'Nourri par 1 exploration')
+        self.assertEqual(self.b.trait_cause('curieux'), 'Nurtured by 1 exploration')
         saved = self.b.saved()
         other = Besoins()
         other.restore(saved, 30 * ROLLING_DAY_SECONDS)
@@ -851,7 +851,7 @@ class BesoinsTests(unittest.TestCase):
         self.b.partir_en_vacances()
         self.clock.now += 30 * ROLLING_DAY_SECONDS
         self.b.tick(self.clock.now)
-        self.assertEqual(self.b.cause('repos'), '1 longue activité')
+        self.assertEqual(self.b.cause('repos'), '1 long activity')
         other = Besoins()
         other.restore(self.b.saved(), 30 * ROLLING_DAY_SECONDS)
         other.rentrer_de_vacances()

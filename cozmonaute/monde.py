@@ -1,4 +1,4 @@
-"""What Cozmo really knows about its cubes (docs/specs/modele-monde.md).
+"""What Cozmo really knows about its cubes (docs/specs/world-model.md).
 
 A position seen by the camera stays the last known one until something says otherwise: the cube reports a movement,
 or Cozmo looks at the place and does not find it. Nothing here decays with time. Positions are in the odometry frame
@@ -7,8 +7,10 @@ caller gives the time of each event (monotonic seconds).
 
 The cube also reports, by radio, that it stopped moving and which face is up. These are facts computed by the robot,
 kept as they come (no threshold here), but do not enable unvalidated gesture
-reactions (docs/specs/protocoles-evaluation.md, « Gestes sur les cubes »).
+reactions (docs/specs/evaluation-protocols.md, "Cube gestures").
 """
+from cozmonaute.i18n import _, N_
+from cozmonaute import i18n
 from collections import deque
 from dataclasses import dataclass
 import math
@@ -38,7 +40,7 @@ UNCERTAINTY_RATE = .05
 CHANGE_COOLDOWN = 10.0          # provisional seconds between reports for the same cube
 CHANGE_HISTORY_SIZE = 32
 
-REMEMBERED = 'souvenir d’avant le redémarrage'
+REMEMBERED = N_('memory from before restart')
 UP_AXES = ('XNegative', 'XPositive', 'YNegative', 'YPositive', 'ZNegative', 'ZPositive')
 
 
@@ -81,12 +83,12 @@ def from_relative(rel, home):
 
 def ago(seconds):
     if seconds < 90:
-        return 'à l’instant' if seconds < 10 else 'il y a {:.0f} s'.format(seconds)
+        return _('just now') if seconds < 10 else _('{count:.0f} s ago', count=seconds)
     if seconds < 5400:
-        return 'il y a {:.0f} min'.format(seconds / 60)
+        return _('{count:.0f} min ago', count=seconds / 60)
     if seconds < 129600:
-        return 'il y a {:.0f} h'.format(seconds / 3600)
-    return 'il y a {:.0f} jours'.format(seconds / 86400)
+        return _('{count:.0f} h ago', count=seconds / 3600)
+    return _('{count:.0f} days ago', count=seconds / 86400)
 
 
 class CubeWorld:
@@ -125,7 +127,7 @@ class CubeWorld:
                                                 for n in (top.cube, bottom.cube)):
                     result.append({'dessus': top.cube, 'dessous': bottom.cube,
                                    'confiance': relation.confidence, 'nature': 'hypothese',
-                                   'phrase': f'Le cube {CUBES.index(top.cube) + 1} est sur le cube {CUBES.index(bottom.cube) + 1}.'})
+                                   'phrase': _('Cube {top} is on cube {bottom}.', top=CUBES.index(top.cube) + 1, bottom=CUBES.index(bottom.cube) + 1)})
         return result
 
     def _change(self, name, kind, now, **fields):
@@ -135,12 +137,12 @@ class CubeWorld:
             return
         event = {'cube': name, 'numero': CUBES.index(name) + 1, 'type': kind, 'a': now, **fields}
         templates = {
-            'apparition': 'Tiens, je vois le cube {numero}.',
-            'disparition': 'Tiens, le cube {numero} n’est plus là où je l’avais vu.',
-            'deplacement': 'Tiens, je vois le cube {numero} ailleurs qu’au dernier endroit vu.',
-            'mouvement': 'Le cube {numero} a bougé depuis que je l’ai vu.',
-            'retournement': 'Le cube {numero} a été retourné.',
-            'pile': 'Le cube {numero} est sur le cube {dessous}.',
+            'apparition': _('Look, I can see cube {numero}.'),
+            'disparition': _('Look, cube {numero} is no longer where I saw it.'),
+            'deplacement': _('Look, I can see cube {numero} somewhere other than its last known place.'),
+            'mouvement': _('Cube {numero} has moved since I saw it.'),
+            'retournement': _('Cube {numero} was turned over.'),
+            'pile': _('Cube {numero} is on cube {dessous}.'),
         }
         event['phrase'] = templates[kind].format(**event)
         self._changes.append(event)
@@ -173,7 +175,7 @@ class CubeWorld:
         cube.rel = to_relative(cube.xy, home) if home is not None else None
         cube.seen_at, cube.moved_at, cube.displaced, cube.misses, cube.missed_at = now, None, False, 0, None
         cube.flipped_at = None
-        cube.distance_mm, cube.reason = float(distance_mm), 'vu par la caméra'
+        cube.distance_mm, cube.reason = float(distance_mm), N_('seen by the camera')
 
     def moved(self, name, now, own=False):
         """The cube reports a movement. True when someone takes it from a known place, out of view; `own` tells
@@ -186,12 +188,12 @@ class CubeWorld:
             return False
         cube.absent_at = None               # it really moved: an absence later is news again
         if own:
-            cube.displaced, cube.moved_at, cube.reason = True, now, 'je l’ai bougé'
+            cube.displaced, cube.moved_at, cube.reason = True, now, N_('I moved it')
             return False
         if self.state(name, now) == 'observe':
             return False                    # moving before the eyes of Cozmo
         taken = not cube.displaced
-        cube.displaced, cube.moved_at, cube.reason = True, now, 'il a bougé depuis'
+        cube.displaced, cube.moved_at, cube.reason = True, now, N_('it has moved since')
         if taken:
             self._change(name, 'mouvement', now)
         return taken
@@ -237,7 +239,7 @@ class CubeWorld:
                 cube.misses = 0                 # an old miss and a new one are not a series
             cube.misses, cube.missed_at = cube.misses + 1, now
             if cube.misses >= MISSES_TO_MOVE and now - cube.seen_at >= ABSENT_AFTER:
-                cube.displaced, cube.reason = True, 'pas là où je l’avais vu'
+                cube.displaced, cube.reason = True, N_('not where I saw it')
                 again = cube.absent_at is not None and self._same_place(cube.absent_at, cube.xy, origin)
                 cube.absent_at = (cube.xy, origin)
                 if not again:
@@ -248,7 +250,7 @@ class CubeWorld:
     def connection(self, name, connected):
         cube = self.cubes[name]
         if cube.connected and not connected and cube.seen_at is not None and not cube.displaced:
-            cube.reason = 'je ne saurais pas s’il bouge'
+            cube.reason = N_("I wouldn't know if it moved")
         cube.connected = connected
 
     def frame_lost(self, now=None):
@@ -313,20 +315,20 @@ class CubeWorld:
         cube, state = self.cubes[name], self.state(name, now)
         if state == 'inconnu':
             return {'etat': state, 'position': None, 'repere_valide': False, 'depuis_s': None, 'raison': '',
-                    'repere': None, 'incertitude_mm': None, 'phrase': 'Je ne l’ai pas vu.', **self.radio(name)}
+                    'repere': None, 'incertitude_mm': None, 'phrase': _("I haven't seen it."), **self.radio(name)}
         age = max(0.0, now - cube.seen_at)
         if state == 'observe':
-            phrase = 'Il est devant moi, à {:.0f} cm.'.format(cube.distance_mm / 10)
+            phrase = _("It's in front of me, {distance:.0f} cm away.", distance=cube.distance_mm / 10)
         elif state == 'deplace':
-            phrase = 'Je l’ai vu là {} ; il a bougé depuis ; je dois le chercher.'.format(ago(age))
-            if cube.reason == 'pas là où je l’avais vu':
-                phrase = 'Je l’ai vu là {} ; il n’y est plus ; je dois le chercher.'.format(ago(age))
+            phrase = _('I saw it there {ago}; it has moved since; I need to find it.', ago=ago(age))
+            if cube.reason == N_('not where I saw it'):
+                phrase = _('I saw it there {ago}; it is no longer there; I need to find it.', ago=ago(age))
         else:
-            phrase = 'Je l’ai vu là {} ; rien ne dit qu’il a bougé.'.format(ago(age))
+            phrase = _('I saw it there {ago}; nothing suggests it has moved.', ago=ago(age))
         if not cube.valid:
-            phrase = phrase[:-1] + ', mais on m’a déplacé depuis.'
+            phrase = _('{description}, but I have been moved since.', description=phrase[:-1])
         return {'etat': state, 'position': cube.xy, 'repere_valide': cube.valid, 'depuis_s': round(age, 1),
-                'repere': cube.origin, 'raison': cube.reason, 'phrase': phrase,
+                'repere': cube.origin, 'raison': i18n._(cube.reason), 'phrase': phrase,
                 'incertitude_mm': None if cube.driven_at_seen is None else round(UNCERTAINTY_MM + UNCERTAINTY_RATE *
                                          (cube.distance_mm + self._driven_mm - cube.driven_at_seen)),
                 **self.radio(name)}
@@ -360,5 +362,5 @@ class CubeWorld:
         if cube.seen_at is not None or not all(math.isfinite(v) for v in (*rel, age)):
             return False
         cube.rel, cube.seen_at, cube.displaced, cube.valid = rel, now - age, displaced, False
-        cube.reason = 'il a bougé depuis' if displaced else REMEMBERED
+        cube.reason = N_('it has moved since') if displaced else REMEMBERED
         return True

@@ -13,6 +13,7 @@ therefore falls back to identity when the scene provides insufficient evidence.
 """
 from __future__ import annotations
 
+from cozmonaute.i18n import _
 from dataclasses import dataclass, field
 import hashlib
 import math
@@ -42,6 +43,7 @@ PROVISIONAL_GRID_STEP = 16
 PROVISIONAL_WINDOW = 32
 PROVISIONAL_MIN_PIXELS = 16
 PROVISIONAL_MAX_SAMPLES = 10000
+# spoken (French voice)
 ACHROMATIC_NAMES = {'gris': 'gris', 'grise': 'gris', 'noir': 'noir',
                     'noire': 'noir', 'blanc': 'blanc', 'blanche': 'blanc'}
 
@@ -49,13 +51,13 @@ ACHROMATIC_NAMES = {'gris': 'gris', 'grise': 'gris', 'noir': 'noir',
 def _rgb(frame):
     array = np.asarray(frame)
     if array.ndim != 3 or array.shape[2] != 3 or min(array.shape[:2]) < 1:
-        raise ValueError('Une image RGB non vide est nécessaire.')
+        raise ValueError(_('A nonempty RGB image is required.'))
     if array.dtype == np.uint8:
         return array.astype(np.float64) / 255.0
     if not np.issubdtype(array.dtype, np.floating):
-        raise ValueError('L’image doit être uint8 ou flottante entre 0 et 1.')
+        raise ValueError(_('The image must be uint8 or floating point between 0 and 1.'))
     if not np.all(np.isfinite(array)) or np.any(array < 0) or np.any(array > 1):
-        raise ValueError('Les composantes RGB doivent être finies entre 0 et 1.')
+        raise ValueError(_('RGB components must be finite and between 0 and 1.'))
     return array.astype(np.float64, copy=True)
 
 
@@ -112,7 +114,7 @@ def correct_frame(frame, estimate: ConstancyEstimate | None = None):
     estimate = estimate or estimate_constancy(rgb)
     gains = np.asarray(estimate.gains)
     if gains.shape != (3,) or not np.all(np.isfinite(gains)) or np.any(gains <= 0):
-        raise ValueError('Les gains de correction sont invalides.')
+        raise ValueError(_('Invalid correction gains.'))
     return np.clip(rgb * gains, 0, 1)
 
 
@@ -135,12 +137,12 @@ def _box(shape, box):
     if box is None:
         box = (w // 3, h // 3, w - w // 3, h - h // 3)
     if len(box) != 4 or any(isinstance(v, bool) or not isinstance(v, (int, np.integer)) for v in box):
-        raise ValueError('La région doit contenir quatre coordonnées entières.')
+        raise ValueError(_('The region must contain four integer coordinates.'))
     x1, y1, x2, y2 = map(int, box)
     if not (0 <= x1 < x2 <= w and 0 <= y1 < y2 <= h):
-        raise ValueError('La région doit être dans l’image et non vide.')
+        raise ValueError(_('The region must be within the image and nonempty.'))
     if (x2 - x1) * (y2 - y1) < PROVISIONAL_MIN_PIXELS:
-        raise ValueError('La région est trop petite.')
+        raise ValueError(_('The region is too small.'))
     return x1, y1, x2, y2
 
 
@@ -165,7 +167,7 @@ class ColourSample:
                 or self.kind not in ('chromatic', 'gris', 'noir', 'blanc')
                 or any(not 1 / PROVISIONAL_GAIN_LIMIT <= v <= PROVISIONAL_GAIN_LIMIT
                        for v in self.lighting)):
-            raise ValueError('Les statistiques de couleur sont invalides.')
+            raise ValueError(_('Invalid color statistics.'))
 
 
 def _sample(lab, box, lighting):
@@ -204,10 +206,10 @@ def _feature(sample):
 
 def _name(name):
     if not isinstance(name, str):
-        raise ValueError('Un nom de couleur est nécessaire.')
+        raise ValueError(_('A color name is required.'))
     name = unicodedata.normalize('NFC', ' '.join(name.strip().lower().split()))
     if not name or len(name) > 60 or any(not (c.isalpha() or c in " -’'") for c in name):
-        raise ValueError('Le nom de couleur est invalide.')
+        raise ValueError(_('Invalid color name.'))
     return ACHROMATIC_NAMES.get(name, name)
 
 
@@ -282,43 +284,43 @@ class ColourVocabulary:
     @staticmethod
     def _quality(sample):
         if sample.purity < PROVISIONAL_MIN_PURITY or sample.dispersion > PROVISIONAL_MAX_DISPERSION:
-            return 'La région contient plusieurs couleurs ; montrez une zone plus uniforme.'
+            return _('The region contains several colors; show a more uniform area.')
         return ''
 
     def learn(self, name, samples, *, session_id=None) -> ColourResult:
         """Atomically learn one sample or an iterable; reject without any mutation."""
         name = _name(name)
         if session_id is not None and (not isinstance(session_id, str) or not session_id):
-            raise ValueError('L’identifiant de session doit être un texte non vide.')
+            raise ValueError(_('The session identifier must be nonempty text.'))
         samples = [samples] if isinstance(samples, ColourSample) else list(samples)
         if not samples:
-            raise ValueError('Au moins un échantillon est nécessaire.')
+            raise ValueError(_('At least one sample is required.'))
         # Work on a detached copy so a rejected batch cannot partially teach.
         working = ColourVocabulary.from_dict(self.to_dict())
         for sample in samples:
             if not isinstance(sample, ColourSample):
-                raise ValueError('Un échantillon de couleur est nécessaire.')
+                raise ValueError(_('A color sample is required.'))
             reason = self._quality(sample)
             if not reason and name not in ACHROMATIC_NAMES.values() and sample.kind != 'chromatic':
-                reason = 'La couleur est trop peu saturée pour ce nom chromatique.'
+                reason = _('The color is not saturated enough for this chromatic name.')
             if not reason and name in ACHROMATIC_NAMES.values() and sample.kind != name:
-                reason = 'La luminosité ou la saturation ne correspond pas à ce nom.'
+                reason = _('Brightness or saturation does not match this name.')
             if reason:
                 return ColourResult(None, 0., reason)
             feature = _feature(sample)
             for other, prototype in working._colours.items():
                 if other != name and prototype.kind == sample.kind:
                     if np.linalg.norm(feature - prototype.mean) < PROVISIONAL_NAME_SEPARATION:
-                        return ColourResult(None, 0., f'Cette couleur est trop proche de « {other} » déjà apprise.')
+                        return ColourResult(None, 0., _('This color is too close to the already learned "{color}".', color=other))
             prototype = working._colours.get(name)
             if prototype is None:
                 prototype = _Prototype(sample.kind, 0, feature.copy(), np.zeros_like(feature))
                 working._colours[name] = prototype
             if (prototype.kind != sample.kind or
                     np.linalg.norm(feature - prototype.mean) > PROVISIONAL_MAX_DISTANCE):
-                return ColourResult(None, 0., 'Cet échantillon diffère trop des précédents pour ce nom.')
+                return ColourResult(None, 0., _('This sample differs too much from previous samples for this name.'))
             if prototype.count >= PROVISIONAL_MAX_SAMPLES:
-                return ColourResult(None, 0., 'Le nombre maximal d’échantillons est atteint.')
+                return ColourResult(None, 0., _('The maximum sample count has been reached.'))
             prototype.count += 1
             delta = feature - prototype.mean
             prototype.mean += delta / prototype.count
@@ -337,10 +339,10 @@ class ColourVocabulary:
         candidates = sorted((float(np.linalg.norm(feature - p.mean)), name)
                             for name, p in self._colours.items() if p.kind == sample.kind)
         if not candidates or candidates[0][0] > PROVISIONAL_MAX_DISTANCE:
-            return ColourResult(None, 0., 'Cette couleur n’est pas encore reconnue.')
+            return ColourResult(None, 0., _('This color is not recognized yet.'))
         distance, name = candidates[0]
         if len(candidates) > 1 and candidates[1][0] - distance < PROVISIONAL_AMBIGUITY_MARGIN:
-            return ColourResult(None, 0., 'J’hésite entre deux couleurs apprises.')
+            return ColourResult(None, 0., _("I'm unsure between two learned colors."))
         return ColourResult(name, self.confidence(name) * math.exp(-(distance / PROVISIONAL_MAX_DISTANCE) ** 2))
 
     def find_again(self, frame, name, *, window=PROVISIONAL_WINDOW, step=PROVISIONAL_GRID_STEP) -> ColourMatch:
@@ -351,20 +353,20 @@ class ColourVocabulary:
         """
         name = _name(name)
         if name not in self._colours:
-            return ColourMatch(None, 0., 'Cette couleur n’est pas encore apprise.')
+            return ColourMatch(None, 0., _('This color has not been learned yet.'))
         if (isinstance(window, bool) or isinstance(step, bool)
                 or not isinstance(window, int) or not isinstance(step, int)
                 or window < 4 or step < 1):
-            raise ValueError('La fenêtre et le pas doivent être des entiers positifs (fenêtre ≥ 4).')
+            raise ValueError(_('Window and stride must be positive integers (window >= 4).'))
         rgb = _rgb(frame)
         h, w = rgb.shape[:2]
         if window > min(h, w):
-            raise ValueError('La fenêtre dépasse l’image.')
+            raise ValueError(_('The window exceeds the image.'))
         estimate = estimate_constancy(rgb)
         lab = rgb_to_lab(correct_frame(rgb, estimate))
         xs = sorted(set(range(0, w - window + 1, step)) | {w - window})
         ys = sorted(set(range(0, h - window + 1, step)) | {h - window})
-        best = ColourMatch(None, 0., 'La couleur n’a pas été retrouvée dans l’image.')
+        best = ColourMatch(None, 0., _('The color was not found in the image.'))
         for y in ys:
             for x in xs:
                 box = (x, y, x + window, y + window)
@@ -422,4 +424,4 @@ class ColourVocabulary:
                                                  item['found_elsewhere'])
             return result
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
-            raise ValueError('Les statistiques de couleurs ou leur version sont invalides.') from exc
+            raise ValueError(_('Invalid color statistics or version.')) from exc

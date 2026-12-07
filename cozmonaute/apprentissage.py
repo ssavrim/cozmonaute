@@ -14,6 +14,7 @@ deliberately not restored with learned state (their clock is process local).
 """
 from __future__ import annotations
 
+from cozmonaute.i18n import _
 from dataclasses import asdict, dataclass, field
 import math
 from numbers import Real
@@ -47,22 +48,22 @@ MAX_CAMERA_SHIFT_PX = 640.0
 
 def _number(value, name, low=None, high=None):
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise ValueError(f'{name} doit être un nombre fini.')
+        raise ValueError(_('{name} must be a finite number.', name=name))
     value = float(value)
     if not math.isfinite(value) or (low is not None and value < low) or (high is not None and value > high):
-        raise ValueError(f'{name} hors limites.')
+        raise ValueError(_('{name} out of bounds.', name=name))
     return value
 
 
 def _vector(value, name, size):
     if not isinstance(value, (list, tuple)) or len(value) != size:
-        raise ValueError(f'{name} doit avoir {size} composantes.')
+        raise ValueError(_('{name} must have {size} components.', name=name, size=size))
     return tuple(_number(x, name) for x in value)
 
 
 def _label(value, name):
     if not isinstance(value, str) or not value.strip() or len(value) > 200:
-        raise ValueError(f'{name} invalide.')
+        raise ValueError(_('Invalid {name}.', name=name))
     return value
 
 
@@ -76,23 +77,23 @@ class BodyTrial:
     duration_s: float
 
     def __post_init__(self):
-        start = _number(self.start, 'Départ')
+        start = _number(self.start, _('Start'))
         target = _number(self.target, 'Cible')
-        duration = _number(self.duration_s, 'Durée', 0, MAX_TRIAL_DURATION_S)
+        duration = _number(self.duration_s, _('Duration'), 0, MAX_TRIAL_DURATION_S)
         if duration <= 0:
-            raise ValueError('La durée doit être positive.')
+            raise ValueError(_('Duration must be positive.'))
         limits = {'head': (HEAD_BOUNDS_DEG, HEAD_STEP_DEG, HEAD_RATE_DEG_S),
                   'lift': (LIFT_BOUNDS, LIFT_STEP, LIFT_RATE_S),
                   'wheels': ((0., BODY_WHEEL_MAX_MM), BODY_WHEEL_MAX_MM, BODY_WHEEL_SPEED_MM_S)}
         if not isinstance(self.actuator, str) or self.actuator not in limits:
-            raise ValueError('Actionneur inconnu.')
+            raise ValueError(_('Unknown actuator.'))
         bounds, step, rate = limits[self.actuator]
         if not bounds[0] <= start <= bounds[1] or not bounds[0] <= target <= bounds[1]:
-            raise ValueError('Position corporelle hors limites.')
+            raise ValueError(_('Body position out of bounds.'))
         if abs(target - start) > step + 1e-9 or abs(target - start) / duration > rate + 1e-9:
-            raise ValueError('Mouvement corporel trop ample ou trop rapide.')
+            raise ValueError(_('Body movement too large or too fast.'))
         if self.actuator == 'wheels' and (start != 0 or target <= 0):
-            raise ValueError('L’essai des roues doit avancer de quelques centimètres.')
+            raise ValueError(_('The wheel trial must move forward a few centimeters.'))
         for name, value in (('start', start), ('target', target), ('duration_s', duration)):
             object.__setattr__(self, name, value)
 
@@ -110,20 +111,20 @@ class BodyObservation:
     camera_shift_px: tuple | None = None
 
     def __post_init__(self):
-        for field_name, name, low, high in (('head_deg', 'Angle observé', *OBSERVED_HEAD_BOUNDS_DEG),
-                                           ('lift_height', 'Hauteur observée', 0, 1),
-                                           ('odometry_mm', 'Odométrie observée', 0, MAX_TRAVEL_MM)):
+        for field_name, name, low, high in (('head_deg', _('Observed angle'), *OBSERVED_HEAD_BOUNDS_DEG),
+                                           ('lift_height', _('Observed height'), 0, 1),
+                                           ('odometry_mm', _('Observed odometry'), 0, MAX_TRAVEL_MM)):
             value = getattr(self, field_name)
             if value is not None:
                 object.__setattr__(self, field_name, _number(value, name, low, high))
         if (self.camera_shift_px is None) != (self.expected_camera_shift_px is None):
-            raise ValueError('Les déplacements caméra attendu et observé sont nécessaires ensemble.')
+            raise ValueError(_('Expected and observed camera movements are both required.'))
         for name in ('camera_shift_px', 'expected_camera_shift_px'):
             value = getattr(self, name)
             if value is not None:
                 value = _vector(value, name, 2)
                 if max(map(abs, value)) > MAX_CAMERA_SHIFT_PX:
-                    raise ValueError('Déplacement caméra hors limites.')
+                    raise ValueError(_('Camera displacement out of bounds.'))
                 object.__setattr__(self, name, value)
 
 
@@ -150,7 +151,7 @@ class BodyLearner:
         field_name = {'head': 'head_deg', 'lift': 'lift_height', 'wheels': 'odometry_mm'}[actuator]
         value = getattr(observation, field_name)
         if value is None:
-            raise ValueError('La mesure de l’actionneur essayé est nécessaire.')
+            raise ValueError(_('A measurement of the tested actuator is required.'))
         return float(value)
 
     def plan(self, *, head_deg=0., lift_height=.3, known_floor=False, stopped=False, allow_wheels=True):
@@ -161,8 +162,8 @@ class BodyLearner:
         """
         if stopped:
             return None
-        head = _number(head_deg, 'Angle courant', *HEAD_BOUNDS_DEG)
-        lift = _number(lift_height, 'Hauteur courante', *LIFT_BOUNDS)
+        head = _number(head_deg, _('Current angle'), *HEAD_BOUNDS_DEG)
+        lift = _number(lift_height, _('Current height'), *LIFT_BOUNDS)
         counts = {a: len(self._for(a)) for a in ('head', 'lift', 'wheels')}
         for actuator in sorted(('head', 'lift'), key=lambda a: counts[a]):
             n = counts[actuator]
@@ -183,31 +184,31 @@ class BodyLearner:
 
     def observe(self, trial: BodyTrial, observation: BodyObservation, *, at):
         if not isinstance(trial, BodyTrial) or not isinstance(observation, BodyObservation):
-            raise ValueError('Essai ou observation corporelle invalide.')
+            raise ValueError(_('Invalid body trial or observation.'))
         at = _number(at, 'Date', 0)
         if self._records and at < self._records[-1]['at']:
-            raise ValueError('Les observations corporelles doivent être chronologiques.')
+            raise ValueError(_('Body observations must be chronological.'))
         if len(self._for(trial.actuator)) >= MAX_BODY_SAMPLES:
-            raise ValueError('Assez de mesures corporelles ont été conservées.')
+            raise ValueError(_('Enough body measurements have been kept.'))
         self._observed(trial.actuator, observation)
         self._records.append({'trial': asdict(trial), 'observation': asdict(observation), 'at': at})
 
     @staticmethod
     def _calibration_reason(actuator, samples):
         if len(samples) < BODY_SAMPLES_TO_CALIBRATE:
-            return 'Pas assez de mesures.'
-        if np.ptp([x for x, _ in samples]) <= 1e-9:
-            return 'Les cibles ne varient pas assez.'
-        if np.ptp([y for _, y in samples]) < BODY_MIN_OBSERVED_SPREAD[actuator]:
-            return 'Le mouvement observé ne varie pas assez.'
-        gain, _ = _affine(samples)
+            return _('Not enough measurements.')
+        if np.ptp([x for x, _unused in samples]) <= 1e-9:
+            return _('Targets do not vary enough.')
+        if np.ptp([y for _unused, y in samples]) < BODY_MIN_OBSERVED_SPREAD[actuator]:
+            return _('Observed movement does not vary enough.')
+        gain, _unused = _affine(samples)
         if not BODY_GAIN_BOUNDS[0] <= gain <= BODY_GAIN_BOUNDS[1]:
-            return 'Le gain observé est hors des limites plausibles provisoires.'
+            return _('Observed gain is outside the provisional plausible limits.')
         return None
 
     def model(self, actuator):
         if actuator not in ('head', 'lift', 'wheels'):
-            raise ValueError('Actionneur inconnu.')
+            raise ValueError(_('Unknown actuator.'))
         records = self._for(actuator)
         samples = [(r['trial']['target'], self._observed(actuator, BodyObservation(**r['observation'])))
                    for r in records]
@@ -238,7 +239,7 @@ class BodyLearner:
                 'camera': camera}
 
     def predict(self, actuator, expected):
-        expected = _number(expected, 'Effet attendu')
+        expected = _number(expected, _('Expected effect'))
         model = self.model(actuator)
         return model['gain'] * expected + model['offset']
 
@@ -258,10 +259,10 @@ class CubeObservation:
     at: float
 
     def __post_init__(self):
-        object.__setattr__(self, 'position_mm', _vector(self.position_mm, 'Position caméra', 3))
-        _label(self.frame, 'Repère')
+        object.__setattr__(self, 'position_mm', _vector(self.position_mm, _('Camera position'), 3))
+        _label(self.frame, _('Reference frame'))
         _label(self.cube, 'Cube')
-        object.__setattr__(self, 'at', _number(self.at, 'Date caméra', 0))
+        object.__setattr__(self, 'at', _number(self.at, _('Camera date'), 0))
 
 
 class BudgetExceeded(ValueError):
@@ -284,35 +285,35 @@ class LearningSession:
     _last_at: float = field(init=False, repr=False)
 
     def __post_init__(self):
-        self.started_at = _number(self.started_at, 'Début de séance', 0)
+        self.started_at = _number(self.started_at, _('Session start'), 0)
         self._last_at = self.started_at
 
     def _time(self, now):
-        return _number(now, 'Heure monotone', self._last_at)
+        return _number(now, _('Monotonic time'), self._last_at)
 
     def reason(self, now, *, duration_s=0.):
         now = self._time(now)
-        duration = _number(duration_s, 'Durée', 0, MAX_TRIAL_DURATION_S)
+        duration = _number(duration_s, _('Duration'), 0, MAX_TRIAL_DURATION_S)
         if now >= self.started_at + MAX_SESSION_DURATION_S or now + duration > self.started_at + MAX_SESSION_DURATION_S:
-            return 'Les 10 minutes de la séance sont écoulées.'
+            return _("The session's 10 minutes have elapsed.")
         if self._active_until is not None and now < self._active_until:
-            return 'L’essai précédent doit être terminé.'
+            return _('The previous trial must be finished.')
         if self._trials >= MAX_SESSION_TRIALS:
-            return 'Les 20 essais de la séance sont épuisés.'
+            return _("The session's 20 trials have been used.")
         return None
 
     def begin(self, trial, *, now, known_floor=False, clearance_mm=0., stopped=False):
         if stopped:
-            raise BudgetExceeded('L’Arrêt interdit un nouvel essai.')
+            raise BudgetExceeded(_('Stop prevents a new trial.'))
         if not isinstance(trial, BodyTrial):
-            raise ValueError('Essai moteur inconnu.')
+            raise ValueError(_('Unknown motor trial.'))
         now = self._time(now)
         reason = self.reason(now, duration_s=trial.duration_s)
         if reason:
             raise BudgetExceeded(reason)
         if trial.actuator == 'wheels':
-            if known_floor is not True or _number(clearance_mm, 'Espace libre', 0) < REQUIRED_CLEARANCE_MM:
-                raise BudgetExceeded('Il faut un sol connu et 150 mm d’espace libre.')
+            if known_floor is not True or _number(clearance_mm, _('Free space'), 0) < REQUIRED_CLEARANCE_MM:
+                raise BudgetExceeded(_('Known ground and 150 mm of free space are required.'))
         self._trials += 1
         self._last_at = now
         self._active_until = now + trial.duration_s
@@ -352,13 +353,13 @@ class LearningState:
         """Validate and replay raw facts; never trust stored coefficients/scores."""
         try:
             if not isinstance(data, dict) or type(data.get('version')) is not int or data['version'] != VERSION:
-                raise ValueError('Version d’apprentissage inconnue.')
+                raise ValueError(_('Unknown learning version.'))
             body = data['body']
             if not isinstance(body, list) or len(body) > 3 * MAX_BODY_SAMPLES:
-                raise ValueError('Historique corporel invalide.')
+                raise ValueError(_('Invalid body history.'))
             state = cls()
             for r in body:
                 state.body.observe(BodyTrial(**r['trial']), BodyObservation(**r['observation']), at=r['at'])
             return state
         except (KeyError, TypeError, AttributeError, OverflowError) as exc:
-            raise ValueError('État d’apprentissage invalide.') from exc
+            raise ValueError(_('Invalid learning state.')) from exc

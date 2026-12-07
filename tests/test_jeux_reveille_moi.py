@@ -27,7 +27,7 @@ class ReveilleMoiTests(unittest.TestCase):
 
     def test_robot_body_shake_wakes_quickly_and_cannot_wake_after_stop_or_timeout(self):
         game = self.game()
-        self.assertIn('Secoue Cozmo ou le cube', game.phrase)
+        self.assertIn('Shake Cozmo or the cube', game.phrase)
         game.robot_shaken(11)
         self.assertEqual(game.state, 'waking')
         self.assertLessEqual(game.deadline - 11, .25)

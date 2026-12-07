@@ -1,4 +1,4 @@
-"""Retour au chargeur par odométrie : mémoire du chargeur, approche, marche arrière."""
+"""Return to charger by odometry: charger memory, approach, reverse."""
 import math
 import threading
 from types import SimpleNamespace
@@ -119,16 +119,16 @@ class DockingFixture:
 class DockingSessionTests(DockingFixture, unittest.TestCase):
 
     def test_home_needs_charger_and_same_origin(self):
-        with self.assertRaisesRegex(RobotError, 'déjà sur son chargeur'):
+        with self.assertRaisesRegex(RobotError, 'already on his charger'):
             self.session.command('return_to_charger', {})
         # Unknown charger: the return falls back to the visual search (no catalog here).
         self.client.place(100, 0, 0)
-        with self.assertRaisesRegex(RobotError, 'Catalogue'):
+        with self.assertRaisesRegex(RobotError, 'Marker catalog'):
             self.session.command('return_to_charger', {})
         self.remember_charger()
         self.client.place(100, 0, 0)
         self.client.pose.origin_id = 2          # picked up: odometry restarted
-        with self.assertRaisesRegex(RobotError, 'Catalogue'):
+        with self.assertRaisesRegex(RobotError, 'Marker catalog'):
             self.session.command('return_to_charger', {})
         self.assertFalse(self.session.status()['docking']['home_known'])
 
@@ -196,7 +196,7 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
     def test_refuses_behind_charger_or_unsafe(self):
         self.remember_charger()
         self.client.place(-30, 0, 0)
-        with self.assertRaisesRegex(RobotError, 'devant'):
+        with self.assertRaisesRegex(RobotError, 'in front of'):
             self.session.command('return_to_charger', {})
         self.client.place(100, 0, 0, PICKED_UP)
         with self.assertRaises(RobotError):
@@ -213,7 +213,7 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
         self.assertLess(left, 0)
         self.assertLess(right, 0)
         self.assertTrue(self.session.status()['docking']['active'])
-        with self.assertRaisesRegex(RobotError, 'rejoint'):
+        with self.assertRaisesRegex(RobotError, 'heading to'):
             self.session.command('drive', {'left': 10, 'right': 10})
         self.client.place(5, 0, 0, ON_CHARGER)
         self.tick()
@@ -232,13 +232,13 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
         self.client.place(60, 0, 0, 0x4000)       # a real drop ahead, far from the charger
         self.tick()
         self.assertIsNone(self.session.docking)
-        self.assertIn('bord', self.session.docking_result['reason'])
+        self.assertIn('edge', self.session.docking_result['reason'])
 
     def test_overshoot_timeout_pickup_and_stop_abort(self):
-        for trigger, reason in ((lambda: self.client.place(-45, 0, 0), 'non détecté'),
-                                (lambda: self.client.place(60, 0, 0, PICKED_UP), 'soulevé'),
-                                (lambda: [self.tick(1.0) for _ in range(10)], 'Délai'),
-                                (lambda: self.session.command('stop', {}), 'Arrêt')):
+        for trigger, reason in ((lambda: self.client.place(-45, 0, 0), 'not detected'),
+                                (lambda: self.client.place(60, 0, 0, PICKED_UP), 'picked up'),
+                                (lambda: [self.tick(1.0) for _ in range(10)], 'Timed out'),
+                                (lambda: self.session.command('stop', {}), 'Stop')):
             # A previous near-platform abort restored protection; receive its state.
             self.now += .03
             self.session.state_at = self.now
@@ -273,7 +273,7 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
         self.session.navigation.finish('failed', 'no_observed_progress')
         self.tick()
         self.assertEqual(self.session.docking_result['state'], 'failed')
-        self.assertIn('Approche', self.session.docking_result['reason'])
+        self.assertIn('Approach', self.session.docking_result['reason'])
 
 
 if __name__ == '__main__':
@@ -440,8 +440,8 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
         self.session.command('find_charger', {})
         self.run_ticks(300, turn=.2)
         self.assertEqual(self.session.charger_search_result['state'], 'failed')
-        self.assertIn('bloqué', self.session.charger_search_result['reason'])
-        self.assertEqual(sum('nouvel essai' in e for e in self.events()), 2)
+        self.assertIn('blocked', self.session.charger_search_result['reason'])
+        self.assertEqual(sum('trying again' in e for e in self.events()), 2)
 
     def test_backup_missing_the_charger_drives_forward_and_tries_again(self):
         self.charger_reachable = False
@@ -449,7 +449,7 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
         self.session.command('find_charger', {})
         self.run_ticks(800, turn=.2)
         self.assertEqual(self.session.charger_search_result['state'], 'failed')
-        self.assertIn('non atteint', self.session.charger_search_result['reason'])
+        self.assertIn('not reached', self.session.charger_search_result['reason'])
         forward = [cmd for cmd in self.client.commands if cmd[0] == 'drive' and cmd[1] == cmd[2] == 40.0]
         self.assertTrue(forward)
         # After driving forward the robot turns back to face the marker before looking.
@@ -473,7 +473,7 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
         self.assertIn('seat', phases)
         self.assertIn('backup', phases)
         self.assertIn('seated', phases)
-        self.assertIn('Contact du chargeur perdu : nouvel essai', self.events())
+        self.assertIn('Charger contact lost: trying again', self.events())
         self.assertEqual(self.session.charger_search_result['state'], 'completed', self.events())
         self.assertFalse(any(type(p).__name__ == 'EnableStopOnCliff' and not p.enable
                              for p in self.client.conn.sent))
@@ -488,7 +488,7 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
             self.run_ticks(1, turn=.2)
             if any('penche' in e for e in self.events()):
                 break
-        self.assertTrue(any('penche' in e for e in self.events()))
+        self.assertTrue(any('tilts' in e for e in self.events()))
 
     def test_search_lowers_the_lift_out_of_the_camera_view(self):
         self.session.command('find_charger', {})
@@ -498,8 +498,8 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
         self.session.command('find_charger', {})
         self.run_ticks(1200, turn=.2)
         self.assertEqual(self.session.charger_search_result['state'], 'failed')
-        self.assertIn('introuvable', self.session.charger_search_result['reason'])
-        self.assertEqual(sum('nouveau tour' in e for e in self.events()), 2)
+        self.assertIn('not found', self.session.charger_search_result['reason'])
+        self.assertEqual(sum('another turn' in e for e in self.events()), 2)
         self.assertEqual(self.client.commands[-1], ('stop',))
 
     def test_forced_visual_mount_keeps_the_odometry_home(self):
@@ -528,10 +528,10 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
         self.run_ticks(1)
         self.assertEqual(self.session.charger_search_result['state'], 'failed')
         self.client.robot_status = ON_CHARGER
-        with self.assertRaisesRegex(RobotError, 'déjà sur son chargeur'):
+        with self.assertRaisesRegex(RobotError, 'already on his charger'):
             self.session.command('find_charger', {})
         self.client.robot_status = 0
         self.session._marker_catalog = None
         self.session.media.originals = lambda: None
-        with self.assertRaisesRegex(RobotError, 'Catalogue'):
+        with self.assertRaisesRegex(RobotError, 'Marker catalog'):
             self.session.command('find_charger', {})

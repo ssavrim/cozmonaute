@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rea:curieux",
-  "label": "Regard curieux · yeux et lumières",
+  "label": "Curious look · eyes and lights",
   "kind": "animation",
   "face_renderer": "rectangles",
   "tracks": {

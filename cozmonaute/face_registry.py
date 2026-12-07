@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import threading
 import uuid
+from .i18n import _
 
 
 class FaceRegistry:
@@ -44,14 +45,14 @@ class FaceRegistry:
     @staticmethod
     def check_name(name):
         if not isinstance(name, str) or not name.strip() or len(name) > 40:
-            raise ValueError('Nom de 1 à 40 caractères requis.')
+            raise ValueError(_('A name of 1 to 40 characters is required.'))
 
     def enroll(self, name, crops):
         """One person: a name and one or a few face samples (a single crop is accepted too)."""
         self.check_name(name)
         crops = [crops] if not isinstance(crops, (list, tuple)) else list(crops)[:self.MAX_SAMPLES]
         if not crops:
-            raise ValueError('Aucun visage récent dans la caméra.')
+            raise ValueError(_('No recent face in the camera.'))
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         folder = self.root / uuid.uuid4().hex
         folder.mkdir(mode=0o700)
@@ -61,7 +62,7 @@ class FaceRegistry:
             for i, crop in enumerate(crops):
                 path = folder / ('face.png' if i == 0 else 'face-{}.png'.format(i))
                 if not self.cv2.imwrite(str(path), crop):
-                    raise OSError('Échec de sauvegarde du visage.')
+                    raise OSError(_('Could not save the face.'))
                 os.chmod(path, 0o600)
             self._train()
         except Exception:

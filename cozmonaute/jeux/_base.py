@@ -1,5 +1,6 @@
 """Shared pure game contract: explicit monotonic times and queued action requests."""
 
+from cozmonaute.i18n import _
 from copy import deepcopy
 import random
 
@@ -29,7 +30,7 @@ class Game:
     def __init__(self, rng=None):
         self.rng = rng if rng is not None else random.Random()
         self.state = 'idle'
-        self.phrase = 'Prêt à jouer ensemble ?'
+        self.phrase = _('Ready to play together?')
         self.object_id = None
         self.stage = 'bebe'
         self.round = 0
@@ -44,9 +45,9 @@ class Game:
 
     def _start(self, object_id, stage):
         if self.active:
-            raise ValueError('Une partie est déjà en cours.')
+            raise ValueError(_('A game is already in progress.'))
         if stage not in STAGES:
-            raise ValueError('Stade inconnu.')
+            raise ValueError(_('Unknown stage.'))
         self.object_id, self.stage = object_id, stage
         self.round, self.score = 1, 0
         self.results = []
@@ -61,10 +62,10 @@ class Game:
         actions, self._actions = self._actions, []
         return deepcopy(actions)
 
-    def cancel(self, reason='Partie arrêtée. À bientôt !'):
+    def cancel(self, reason=None):
         """Discard pending cues immediately, including pending motion requests."""
         if self.active:
-            self.state, self.phrase = 'cancelled', reason
+            self.state, self.phrase = 'cancelled', reason if reason is not None else _('Game stopped. See you soon!')
             self.deadline = None
             self._actions = []
             self._emit('stop')
@@ -74,7 +75,7 @@ class Game:
         return deepcopy({'state': self.state, 'active': self.active,
                          'object_id': self.object_id, 'stage': self.stage,
                          'level': STAGES.index(self.stage), 'round': self.round,
-                         'level_label': ('Bébé', 'Enfant', 'Adulte')[STAGES.index(self.stage)],
+                         'level_label': (_('Baby'), _('Child'), _('Adult'))[STAGES.index(self.stage)],
                          'score': self.score, 'phrase': self.phrase,
                          'reason': self.phrase, 'color': 'off',
                          'deadline': self.deadline, 'results': self.results,

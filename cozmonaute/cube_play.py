@@ -13,6 +13,7 @@ Commands: ('navigate', x, y, heading), ('look',), ('wheels', l, r), ('stop',),
 ('lift', mm), ('light', color), ('react', situation), ('pickup',), ('roll',), ('put_down',), ('note', text),
 ('done', reason).
 """
+from cozmonaute.i18n import _
 import math
 import random
 from dataclasses import dataclass
@@ -53,7 +54,7 @@ class CubePlay:
 
     def __init__(self, start: CubeSnapshot, cube_xy, rng=None, last_game=None, game=None):
         if game is not None and game not in self.GAMES:
-            raise ValueError('Jeu de cube inconnu.')
+            raise ValueError(_('Unknown cube game.'))
         self.rng = rng or random.Random()
         self.cube = cube_xy
         games = [g for g in self.GAMES if g != last_game]
@@ -90,10 +91,10 @@ class CubePlay:
             return []
         if s.cliff and self.phase in ('push', 'close_in'):
             self.phase = 'done'
-            return [('stop',), ('react', 'cliff'), ('light', 'off'), ('done', 'Bord détecté près du cube')]
+            return [('stop',), ('react', 'cliff'), ('light', 'off'), ('done', _('Edge detected near the cube'))]
         if s.now - self.phase_started > self.STEP_TIMEOUT_S and self.phase not in ('tap_wait', 'pickup'):
             self.phase = 'done'
-            return [('stop',), ('light', 'off'), ('done', 'Jeu avec le cube interrompu')]
+            return [('stop',), ('light', 'off'), ('done', _('Cube play interrupted'))]
 
         if self.phase == 'approach':
             if s.nav == 'completed':
@@ -102,7 +103,7 @@ class CubePlay:
                 return [('look',)]
             if s.nav == 'failed':
                 self.phase = 'done'
-                return [('done', 'Cube hors d’atteinte')]
+                return [('done', _('Cube out of reach'))]
             return []
 
         if self.phase == 'look':
@@ -111,7 +112,7 @@ class CubePlay:
                 return self._start_game(s)
             if s.now - self.look_requested > self.LOOK_TIMEOUT_S:
                 self.phase = 'done'
-                return [('react', 'cube_lost'), ('done', 'Cube perdu de vue')]
+                return [('react', 'cube_lost'), ('done', _('Cube lost from sight'))]
             return []
 
         if self.phase == 'ready':
@@ -125,7 +126,7 @@ class CubePlay:
                 self._enter('pounce', s)
                 return [('lift', 70.0), ('react', 'cube_pounce')]
             if s.nav == 'failed':
-                return self._finish(s, 'Approche du cube impossible')
+                return self._finish(s, _('Unable to approach the cube'))
             return []
 
         if self.phase == 'pounce':
@@ -143,7 +144,7 @@ class CubePlay:
             self.progress = [p for p in getattr(self, 'progress', []) if s.now - p[0] <= 1.2] + [(s.now, travelled)]
             if s.now - self.phase_started > 1.5 and travelled - self.progress[0][1] < 5.0 \
                     and s.now - self.progress[0][0] >= 1.0:
-                return [('stop',)] + self._finish(s, 'Le cube ne bouge pas')
+                return [('stop',)] + self._finish(s, _("The cube isn't moving"))
             return [('wheels', self.PUSH_MMPS, self.PUSH_MMPS)]
 
         if self.phase == 'tap_wait':
@@ -182,12 +183,12 @@ class CubePlay:
                     self._enter('square_up', s)
                     x = self.cube[0] + self.SQUARE_UP_MM * math.cos(normal)
                     y = self.cube[1] + self.SQUARE_UP_MM * math.sin(normal)
-                    return [('note', 'Face du cube vers %.0f° : je me place en face' % math.degrees(normal)),
+                    return [('note', _('Cube face toward {angle:.0f}°: moving in front', angle=math.degrees(normal))),
                             ('navigate', x, y, normal + math.pi)]
             if s.now - self.look_requested > self.LOOK_TIMEOUT_S or (s.looked_at >= self.look_requested
                                                                       and s.looked_at > 0):
                 self._enter('pickup', s)
-                return [('note', 'Orientation du cube incertaine : prise directe'), self._dock_command()]
+                return [('note', _('Uncertain cube orientation: picking it up directly')), self._dock_command()]
             return []
 
         if self.phase == 'square_up':
@@ -209,7 +210,7 @@ class CubePlay:
                 return [('put_down',), ('react', 'cube_sad')]
             if s.now - self.phase_started > 40.0:
                 self.phase = 'done'
-                return [('stop',), ('done', 'Prise du cube trop longue')]
+                return [('stop',), ('done', _('Cube pickup took too long'))]
             return []
 
         if self.phase == 'carry':
@@ -237,7 +238,7 @@ class CubePlay:
 
         if self.phase == 'celebrate':
             if not s.busy and s.now - self.phase_started > 1.0:
-                return self._finish(s, 'Jeu avec le cube terminé')
+                return self._finish(s, _('Cube play finished'))
             return []
 
         if self.phase == 'backup':

@@ -9,6 +9,7 @@ import threading
 import uuid
 
 from .programs import MAX_DOCUMENT_BYTES, parse_assistant_program
+from .i18n import _
 
 MAX_CREATIONS = 100
 ID_RE = re.compile(r'[a-f0-9]{32}')
@@ -21,10 +22,10 @@ class StudioCreationStore:
 
     def _path(self, ident):
         if not isinstance(ident, str) or not ID_RE.fullmatch(ident):
-            raise ValueError('Création inconnue.')
+            raise ValueError(_('Unknown creation.'))
         path = self.root / (ident + '.json')
         if path.is_symlink():
-            raise ValueError('Fichier de création invalide.')
+            raise ValueError(_('Invalid creation file.'))
         return path
 
     def get(self, ident):
@@ -34,7 +35,7 @@ class StudioCreationStore:
                 with path.open('rb') as stream:
                     raw = stream.read(MAX_DOCUMENT_BYTES + 1)
             except FileNotFoundError as exc:
-                raise ValueError('Création introuvable. Actualise la liste.') from exc
+                raise ValueError(_('Creation not found. Refresh the list.')) from exc
             return parse_assistant_program(raw)[0]
 
     def list(self):
@@ -46,7 +47,7 @@ class StudioCreationStore:
             for path in paths:
                 try:
                     document = self.get(path.stem)
-                    _, plan = parse_assistant_program(json.dumps(document, ensure_ascii=False))
+                    _document, plan = parse_assistant_program(json.dumps(document, ensure_ascii=False))
                     created = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
                 except (ValueError, OSError):
                     continue
@@ -55,11 +56,11 @@ class StudioCreationStore:
             return sorted(result, key=lambda item: (item['created_at'], item['id']), reverse=True)
 
     def save(self, raw):
-        document, _ = parse_assistant_program(raw)
+        document, _plan = parse_assistant_program(raw)
         with self.lock:
             entries = self.list()
             if len(entries) >= MAX_CREATIONS:
-                raise ValueError('100 créations au plus. Supprime une création avant d’en ajouter.')
+                raise ValueError(_('At most 100 creations. Delete a creation before adding another.'))
             names = {item['name'].casefold() for item in entries}
             base = document['name'].strip()
             name, number = base, 2
@@ -89,9 +90,9 @@ class StudioCreationStore:
         """Remove by id without reading the file, so a damaged entry can still be cleared."""
         with self.lock:
             if not isinstance(ident, str) or not ID_RE.fullmatch(ident):
-                raise ValueError('Création inconnue.')
+                raise ValueError(_('Unknown creation.'))
             try:
                 (self.root / (ident + '.json')).unlink()
             except FileNotFoundError as exc:
-                raise ValueError('Création introuvable. Actualise la liste.') from exc
+                raise ValueError(_('Creation not found. Refresh the list.')) from exc
             return True

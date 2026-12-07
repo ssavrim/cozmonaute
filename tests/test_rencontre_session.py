@@ -209,10 +209,10 @@ class MeetingSessionTests(unittest.TestCase):
         self.assertFalse(a._companion_react.called)
         if resume_after_stop:
             self.assertTrue(a.motion.stop_latched)
-            with self.assertRaisesRegex(Exception, 'Arrêt actif'):
+            with self.assertRaisesRegex(Exception, 'Stop is on'):
                 a.command('rencontre_seen', {}, _user=False)
             self.assertTrue(a.motion.stop_latched)
-            with self.assertRaisesRegex(Exception, 'Arrêt actif'):
+            with self.assertRaisesRegex(Exception, 'Stop is on'):
                 a.command('rencontre_seen', {})
             a.command('resume', {})
         a.brain.state, a.brain.reason = 'resting', 'Repos'

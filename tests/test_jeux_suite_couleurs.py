@@ -91,7 +91,7 @@ class SuiteCouleursTests(unittest.TestCase):
         game.input_color(7, wrong, now)
         self.assertEqual(game.score, 1)
         self.assertEqual(game.results[-1]['outcome'], 'wrong')
-        self.assertIn('Bien essayé', game.phrase)
+        self.assertIn('Good try', game.phrase)
         self.assertEqual(game.color, 'off')
         self.assertEqual([a['type'] for a in game.drain_actions()], ['light', 'encourage'])
         game.input_color(7, game.sequence[0], now + .01)
@@ -249,7 +249,7 @@ class SuiteCouleursTests(unittest.TestCase):
             self.assertEqual(game.snapshot()['reason'], game.snapshot()['phrase'])
             self.assertEqual(game.snapshot()['color'], 'off')
             self.assertEqual(game.snapshot()['level'], 0)
-            self.assertEqual(game.snapshot()['level_label'], 'Bébé')
+            self.assertEqual(game.snapshot()['level_label'], 'Baby')
             self.assertFalse(game.active)
             json.dumps(game.snapshot(), allow_nan=False)
             game.tick(100)
@@ -264,6 +264,21 @@ class SuiteCouleursTests(unittest.TestCase):
             self.assertEqual(game.snapshot(), before)
             self.assertTrue(game.drain_actions())
             self.assertEqual(game.drain_actions(), [])
+
+
+class GameLanguageTests(unittest.TestCase):
+    def test_game_messages_and_cancellation_use_current_language(self):
+        from cozmonaute import i18n
+        from cozmonaute.jeux.suite_couleurs import SuiteCouleursGame
+        self.addCleanup(i18n.set_language, 'en')
+        i18n.set_language('en')
+        game = SuiteCouleursGame()
+        self.assertEqual(game.phrase, 'Ready to play together?')
+        i18n.set_language('fr')
+        game.start(1, 0.)
+        self.assertEqual(game.phrase, 'Regarde bien les couleurs…')
+        game.cancel()
+        self.assertEqual(game.phrase, 'Partie arrêtée. À bientôt !')
 
 
 if __name__ == '__main__':

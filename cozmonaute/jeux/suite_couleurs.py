@@ -7,6 +7,7 @@ late ticks cannot skip unseen colours. A wrong answer or timeout ends the game
 after gentle feedback and keeps all previously earned points.
 """
 
+from cozmonaute.i18n import _
 from ._base import Game
 
 # These names match cube_lights.COLORS; avoid importing the hardware library.
@@ -40,7 +41,7 @@ class SuiteCouleursGame(Game):
         self.sequence.append(self.rng.choice(LEVELS[self.stage]['colors']))
         self.show_index = 0
         self.input_index = 0
-        self.state, self.phrase = 'showing', 'Regarde bien les couleurs…'
+        self.state, self.phrase = 'showing', _('Watch the colors carefully…')
         self._light(self.sequence[0], SHOW_SECONDS)
         self.deadline = now + SHOW_SECONDS
 
@@ -49,7 +50,7 @@ class SuiteCouleursGame(Game):
         self._emit('light', color=color, duration_s=duration)
 
     def _input(self, now):
-        self.state, self.phrase = 'input', 'À toi ! Tapote quand la bonne couleur s’allume.'
+        self.state, self.phrase = 'input', _('Your turn! Tap when the right color lights up.')
         self.choice_index = 0
         self.cue_index = 0
         self.last_input_cue = None
@@ -94,7 +95,7 @@ class SuiteCouleursGame(Game):
                              'sequence': list(self.sequence)})
         self.score += int(outcome == 'success')
         self.state = 'feedback'
-        self.phrase = 'Bravo ! Une couleur de plus ?' if outcome == 'success' else 'Bien essayé ! On pourra rejouer ensemble.'
+        self.phrase = _('Well done! One more color?') if outcome == 'success' else _('Good try! We can play together again.')
         self.deadline = now + FEEDBACK_SECONDS
         self._actions = []
         self._light('off', 0.0)
@@ -128,12 +129,12 @@ class SuiteCouleursGame(Game):
         elif self.results[-1]['outcome'] != 'success' or len(self.sequence) >= LEVELS[self.stage]['max_length']:
             self.state, self.deadline = 'finished', None
             if self.results[-1]['outcome'] == 'success':
-                self.phrase = 'Quelle belle suite ! Merci d’avoir joué !'
+                self.phrase = _('What a lovely sequence! Thanks for playing!')
         else:
             self.round += 1
             self._next_sequence(now)
 
-    def cancel(self, reason='Partie arrêtée. À bientôt !'):
+    def cancel(self, reason=None):
         was_active = self.active
         super().cancel(reason)
         if was_active:

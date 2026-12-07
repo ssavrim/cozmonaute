@@ -10,8 +10,8 @@
   include: button, input, select, range, textarea, fileinput, card, badge, alert, collapse, checkbox, join;
   logs: false;
 }
-/* Charte « Atelier » (clair, par défaut) et « Regard » (sombre) : le cyan des yeux pour les actions,
-   l'ambre pour l'énergie, le corail pour la joie, le rouge réservé à l'arrêt. */
+/* « Workshop » palette (light, default) and « Gaze » palette (dark): eye cyan for actions,
+   amber for energy, coral for joy, red reserved for Stop. */
 @plugin "daisyui/theme" {
   name: "atelier";
   default: true;
@@ -50,7 +50,7 @@
 @font-face { font-family: "Nunito"; font-style: normal; font-weight: 200 1000; font-display: swap; src: url("/fonts/nunito.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/inter.woff2") format("woff2"); }
 
-/* Jetons propres à la console ; le thème sombre redéfinit aussi les couleurs daisyUI. */
+/* Console-specific tokens; the dark theme also redefines the daisyUI colours. */
 :root {
   --font-display: "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -132,7 +132,7 @@ a { text-underline-offset: .2em; }
 .input, .select, .textarea { --input-color: var(--color-base-300); }
 .range { --range-fill: 1; color: var(--color-primary); }
 
-/* Les yeux du robot : logo de la console et indicateur d'état. */
+/* The robot's eyes: console logo and status indicator. */
 .eyes { --s: 18px; display: flex; gap: calc(var(--s) * .44); align-items: center; justify-content: center; height: var(--s); position: relative; }
 .eye { width: calc(var(--s) * .8); height: var(--s); border-radius: calc(var(--s) * .25); background: var(--eye);
   box-shadow: 0 0 calc(var(--s) * .3) var(--eye-glow); position: relative; overflow: hidden;
@@ -195,7 +195,7 @@ summary { cursor: pointer; }
 .connection-options summary { padding: 10px 0; }
 .connection-options label { display: block; margin: 8px 0; }
 .connection-options input { width: 170px; }
-/* Sans robot, les commandes cèdent la place à une explication. */
+/* Without a robot, the controls give way to an explanation. */
 .workspace[data-online=false] [data-needs-robot], .workspace[data-online=true] [data-offline-only] { display: none !important; }
 .offline-card { border: 1.5px dashed var(--color-base-300); border-radius: 18px; padding: 22px 24px; max-width: 70ch; }
 .offline-card h2 { font-size: 19px; font-weight: 800; margin: 0; }
@@ -253,7 +253,7 @@ summary { cursor: pointer; }
 
 .view-heading { margin: 0 0 24px; }
 .view-heading h1 { color: var(--color-base-content); font-size: clamp(30px,3vw,42px); font-weight: 900; letter-spacing: -.02em; line-height: 1.1; margin: 0; text-wrap: balance; }
-.view-heading h1 span { color: var(--color-primary); }
+.view-heading h1 > span:not([data-i18n]) { color: var(--color-primary); }
 .view-heading p { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
 .view>.note { color: var(--muted); }
 .feature { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-radius: 18px; padding: 18px 22px 18px 18px; margin-bottom: 10px; }
@@ -288,7 +288,7 @@ summary { cursor: pointer; }
 .direction .btn.pressed { background: var(--soft); border-color: var(--color-primary); color: var(--accent-ink); }
 .hint { text-align: center; font-size: 12px; color: var(--muted); margin: 14px 0 28px; }
 .slider { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; font-size: 13px; font-weight: 600; margin-top: 24px; }
-.slider span { color: var(--muted); font-weight: 400; }
+.slider span:not([data-i18n]) { color: var(--muted); font-weight: 400; }
 .slider input { width: 100%; margin: 0; }
 .separator { height: 1px; background: var(--line); margin: 28px 0; }
 .field { display: block; font-size: 13px; font-weight: 600; margin: 18px 0 10px; }
@@ -365,7 +365,7 @@ summary { cursor: pointer; }
   .battery-badge { margin-inline: 4px; }
   .status { font-size: 11px; gap: 5px; }
   .status span { display: none; }
-  /* L'arrêt devient un bouton rond, toujours au même endroit sous le pouce. */
+  /* Stop becomes a round button, always in the same place under the thumb. */
   .stop.btn { position: fixed; z-index: 30; right: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); width: 60px; height: 60px; min-height: 60px; padding: 0; border-radius: 50%; box-shadow: 0 10px 22px -8px rgba(212,55,61,.7); }
   .stop.btn:disabled { box-shadow: none; background: var(--color-base-300); color: var(--muted); }
   .stop-icon { width: 18px; height: 18px; border-radius: 4px; }
@@ -476,7 +476,7 @@ summary { cursor: pointer; }
 .memory-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--soft); }
 .memory-list small { color: var(--muted); text-align: right; }
 .memory-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
-/* After the birth: name Cozmo and make acquaintance (docs/use_cases/a-naissance-quotidien.md, A1). */
+/* After the birth: name Cozmo and make acquaintance (docs/use-cases/a-birth-daily-life.md, A1). */
 .life-invite { border-color: var(--accent-ink); }
 .life-invite-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .life-invite-row .field { flex: 1 1 200px; margin-bottom: 0; }

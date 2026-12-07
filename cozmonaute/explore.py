@@ -19,6 +19,8 @@ escaped by turning in place.
 Commands: ('wheels', left, right), ('stop',), ('head', degrees), ('react', situation),
 ('done', reason).
 """
+from .i18n import _
+
 import math
 import random
 from dataclasses import dataclass
@@ -147,7 +149,7 @@ class ExploreRun:
         self.last_reflex = situation
         if self.escapes > self.MAX_ESCAPES:
             self.phase = 'done'
-            return [('stop',), ('react', situation), ('done', 'Trop d’obstacles autour de moi')]
+            return [('stop',), ('react', situation), ('done', _('Too many obstacles around me'))]
         room = self.BACKUP_MM if self.back_room is None else self.back_room(s.x_mm, s.y_mm, s.heading_rad)
         self.backup_mm = min(self.BACKUP_MM, room)
         if situation == 'cliff':
@@ -173,7 +175,7 @@ class ExploreRun:
         if self.phase == 'pause':
             if s.now >= self.ends_at:
                 self.phase = 'done'
-                return [('stop',), ('head', 0.0), ('done', 'Exploration terminée')]
+                return [('stop',), ('head', 0.0), ('done', _('Exploration finished'))]
             out = []
             if s.now >= self.next_head_at and self.head_index < len(self.HEAD_SCAN_DEG):
                 out.append(('head', self.HEAD_SCAN_DEG[self.head_index]))

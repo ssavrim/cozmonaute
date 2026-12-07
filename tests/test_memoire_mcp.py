@@ -35,9 +35,9 @@ class MemoryReaderTests(unittest.TestCase):
         self.clock.now += 60
         m.record('objet_deplace_hors_vue', subject='cube2')
         self.clock.now += 60
-        m.record('jeu_fini', data={'jeu': 'feu_vert', 'score': 5, 'manches': 6, 'niveau': 1})
+        m.record('jeu_fini', data={'jeu': 'feu_vert', 'score': 5, 'manches': 6, 'niveau': 1, 'boundary': True})
         self.clock.now += 60
-        m.record('personne_partie', subject=person_subject('Alice'), data={'duree_s': 120})
+        m.record('personne_partie', subject=person_subject('Alice'), data={'duree_s': 120, 'boundary': True})
         m.set_fact('cube2', 'dernier_endroit', {'x': 120.0, 'y': -40.0, 'deplace': True}, 'observation', 'robot', .8)
         m.set_fact(person_subject('Alice'), 'aime', 'les cubes', 'interpretation', 'assistant', .4)
         m.flush()
@@ -48,7 +48,7 @@ class MemoryReaderTests(unittest.TestCase):
         self.assertEqual([e['type'] for e in events], ['personne_partie', 'jeu_fini', 'objet_deplace_hors_vue',
                                                         'visage_vu'])
         self.assertEqual(events[1]['donnees']['score'], 5)
-        self.assertEqual(events[2]['libelle'], 'cube déplacé hors de ma vue')
+        self.assertEqual(events[2]['libelle'], 'cube moved out of my sight')
         for e in events:
             self.assertEqual((e['source'], e['nature']), ('robot', 'observation'))
             self.assertTrue(e['date'].endswith('Z'))
@@ -181,7 +181,7 @@ class MemoryReaderTests(unittest.TestCase):
         self.assertEqual([(h['sorte'], h.get('type') or h['predicat']) for h in hits][0][0], 'evenement')
         self.assertIn('objet_deplace_hors_vue', [h.get('type') for h in hits])
         self.assertIn('dernier_endroit', [h.get('predicat') for h in hits])
-        self.assertEqual([h['type'] for h in self.reader.search('partie terminée')], ['jeu_fini'])
+        self.assertEqual([h['type'] for h in self.reader.search('game finished')], ['jeu_fini'])
         self.assertEqual(self.reader.search('feu vert')[0]['donnees']['jeu'], 'feu_vert')
         self.assertEqual(self.reader.search('"; DROP TABLE evenements --'), [])
         with self.assertRaises(ToolError):
@@ -191,9 +191,9 @@ class MemoryReaderTests(unittest.TestCase):
 
     def test_since_keeps_only_later_rows(self):
         events = self.reader.recent()
-        self.assertEqual(sorted(h['type'] for h in self.reader.search('partie', since=events[1]['date'])),
+        self.assertEqual(sorted(h['type'] for h in self.reader.search('boundary', since=events[1]['date'])),
                          ['jeu_fini', 'personne_partie'])
-        self.assertEqual([h['type'] for h in self.reader.search('partie', since=events[0]['date'])],
+        self.assertEqual([h['type'] for h in self.reader.search('boundary', since=events[0]['date'])],
                          ['personne_partie'])
         self.assertEqual(self.reader.search('cube', since='2099-01-01'), [])
 

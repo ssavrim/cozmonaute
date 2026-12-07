@@ -15,6 +15,7 @@ import struct
 import wave
 
 from pycozmo.protocol_encoder import OutputAudio
+from .i18n import _
 
 
 FRAME_SAMPLES = 744
@@ -39,10 +40,10 @@ def encode_mulaw(samples):
 def encode_samples(pcm, rate_divisor=1, channels=1):
     """Encode one PCM frame; pad incomplete frames as PyCozmo does."""
     if rate_divisor not in (1, 2) or channels not in (1, 2) or len(pcm) % 2:
-        raise ValueError('Format PCM invalide.')
+        raise ValueError(_('Invalid PCM format.'))
     samples = struct.unpack('<{}h'.format(len(pcm) // 2), pcm)[::rate_divisor * channels]
     if len(samples) > FRAME_SAMPLES:
-        raise ValueError('Trame audio trop longue.')
+        raise ValueError(_('Audio frame too long.'))
     frame = bytearray(FRAME_SAMPLES)       # padding: code 0 is silence
     frame[:len(samples)] = encode_mulaw(samples)
     return frame
@@ -54,7 +55,7 @@ def load_wav(filename):
     with wave.open(str(filename), 'rb') as source:
         width, rate, channels = source.getsampwidth(), source.getframerate(), source.getnchannels()
         if width != 2 or channels not in (1, 2) or not 8000 <= rate <= 96000:
-            raise ValueError('Fichier audio incompatible : PCM 16 bits, mono ou stéréo, 8 à 96 kHz requis.')
+            raise ValueError(_('Incompatible audio file: 16-bit PCM, mono or stereo, 8 to 96 kHz required.'))
         pcm = np.frombuffer(source.readframes(source.getnframes()), dtype='<i2').reshape(-1, channels)
     return pcm_to_packets(resample(pcm.astype(np.float64).mean(axis=1), rate))
 

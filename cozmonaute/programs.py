@@ -7,6 +7,7 @@ import re
 import json
 
 from .sequences import ANIMATIONS, SOUNDS
+from .i18n import _
 
 MAX_STEPS = 128
 MAX_SECONDS = 60
@@ -19,30 +20,30 @@ TESTS = ('lt', 'le', 'eq', 'ne', 'ge', 'gt')
 def parse_assistant_program(raw):
     """One strict parser for assistant proposals and imported Studio files."""
     if not isinstance(raw, (str, bytes)) or len(raw.encode('utf-8') if isinstance(raw, str) else raw) > MAX_DOCUMENT_BYTES:
-        raise ValueError('Fichier JSON trop volumineux (64 Kio au plus).')
+        raise ValueError(_('JSON file too large (64 KiB at most).'))
     def unique(pairs):
         result = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError('Champ JSON répété : ' + key)
+                raise ValueError(_('Repeated JSON field: {name}', name=key))
             result[key] = value
         return result
     try:
         document = json.loads(raw, object_pairs_hook=unique)
         if not isinstance(document, dict) or type(document.get('version')) is not int or document['version'] != 1:
-            raise ValueError('Une séquence du Studio de version 1 est requise.')
+            raise ValueError(_('A version 1 Studio sequence is required.'))
         plan = compile_program(document)
         # Reject unpaired Unicode surrogates before storage or an HTTP response.
         json.dumps(document, ensure_ascii=False, allow_nan=False).encode('utf-8')
         return document, plan
     except (json.JSONDecodeError, UnicodeError, RecursionError) as exc:
-        raise ValueError('Fichier JSON invalide.') from exc
+        raise ValueError(_('Invalid JSON file.')) from exc
 
 
-def numeric(value, low=-1000000, high=1000000, label='Valeur', integer=False):
+def numeric(value, low=-1000000, high=1000000, label=None, integer=False):
     if (type(value) not in (int, float) or not low <= value <= high or not math.isfinite(value)
             or integer and type(value) is not int):
-        raise ValueError(f'{label} : valeur requise entre {low} et {high}.')
+        raise ValueError(_('{label}: a value between {low} and {high} is required.', label=label if label is not None else _('Value'), low=low, high=high))
     return value
 
 
@@ -91,23 +92,23 @@ class CompiledProgram:
 def compile_program(document):
     def keys(value, expected):
         if not isinstance(value, dict) or set(value) != set(expected):
-            raise ValueError('Champs de programme invalides : ' + ', '.join(expected))
+            raise ValueError(_('Invalid program fields: {fields}', fields=', '.join(expected)))
 
     if (not isinstance(document, dict) or document.get('format') != 'cozmo-rea.program'
             or type(document.get('version')) is not int or document['version'] not in (1, 2)):
-        raise ValueError('Format de programme non pris en charge.')
+        raise ValueError(_('Unsupported program format.'))
     version = document['version']
     keys(document, ('format', 'version', 'name', 'steps', 'variables') if version == 2 else ('format', 'version', 'name', 'steps'))
     variables = document.get('variables', {})
     if not isinstance(variables, dict) or len(variables) > 12:
-        raise ValueError('Au plus 12 variables numériques sont acceptées.')
+        raise ValueError(_('At most 12 numeric variables are accepted.'))
     for key, value in variables.items():
         if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,23}', key):
-            raise ValueError('Variable : 1 à 24 lettres minuscules, chiffres ou tirets bas, en commençant par une lettre.')
-        numeric(value, label='Variable ' + key)
+            raise ValueError(_('Variable: 1 to 24 lowercase letters, digits or underscores, starting with a letter.'))
+        numeric(value, label=_('Variable {name}', name=key))
     name = document['name']
     if not isinstance(name, str) or not name.strip() or len(name) > 80:
-        raise ValueError('Nom du programme : 1 à 80 caractères.')
+        raise ValueError(_('Program name: 1 to 80 characters.'))
     nodes = 0
     cube_required = face_required = motion = conditional = drives = False
 
@@ -119,7 +120,7 @@ def compile_program(document):
             if sensor and set(value) == {'sensor'} and isinstance(value['sensor'], str) and value['sensor'] in SENSORS:
                 face_required |= value['sensor'] == 'face_visible'
                 return
-            raise ValueError('Référence de variable ou de capteur inconnue.')
+            raise ValueError(_('Unknown variable or sensor reference.'))
         numeric(value)
 
     def number(value, low, high, label, integer=False):
@@ -132,28 +133,28 @@ def compile_program(document):
     def visit(items, depth=0, empty=False):
         nonlocal nodes, cube_required, face_required, motion, conditional, drives
         if not isinstance(items, list) or not (0 if empty else 1) <= len(items) <= MAX_STEPS or depth > 3:
-            raise ValueError('Liste vide, trop longue ou structures trop imbriquées.')
+            raise ValueError(_('Empty or too long list, or structures nested too deeply.'))
         steps, budget_ms = [], 0
         for item in items:
             if not isinstance(item, dict) or not isinstance(item.get('op'), str):
-                raise ValueError('Une étape doit avoir une opération.')
+                raise ValueError(_('A step must have an operation.'))
             op = item['op']
             delay = 100  # At least one scheduler turn per command.
             if op == 'repeat':
                 keys(item, ('op', 'count', 'steps'))
-                numeric(item['count'], 1, 20, 'Répétitions', integer=True)
-                for _ in range(item['count']):
+                numeric(item['count'], 1, 20, _('Repetitions'), integer=True)
+                for _repeat in range(item['count']):
                     child, budget = visit(item['steps'], depth + 1)
                     steps.extend(child); budget_ms += budget
                     if budget_ms > MAX_SECONDS * 1000:
-                        raise ValueError('Le programme dépasse le budget de 60 secondes.')
+                        raise ValueError(_('The program exceeds the 60-second budget.'))
                 continue
             if version == 2 and op == 'if':
                 keys(item, ('op', 'condition', 'then', 'else'))
                 condition = item['condition']
                 keys(condition, ('left', 'test', 'right'))
                 if not isinstance(condition['test'], str) or condition['test'] not in TESTS:
-                    raise ValueError('Comparaison inconnue.')
+                    raise ValueError(_('Unknown comparison.'))
                 operand(condition['left'], sensor=True); operand(condition['right'], sensor=True)
                 yes, yes_budget = visit(item['then'], depth + 1, empty=True)
                 no, no_budget = visit(item['else'], depth + 1, empty=True)
@@ -163,56 +164,56 @@ def compile_program(document):
             elif version == 2 and op in ('set', 'change'):
                 keys(item, ('op', 'variable', 'value'))
                 if not isinstance(item['variable'], str) or item['variable'] not in variables:
-                    raise ValueError('Variable à modifier inconnue.')
+                    raise ValueError(_('Unknown variable to change.'))
                 operand(item['value'])
             elif op in ('wait', 'wait_tap', 'wait_face', 'search_face'):
                 keys(item, ('op', 'ms', 'cube') if op == 'wait_tap' and 'cube' in item else ('op', 'ms'))
-                delay += number(item['ms'], 100, 10000, 'Durée en ms', integer=True)
+                delay += number(item['ms'], 100, 10000, _('Duration in ms'), integer=True)
             elif op == 'speech':
                 keys(item, ('op', 'text'))
                 if not isinstance(item['text'], str) or not item['text'].strip() or len(item['text']) > 140:
-                    raise ValueError('Parole : texte requis de 1 à 140 caractères.')
+                    raise ValueError(_('Speech: text of 1 to 140 characters is required.'))
                 delay += 30000  # Up to 15 s synthesis, then up to 15 s audio.
             elif op == 'drive':
                 keys(item, ('op', 'left', 'right', 'ms'))
-                number(item['left'], -50, 50, 'Roue gauche en mm/s')
-                number(item['right'], -50, 50, 'Roue droite en mm/s')
-                delay += number(item['ms'], 100, 500, 'Durée des roues en ms', integer=True)
+                number(item['left'], -50, 50, _('Left wheel in mm/s'))
+                number(item['right'], -50, 50, _('Right wheel in mm/s'))
+                delay += number(item['ms'], 100, 500, _('Wheel duration in ms'), integer=True)
             elif op == 'head':
                 keys(item, ('op', 'degrees'))
-                number(item['degrees'], -25, 44, 'Tête en degrés')
+                number(item['degrees'], -25, 44, _('Head in degrees'))
                 delay += 3000
             elif op == 'lift':
                 keys(item, ('op', 'mm'))
-                number(item['mm'], 32, 92, 'Bras en mm')
+                number(item['mm'], 32, 92, _('Lift in mm'))
                 delay += 3000
             elif op in ('face', 'sound'):
                 keys(item, ('op', 'name'))
                 choices = ANIMATIONS if op == 'face' else SOUNDS
                 if not isinstance(item['name'], str) or item['name'] not in choices:
-                    raise ValueError('Seuls les yeux et sons inclus sont acceptés dans un programme.')
+                    raise ValueError(_('Only the built-in eyes and sounds are accepted in a program.'))
                 delay += 2500 if op == 'face' else 1000
             elif op in ('backpack', 'cube'):
                 keys(item, ('op', 'color', 'cube') if op == 'cube' and 'cube' in item else ('op', 'color'))
                 if not isinstance(item['color'], str) or item['color'] not in COLORS:
-                    raise ValueError('Couleur inconnue.')
+                    raise ValueError(_('Unknown color.'))
             else:
-                raise ValueError('Opération inconnue : ' + op)
+                raise ValueError(_('Unknown operation: {op}', op=op))
             if op in ('cube', 'wait_tap') and 'cube' in item:
-                numeric(item['cube'], 1, 3, 'Numéro du cube', integer=True)
+                numeric(item['cube'], 1, 3, _('Cube number'), integer=True)
             nodes += 1
             if nodes > MAX_STEPS:
-                raise ValueError('Le programme dépasse 128 étapes après répétition, branches comprises.')
+                raise ValueError(_('The program exceeds 128 steps after repetition, branches included.'))
             budget_ms += delay
             if budget_ms > MAX_SECONDS * 1000:
-                raise ValueError('Le programme dépasse le budget de 60 secondes.')
+                raise ValueError(_('The program exceeds the 60-second budget.'))
             steps.append(normalized if op == 'if' else deepcopy(item))
             cube_required |= op in ('cube', 'wait_tap')
             face_required |= op in ('wait_face', 'search_face')
             motion |= op in ('drive', 'head', 'lift', 'search_face')
             drives |= op in ('drive', 'search_face')
         return steps, budget_ms
-    steps, _ = visit(document['steps'])
+    steps, _budget = visit(document['steps'])
     return CompiledProgram(name.strip(), tuple(steps), cube_required, face_required, motion,
                            deepcopy(variables), conditional, drives)
 
@@ -220,7 +221,7 @@ def compile_program(document):
 class ProgramRun:
     def __init__(self):
         self.plan = None
-        self.state, self.reason = 'idle', 'Aucune séquence en cours.'
+        self.state, self.reason = 'idle', _('No sequence is running.')
         self.index = -1
         self.current = None
         self.started_at = self.step_at = self.deadline = None
@@ -239,12 +240,12 @@ class ProgramRun:
 
     def start(self, plan, now, cube=None):
         if self.active:
-            raise ValueError('Une séquence est déjà en cours.')
+            raise ValueError(_('A sequence is already running.'))
         self.__init__()
         self.plan, self.started_at, self.cube = deepcopy(plan), now, cube
         self.variables = deepcopy(plan.initial_variables)
         self.pending = deque(deepcopy(plan.steps))
-        self.state, self.reason = 'running', 'Séquence démarrée.'
+        self.state, self.reason = 'running', _('Sequence started.')
 
     def begin_step(self, now):
         if not self.active or self.current is not None:
@@ -262,7 +263,7 @@ class ProgramRun:
             compile_program({'format': 'cozmo-rea.program', 'version': 1,
                              'name': self.plan.name, 'steps': [self.current]})
         self.step_at = now
-        self.reason = f'Étape {self.index + 1}, au plus {self.plan.max_steps} : {self.current["op"]}'
+        self.reason = _('Step {step} of at most {maximum}: {op}', step=self.index + 1, maximum=self.plan.max_steps, op=self.current['op'])
         return self.current
 
     def _value(self, value, observations):
@@ -273,7 +274,7 @@ class ProgramRun:
                 name = value['sensor']
                 value = observations.get(name)
                 if value is None:
-                    raise ValueError('Capteur indisponible : ' + name)
+                    raise ValueError(_('Sensor unavailable: {name}', name=name))
         return numeric(value)
 
     def execute_control(self, observations):
@@ -290,7 +291,7 @@ class ProgramRun:
         value = self._value(item['value'], observations)
         variable = item['variable']
         if item['op'] == 'change':
-            value = numeric(self.variables[variable] + value, label='Résultat de ' + variable)
+            value = numeric(self.variables[variable] + value, label=_('Result of {name}', name=variable))
         self.variables[variable] = value
         self.current_detail = {'variable': variable, 'value': value}
         return 'variable_updated'
@@ -300,7 +301,7 @@ class ProgramRun:
         self.current_detail = {}
         self.current, self.deadline = None, None
         if not self.pending:
-            self.state, self.reason = 'finished', 'Séquence terminée.'
+            self.state, self.reason = 'finished', _('Sequence finished.')
 
     def stop(self, reason, failed=False):
         if self.active:

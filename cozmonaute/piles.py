@@ -12,6 +12,7 @@ Times are caller-supplied monotonic seconds. A support result is a hypothesis:
 a motionless hand holding a cube exactly at contact cannot be distinguished
 from support by geometry alone. Pass movement/accelerometer evidence when known.
 """
+from cozmonaute.i18n import _
 from dataclasses import dataclass
 import math
 
@@ -204,31 +205,31 @@ def on_top_of(top, bottom, now, *, known_cubes=CUBES, moving=False, acceleromete
     def reject(reason):
         return SupportRelation(top.cube if top else None, bottom.cube if bottom else None, False, 0.0, reason)
     if top is None or bottom is None or top.cube not in known_cubes or bottom.cube not in known_cubes:
-        return reject('Le support n’est pas un cube connu ou n’a pas été vu.')
+        return reject(_('The support is not a known cube or has not been seen.'))
     if top.cube == bottom.cube:
-        return reject('Un cube ne peut pas être posé sur lui-même.')
+        return reject(_('A cube cannot be placed on itself.'))
     if top.frame_id != bottom.frame_id:
-        return reject('Les positions sont dans des repères différents.')
+        return reject(_('Positions are in different reference frames.'))
     if any(not 0 <= now - p.at < RECENT_S for p in (top, bottom)):
-        return reject('Les deux cubes doivent avoir été vus récemment.')
+        return reject(_('Both cubes must have been seen recently.'))
     if moving or accelerometer_moving or top.moving or bottom.moving:
-        return reject('Un cube est en mouvement : le contact n’est pas confirmé.')
+        return reject(_('A cube is moving: contact is unconfirmed.'))
     if max(top.uncertainty_mm, bottom.uncertainty_mm) > MAX_UNCERTAINTY_MM:
-        return reject('La position 3D est trop incertaine pour confirmer une pile.')
+        return reject(_('The 3D position is too uncertain to confirm a stack.'))
     if max(top.level_error_rad, bottom.level_error_rad) > LEVEL_TOLERANCE_RAD:
-        return reject('Un cube n’est pas à plat d’après les normales de ses faces.')
+        return reject(_('A cube is not flat according to its face normals.'))
     dx, dy, dz = np.subtract(top.center_mm, bottom.center_mm)
     combined = math.hypot(top.uncertainty_mm, bottom.uncertainty_mm)
     horizontal_limit = HORIZONTAL_BASE_MM + min(HORIZONTAL_UNCERTAINTY_CAP_MM, combined)
     contact_limit = CONTACT_BASE_MM + min(CONTACT_UNCERTAINTY_CAP_MM, combined)
     horizontal = math.hypot(dx, dy)
     if horizontal > horizontal_limit:
-        return reject('Les centres sont trop éloignés horizontalement ou en profondeur.')
+        return reject(_('Centers are too far apart horizontally or in depth.'))
     gap_error = abs(dz - CUBE_SIZE_MM)
     if gap_error > contact_limit:
-        return reject('L’écart vertical ne correspond pas à un contact entre deux cubes.')
+        return reject(_('The vertical gap does not match contact between two cubes.'))
     score = (1 - 0.3 * horizontal / horizontal_limit) * (1 - 0.3 * gap_error / contact_limit)
     score *= 1 / (1 + combined / MAX_UNCERTAINTY_MM)
     score *= 1 - 0.2 * max(top.level_error_rad, bottom.level_error_rad) / LEVEL_TOLERANCE_RAD
     label = lambda cube: 'cube ' + cube.removeprefix('LIGHTCUBE')
-    return SupportRelation(top.cube, bottom.cube, True, float(score), f'{label(top.cube)} sur {label(bottom.cube)}')
+    return SupportRelation(top.cube, bottom.cube, True, float(score), _('{top} on {bottom}', top=label(top.cube), bottom=label(bottom.cube)))

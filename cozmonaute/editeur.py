@@ -2,7 +2,7 @@
 
 Documents use ``kind: animation``, ``version: 2``, ``duration_ms`` and a
 ``tracks`` object containing face/head/lift/lights/sound lists. Keyframes have
-``at_ms`` and an incoming ``ease`` (linear, doux, rebond, élan). Face values
+``at_ms`` and an incoming ``ease`` (``linear``, ``doux`` = soft, ``rebond`` = bounce, ``élan`` = surge). Face values
 are ``params`` accepted by sequences.face_params, plus scale_x/scale_y/angle,
 or a 43-number ``parameters`` vector. Other values are angle_deg, height_mm,
 color (RGB), and either voice (emotion/intensity/pitch_hz/seed/syllables) or
@@ -34,6 +34,7 @@ from .creations import (CreationError, MAX_DURATION_MS, MAX_KEYFRAMES,
                         _document_size, _items, _name, _object, _text)
 from .sequences import face_params, procedural_image
 from .vocalises import EMOTIONS, Personality, synthesize
+from .i18n import _
 
 
 VERSION = 2
@@ -60,6 +61,12 @@ _EYE_LIMITS = ((-16, 16), (-12, 12), (.2, 2), (.05, 2), (-30, 30)) + \
 FACE_LIMITS = ((-32, 32), (-20, 20), (.2, 2), (.2, 2), (-30, 30)) + _EYE_LIMITS * 2
 
 
+def _speed_message(track, speed, unit):
+    if track == 'head':
+        return _('Head speed limited to {speed} {unit}.', speed=f'{speed:g}', unit=unit)
+    return _('Lift speed limited to {speed} {unit}.', speed=f'{speed:g}', unit=unit)
+
+
 def _frame_time(index):
     return round(index * FRAME_MS)
 
@@ -67,7 +74,7 @@ def _frame_time(index):
 def _finite(value, *, integer=False):
     if (type(value) not in (int, float) or integer and type(value) is not int
             or not -1e9 <= value <= 1e9):
-        raise CreationError('Un nombre fini de taille raisonnable est attendu.')
+        raise CreationError(_('A finite number of reasonable size is expected.'))
     return value
 
 
@@ -80,15 +87,15 @@ def _clamp(value, low, high, message, messages):
 
 def _ease_name(value):
     if not isinstance(value, str):
-        raise CreationError('Courbe inconnue.')
+        raise CreationError(_('Unknown curve.'))
     value = _EASE_ALIASES.get(value, value)
     if value not in EASINGS:
-        raise CreationError('Courbe inconnue.')
+        raise CreationError(_('Unknown curve.'))
     return value
 
 
 def ease(curve, progress):
-    """Incoming interpolation weight; élan includes anticipation and overshoot."""
+    """Incoming interpolation weight; ``élan`` (surge) includes anticipation and overshoot."""
     curve = _ease_name(curve)
     t = max(0., min(1., _finite(progress)))
     if t in (0., 1.):
@@ -173,7 +180,7 @@ class CompiledTimeline(PreprocessedClip):
 
 def _field(item, canonical, alias):
     if (canonical in item) == (alias in item):
-        raise CreationError(f'Choisissez un seul champ : {canonical} ou {alias}.')
+        raise CreationError(_('Choose only one field: {canonical} or {alias}.', canonical=canonical, alias=alias))
     return item[canonical] if canonical in item else item[alias]
 
 
@@ -196,12 +203,12 @@ def _face(item, messages):
                     item['params'].get('angle', 0)]
     _items(raw, 43, 43)
     return tuple(_clamp(_finite(v), low, high,
-                        f'Visage : paramètre {index + 1} limité entre {low} et {high}.', messages)
+                        _('Face: parameter {index} limited to between {low} and {high}.', index=index + 1, low=low, high=high), messages)
                  for index, (v, (low, high)) in enumerate(zip(raw, FACE_LIMITS)))
 
 
 def parse_timeline(document, known_sound=None):
-    """Validate untrusted JSON, clamp physical values and return French feedback.
+    """Validate untrusted JSON, clamp physical values and return feedback messages in the current language.
 
     Times are sorted; duplicate times after snapping are rejected. Late first
     keyframes interpolate from neutral (head 0°, lift 32 mm, lights off).
@@ -211,23 +218,23 @@ def parse_timeline(document, known_sound=None):
     _object(document, ('version', 'kind', 'name', 'label', 'duration_ms', 'motion', 'tracks'),
             ('version', 'kind', 'name', 'duration_ms', 'tracks'))
     if type(document['version']) is not int or document['version'] != VERSION:
-        raise CreationError('Version de timeline inconnue.')
+        raise CreationError(_('Unknown timeline version.'))
     if document['kind'] != 'animation':
-        raise CreationError('Type de création invalide.')
+        raise CreationError(_('Invalid creation type.'))
     name = _name(document['name'])
     label = _text(document.get('label', name))
     if len(label) > 60:
-        raise CreationError('Le libellé dépasse 60 caractères.')
+        raise CreationError(_('The label is longer than 60 characters.'))
     if document.get('motion', False) is not False:
-        raise CreationError('Les créations de l’éditeur ne commandent pas les chenilles.')
+        raise CreationError(_('Editor creations do not drive the treads.'))
     messages = {}
     duration = _clamp(_finite(document['duration_ms'], integer=True), MOTOR_SEGMENT_MS,
-                      MAX_TIMELINE_MS, 'Durée limitée aux possibilités du robot.', messages)
+                      MAX_TIMELINE_MS, _('Duration limited to what the robot can do.'), messages)
     duration = _frame_time(max(2, round(duration / (2 * FRAME_MS)) * 2))
     tracks = document['tracks']
     _object(tracks, TRACKS)
     if not tracks or not any(tracks.values()):
-        raise CreationError('Ajoutez au moins un point clé.')
+        raise CreationError(_('Add at least one keyframe.'))
     result, count = {}, 0
     fields = {'face': ('params', 'parameters'), 'head': ('angle_deg', 'deg'),
               'lift': ('height_mm', 'mm'), 'lights': ('color', 'rgb'),
@@ -236,12 +243,12 @@ def parse_timeline(document, known_sound=None):
         _items(items, 0, MAX_SOUND_FRAMES if track == 'sound' else MAX_KEYFRAMES)
         count += len(items)
         if count > MAX_KEYFRAMES:
-            raise CreationError('La timeline contient trop de points clés.')
+            raise CreationError(_('The timeline contains too many keyframes.'))
         frames = []
         for item in items:
             _object(item, ('at_ms', 'at', 'ease') + fields[track])
             at = _clamp(_finite(_field(item, 'at_ms', 'at'), integer=True), 0, duration,
-                        f'Piste {track} : instant limité à la durée de l’animation.', messages)
+                        _('Track {track}: time limited to the animation duration.', track=track), messages)
             at = _frame_time(round(at / FRAME_MS))
             curve = _ease_name(item.get('ease', 'doux'))
             if track == 'face':
@@ -249,40 +256,43 @@ def parse_timeline(document, known_sound=None):
             elif track in ('head', 'lift'):
                 lo, hi = (HEAD_MIN_DEG, HEAD_MAX_DEG) if track == 'head' else (LIFT_MIN_MM, LIFT_MAX_MM)
                 value = _clamp(_finite(_field(item, *fields[track])), lo, hi,
-                               f'{"Tête" if track == "head" else "Bras"} : position limitée entre {lo} et {hi}.', messages)
+                               (_('Head: position limited to between {low} and {high}.', low=lo, high=hi) if track == 'head'
+                                else _('Lift: position limited to between {low} and {high}.', low=lo, high=hi)), messages)
             elif track == 'lights':
                 rgb = _items(_field(item, 'color', 'rgb'), 3, 3)
                 value = tuple(round(_clamp(_finite(v), 0, 255,
-                              'Lumières : couleur limitée entre 0 et 255.', messages)) for v in rgb)
+                              _('Lights: color limited to between 0 and 255.'), messages)) for v in rgb)
             else:
                 source = _field(item, 'voice', 'sound')
                 volume = _clamp(_finite(item.get('volume', .6)), 0, MAX_VOLUME,
-                                f'Volume limité entre 0 et {MAX_VOLUME}.', messages)
+                                _('Volume limited to between 0 and {maximum}.', maximum=MAX_VOLUME), messages)
                 value = {'volume': volume}
                 if 'sound' in item:
                     source = _text(source)
                     if len(source) > 160 or known_sound is not None and not known_sound(source):
-                        raise CreationError('Son existant inconnu ou invalide.')
+                        raise CreationError(_('Unknown or invalid existing sound.'))
                     value['sound'] = source
                 else:
                     _object(source, ('emotion', 'intensity', 'pitch_hz', 'seed', 'syllables'), ('emotion',))
                     if not isinstance(source['emotion'], str) or source['emotion'] not in (*EMOTIONS, 'babil'):
-                        raise CreationError('Émotion inconnue.')
+                        raise CreationError(_('Unknown emotion.'))
                     voice = {'emotion': source['emotion']}
-                    for key, title, default, lo, hi, integer in (
-                            ('intensity', 'intensité', .6, 0, 1, False),
-                            ('pitch_hz', 'hauteur en Hz', 430, 260, 650, False),
-                            ('seed', 'graine', 0, 0, 1e9, True)):
+                    for key, default, lo, hi, integer in (
+                            ('intensity', .6, 0, 1, False),
+                            ('pitch_hz', 430, 260, 650, False),
+                            ('seed', 0, 0, 1e9, True)):
                         voice[key] = _clamp(_finite(source.get(key, default), integer=integer), lo, hi,
-                                           f'Voix : {title}, valeur limitée entre {lo} et {hi}.', messages)
+                                           (_('Voice: intensity limited to between {low} and {high}.', low=lo, high=hi) if key == 'intensity'
+                                            else _('Voice: pitch in Hz limited to between {low} and {high}.', low=lo, high=hi) if key == 'pitch_hz'
+                                            else _('Voice: seed limited to between {low} and {high}.', low=lo, high=hi)), messages)
                     if 'syllables' in source:
                         voice['syllables'] = _clamp(_finite(source['syllables'], integer=True), 1, 6,
-                                                  'Voix : nombre de syllabes limité entre 1 et 6.', messages)
+                                                  _('Voice: syllable count limited to between 1 and 6.'), messages)
                     value['voice'] = voice
             frames.append(Keyframe(at, value, curve))
         frames.sort(key=lambda frame: frame.at_ms)
         if track != 'sound' and len({f.at_ms for f in frames}) != len(frames):
-            raise CreationError('Deux points clés occupent la même trame.')
+            raise CreationError(_('Two keyframes fall on the same frame.'))
         if track == 'face':
             frames = [frame for i, frame in enumerate(frames)
                       if i == 0 or frame.value != frames[i - 1].value
@@ -333,26 +343,28 @@ def sample_timeline(timeline, *, initial_head_deg=0, initial_lift_mm=32):
             continue
         for frame in frames:
             value = _interpolate(timeline.tracks[track], frame['at_ms'], default)
-            frame[track] = tuple(_clamp(v, lo, hi, f'Piste {track} : dépassement de courbe limité.', messages)
+            frame[track] = tuple(_clamp(v, lo, hi, _('Track {track}: curve overshoot limited.', track=track), messages)
                                  for v, (lo, hi) in zip(value, limits))
         if track == 'lights':
             frames[-1][track] = (0, 0, 0)
-    for track, initial, low, high, speed, title, unit in (
-            ('head', initial_head_deg, HEAD_MIN_DEG, HEAD_MAX_DEG, MAX_HEAD_SPEED_DEG_S, 'tête', '°/s'),
-            ('lift', initial_lift_mm, LIFT_MIN_MM, LIFT_MAX_MM, MAX_LIFT_SPEED_MM_S, 'bras', 'mm/s')):
+    for track, initial, low, high, speed, unit in (
+            ('head', initial_head_deg, HEAD_MIN_DEG, HEAD_MAX_DEG, MAX_HEAD_SPEED_DEG_S, '°/s'),
+            ('lift', initial_lift_mm, LIFT_MIN_MM, LIFT_MAX_MM, MAX_LIFT_SPEED_MM_S, 'mm/s')):
         if not timeline.tracks.get(track):
             continue
-        previous = round(_clamp(_finite(initial), low, high, f'Position initiale de {title} limitée.', messages))
+        previous = round(_clamp(_finite(initial), low, high, (_('Initial head position limited.') if track == 'head'
+                                                                    else _('Initial lift position limited.')), messages))
         frames[0][track] = previous
         if _interpolate(timeline.tracks[track], 0, initial) != previous:
-            messages[f'Vitesse de {title} limitée à {speed:g} {unit}.'] = None
+            messages[_speed_message(track, speed, unit)] = None
         for index in range(2, len(frames), 2):
             duration = frames[index]['at_ms'] - frames[index - 2]['at_ms']
             max_delta = math.floor(speed * duration / 1000)
             wanted = _interpolate(timeline.tracks[track], frames[index]['at_ms'], initial)
-            wanted = round(_clamp(wanted, low, high, f'Position de {title} limitée après la courbe.', messages))
+            wanted = round(_clamp(wanted, low, high, (_('Head position limited after the curve.') if track == 'head'
+                                                         else _('Lift position limited after the curve.')), messages))
             target = _clamp(wanted, previous - max_delta, previous + max_delta,
-                            f'Vitesse de {title} limitée à {speed:g} {unit}.', messages)
+                            _speed_message(track, speed, unit), messages)
             fraction = (frames[index - 1]['at_ms'] - frames[index - 2]['at_ms']) / duration
             frames[index - 1][track] = previous + (target - previous) * fraction
             frames[index][track] = target
@@ -363,16 +375,16 @@ def sample_timeline(timeline, *, initial_head_deg=0, initial_lift_mm=32):
 def preview_timeline(timeline, *args, max_frames=MAX_PREVIEW_FRAMES, **pose):
     """Small JSON-ready preview; motor values describe the compiled trajectory."""
     if args or set(pose) - {'initial_head_deg', 'initial_lift_mm'}:
-        raise CreationError('Paramètre d’aperçu inconnu.')
+        raise CreationError(_('Unknown preview parameter.'))
     _finite(max_frames, integer=True)
     if not 2 <= max_frames <= MAX_PREVIEW_FRAMES:
-        raise CreationError(f'L’aperçu doit contenir entre 2 et {MAX_PREVIEW_FRAMES} trames.')
+        raise CreationError(_('The preview must contain between 2 and {maximum} frames.', maximum=MAX_PREVIEW_FRAMES))
     sampled = sample_timeline(timeline, **pose)
     messages = dict.fromkeys(sampled.messages)
     initial_head = _clamp(_finite(pose.get('initial_head_deg', 0)), HEAD_MIN_DEG, HEAD_MAX_DEG,
-                          'Position initiale de tête limitée.', messages)
+                          _('Initial head position limited.'), messages)
     initial_lift = _clamp(_finite(pose.get('initial_lift_mm', 32)), LIFT_MIN_MM, LIFT_MAX_MM,
-                          'Position initiale de bras limitée.', messages)
+                          _('Initial lift position limited.'), messages)
     indices = sorted({round(i * (len(sampled.frames) - 1) / (min(max_frames, len(sampled.frames)) - 1))
                       for i in range(min(max_frames, len(sampled.frames)))})
     frames = []
@@ -437,31 +449,31 @@ def compile_timeline(timeline, load_sound=None, *, still=False, initial_head_deg
             onset, peak = vocal.timing.onset, vocal.timing.peak
         else:
             if load_sound is None:
-                raise CreationError('Un fournisseur PCM est requis pour les sons existants.')
+                raise CreationError(_('A PCM provider is required for existing sounds.'))
             try:
                 raw = load_sound(value['sound'])
             except (KeyError, OSError, ValueError) as exc:
-                raise CreationError('Son existant indisponible.') from exc
+                raise CreationError(_('Existing sound unavailable.')) from exc
             if (not isinstance(raw, (list, tuple, np.ndarray))
                     or isinstance(raw, np.ndarray) and raw.ndim != 1
                     or len(raw) > ROBOT_SAMPLE_RATE * MAX_DURATION_MS // 1000):
-                raise CreationError('Son existant trop long ou invalide.')
+                raise CreationError(_('Existing sound too long or invalid.'))
             try:
                 source = np.asarray(raw)
             except (TypeError, ValueError) as exc:
-                raise CreationError('Le son existant doit être un signal PCM mono fini.') from exc
+                raise CreationError(_('The existing sound must be a finite mono PCM signal.')) from exc
             if source.ndim != 1 or source.dtype.kind not in 'iuf' or not np.isfinite(source).all():
-                raise CreationError('Le son existant doit être un signal PCM mono fini.')
+                raise CreationError(_('The existing sound must be a finite mono PCM signal.'))
             pcm = source.astype(np.float64)
             if len(pcm) and np.max(np.abs(pcm)) > 32767:
                 pcm = np.clip(pcm, -32768, 32767)
-                messages['Son existant : échantillons limités à la plage PCM 16 bits.'] = None
+                messages[_('Existing sound: samples limited to the 16-bit PCM range.')] = None
             onset = 0.
             peak = int(np.argmax(np.abs(pcm))) / ROBOT_SAMPLE_RATE if len(pcm) else 0.
         offset = round(frame.at_ms / FRAME_MS) * FRAME_SAMPLES
         count = max(0, min(len(pcm), len(mixed) - offset))
         if count < len(pcm):
-            messages['Son raccourci pour respecter la durée maximale de l’animation.'] = None
+            messages[_('Sound shortened to respect the maximum animation duration.')] = None
         if not count:
             continue
         pcm = pcm[:count].copy() * value['volume']
@@ -479,7 +491,7 @@ def compile_timeline(timeline, load_sound=None, *, still=False, initial_head_deg
         peak = float(np.max(np.abs(mixed)))
         if peak > MAX_AUDIO_PEAK:
             mixed *= MAX_AUDIO_PEAK / peak
-            messages['Volume du mélange limité pour protéger le haut-parleur.'] = None
+            messages[_('Mix volume limited to protect the speaker.')] = None
         for index, packet in enumerate(pcm_to_packets(np.rint(mixed).astype(np.int16))):
             grid.setdefault(_frame_time(index), []).append(packet)
         duration = max(duration, _frame_time(math.ceil(last_sample / FRAME_SAMPLES) + SOUND_TAIL_FRAMES))

@@ -22,6 +22,7 @@ import random
 import re
 import wave
 from pathlib import Path
+from .i18n import _
 
 CREATION_SOUND_BASE = 1 << 40  # audio ids from this value on name a user creation sound
 FRAME_MS = 33  # PyCozmo plays one frame per 33 ms (play_anim_ppclip).
@@ -163,11 +164,11 @@ class OriginalCatalog:
         from pycozmo.anim_encoder import AnimClips
         meta = self.metadata().get(name)
         if meta is None:
-            raise ValueError('Animation inconnue.')
+            raise ValueError(_('Unknown animation.'))
         for clip in AnimClips.from_fb_file(meta.fspec).clips:
             if clip.name == name:
                 return clip
-        raise ValueError('Animation introuvable dans son fichier.')
+        raise ValueError(_('Animation not found in its file.'))
 
     def pick_media(self, event_id):
         """One available source for a Wwise event, chosen like a random container."""
@@ -194,15 +195,15 @@ class OriginalCatalog:
         """PCM of one media id with its static Wwise parameters."""
         entry = self.media().get(str(media_id))
         if entry is None:
-            raise ValueError('Son inconnu.')
+            raise ValueError(_('Unknown sound.'))
         return self.decode(entry[1], self.wwise_params().get(str(media_id)), self.rng)
 
     def event_pcm(self, event_id):
         """PCM of one source picked for a sound event."""
         choice = self.pick_media(event_id)
         if choice is None:
-            raise ValueError('Aucun média pour cet événement.')
-        media_id, _, path = choice
+            raise ValueError(_('No media for this event.'))
+        media_id, _event, path = choice
         return self.decode(path, self.wwise_params().get(media_id), self.rng)
 
     def _sounds(self, source, resolve=None):
@@ -220,14 +221,14 @@ class OriginalCatalog:
                 if resolve is not None and audio_id >= CREATION_SOUND_BASE:
                     target = resolve(audio_id)
                     if target is None:
-                        self.last_audio.append((at, audio_id, 'aucun média'))
+                        self.last_audio.append((at, audio_id, _('no media')))
                         continue
                     media_id, event_id, gain = target
                     volume *= gain
                     if media_id is not None:
                         entry = self.media().get(str(media_id))
                         if entry is None:
-                            self.last_audio.append((at, audio_id, 'aucun média'))
+                            self.last_audio.append((at, audio_id, _('no media')))
                             continue
                         label, path, key = entry[0], entry[1], str(media_id)
                         # A chosen media plays as is, at the sound list's level; the
@@ -236,7 +237,7 @@ class OriginalCatalog:
                     else:
                         choice = self.pick_media(event_id) if event_id is not None else None
                         if choice is None:
-                            self.last_audio.append((at, audio_id, 'aucun média'))
+                            self.last_audio.append((at, audio_id, _('no media')))
                             continue
                         key, label, path = choice
                     shown = audio_id
@@ -244,7 +245,7 @@ class OriginalCatalog:
                     choice = self.pick_media(audio_id)
                     shown = audio_id & 0xffffffff
                     if choice is None:
-                        self.last_audio.append((at, shown, 'aucun média'))
+                        self.last_audio.append((at, shown, _('no media')))
                         continue
                     key, label, path = choice
                 try:

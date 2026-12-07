@@ -11,6 +11,7 @@ import re
 import tempfile
 
 from pycozmo import anim_encoder as anim
+from .i18n import _
 
 SOUND_ID_BASE = 1 << 40
 MAX_DURATION_MS = 30000
@@ -50,37 +51,37 @@ class AnimationRecipe:
 
 def _object(value, allowed, required=()):
     if not isinstance(value, dict):
-        raise CreationError("Un objet est attendu.")
+        raise CreationError(_('An object is expected.'))
     if set(value) - set(allowed):
-        raise CreationError("Champ inconnu.")
+        raise CreationError(_('Unknown field.'))
     if set(required) - set(value):
-        raise CreationError("Champ obligatoire manquant.")
+        raise CreationError(_('Missing required field.'))
 
 
 def _text(value):
     if not isinstance(value, str) or not value:
-        raise CreationError("Un texte non vide est attendu.")
+        raise CreationError(_('A non-empty text is expected.'))
     return value
 
 
 def _name(value):
     if not isinstance(value, str) or NAME_RE.fullmatch(value) is None:
-        raise CreationError("Nom invalide : utilisez 1 à 40 lettres minuscules, chiffres ou soulignements.")
+        raise CreationError(_('Invalid name: use 1 to 40 lowercase letters, digits or underscores.'))
     return value
 
 
 def _number(value, low, high, integer=False):
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or (integer and not isinstance(value, int))):
-        raise CreationError("Type numérique invalide.")
+        raise CreationError(_('Invalid numeric type.'))
     if not low <= value <= high or not -1e100 < value < 1e100:
-        raise CreationError("Valeur numérique hors limites.")
+        raise CreationError(_('Numeric value out of range.'))
     return value
 
 
 def _items(value, low, high):
     if not isinstance(value, list) or not low <= len(value) <= high:
-        raise CreationError("Nombre d’éléments invalide.")
+        raise CreationError(_('Invalid number of items.'))
     return value
 
 
@@ -88,20 +89,20 @@ def _header(document, kind, extra):
     _object(document, ('version', 'kind', 'name', 'label') + extra,
             ('version', 'kind', 'name'))
     if type(document['version']) is not int or document['version'] != 1:
-        raise CreationError("Version de création inconnue.")
+        raise CreationError(_('Unknown creation version.'))
     if document['kind'] != kind:
-        raise CreationError("Type de création invalide.")
+        raise CreationError(_('Invalid creation type.'))
     name = _name(document['name'])
     label = _text(document.get('label', name))
     if len(label) > 60:
-        raise CreationError("Le libellé dépasse 60 caractères.")
+        raise CreationError(_('The label is longer than 60 characters.'))
     return name, label
 
 
 def _event(name, event_id):
     value = event_id(_text(name))
     if type(value) is not int or not 0 <= value < (1 << 32):
-        raise CreationError("Événement sonore inconnu ou invalide.")
+        raise CreationError(_('Unknown or invalid sound event.'))
     return value
 
 
@@ -112,18 +113,18 @@ def parse_sound(document, known_media, event_id):
     for item in _items(document.get('variants'), 1, 16):
         _object(item, ('media', 'event', 'weight', 'volume'))
         if ('media' in item) == ('event' in item):
-            raise CreationError("Choisissez un média ou un événement sonore.")
+            raise CreationError(_('Choose a media item or a sound event.'))
         media = None
         resolved = None
         if 'media' in item:
             media = _text(item['media'])
             if not known_media(media):
-                raise CreationError("Média sonore inconnu.")
+                raise CreationError(_('Unknown sound media.'))
         else:
             resolved = _event(item['event'], event_id)
         weight = _number(item.get('weight', 1), 0, 100)
         if weight == 0:
-            raise CreationError("Le poids doit être strictement positif.")
+            raise CreationError(_('The weight must be strictly positive.'))
         volume = _number(item.get('volume', 1), 0, 1)
         variants.append(Variant(media, resolved, float(weight), float(volume)))
     return SoundRecipe(name, label, tuple(variants))
@@ -138,7 +139,7 @@ def _manual_frame(item):
             ('track', 'at_ms', 'duration_ms'))
     track = item['track']
     if track not in ('head', 'lift', 'lights'):
-        raise CreationError("Piste de point clé invalide.")
+        raise CreationError(_('Invalid keyframe track.'))
     field = {'head': 'angle_deg', 'lift': 'height_mm', 'lights': 'color'}[track]
     _object(item, ('track', 'at_ms', 'duration_ms', field), (field,))
     result = {'track': track, 'at_ms': _time(item['at_ms']),
@@ -161,33 +162,33 @@ def parse_animation(document, known_clip, known_sound, event_id):
     name, label = _header(document, 'animation', ('motion', 'parts'))
     motion = document.get('motion', False)
     if type(motion) is not bool:
-        raise CreationError("L’option de mouvement doit être un booléen.")
+        raise CreationError(_('The motion option must be a boolean.'))
     parts = []
     for item in _items(document.get('parts'), 1, 64):
         _object(item, ('clip', 'keyframes', 'sound', 'event', 'tracks',
                        'from_ms', 'to_ms', 'at_ms', 'volume'))
         kinds = [key for key in ('clip', 'keyframes', 'sound', 'event') if key in item]
         if len(kinds) != 1:
-            raise CreationError("Chaque partie doit avoir un seul type.")
+            raise CreationError(_('Each part must have exactly one type.'))
         kind = kinds[0]
         if kind == 'clip':
             _object(item, ('clip', 'tracks', 'from_ms', 'to_ms', 'at_ms'), ('tracks',))
             clip = _text(item['clip'])
             if not known_clip(clip):
-                raise CreationError("Animation source inconnue.")
+                raise CreationError(_('Unknown source animation.'))
             tracks = _items(item['tracks'], 1, len(TRACKS))
             if any(not isinstance(t, str) or t not in TRACKS for t in tracks):
-                raise CreationError("Piste inconnue.")
+                raise CreationError(_('Unknown track.'))
             if len(set(tracks)) != len(tracks):
-                raise CreationError("Piste répétée.")
+                raise CreationError(_('Repeated track.'))
             if 'wheels' in tracks and not motion:
-                raise CreationError("Les roues nécessitent l’activation du mouvement.")
+                raise CreationError(_('The wheels require motion to be enabled.'))
             start = _number(item.get('from_ms', 0), 0, math.inf, integer=True)
             end = None
             if 'to_ms' in item:
                 end = _number(item['to_ms'], 0, math.inf, integer=True)
                 if end <= start:
-                    raise CreationError("La fin doit suivre le début.")
+                    raise CreationError(_('The end must come after the start.'))
             parts.append({'clip': clip, 'tracks': list(tracks), 'from_ms': start,
                           'to_ms': end, 'at_ms': _time(item.get('at_ms', 0))})
         elif kind == 'keyframes':
@@ -202,7 +203,7 @@ def parse_animation(document, known_clip, known_sound, event_id):
             if kind == 'sound':
                 _name(reference)
                 if not known_sound(reference):
-                    raise CreationError("Création sonore inconnue.")
+                    raise CreationError(_('Unknown sound creation.'))
             else:
                 part['event_id'] = _event(reference, event_id)
             parts.append(part)
@@ -232,9 +233,9 @@ def compose(recipe, load_clip, sound_id, *, load_sound=None):
     def append(frame):
         end = frame.trigger_time_ms + getattr(frame, 'duration_ms', 0)
         if end > MAX_DURATION_MS:
-            raise CreationError("L’animation dépasse la durée maximale.")
+            raise CreationError(_('The animation exceeds the maximum duration.'))
         if len(frames) >= MAX_KEYFRAMES:
-            raise CreationError("L’animation contient trop de points clés.")
+            raise CreationError(_('The animation contains too many keyframes.'))
         frames.append(frame)
 
     for part in recipe.parts:
@@ -257,14 +258,14 @@ def compose(recipe, load_clip, sound_id, *, load_sound=None):
                 else:
                     # The recipe gives components of 0 to 255; a clip holds fractions of the full intensity.
                     color = [value / 255 for value in item['color']]
-                    lights = [anim.AnimLight(*color, 0) for _ in range(5)]
+                    lights = [anim.AnimLight(*color, 0) for _light in range(5)]
                     frame = anim.AnimBackpackLights(*args, *lights)
                 append(frame)
         else:
             if 'sound' in part:
                 audio_id = sound_id(part['sound'])
                 if type(audio_id) is not int or not SOUND_ID_BASE <= audio_id < (1 << 63):
-                    raise CreationError("Identifiant de création sonore invalide.")
+                    raise CreationError(_('Invalid sound creation identifier.'))
             else:
                 audio_id = part['event_id']
             append(anim.AnimRobotAudio(part['at_ms'], [audio_id], part['volume'], [1.0], False))
@@ -283,7 +284,7 @@ class VariantPicker:
         if not choices:
             choices = [v for v in recipe.variants if v is not previous]
         if not choices:
-            raise CreationError("La création sonore ne contient aucune variante.")
+            raise CreationError(_('The sound creation has no variant.'))
         threshold = self.rng.random() * sum(v.weight for v in choices)
         chosen = choices[-1]
         for variant in choices:
@@ -305,7 +306,7 @@ class CreationStore:
     def _path(self, kind, name):
         _name(name)
         if kind not in ('sound', 'animation'):
-            raise CreationError("Type de création invalide.")
+            raise CreationError(_('Invalid creation type.'))
         return self.root / (kind + 's') / (name + '.json')
 
     def get(self, kind, name):
@@ -343,12 +344,12 @@ class CreationStore:
 
     def save(self, document):
         if not isinstance(document, dict):
-            raise CreationError("Un objet est attendu.")
+            raise CreationError(_('An object is expected.'))
         path = self._path(document.get('kind'), document.get('name'))
         _document_size(document)
         payload = json.dumps(document, ensure_ascii=False, indent=1, allow_nan=False)
         if len(payload.encode('utf-8')) > MAX_DOCUMENT_BYTES:
-            raise CreationError("La création dépasse la taille maximale.")
+            raise CreationError(_('The creation exceeds the maximum size.'))
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
@@ -382,31 +383,31 @@ def _document_size(document):
         nonlocal remaining
         remaining -= 1
         if remaining < 0 or depth > 8:
-            raise CreationError("La création contient trop d’éléments imbriqués.")
+            raise CreationError(_('The creation contains too many nested items.'))
         if isinstance(value, dict):
             if len(value) > MAX_KEYFRAMES:
-                raise CreationError("La création contient trop de champs.")
+                raise CreationError(_('The creation contains too many fields.'))
             for key, child in value.items():
                 if not isinstance(key, str) or len(key) > 160:
-                    raise CreationError("Nom de champ invalide.")
+                    raise CreationError(_('Invalid field name.'))
                 visit(child, depth + 1)
         elif isinstance(value, list):
             if len(value) > MAX_KEYFRAMES:
-                raise CreationError("La création contient trop de points clés.")
+                raise CreationError(_('The creation contains too many keyframes.'))
             for child in value:
                 visit(child, depth + 1)
         elif isinstance(value, str):
             if len(value) > MAX_DOCUMENT_BYTES:
-                raise CreationError("Le texte dépasse la taille maximale.")
+                raise CreationError(_('The text exceeds the maximum size.'))
         elif value is not None and type(value) not in (bool, int, float):
-            raise CreationError("Type JSON invalide.")
+            raise CreationError(_('Invalid JSON type.'))
         elif type(value) in (int, float) and not -1e100 < value < 1e100:
-            raise CreationError("Valeur numérique non finie ou trop grande.")
+            raise CreationError(_('Numeric value not finite or too large.'))
 
     visit(document, 0)
     try:
         size = len(json.dumps(document, ensure_ascii=False).encode('utf-8'))
     except UnicodeError as exc:
-        raise CreationError("Texte Unicode invalide.") from exc
+        raise CreationError(_('Invalid Unicode text.')) from exc
     if size > MAX_DOCUMENT_BYTES:
-        raise CreationError("La création dépasse la taille maximale.")
+        raise CreationError(_('The creation exceeds the maximum size.'))

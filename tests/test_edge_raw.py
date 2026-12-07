@@ -70,7 +70,7 @@ class RawEdgeSessionTests(DockingFixture, unittest.TestCase):
                 self.receive(0)
             result = self.session.docking_result if returning else self.session.charger_exit_result
             self.assertEqual(result['state'], 'failed')
-            self.assertIn('Vide réel', result['reason'])
+            self.assertIn('Real drop', result['reason'])
             self.assertEqual(self.protection_flags()[-1], True)
             self.assertIn(('stop',), self.client.commands)
             self.assertFalse(any(c[0] == 'drive' and any(c[1:]) for c in self.client.commands))
@@ -81,7 +81,7 @@ class RawEdgeSessionTests(DockingFixture, unittest.TestCase):
         for _ in range(3):
             self.receive(0, dt=.11)
         self.assertIsNone(self.session.charger_exit)
-        self.assertIn('Vide réel', self.session.charger_exit_result['reason'])
+        self.assertIn('Real drop', self.session.charger_exit_result['reason'])
         self.assertTrue(self.protection_flags()[-1])
         self.assertIn(('stop',), self.client.commands)
 
@@ -124,8 +124,8 @@ class RawEdgeSessionTests(DockingFixture, unittest.TestCase):
             self.session.cliff_retreat = object()  # A previous retreat must not stay frozen.
             for _ in range(5):
                 self.receive(0, x=20)
-            notes = [call.args[0] for call in event.call_args_list if 'Vide réel' in call.args[0]]
-        self.assertEqual(notes, ['Vide réel détecté (capteur brut) : je ne bouge plus'])
+            notes = [call.args[0] for call in event.call_args_list if 'Real drop' in call.args[0]]
+        self.assertEqual(notes, ['Real drop detected (raw sensor): I stop moving'])
         self.assertIsNone(self.session.charger_exit)
         self.assertIsNone(self.session.docking)
         self.assertIsNone(self.session.cliff_retreat)
@@ -138,7 +138,7 @@ class RawEdgeSessionTests(DockingFixture, unittest.TestCase):
 
     def test_missing_raw_cannot_start_or_continue_unprotected_exit(self):
         self.client.cliff_raw = None
-        with self.assertRaisesRegex(RobotError, 'brut indisponible'):
+        with self.assertRaisesRegex(RobotError, 'sensor unavailable'):
             self.session.command('drive_off_charger', {})
         self.client.cliff_raw = 920
         self.session.command('drive_off_charger', {})

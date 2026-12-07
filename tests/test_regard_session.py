@@ -495,7 +495,7 @@ class RegardSessionTests(unittest.TestCase):
                     self.faces(100, [[20, 10, 20, 20]], ['Léa'])
                 with patch('cozmonaute.robot.time.monotonic', return_value=100):
                     self.s.command('called_by_name', {})
-                self.assertIn('visage visible' if seen else 'je ne vois personne', self.s.brain.reason)
+                self.assertIn('visible face' if seen else 'I see no one', self.s.brain.reason)
                 self.s._companion_react.assert_called_once_with('called_by_name', self.c, 100)
                 self.assertTrue(any(c[0] == 'head' for c in self.c.commands))
                 self.assertFalse(any(c[0] == 'drive' for c in self.c.commands))

@@ -7,6 +7,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from cozmonaute import i18n
 from cozmonaute.llm import SequencePlanner, parse_plan
 from cozmonaute.programs import compile_program
 
@@ -20,6 +21,9 @@ def document(steps=None):
 
 
 class PlannerTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language('en')
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -43,10 +47,25 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.commands, [])
         self.assertNotIn('image', api.call_args.args[1])
 
+    def test_request_context_selects_the_interface_language(self):
+        self.configured()
+        for code in ('en', 'fr'):
+            with self.subTest(language=code):
+                i18n.set_language(code)
+                with patch.object(self.planner, '_api', return_value=json.dumps(document())) as api:
+                    self.planner.run(self.robot, {'text': 'A short greeting'}, launch=False)
+                prompt = api.call_args.args[1]
+                context = json.loads(prompt.split('\nRequest context: ', 1)[1].split('\nUser request: ', 1)[0])
+                self.assertEqual(context['interface_language'], code)
+                self.assertTrue(context['capabilities']['speech_available'])
+                self.assertIn('Use the interface', prompt)
+                self.assertEqual(self.commands, [])
+
     def test_memory_episode_has_french_label_and_loss_phrase(self):
+        i18n.set_language('fr')
         from cozmonaute.episodes import _GAMES, _LOSS_PHRASES
-        self.assertEqual(_GAMES['memoire_cubes'], 'Mémoire')
-        self.assertEqual(_LOSS_PHRASES['memoire_cubes'], 'à la Mémoire')
+        self.assertEqual(i18n._(_GAMES['memoire_cubes']), 'Mémoire')
+        self.assertEqual(i18n._(_LOSS_PHRASES['memoire_cubes']), 'à la Mémoire')
 
     def test_brain_memory_game_labels_are_bidirectional(self):
         import random
@@ -85,7 +104,7 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(len(details()), 1, 'a stale disconnect does not change the live slot')
         report(factory=20)
         self.assertEqual(len(details()), 2)
-        self.assertIn('Remplacement', details()[-1].args[0])
+        self.assertIn('Cube replacement', details()[-1].args[0])
         session.cubes_multi_diagnostic = {'pending': None}
         report(factory=20)
         self.assertEqual(len(details()), 3)
@@ -161,7 +180,7 @@ class PlannerTests(unittest.TestCase):
         with patch.object(self.planner, '_api', side_effect=delayed):
             worker = threading.Thread(target=run)
             worker.start(); self.assertTrue(started.wait(2))
-            with self.assertRaisesRegex(ValueError, 'déjà'): self.planner.run(self.robot, {'text': 'Autre'})
+            with self.assertRaisesRegex(ValueError, 'already being analyzed'): self.planner.run(self.robot, {'text': 'Autre'})
             self.planner.cancel()
             self.assertFalse(self.planner.running)
             # A second generation may start while the cancelled network request drains.
@@ -172,13 +191,13 @@ class PlannerTests(unittest.TestCase):
             self.assertTrue(self.planner.running)
             self.assertIs(self.planner.cancelled, second)
         self.assertEqual(self.commands, [])
-        self.assertIn('annulée', errors[0])
+        self.assertIn('cancelled', errors[0])
 
     def test_offline_and_unavailable_do_not_contact_llm(self):
         self.configured()
         self.robot.status = lambda: {'phase': 'disconnected'}
         with patch.object(self.planner, '_api') as api:
-            with self.assertRaisesRegex(ValueError, 'Connecte'): self.planner.run(self.robot, {'text': 'Avance'})
+            with self.assertRaisesRegex(ValueError, 'Connect Cozmo'): self.planner.run(self.robot, {'text': 'Avance'})
             api.assert_not_called()
 
     def test_api_request_and_response_for_both_protocols(self):
@@ -208,6 +227,22 @@ class PlannerTests(unittest.TestCase):
             with self.subTest(provider=provider), patch('cozmonaute.llm.shutil.which', return_value=str(executable)):
                 result = self.planner._cli(provider, 'Demande utilisateur : "Avance"', threading.Event())
                 self.assertEqual(json.loads(result), document())
+
+
+class FrenchMessageTests(unittest.TestCase):
+    def setUp(self):
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+
+    def test_plan_errors_keep_their_french_wording(self):
+        with self.assertRaisesRegex(ValueError, 'Réponse LLM vide ou trop volumineuse'):
+            parse_plan(None)
+        with self.assertRaisesRegex(ValueError, 'Reformule la demande'):
+            parse_plan('pas du JSON')
+
+    def test_configuration_errors_keep_their_french_wording(self):
+        with self.assertRaisesRegex(ValueError, 'Moteur LLM inconnu'):
+            SequencePlanner.validate_config({'provider': 'inconnu'})
 
 
 if __name__ == '__main__': unittest.main()

@@ -4,6 +4,7 @@ Reference digests are facts read from the 2381 firmware header and matched to
 the historical robot report. They are not a specification of every PyCozmo
 packet and cannot establish physical compatibility or signing authenticity.
 """
+from cozmonaute.i18n import _
 import json
 import re
 
@@ -22,15 +23,15 @@ def firmware_identity(value):
         return result
     if isinstance(value, (str, bytes)):
         if len(value) > 8192:
-            result.update(state='invalid', issues=['Métadonnées trop longues.'])
+            result.update(state='invalid', issues=[_('Metadata too long.')])
             return result
         try:
             value = json.loads(value)
         except (ValueError, UnicodeError, RecursionError):
-            result.update(state='invalid', issues=['Métadonnées JSON illisibles.'])
+            result.update(state='invalid', issues=[_('Unreadable JSON metadata.')])
             return result
     if not isinstance(value, dict):
-        result.update(state='invalid', issues=['Les métadonnées doivent être un objet JSON.'])
+        result.update(state='invalid', issues=[_('Metadata must be a JSON object.')])
         return result
     for field in ('version', 'time'):
         if field not in value:
@@ -39,7 +40,7 @@ def firmware_identity(value):
         if type(number) is int and 0 <= number <= 0xffffffff:
             result[field] = number
         else:
-            result['issues'].append('Champ numérique invalide : ' + field)
+            result['issues'].append(_('Invalid numeric field: {field}', field=field))
     for field, limit in (('build', 64), ('date', 80)):
         if field not in value:
             continue
@@ -47,7 +48,7 @@ def firmware_identity(value):
         if isinstance(text, str) and 0 < len(text) <= limit and all(char.isprintable() for char in text):
             result[field] = text
         else:
-            result['issues'].append('Champ texte invalide : ' + field)
+            result['issues'].append(_('Invalid text field: {field}', field=field))
     for name, field in SCHEMA_FIELDS.items():
         if field not in value:
             continue
@@ -55,10 +56,10 @@ def firmware_identity(value):
         if isinstance(digest, str) and re.fullmatch(r'[0-9a-fA-F]{32}', digest):
             result['schemas'][name] = digest.lower()
         else:
-            result['issues'].append('Empreinte de schéma invalide : ' + name)
+            result['issues'].append(_('Invalid schema digest: {name}', name=name))
     result['state'] = 'reported' if result['version'] is not None else 'invalid'
     if result['version'] is None:
-        result['issues'].append('Version entière non disponible.')
+        result['issues'].append(_('Integer version unavailable.'))
     return result
 
 
@@ -67,12 +68,12 @@ def describe_firmware(value, expected_version):
     version = identity['version']
     relation = 'unknown' if version is None else 'target' if version == expected_version else 'older' if version < expected_version else 'newer'
     if identity['build'] == 'FACTORY':
-        message = 'Firmware de récupération annoncé ; fonctions disponibles à vérifier.'
+        message = _('Recovery firmware reported; available functions need checking.')
     else:
-        message = {'unknown': 'Version du firmware indisponible ou invalide.',
-                   'target': 'Version annoncée égale à la cible du protocole.',
-                   'older': 'Version annoncée antérieure à la cible du protocole.',
-                   'newer': 'Version annoncée plus récente que la cible du protocole.'}[relation]
+        message = {'unknown': _('Firmware version unavailable or invalid.'),
+                   'target': _('Reported version matches the protocol target.'),
+                   'older': _('Reported version is older than the protocol target.'),
+                   'newer': _('Reported version is newer than the protocol target.')}[relation]
     reference = REFERENCE_SCHEMAS_2381 if expected_version == 2381 else None
     schemas = identity['schemas']
     schema_relation = ('different' if reference and any(schemas[k] != reference[k] for k in schemas)

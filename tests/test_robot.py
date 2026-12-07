@@ -79,21 +79,21 @@ class SessionTests(unittest.TestCase):
 
     def test_cube_play_command_refusals(self):
         cases = [
-            ('companion', lambda s: setattr(s.brain, 'enabled', False), 'Attends la reprise du compagnon'),
-            ('missing', lambda s: setattr(s, 'cube_seen', None), 'Montre un cube'),
-            ('old', lambda s: s.cube_seen.update(at=time.monotonic() - 9), 'Montre un cube'),
-            ('running', lambda s: setattr(s, 'cube_play', SimpleNamespace()), 'déjà en cours'),
-            ('wheels', lambda s: setattr(s, 'companion_wheels', False), 'Autorise les roues'),
-            ('lifted', lambda s: setattr(self.client, 'robot_status', 0x8), 'Repose Cozmo'),
-            ('falling', lambda s: setattr(self.client, 'robot_status', 0x20), 'Repose Cozmo'),
-            ('charger', lambda s: setattr(self.client, 'robot_status', 0x1000), 'chargeur'),
-            ('charging', lambda s: setattr(self.client, 'robot_status', 0x2000), 'chargeur'),
-            ('drop', lambda s: setattr(self.client, 'robot_status', 0x4000), 'bord'),
-            ('retreat', lambda s: setattr(s, 'cliff_retreat', {}), 'bord'),
-            ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep'), 'Réveille'),
-            ('telemetry', lambda s: setattr(s, 'state_at', None), 'Télémétrie'),
-            ('game', lambda s: s.game.start(7, time.monotonic()), 'Arrêtez la partie'),
-            ('pose', lambda s: setattr(self.client, 'pose', None), 'Position'),
+            ('companion', lambda s: setattr(s.brain, 'enabled', False), 'Wait for the companion to resume'),
+            ('missing', lambda s: setattr(s, 'cube_seen', None), 'Show Cozmo a cube'),
+            ('old', lambda s: s.cube_seen.update(at=time.monotonic() - 9), 'Show Cozmo a cube'),
+            ('running', lambda s: setattr(s, 'cube_play', SimpleNamespace()), 'already running'),
+            ('wheels', lambda s: setattr(s, 'companion_wheels', False), "Allow companion mode's wheels"),
+            ('lifted', lambda s: setattr(self.client, 'robot_status', 0x8), 'Put Cozmo down'),
+            ('falling', lambda s: setattr(self.client, 'robot_status', 0x20), 'Put Cozmo down'),
+            ('charger', lambda s: setattr(self.client, 'robot_status', 0x1000), 'charger'),
+            ('charging', lambda s: setattr(self.client, 'robot_status', 0x2000), 'charger'),
+            ('drop', lambda s: setattr(self.client, 'robot_status', 0x4000), 'edge'),
+            ('retreat', lambda s: setattr(s, 'cliff_retreat', {}), 'edge'),
+            ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep'), 'Wake Cozmo'),
+            ('telemetry', lambda s: setattr(s, 'state_at', None), 'Telemetry'),
+            ('game', lambda s: s.game.start(7, time.monotonic()), 'Stop the game'),
+            ('pose', lambda s: setattr(self.client, 'pose', None), 'position'),
         ]
         for name, change, message in cases:
             with self.subTest(name=name):
@@ -252,7 +252,7 @@ class SessionTests(unittest.TestCase):
 
     def test_retry_waits_for_previous_cleanup(self):
         self.session.phase = 'error'
-        with self.assertRaisesRegex(RobotError, 'précédente'):
+        with self.assertRaisesRegex(RobotError, 'previous'):
             self.session.connect()
 
     def test_stale_telemetry_disables_commands_and_reports_lost(self):
@@ -431,12 +431,12 @@ class SessionTests(unittest.TestCase):
         s._track_charge_time(False, 1400.0)
         s._track_charge_time(False, 1401.6)
         self.assertEqual(s.departure['stay_s'], 1300.0)
-        self.assertIn('Chargeur quitté après 22 min sur le chargeur (charge terminée)', self.messages())
+        self.assertIn('Left the charger after 22 min on it (charge complete)', self.messages())
         for i in range(300):
             s._track_battery(False, 3.72, 1401.6 + i * .25)
         self.assertEqual(s.departure['voltages'], {'tension_10s_v': 3.72, 'tension_60s_v': 3.72})
-        self.assertIn('Batterie 10 s après la descente du chargeur : 3,72 V (tension filtrée)', self.messages())
-        self.assertIn('Batterie 60 s après la descente du chargeur : 3,72 V (tension filtrée)', self.messages())
+        self.assertIn('Battery 10 s after leaving the charger: 3.72 V (filtered voltage)', self.messages())
+        self.assertIn('Battery 60 s after leaving the charger: 3.72 V (filtered voltage)', self.messages())
         with s.lock:
             self.client.robot_status = 0
             o = s._brain_observation(self.client, 1430.0)
@@ -537,10 +537,10 @@ class SessionTests(unittest.TestCase):
             now = time.monotonic()
             self.session.brain.start(now)
             for flags, setup, expected in [
-                    (0x3000, lambda: setattr(self.session, 'poked_at', now), 'touché'),
-                    (0x3000, lambda: setattr(self.session, 'cube_signal_at', now), 'cube manipulé'),
-                    (0x3008, lambda: None, 'soulevé'),
-                    (0x0000, lambda: None, 'plus sur le chargeur')]:
+                    (0x3000, lambda: setattr(self.session, 'poked_at', now), 'touched'),
+                    (0x3000, lambda: setattr(self.session, 'cube_signal_at', now), 'cube handled'),
+                    (0x3008, lambda: None, 'picked up'),
+                    (0x0000, lambda: None, 'no longer on the charger')]:
                 self.session.lifecycle, self.session.poked_at = 'asleep', None
                 self.session.cube_signal_at = None
                 self.session.companion_sleep_full_since = None
@@ -552,7 +552,7 @@ class SessionTests(unittest.TestCase):
                 self.session._companion_sleep_tick(now)
                 if not flags & 0x1000:
                     # Off the charger: only once it lasts (contact flicker).
-                    self.assertNotEqual(self.session.event_journal.records()[-1]['message'], 'Réveillé : plus sur le chargeur')
+                    self.assertNotEqual(self.session.event_journal.records()[-1]['message'], 'Woken: no longer on the charger')
                     self.session.state_at = now + 2
                     self.session._companion_sleep_tick(now + 2)
                 self.assertEqual(wakes[-1], 'wake')
@@ -567,7 +567,7 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(len(wakes), count)
             self.session._companion_sleep_tick(now + 31)
             self.assertEqual(len(wakes), count + 1)
-            self.assertIn('charge terminée', self.session.event_journal.records()[-1]['message'])
+            self.assertIn('charge complete', self.session.event_journal.records()[-1]['message'])
 
     def test_face_follow_turns_the_body_toward_the_face_only_when_asked(self):
         s, c = self.session, self.client
@@ -645,7 +645,7 @@ class SessionTests(unittest.TestCase):
             s.state_at = now + 3
             s._edge_tick(now + 3)
             self.assertIsNone(s.cliff_retreat)
-            self.assertIn('Loin du bord', s.event_journal.records()[-1]['message'])
+            self.assertIn('Away from the edge', s.event_journal.records()[-1]['message'])
 
     def test_still_over_the_drop_after_backing_waits_for_help(self):
         s, c = self.session, self.client
@@ -707,7 +707,7 @@ class SessionTests(unittest.TestCase):
             s._edge_tick(now)
             self.assertEqual(c.commands[-1], ('drive', 0, 0))
             self.assertEqual(s.drive_deadline, 0)
-            self.assertIn('Recul arrêté', s.event_journal.records()[-1]['message'])
+            self.assertIn('Reversing stopped', s.event_journal.records()[-1]['message'])
             count = len(c.commands)
             place(c, left=-30, right=0)                          # a turn starting: one tread first
             s.drive_deadline = now + 1
@@ -720,7 +720,7 @@ class SessionTests(unittest.TestCase):
             s._edge_tick(now + 6)
             self.assertEqual(c.commands[-1], ('drive', 0, 0))
             self.assertEqual(s.face_follow_until, 0.0)
-            self.assertIn('(suivi du visage)', s.event_journal.records()[-1]['message'])
+            self.assertIn('(face following)', s.event_journal.records()[-1]['message'])
             c.robot_status = 0x1000 | 0x4000                     # on the charger: platform edge, not a drop
             count = len(c.commands)
             s.state_at = now + 12
@@ -850,7 +850,7 @@ class SessionTests(unittest.TestCase):
             self.session.command('companion', {'enabled': True})
             self.assertTrue(self.session.brain.enabled)
             with self.session.lock:
-                self.session._stop_companion('Télémétrie perdue', keep_wanted=True)
+                self.session._stop_companion('Telemetry lost', keep_wanted=True)
                 self.assertFalse(self.session.brain.enabled)
                 self.session.state_at = time.monotonic()
                 self.session._companion_resume_tick(time.monotonic())
@@ -977,7 +977,70 @@ class SessionTests(unittest.TestCase):
             self.session._on_detection([], 100, 100, now + .1)
         with patch('cozmonaute.robot.time.monotonic', return_value=now + .2):
             self.session._on_detection([[1, 1, 20, 20]], 100, 100, now + .2)
-        self.assertEqual(sum(event['message'] == 'Visage détecté' for event in self.session.events), 1)
+        self.assertEqual(sum(event['message'] == 'Face detected' for event in self.session.events), 1)
         self.assertEqual(self.session.last_face_seen_at, now + .2)
+
+
+class FrenchMessagesTests(unittest.TestCase):
+    """English is the source language; in French the session keeps the wording French users had before."""
+
+    def setUp(self):
+        from cozmonaute import i18n
+        self.i18n = i18n
+        i18n.set_language('fr')
+        self.addCleanup(i18n.set_language, 'en')
+        self.session = RobotSession()
+        self.addCleanup(self.session.close)
+        self.session.companion_wanted = False
+        self.client = FakeRobot()
+        self.session.client = self.client
+        self.session.phase = 'connected'
+        self.session.state_at = time.monotonic()
+
+    def messages(self):
+        return [r['message'] for r in self.session.event_journal.records()]
+
+    def test_errors_and_status_texts_keep_their_french_wording(self):
+        self.assertEqual(RobotSession().cubes_multi_result, 'Diagnostic des trois cubes non effectué.')
+        with self.assertRaisesRegex(ValueError, r'^Un nom de 1 à 24 caractères\.$'):
+            self.session.memory_name({'nom': 'x' * 30})
+        with self.assertRaisesRegex(RobotError, r'^Cube non connecté\.$'):
+            self.session.command('cube_color', {'object_id': 1, 'color': 'red'})
+        self.i18n.set_language('en')
+        with self.assertRaisesRegex(ValueError, r'^A name of 1 to 24 characters\.$'):
+            self.session.memory_name({'nom': 'x' * 30})
+
+    def test_journal_messages_with_values_keep_their_french_wording(self):
+        s = self.session
+        s._track_charge_time(True, 100.0)
+        s._track_charge_time(True, 110.0, charging=True)
+        s._track_charge_time(True, 1300.0)
+        s._track_charge_time(False, 1400.0)
+        s._track_charge_time(False, 1401.6)
+        self.assertIn('Chargeur quitté après 22 min sur le chargeur (charge terminée)', self.messages())
+        for i in range(60):
+            s._track_battery(False, 3.72, 1401.6 + i * .25)
+        # French keeps the decimal comma of the voltages.
+        self.assertIn('Batterie 10 s après la descente du chargeur : 3,72 V (tension filtrée)', self.messages())
+        with patch('cozmonaute.robot.time.monotonic', return_value=50.0):
+            s.face_follow_until = 60.0
+            self.assertEqual(s._moving_activity(50.0), 'suivi du visage')
+
+    def test_charger_failures_are_still_recognised_in_french(self):
+        s = self.session
+        for reason, outcome in (('Rotation bloquée', 'failed'), ('Arrêt demandé', 'stopped')):
+            with self.subTest(reason=reason):
+                s.charger_search = {'client': self.client, 'sightings': []}
+                with patch.object(s, '_finish_intention') as finish:
+                    s._finish_charger_search('failed', reason)
+                finish.assert_called_once_with('aller_chargeur', outcome, self.client)
+                self.assertEqual(self.messages()[-1], 'Recherche du chargeur : ' + reason)
+        for reason, outcome in (('Délai dépassé', 'failed'), ('Robot soulevé ou bord détecté', 'stopped')):
+            with self.subTest(reason=reason):
+                s.docking = {'client': self.client, 'phase': 'reverse'}
+                with patch.object(s, '_finish_intention') as finish:
+                    s._finish_docking('failed', reason)
+                finish.assert_called_once_with('aller_chargeur', outcome, self.client)
+                self.assertEqual(self.messages()[-1], 'Retour au chargeur : ' + reason)
 
 if __name__ == '__main__': unittest.main()

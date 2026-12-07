@@ -15,6 +15,7 @@ import unicodedata
 from typing import Any, Iterable, Mapping
 
 from .vie import Experience
+from .i18n import _
 
 SPEECH_BABILLAGE = 'babillage'
 SPEECH_MOTS_SIMPLES = 'mots_simples'
@@ -38,6 +39,7 @@ BABBLE_MAX_SYLLABLES = 4
 SERIALIZATION_VERSION = 1
 
 CATEGORIES = ('word', 'game', 'colour', 'gesture', 'sign', 'name')
+# spoken (French voice)
 GAME_WORDS = {'inspect': 'cube', 'tap': 'tape', 'feu_vert': 'feu vert',
               'pounce': 'attrape', 'push': 'pousse', 'carry': 'porte', 'roll': 'roule'}
 COLOURS = ('rouge', 'vert', 'bleu', 'jaune', 'orange', 'violet', 'blanc', 'noir', 'rose')
@@ -51,29 +53,29 @@ EMOTIONS = {'greeting': 'joie', 'game_won': 'joie', 'game_lost': 'tristesse',
 
 def _time(value: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
-        raise ValueError('Date invalide')
+        raise ValueError(_('Invalid date'))
     return float(value)
 
 
 def _lexeme(value: str) -> str:
     # Accept labels, not arbitrary sentences or instructions to the speech engine.
     if not isinstance(value, str):
-        raise ValueError('Mot invalide')
+        raise ValueError(_('Invalid word'))
     value = unicodedata.normalize('NFC', value.strip().replace("'", '’'))
     if not value or len(value) > 60 or not all(c.isalpha() or c in '’- ' for c in value):
-        raise ValueError('Mot invalide')
+        raise ValueError(_('Invalid word'))
     if ' ' in value or not value[0].isalpha() or not value[-1].isalpha():
-        raise ValueError('Un seul mot est attendu')
+        raise ValueError(_('A single word is expected'))
     return value
 
 
 def _person_name(value: str) -> str:
     # Names may contain several lexemes; keep markup and control characters out.
     if not isinstance(value, str):
-        raise ValueError('Prénom invalide')
+        raise ValueError(_('Invalid first name'))
     value = unicodedata.normalize('NFC', value.strip().replace("'", '’'))
     if not value or len(value) > 60:
-        raise ValueError('Prénom invalide')
+        raise ValueError(_('Invalid first name'))
     for part in value.split(' '):
         _lexeme(part)
     return value
@@ -126,49 +128,49 @@ class Vocabulary:
     def from_dict(cls, data: Mapping[str, Any]) -> Vocabulary:
         """Read only the supported version; reject corrupt memory explicitly."""
         if not isinstance(data, Mapping):
-            raise ValueError('Vocabulaire invalide')
+            raise ValueError(_('Invalid vocabulary'))
         if type(data.get('version')) is not int or data['version'] != SERIALIZATION_VERSION:
-            raise ValueError('Version de vocabulaire inconnue')
+            raise ValueError(_('Unknown vocabulary version'))
         if 'words' not in data or not isinstance(data['words'], list):
-            raise ValueError('Liste de mots manquante ou invalide')
+            raise ValueError(_('Word list missing or invalid'))
         words = []
         word_fields = {field.name for field in fields(Word)}
         for row in data['words']:
             if not isinstance(row, Mapping) or set(row) != word_fields:
-                raise ValueError('Champs du mot invalides')
+                raise ValueError(_('Invalid word fields'))
             word = Word(**row)
             if word.category != 'name' and isinstance(word.text, str):
                 word = replace(word, text=word.text.casefold())
             _validate_word(word)
             if word.key in {item.key for item in words}:
-                raise ValueError('Mot en double')
+                raise ValueError(_('Duplicate word'))
             words.append(word)
         return cls(tuple(words))
 
 
 def _validate_word(word: Word) -> None:
     if word.category not in CATEGORIES:
-        raise ValueError('Catégorie inconnue')
+        raise ValueError(_('Unknown category'))
     if word.category == 'name':
         _person_name(word.text)
     elif not (word.category == 'game' and word.text in GAME_WORDS.values()):
         _lexeme(word.text)
     if word.text != unicodedata.normalize('NFC', word.text.strip().replace("'", '’')):
-        raise ValueError('Mot non normalisé')
+        raise ValueError(_('Word not normalized'))
     if word.category == 'name':
         if not isinstance(word.person_id, str) or not word.person_id.strip():
-            raise ValueError('Personne manquante')
+            raise ValueError(_('Person missing'))
     elif word.person_id is not None:
-        raise ValueError('Personne inattendue')
+        raise ValueError(_('Unexpected person'))
     if type(word.exposures) is not int or word.exposures < 0 or type(word.repeated) is not bool:
-        raise ValueError('Compteur invalide')
+        raise ValueError(_('Invalid counter'))
     if (word.first_use is None) != (word.last_use is None):
-        raise ValueError('Dates d’usage incomplètes')
+        raise ValueError(_('Usage dates incomplete'))
     if word.first_use is not None:
         if _time(word.first_use) > _time(word.last_use) or not word.sayable:
-            raise ValueError('Dates d’usage invalides')
+            raise ValueError(_('Invalid usage dates'))
     if word.repeated and word.first_use is None:
-        raise ValueError('Répétition sans usage')
+        raise ValueError(_('Repetition without use'))
 
 
 def expose_word(vocabulary: Vocabulary, text: str, *, category: str = 'word',
@@ -207,15 +209,15 @@ def observe_event(vocabulary: Vocabulary, event: Mapping[str, Any]) -> Vocabular
     Replay deduplication belongs to the caller, which owns event IDs.
     """
     if not isinstance(event, Mapping) or not isinstance(event.get('type'), str):
-        raise ValueError('Événement invalide')
+        raise ValueError(_('Invalid event'))
     kind = event['type']
     required = {'person_met': ('person_id', 'name'), 'game_played': ('game',),
                 'colour_learned': ('colour',), 'gesture_learned': ('gesture',),
                 'sign_learned': ('sign',)}.get(kind, ())
     if (required or kind in SITUATION_WORDS) and set(event) != {'type', *required}:
-        raise ValueError('Champs d’événement invalides')
+        raise ValueError(_('Invalid event fields'))
     if any(not isinstance(event.get(key), str) or not event[key].strip() for key in required):
-        raise ValueError('Champs d’événement invalides')
+        raise ValueError(_('Invalid event fields'))
     if kind == 'person_met':
         return expose_word(vocabulary, event['name'], category='name', person_id=event['person_id'])
     if kind == 'game_played' and event['game'] in GAME_WORDS:

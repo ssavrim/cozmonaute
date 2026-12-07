@@ -1,7 +1,7 @@
 """Local hand landmarks, using OpenCV dnn and separately installed ONNX files.
 
 The tensor/anchor/ROI contracts follow the published MediaPipe graph descriptions
-and OpenCV Zoo model descriptions linked in docs/faisabilite/mediapipe.md. This is
+and OpenCV Zoo model descriptions linked in docs/feasibility/mediapipe.md. This is
 an independent implementation; no third-party Python implementation is embedded.
 
 Call detect from a vision worker, outside the robot lock, after face processing.
@@ -10,6 +10,7 @@ The caller owns cv2.setNumThreads (the detector never changes global settings).
 No image is retained, saved or sent. Only previous landmarks remain in memory.
 """
 
+from cozmonaute.i18n import _
 from dataclasses import dataclass
 import hashlib
 import math
@@ -80,8 +81,7 @@ def verify_model(path: Path, spec: ModelSpec) -> None:
             size += len(chunk)
             digest.update(chunk)
     if digest.hexdigest() != spec.sha256 or size != spec.size:
-        raise ValueError(f'Empreinte SHA-256 ou taille incorrecte : {path.name}. '
-                         'Fichier refusé.')
+        raise ValueError(_('Incorrect SHA-256 digest or size: {file}. File rejected.', file=path.name))
 
 
 Point = tuple[float, float, float]
@@ -124,7 +124,7 @@ def decode_palms(regression, logits, anchors=None,
     regression = np.asarray(regression).reshape(-1, 18)
     logits = np.asarray(logits).reshape(-1)
     if len(regression) != len(anchors) or len(logits) != len(anchors):
-        raise ValueError('Dimensions de sortie du détecteur de paumes incorrectes.')
+        raise ValueError(_('Incorrect palm detector output dimensions.'))
     scores = 1.0 / (1.0 + np.exp(-np.clip(logits.astype(np.float64), -100, 100)))
     valid = (scores >= score_threshold) & np.isfinite(regression).all(axis=1)
     valid &= (regression[:, 2:4] > 0).all(axis=1)
@@ -245,7 +245,7 @@ class HandDetector:
                  palm_threshold=PROVISIONAL_PALM_SCORE,
                  hand_threshold=PROVISIONAL_HAND_SCORE):
         if not math.isfinite(min_interval) or min_interval < 0:
-            raise ValueError('La cadence doit être positive ou nulle.')
+            raise ValueError(_('The rate must be zero or positive.'))
         self.directory = Path(directory) if directory is not None else model_directory()
         self.tracking = tracking
         self.min_interval = min_interval
@@ -275,15 +275,12 @@ class HandDetector:
                 net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
             self.available = True
         except FileNotFoundError as error:
-            self.reason = ('Détection des mains indisponible : modèle absent '
-                           f'({Path(error.filename).name}). '
-                           'Installer les modèles avec scripts/modeles_mains.py.')
+            self.reason = _('Hand detection unavailable: missing model ({file}). Install the models with scripts/modeles_mains.py.', file=Path(error.filename).name)
         except (OSError, ValueError, ImportError) as error:
-            self.reason = f'Détection des mains indisponible : {error} '
-            self.reason += 'Installer les modèles avec scripts/modeles_mains.py.'
+            self.reason = _('Hand detection unavailable: {error} Install the models with scripts/modeles_mains.py.', error=error)
         except Exception as error:
             # OpenCV import/model errors must not bring down the face worker.
-            self.reason = f'Détection des mains indisponible : OpenCV : {error}'
+            self.reason = _('Hand detection unavailable: OpenCV: {error}', error=error)
 
     @property
     def status(self):
@@ -368,20 +365,20 @@ class HandDetector:
             self.skipped = True
             self.last_timings = {}
             if not math.isfinite(captured_at):
-                raise ValueError('Horodatage de caméra invalide.')
+                raise ValueError(_('Invalid camera timestamp.'))
             if time.monotonic() < self._next_at:
                 return ()
             if self._captured_at is not None and captured_at <= self._captured_at:
                 return ()
             image = np.asarray(image_bgr_or_gray)
             if image.dtype != np.uint8 or image.ndim not in (2, 3) or not all(image.shape[:2]):
-                raise ValueError('Image attendue : gris ou BGR, uint8, non vide.')
+                raise ValueError(_('Expected image: grayscale or BGR, uint8, nonempty.'))
             if image.ndim == 2:
                 image = self.cv2.cvtColor(image, self.cv2.COLOR_GRAY2BGR)
             elif image.shape[2] == 1:
                 image = np.repeat(image, 3, axis=2)
             elif image.shape[2] != 3:
-                raise ValueError('Image attendue : gris ou BGR à trois canaux.')
+                raise ValueError(_('Expected image: grayscale or three-channel BGR.'))
             if (self._shape != image.shape or (self._captured_at is not None and
                     captured_at - self._captured_at > PROVISIONAL_TRACK_MAX_GAP)):
                 self.reset_tracking()
@@ -416,7 +413,7 @@ class HandDetector:
                 raise
             self.reset_tracking()
             self.skipped = True
-            self.reason = f'Image de mains ignorée : OpenCV ou sortie du modèle incorrecte : {error}'
+            self.reason = _('Hand image skipped: incorrect OpenCV or model output: {error}', error=error)
             return ()
         finally:
             if processed:
@@ -427,17 +424,17 @@ class HandDetector:
 def main(argv=None):
     import argparse
     import statistics
-    parser = argparse.ArgumentParser(description='Mesure locale de la détection des mains.')
+    parser = argparse.ArgumentParser(description=_('Local hand detection measurement.'))
     parser.add_argument('--bench', required=True, type=Path, metavar='DOSSIER_IMAGES')
-    parser.add_argument('--repeat', type=int, default=5, help='Répétitions par image (défaut : 5).')
+    parser.add_argument('--repeat', type=int, default=5, help=_('Repetitions per image (default: 5).'))
     args = parser.parse_args(argv)
     if args.repeat < 1 or not args.bench.is_dir():
-        parser.error('Un dossier d’images et au moins une répétition sont nécessaires.')
+        parser.error(_('An image directory and at least one repetition are required.'))
     import cv2
     cv2.setNumThreads(1)  # CLI policy; library callers choose their own policy.
     paths = sorted(p for p in args.bench.iterdir() if p.suffix.lower() in {'.jpg', '.jpeg', '.png', '.bmp'})
     if not paths:
-        parser.error('Aucune image trouvée.')
+        parser.error(_('No images found.'))
     detector = HandDetector(min_interval=0)
     if not detector.available:
         parser.exit(1, detector.reason + '\n')
@@ -454,7 +451,7 @@ def main(argv=None):
                 detector.reset_tracking()
                 # Warm up both networks before measuring this image.
                 detector.detect(image, time.monotonic())
-                for _ in range(args.repeat):
+                for _unused in range(args.repeat):
                     hands = detector.detect(image, time.monotonic())
                     if not detector.available:
                         parser.exit(1, detector.reason + '\n')
@@ -462,10 +459,9 @@ def main(argv=None):
                     found += bool(hands)
                     for stage, seconds in detector.last_timings.items():
                         stages.setdefault(stage, []).append(seconds * 1000)
-            print(f'{"Gris" if gray else "Couleur"}, {"suivi" if tracking else "paumes à chaque image"}, '
-                  f'320×240, un fil OpenCV : {found}/{count} images avec main')
+            print(_('{color}, {mode}, 320×240, one OpenCV thread: {found}/{count} images with a hand', color=_('Grayscale') if gray else _('Color'), mode=_('tracking') if tracking else _('palms in every frame'), found=found, count=count))
             for stage, samples in stages.items():
-                print(f'  {stage} : médiane {statistics.median(samples):.2f} ms (n={len(samples)})')
+                print(_('  {stage}: median {median:.2f} ms (n={count})', stage=stage, median=statistics.median(samples), count=len(samples)))
     return 0
 
 

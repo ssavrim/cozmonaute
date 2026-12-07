@@ -10,9 +10,9 @@ replace that stream. ObjectStoppedMoving alone cannot establish an inertial rest
 ENABLED contains only tape and secoue by default. Secoue is a PROVISIONAL exception
 to the measurement gate, with provisional energy and alternation margins above
 the shared provisional thresholds; it is not a measured skill. All other gestures are
-computed but marked « non validé » in last_candidates and never emitted by default.
+computed but marked "not validated" in last_candidates and never emitted by default.
 A thresholds_file must be an external JSON validation report, not a bare
-parameter file: only a classifier's verdict « retenu » enables its gesture.
+parameter file: only a classifier's verdict ``retenu`` (accepted) enables its gesture.
 The instance's enabled and validation expose this distinction to callers.
 
 The pure classifiers and PARAMS are reused. Other accelerometer episodes need an
@@ -24,6 +24,7 @@ one inertial gesture. Immediate radio taps cannot be retracted if a later moveme
 turns into a shake (unlike offline analysis). Confidence is a fixed evidence score,
 not a calibrated probability. No thresholds here have been validated on hardware.
 """
+from cozmonaute.i18n import _
 from collections import OrderedDict, deque
 import json
 import math
@@ -83,8 +84,8 @@ class CubeGestureRecognizer:
             self.params['secoue_alternances'] += PROVISIONAL_SHAKE_EXTRA_ALTERNATIONS
         self.enabled = frozenset(ENABLED.union(*self._validated.values()))
         validated = set().union(*self._validated.values())
-        self.validation = {g: 'validé' if g in validated else
-                           'provisoire' if g in ENABLED else 'non validé' for g in SITUATIONS}
+        self.validation = {g: _('validated') if g in validated else
+                           _('provisional') if g in ENABLED else _('not validated') for g in SITUATIONS}
         self._cubes = OrderedDict()
         self.last_candidates = []
 
@@ -150,7 +151,7 @@ class CubeGestureRecognizer:
         state.last_time = host_time
         sample = {'type': message_type, 't': host_time}
         if message_type == 'ObjectTapped':
-            detections, _ = classify_events([sample], self.params)
+            detections, _unused = classify_events([sample], self.params)
             result = self._candidate(state, cube, detections[0][1], host_time, 'evenements')
             # Keep the shared debounce: every tap, including suppressed taps,
             # extends the quiet period required for the next tap.
@@ -166,7 +167,7 @@ class CubeGestureRecognizer:
                 samples = [{'type': 'ObjectMoved', 'axis_of_accel': state.face, 't': host_time},
                            {**sample, 'axis': axis}]
                 state.face = axis
-                detections, _ = classify_events(samples, self.params)
+                detections, _unused = classify_events(samples, self.params)
                 if detections:
                     return self._candidate(state, cube, detections[0][1], host_time, 'evenements')
         elif message_type == 'ObjectAccel':
@@ -197,9 +198,9 @@ class CubeGestureRecognizer:
                 and now - state.online[0][0] >= self.params['secoue_fenetre_s'] - .05):
             # In-hand pauses need not match a gravity norm inferred while shaking.
             # Rearm from sustained low variation, without inventing a resting baseline.
-            mean = tuple(sum(v[k] for _, v in state.online) / len(state.online) for k in range(3))
+            mean = tuple(sum(v[k] for _unused, v in state.online) / len(state.online) for k in range(3))
             energy = math.sqrt(sum(sum((v[k] - mean[k]) ** 2 for k in range(3))
-                                   for _, v in state.online) / len(state.online))
+                                   for _unused, v in state.online) / len(state.online))
             if energy / g < self.params['repos_ecart']:
                 state.emitted = False
         resting = g > 0 and abs(_norm(vector) / g - 1) < self.params['repos_ecart'] and (
@@ -242,8 +243,8 @@ class CubeGestureRecognizer:
         if (not g or len(samples) < self.params['secoue_alternances'] + 1
                 or samples[-1][0] - samples[0][0] < PROVISIONAL_SHAKE_MIN_SECONDS):
             return False
-        mean = tuple(sum(v[k] for _, v in samples) / len(samples) for k in range(3))
-        dynamic = [tuple((v[k] - mean[k]) / g for k in range(3)) for _, v in samples]
+        mean = tuple(sum(v[k] for _unused, v in samples) / len(samples) for k in range(3))
+        dynamic = [tuple((v[k] - mean[k]) / g for k in range(3)) for _unused, v in samples]
         energy = math.sqrt(sum(sum(d * d for d in v) for v in dynamic) / len(dynamic))
         if energy <= self.params['secoue_ecart']:
             return False
@@ -252,10 +253,10 @@ class CubeGestureRecognizer:
         # Median centering keeps the quiet tail out of the reversal evidence.
         center = statistics.median(v[axis] for v in dynamic)
         sides = [(t, 1 if v[axis] > center else -1)
-                 for (t, _), v in zip(samples, dynamic) if abs(v[axis] - center) > .2]
+                 for (t, _unused), v in zip(samples, dynamic) if abs(v[axis] - center) > .2]
         if len(sides) < 2 or sides[-1][0] - sides[0][0] < PROVISIONAL_SHAKE_MIN_SECONDS:
             return False
-        signs = [side for _, side in sides]
+        signs = [side for _unused, side in sides]
         return sum(a != b for a, b in zip(signs, signs[1:])) >= self.params['secoue_alternances']
 
     def unit(self, cube):

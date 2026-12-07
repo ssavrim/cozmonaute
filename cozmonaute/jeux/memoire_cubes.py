@@ -5,6 +5,7 @@ their slots and translates light requests and taps. Delayed ticks advance one
 visible cue only. Each distinct radio tap is one answer (including repetitions).
 """
 
+from cozmonaute.i18n import _
 from ._base import Game
 
 
@@ -30,10 +31,10 @@ class MemoireCubesGame(Game):
         if (not isinstance(cube_ids, (list, tuple)) or len(cube_ids) != 3
                 or any(type(cube) is not int or cube <= 0 for cube in cube_ids)
                 or len(set(cube_ids)) != 3):
-            raise ValueError('Choisissez trois cubes distincts.')
+            raise ValueError(_('Choose three distinct cubes.'))
         saved = {cube: (colors or {}).get(cube, 'off') for cube in cube_ids}
         if any(color not in COLORS for color in saved.values()):
-            raise ValueError('Couleur inconnue.')
+            raise ValueError(_('Unknown color.'))
         self._start(None, stage)
         self.cube_ids = tuple(cube_ids)
         self.saved_colors = saved
@@ -57,7 +58,7 @@ class MemoireCubesGame(Game):
     def _next_sequence(self, now):
         self.sequence.append(self.rng.choice(self.cube_ids))
         self.show_index = self.input_index = 0
-        self.state, self.phrase = 'showing', 'Regarde bien les cubes…'
+        self.state, self.phrase = 'showing', _('Watch the cubes carefully…')
         self._light(self.sequence[0], 'white')
         self.deadline = now + LEVELS[self.stage]['show_seconds']
 
@@ -82,8 +83,8 @@ class MemoireCubesGame(Game):
                              'sequence': list(self.sequence)})
         self.score += int(outcome == 'success')
         self.state = 'feedback'
-        self.phrase = ('Bravo ! Un cube de plus dans la suite ?' if outcome == 'success'
-                       else 'Bien essayé ! On pourra rejouer ensemble.')
+        self.phrase = (_('Well done! One more cube in the sequence?') if outcome == 'success'
+                       else _('Good try! We can play together again.'))
         self.deadline = now + FEEDBACK_SECONDS
         self._actions = []
         self._all_off()
@@ -99,7 +100,7 @@ class MemoireCubesGame(Game):
         elif self.state == 'gap':
             self.show_index += 1
             if self.show_index == len(self.sequence):
-                self.state, self.phrase = 'input', 'À toi ! Tapote les cubes dans le même ordre.'
+                self.state, self.phrase = 'input', _('Your turn! Tap the cubes in the same order.')
                 self.deadline = now + LEVELS[self.stage]['input_seconds']
             else:
                 self.state = 'showing'
@@ -112,12 +113,12 @@ class MemoireCubesGame(Game):
             self._actions = []
             self._restore()
             if self.results[-1]['outcome'] == 'success':
-                self.phrase = 'Quelle belle mémoire ! Merci d’avoir joué !'
+                self.phrase = _('What a great memory! Thanks for playing!')
         else:
             self.round += 1
             self._next_sequence(now)
 
-    def cancel(self, reason='Partie arrêtée. À bientôt !'):
+    def cancel(self, reason=None):
         was_active = self.active
         super().cancel(reason)
         if was_active:

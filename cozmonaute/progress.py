@@ -3,6 +3,9 @@
 Updates change RAM immediately. One worker writes bounded snapshots outside
 the robot lock, keeping stop commands independent of disk latency.
 """
+from . import i18n
+from .i18n import N_
+
 from copy import deepcopy
 import json
 import math
@@ -12,7 +15,7 @@ import tempfile
 import threading
 
 
-LEVELS = (('Découverte', 3.2), ('Tranquille', 2.4), ('Vif', 1.7), ('Rapide', 1.2))
+LEVELS = ((N_('Discovery'), 3.2), (N_('Relaxed'), 2.4), (N_('Lively'), 1.7), (N_('Fast'), 1.2))
 MAX_COUNT = 2**31 - 1
 MAX_BYTES = 32768
 
@@ -230,7 +233,7 @@ class LocalProgress:
     def snapshot(self):
         with self.condition:
             return {**deepcopy(self.data), 'storage': self.state, 'recovered': self.recovered,
-                    'level_options': [{'level': i, 'label': label, 'response_s': seconds}
+                    'level_options': [{'level': i, 'label': i18n._(label), 'response_s': seconds}
                                       for i, (label, seconds) in enumerate(LEVELS)]}
 
     def _worker(self):

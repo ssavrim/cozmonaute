@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+from .i18n import _
 
 
 class ConnectionSettings:
@@ -26,7 +27,7 @@ class ConnectionSettings:
         except FileNotFoundError:
             pass
         except (ValueError, TypeError, OSError):
-            self.storage_error = 'Réglages de connexion illisibles. Enregistre de nouveau les paramètres.'
+            self.storage_error = _('The connection settings are unreadable. Save the settings again.')
         if robot_ip is not None:
             self.config = self.validate({**self.config, 'robot_ip': robot_ip})
 
@@ -34,18 +35,18 @@ class ConnectionSettings:
     def validate(data):
         config = {key: data.get(key, '') for key in ('robot_ip', 'wifi_ssid', 'wifi_password')}
         if any(not isinstance(value, str) for value in config.values()):
-            raise ValueError('Les paramètres de connexion doivent être du texte.')
+            raise ValueError(_('Connection settings must be text.'))
         config['robot_ip'] = config['robot_ip'].strip()
         try:
             ipaddress.IPv4Address(config['robot_ip'])
         except ValueError as exc:
-            raise ValueError('Adresse du robot : indique une adresse IPv4, par exemple 172.31.1.1.') from exc
+            raise ValueError(_('Robot address: enter an IPv4 address, for example 172.31.1.1.')) from exc
         if len(config['wifi_ssid'].encode('utf-8')) > 32 or any(ord(c) < 32 or ord(c) == 127 for c in config['wifi_ssid']):
-            raise ValueError('Nom du réseau Wi-Fi : 32 octets au maximum, sans caractère de contrôle.')
+            raise ValueError(_('Wi-Fi network name: 32 bytes at most, with no control characters.'))
         password = config['wifi_password']
         if password and (not (8 <= len(password) <= 63 or re.fullmatch('[0-9a-fA-F]{64}', password))
                          or any(ord(c) < 32 or ord(c) > 126 for c in password)):
-            raise ValueError('Mot de passe Wi-Fi : 8 à 63 caractères ASCII, ou 64 chiffres hexadécimaux.')
+            raise ValueError(_('Wi-Fi password: 8 to 63 ASCII characters, or 64 hexadecimal digits.'))
         return config
 
     @property
@@ -63,7 +64,7 @@ class ConnectionSettings:
     def save(self, data):
         with self.lock:
             if self.wifi_state == 'connecting':
-                raise ValueError('Attends la fin de la connexion Wi-Fi avant de modifier les réglages.')
+                raise ValueError(_('Wait for the Wi-Fi connection to finish before changing the settings.'))
             updated = self.validate({**self.config, **{k: v for k, v in data.items() if k in self.config}})
             if updated['wifi_ssid'] != self.config['wifi_ssid'] and 'wifi_password' not in data:
                 updated['wifi_password'] = ''  # Never reuse another network's secret implicitly.
@@ -84,7 +85,7 @@ class ConnectionSettings:
     def wifi_networks(self):
         executable = shutil.which('nmcli')
         if not executable:
-            return {'available': False, 'networks': [], 'error': 'Détection Wi-Fi indisponible : NetworkManager (nmcli) est absent.'}
+            return {'available': False, 'networks': [], 'error': _('Wi-Fi detection unavailable: NetworkManager (nmcli) is missing.')}
         try:
             # Read NetworkManager's cached access points; do not scan or change the active link.
             result = subprocess.run([executable, '--terse', '--escape', 'no', '--fields', 'ACTIVE,SIGNAL,SSID',
@@ -92,9 +93,9 @@ class ConnectionSettings:
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                     env={**os.environ, 'LC_ALL': 'C'}, timeout=8, check=False)
             if result.returncode:
-                raise ValueError('NetworkManager indisponible.')
+                raise ValueError(_('NetworkManager unavailable.'))
         except (OSError, subprocess.SubprocessError, ValueError):
-            return {'available': True, 'networks': [], 'error': 'Impossible de lire les réseaux Wi-Fi. Vérifie NetworkManager puis actualise la liste.'}
+            return {'available': True, 'networks': [], 'error': _('Cannot read the Wi-Fi networks. Check NetworkManager, then refresh the list.')}
         networks = {}
         for line in result.stdout.splitlines():
             parts = line.split(':', 2)  # SSID is last and may contain colons or backslashes.
@@ -119,27 +120,27 @@ class ConnectionSettings:
             result = subprocess.run([executable, '--wait', '30', *args], stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, timeout=35, check=False)
         except (OSError, subprocess.SubprocessError) as exc:
-            raise ValueError('NetworkManager ne répond pas. Vérifie le service réseau sur cet ordinateur.') from exc
+            raise ValueError(_('NetworkManager is not responding. Check the network service on this computer.')) from exc
         if check and result.returncode:
-            raise ValueError('Connexion Wi-Fi impossible. Vérifie le nom du réseau, le mot de passe et les autorisations NetworkManager de ce compte.')
+            raise ValueError(_("Cannot connect to Wi-Fi. Check the network name, the password and this account's NetworkManager permissions."))
         return result.returncode
 
     def connect_wifi(self, on_finish=None):
         with self.lock:
             if self.wifi_state == 'connecting':
-                raise ValueError('Une connexion Wi-Fi est déjà en cours.')
+                raise ValueError(_('A Wi-Fi connection is already in progress.'))
             executable = shutil.which('nmcli')
             if not executable:
-                raise ValueError('La connexion Wi-Fi depuis cette page nécessite NetworkManager (nmcli) sur cet ordinateur.')
+                raise ValueError(_('Connecting to Wi-Fi from this page requires NetworkManager (nmcli) on this computer.'))
             config = self.config.copy()
             if not config['wifi_ssid'] or not config['wifi_password']:
-                raise ValueError('Enregistre le nom du réseau et son mot de passe avant de te connecter.')
-            self.wifi_state, self.wifi_message = 'connecting', 'Connexion au Wi-Fi du robot…'
+                raise ValueError(_('Save the network name and its password before connecting.'))
+            self.wifi_state, self.wifi_message = 'connecting', _('Connecting to the robot Wi-Fi…')
             self.worker = threading.Thread(target=self._connect_worker, args=(executable, config, on_finish), daemon=True)
             try:
                 self.worker.start()
             except Exception:
-                self.wifi_state, self.wifi_message = 'error', 'La connexion Wi-Fi n’a pas pu démarrer.'
+                self.wifi_state, self.wifi_message = 'error', _('The Wi-Fi connection could not start.')
                 raise
             return self.snapshot()
 
@@ -163,11 +164,11 @@ class ConnectionSettings:
                 secret.flush()
                 self._nmcli(executable, 'connection', 'up', 'uuid', ident, 'passwd-file', secret.name)
             with self.lock:
-                self.wifi_state, self.wifi_message = 'connected', 'Connexion Wi-Fi établie. Tu peux connecter Cozmo.'
+                self.wifi_state, self.wifi_message = 'connected', _('Wi-Fi connected. You can now connect Cozmo.')
         except Exception as exc:
             with self.lock:
                 self.wifi_state = 'error'
-                self.wifi_message = str(exc) if isinstance(exc, ValueError) else 'La connexion Wi-Fi a échoué. Réessaie depuis les réglages réseau de cet ordinateur.'
+                self.wifi_message = str(exc) if isinstance(exc, ValueError) else _("The Wi-Fi connection failed. Try again from this computer's network settings.")
         finally:
             if on_finish:
                 on_finish()

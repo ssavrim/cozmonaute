@@ -81,7 +81,7 @@ class GestureTests(unittest.TestCase):
                 else:
                     self.assertEqual(stream.events, [])
                     candidate = next(c for c in stream.candidates if c['geste'] == label)
-                    self.assertEqual(candidate['validation'], 'non validé')
+                    self.assertEqual(candidate['validation'], 'not validated')
                     self.assertFalse(candidate['enabled'])
 
     def test_shake_without_initial_rest_in_each_unit(self):
@@ -192,7 +192,7 @@ class GestureTests(unittest.TestCase):
                 with self.subTest(label=label):
                     r = CubeGestureRecognizer(gravity=1, thresholds_file=path)
                     self.assertEqual(r.params, PARAMS)
-                    self.assertEqual(r.validation[label], 'validé')
+                    self.assertEqual(r.validation[label], 'validated')
                     s = Stream(r)
                     s.rest()
                     if label == 'souleve':

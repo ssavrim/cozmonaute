@@ -54,15 +54,15 @@ class RichMemorySessionTests(unittest.TestCase):
         self.assertGreater(info['recall']['last_visit']['value']['ago_seconds'], 3600)
         brain, actions = self.greeting(info)
         self.assertIn(('react', 'face_known_replay', {'nom': 'Alice', 'jeu': 'Feu vert'}), actions)
-        self.assertIn('dernière visite', brain.reason)
-        self.assertIn('réussi', brain.reason)
+        self.assertIn('last visit', brain.reason)
+        self.assertIn('successful', brain.reason)
 
     def test_recent_loss_suppresses_legacy_replay_even_after_a_later_win(self):
         self.record_visit_game(won=False)
         self.record_visit_game(won=True)
         brain, actions = self.greeting(self.session._read_familiarity('Alice'))
         self.assertNotIn('face_known_replay', repr(actions))
-        self.assertIn('j’évite les jeux perdus récemment', brain.reason)
+        self.assertIn('avoiding recently lost games', brain.reason)
 
     def test_recall_reads_evidence_and_count_under_the_same_memory_lock(self):
         self.record_visit_game()
@@ -220,7 +220,7 @@ class RichMemorySessionTests(unittest.TestCase):
             self.session._read_memory(SimpleNamespace(serial_number=0x1234), 0)
         status = self.session.status()['memory']
         self.assertEqual(status['state'], 'closed')
-        self.assertIn('Migration de la mémoire impossible', status['message'])
+        self.assertIn('Memory migration failed', status['message'])
         self.memory.message = 'Écriture en mémoire impossible : test'
         self.assertEqual(self.session.status()['memory']['message'], self.memory.message)
 
