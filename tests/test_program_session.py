@@ -125,10 +125,10 @@ class ProgramSessionTests(unittest.TestCase):
             self.start([{'op': 'backpack', 'color': 'blue'}, {'op': 'head', 'degrees': 10}])
             self.assertTrue(self.session.program.active)
             self.session.command('program_stop', {})
-            with self.assertRaisesRegex(RobotError, 'charger'):
+            with self.assertRaisesRegex(RobotError, 'Put Cozmo on the floor'):
                 self.start([{'op': 'head', 'degrees': 10}, {'op': 'drive', 'left': 20, 'right': 20, 'ms': 100}])
         self.client.robot_status = 0x1000 | 0x8
-        with self.assertRaisesRegex(RobotError, 'charger'):
+        with self.assertRaisesRegex(RobotError, 'Put Cozmo down'):
             self.start([{'op': 'backpack', 'color': 'blue'}])
 
     def test_mutual_exclusion_with_game_and_manual_commands(self):

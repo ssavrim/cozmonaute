@@ -247,6 +247,13 @@ class ProgramRun:
         self.pending = deque(deepcopy(plan.steps))
         self.state, self.reason = 'running', _('Sequence started.')
 
+    def refuse(self, plan, reason):
+        """Keep a preflight refusal readable without starting or dispatching a step."""
+        if self.active:
+            raise ValueError(_('A sequence is already running.'))
+        self.__init__()
+        self.plan, self.state, self.reason = deepcopy(plan), 'refused', reason
+
     def begin_step(self, now):
         if not self.active or self.current is not None:
             return None
