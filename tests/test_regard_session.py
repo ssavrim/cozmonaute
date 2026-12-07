@@ -79,6 +79,13 @@ class RegardSessionTests(unittest.TestCase):
         self.frame(100.3, 80)
         self.assertFalse(any(c[0] == 'cancel' for c in self.c.commands))
 
+    def test_motor_discovery_keeps_gaze_motors_out_of_its_way(self):
+        self.assertTrue(self.s._gaze_motor_safe(self.c, self.now))
+        self.s.learning_mode = 'body'
+        self.assertFalse(self.s._gaze_motor_safe(self.c, self.now))
+        self.s.learning_mode = None
+        self.assertTrue(self.s._gaze_motor_safe(self.c, self.now))
+
     def test_camera_cadence_and_heavy_diff_outside_session_lock(self):
         original = regard.detect_motion
         ownership = []

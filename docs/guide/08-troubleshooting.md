@@ -56,6 +56,10 @@ When he stays **idle or asleep** for a while, he can stop broadcasting his Wi-Fi
 
 Studio sequences that move the wheels are refused while he sits on his charger, or when his posture or telemetry do not allow a safe move. Read the message, then use **Leave charger** in [Explore](04-explore.md) to put him on the floor and run the sequence again. Whether it is accepted depends on the robot's state at that moment.
 
+A sequence without wheel movements can run on the charger. It still stops if Cozmo is picked up, falls, detects an edge or loses fresh telemetry. The reason remains visible in Studio until another sequence is attempted, and the journal keeps the last 40 events.
+
+After a sequence finishes or is interrupted, the companion resumes and his eyes return. **Stop** and controls you explicitly turned off still take priority: touch **Resume** after Stop, and turn those controls back on if needed. If recovery is blocked, the `companion.resume_blockers` field in `/api/status` reports the reason, including an activity still running or an unavailable connection. A failed cleanup is also listed in `program.cleanup_errors`; reconnect Cozmo if the connection cannot complete it.
+
 ## The moon or the drop do nothing
 
 The moon is refused when he is offline, under Stop, busy with an activity, or when the return is not safe: read the message. The drop needs him to be connected.

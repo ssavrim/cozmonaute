@@ -209,6 +209,7 @@ class RobotSession:
     SEARCH_LIMIT = 45.0
     # Picked up, falling, on charger, charging, cliff detected.
     SEARCH_UNSAFE_FLAGS = 0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000
+    PROGRAM_MEDIA_QUIET_S = 2.0  # Conservative idle confirmation, not a measured hardware latency.
     # Leaving the charger: the front cliff sensor sees the platform edge as a
     # drop (observed 2026-11-12, ~22 mm), so stop-on-cliff is suspended for a
     # straight, bounded drive and always re-enabled afterwards.
@@ -492,6 +493,7 @@ class RobotSession:
         self.game_falling_since = None
         self.companion_wanted = True
         self.companion_resume_after = 0.0
+        self.program_media_quiet_since = None
         self.companion_disabled_controls = set()
         self.companion_errors = 0
         self.companion_healthy_since = None
@@ -4794,24 +4796,56 @@ class RobotSession:
                         self._positive_social(now)
                     self._restore_game_light()
 
-    def _program_problem(self, now, plan, cube, camera_start=False, check_cube=True):
+    def _program_problem(self, now, plan, cube, camera_start=False, check_cube=True, *, starting=False):
         c = self.client
         if (not c or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT):
-            return _('Sequence interrupted: link or telemetry lost.')
+            return (_('Connect Cozmo and wait for fresh telemetry before running this sequence.') if starting
+                    else _('Sequence interrupted: link or telemetry lost.'))
         # Head, lift, lights, sounds and cube steps are safe on the charger (the
         # desk robot lives there); only wheel steps need it off the charger.
-        unsafe = self.SEARCH_UNSAFE_FLAGS if plan.drives else self.SEARCH_UNSAFE_FLAGS & ~(0x1000 | 0x2000)
-        if self.lifecycle != 'awake' or c.robot_status & unsafe:
-            return _('Sequence interrupted: posture, edge or charger.')
+        if self.lifecycle != 'awake':
+            return (_('Wait for Cozmo to wake up before running this sequence.') if starting
+                    else _('Sequence stopped: Cozmo is no longer awake.'))
+        if c.robot_status & (0x8 | 0x20):
+            return (_('Put Cozmo down before running this sequence.') if starting
+                    else _('Sequence stopped: Cozmo was picked up or is falling.'))
+        if plan.drives and c.robot_status & (0x1000 | 0x2000):
+            return (_('This sequence moves the wheels. Put Cozmo on the floor, away from edges, then run it again.') if starting
+                    else _('Sequence stopped: Cozmo is on his charger. Put him on the floor, then run it again.'))
+        if c.robot_status & 0x4000:
+            return (_('Move Cozmo away from the edge before running this sequence.') if starting
+                    else _('Sequence stopped: an edge was detected. Move Cozmo away from it before trying again.'))
         if 0 < c.battery_voltage < self.low_battery_voltage:
-            return _('Sequence interrupted: low battery.')
+            return (_('Charge Cozmo before running this sequence.') if starting
+                    else _('Sequence interrupted: low battery.'))
         if check_cube and plan.cube_required and (not cube or self.cube_connections.get(cube[0], {}).get('factory_id') != cube[1]):
             return _("The sequence's cube is unavailable.")
         if plan.face_required and not camera_start and (not self.vision or not self.camera_enabled
                                    or not self.face_time or now - self.face_time >= 2):
             return _('Turn on detection and wait for a recent image before this sequence.')
         return None
+
+    def _cancel_program_animation(self, c):
+        """Release cancelled sequence media even when AnimationEnded never arrives.
+
+        PyCozmo clears the queues on cancel, but leaves playing_animation set until
+        a firmware event. No new activity can own the controller under this lock.
+        Only release the local busy flags after cancellation succeeds.
+        """
+        c.cancel_anim()
+        controller = getattr(c, 'anim_controller', None)
+        for key in ('playing_animation', 'streaming_animation', 'playing_audio'):
+            if controller is not None and hasattr(controller, key):
+                setattr(controller, key, False)
+
+    def _restore_program_eyes(self, c):
+        try:
+            clear = getattr(c, 'clear_screen', None)
+            if clear is not None:
+                clear()
+        finally:
+            c.enable_procedural_face(True)
 
     def _cleanup_program(self):
         c = self.client
@@ -4821,8 +4855,8 @@ class RobotSession:
             return
         from pycozmo import lights
         actions = [(_('motors'), lambda: self.motion.halt(c)),
-                   (_('animation'), lambda: c.cancel_anim()),
-                   (_('eyes'), lambda: c.enable_procedural_face(True)),
+                   (_('animation'), lambda: self._cancel_program_animation(c)),
+                   (_('eyes'), lambda: self._restore_program_eyes(c)),
                    (_('backpack lights'), lambda: c.set_all_backpack_lights(lights.off_light))]
         if self.program.preparation:
             from .studio_cubes import restore
@@ -5144,7 +5178,7 @@ class RobotSession:
                 and not any(bool(getattr(controller, key, False)) for key in
                             ('playing_audio', 'playing_animation', 'streaming_animation'))
                 and now >= self.companion_busy_until and not self.enrolling and not self._hand_owns_motion()
-                and (self.learning_mode is None or learning and self.learning_mode == 'body')
+                and self.learning_mode is None
                 and not self.program.active and not self.game.active and not self.navigation.active
                 and not self.searching and self.explore is None and self.cube_play is None
                 and self.cube_search is None and self.fw_dock is None and self.put_down_run is None
@@ -6248,6 +6282,7 @@ class RobotSession:
                       'firmware_details': self._firmware_details(),
                       'camera_effects': self._camera_effects_status(now),
                       'companion': {'enabled': self.brain.enabled, 'stopped': self.motion.stop_latched,
+                                    'resume_blockers': self._companion_resume_blockers(now),
                                     'rest_return': {'active': self.home_purpose == 'rest' and bool(
                                         self.pending_home or self.docking or self.charger_search),
                                                     'error': self.rest_return_error},
@@ -6278,7 +6313,7 @@ class RobotSession:
                                     'battery': self._battery_status(now)},
                       'fw_dock': {'active': self.fw_dock is not None, 'log': self.fw_dock_log[-25:]},
                       'link_gaps': self.link_gaps[-10:],
-                      'events': self.event_journal.records()[-10:],
+                      'events': self.event_journal.records(),
                       'motion': bool(self.motion_at and now - self.motion_at < 1.5),
                       'objects': [{'factory_id': ident, 'type': o['type'], 'type_value': o['type_value'],
                                    'rssi': o['rssi'], 'age_s': round(now-o['seen_at'], 1),
@@ -7540,27 +7575,93 @@ class RobotSession:
             local -= datetime.timedelta(days=1)
         return local.date().isoformat()
 
+    def _companion_resume_blockers(self, now, *, include_running=False):
+        """Use the same conditions for automatic resume and its status diagnostic."""
+        if self.brain.enabled and not include_running:
+            return []
+        c = self.client
+        conditions = [
+            ('not_requested', not self.companion_wanted, N_('Companion is not requested.')),
+            ('stop', self.motion.stop_latched, N_('Stop is active. Touch Resume to continue.')),
+            ('controls_off', bool(self.companion_disabled_controls), N_('A companion control was explicitly turned off.')),
+            ('connection', c is None or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED,
+             N_('The robot is not connected.')),
+            ('lifecycle', self.lifecycle != 'awake', N_('Cozmo is not awake.')),
+            ('telemetry', self.state_at is None or now - self.state_at > 1.0,
+             N_('Waiting for fresh robot telemetry.')),
+            ('protection', self.cliff_guard_requested_at is not None and not self._cliff_protection_ready(),
+             N_('Waiting for edge protection confirmation.')),
+            ('sequence', self.program.active, N_('A sequence is running.')),
+            ('game', self.game.active or self._preparing_game(), N_('A game is running or being prepared.')),
+            ('navigation', self.navigation.active, N_('Navigation is running.')),
+            ('learning', self.learning_mode is not None, N_('Motor discovery is running.')),
+            ('enrollment', bool(self.enrolling or self.hand_enrollment or self.colour_pending),
+             N_('Learning a face, gesture or colour.')),
+            ('cubes', bool(self.cubes_multi_diagnostic), N_('The cube check is running.')),
+            ('handling', self.fw_dock is not None or self.put_down_run is not None,
+             N_('A cube pickup or put-down is running.')),
+            ('search', self.searching or self.charger_search is not None, N_('A search is running.')),
+            ('delay', now < self.companion_resume_after or now < self.companion_busy_until,
+             N_('Waiting for the current reaction or recovery delay.')),
+            ('manual_control', bool(self.drive_deadline) or self.motion.origin == 'interface',
+             N_('Manual controls still own the movement.')),
+            ('media', any(bool(getattr(getattr(c, 'anim_controller', None), key, False))
+                          for key in ('playing_animation', 'streaming_animation', 'playing_audio')),
+             N_('Animation or audio playback is still active.')),
+            ('charger', self.docking is not None or self.charger_exit is not None,
+             N_('A charger manoeuvre is running.')),
+        ]
+        return [{'code': code, 'reason': i18n._(message)} for code, blocked, message in conditions if blocked]
+
     def _companion_resume_tick(self, now):
         """Resume after an activity, quiet manual controls or a recovered link."""
-        c = self.client
-        if (not self.companion_wanted or self.brain.enabled or c is None or self.phase != 'connected'
-                or self.motion.stop_latched or self.companion_disabled_controls
-                or c.conn.state != c.conn.CONNECTED or self.lifecycle != 'awake'
-                or self.state_at is None or now - self.state_at > 1.0
-                or self.cliff_guard_requested_at is not None and not self._cliff_protection_ready()
-                or self.program.active or self.game.active or self.navigation.active
-                or self._preparing_game() or self.learning_mode is not None
-                or self.enrolling or self.hand_enrollment or self.colour_pending
-                or self.cubes_multi_diagnostic
-                or self.fw_dock is not None or self.put_down_run is not None
-                or self.searching or self.charger_search is not None
-                or now < self.companion_resume_after or now < self.companion_busy_until
-                or self.drive_deadline or self.motion.origin == 'interface'
-                or any(bool(getattr(getattr(c, 'anim_controller', None), key, False))
-                       for key in ('playing_animation', 'streaming_animation', 'playing_audio'))
-                or self.docking is not None or self.charger_exit is not None):
+        blockers = self._companion_resume_blockers(now, include_running=True)
+        if self._recover_program_media(now, blockers):
+            blockers = self._companion_resume_blockers(now, include_running=True)
+        if self.brain.enabled:
             return
+        if blockers:
+            return
+        c = self.client
         self._enable_companion(c, resumed=True)
+
+    def _recover_program_media(self, now, blockers):
+        """A late AnimationStarted must not undo a successful sequence cleanup.
+
+        Only retry when media is the sole blocker, the current program is terminal,
+        and fresh robot telemetry and empty queues confirm sustained inactivity.
+        Stop, explicit off controls and every other activity remain authoritative.
+        """
+        c = self.client
+        controller = getattr(c, 'anim_controller', None)
+        queue = getattr(controller, 'queue', None)
+        eligible = ({item['code'] for item in blockers} == {'media'}
+                    and self.program.plan is not None
+                    and self.program.state in ('finished', 'cancelled', 'failed')
+                    and not self.program.cleanup_errors
+                    and not getattr(controller, 'image_displayed', False)
+                    and c is not None and not c.robot_status & 0x40 and queue is not None)
+        if eligible:
+            with queue.lock:
+                eligible = not (queue.audio_queue or queue.image_queue or queue.pkt_queue)
+        if not eligible:
+            self.program_media_quiet_since = None
+            return False
+        if self.program_media_quiet_since is None:
+            self.program_media_quiet_since = now
+        if now - self.program_media_quiet_since < self.PROGRAM_MEDIA_QUIET_S:
+            return False
+        self.program_media_quiet_since = None
+        try:
+            self._cancel_program_animation(c)
+            self._restore_program_eyes(c)
+        except Exception as exc:
+            reason = _('Animation recovery failed: {error}', error=str(exc)[:160])
+            self.program.cleanup_errors.append(reason)
+            self._event(reason, level=Level.WARN)
+            return False
+        self._event(_('Sequence media released after robot idle confirmation'))
+        return True
 
     def _detect_robot_shake(self, client, now):
         own_motion = (self.motion.own_body_motion(client, now)
@@ -9233,8 +9334,11 @@ class RobotSession:
                 search_face = plan.uses('search_face')
                 if plan.uses('speech') and not self.media.speech_available():
                     raise RobotError(_('Install eSpeak NG or a Piper voice (Settings, Voice tab) for sequences that make Cozmo speak.'))
-                problem = self._program_problem(now, plan, cube, camera_start=search_face, check_cube=bool(cube))
+                problem = self._program_problem(now, plan, cube, camera_start=search_face,
+                                                check_cube=bool(cube), starting=True)
                 if problem:
+                    self.program.refuse(plan, problem)
+                    self._event(problem, level=Level.WARN)
                     raise RobotError(problem)
                 if search_face:
                     if self.vision is None:
