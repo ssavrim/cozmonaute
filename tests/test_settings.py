@@ -165,7 +165,8 @@ class ConnectionSettingsTests(unittest.TestCase):
         self.addCleanup(i18n.set_language, 'en')
         with patch('cozmonaute.settings.shutil.which', return_value=None):
             self.assertIn('NetworkManager (nmcli) est absent', self.settings.wifi_networks()['error'])
-        with self.assertRaisesRegex(ValueError, 'mot de passe'):
+        with patch('cozmonaute.settings.shutil.which', return_value='/usr/bin/nmcli'), \
+                self.assertRaisesRegex(ValueError, 'mot de passe'):
             self.settings.connect_wifi()
 
 
