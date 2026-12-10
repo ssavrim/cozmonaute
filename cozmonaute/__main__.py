@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import i18n
+from .access import AccessKey, is_this_computer, locked_page, offered_key
 from .robot import RobotError, RobotSession
 from .programs import compile_program
 from .llm import SequencePlanner
@@ -20,6 +21,9 @@ STATIC = Path(__file__).parent / 'static'
 STATIC_FILES = ('/', '/settings', '/i18n.js', '/app.js', '/settings.js', '/voices.js', '/memory.js', '/studio.js', '/editor.js', '/media.js', '/brand.js', '/style.css', '/console-mark.svg',
                 '/fonts/nunito.woff2', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/icon-512.png',
                 '/icons/maskable-512.png', '/icons/apple-touch-icon.png')
+# Browsers fetch these without cookies to install the app; they say nothing about the robot.
+PUBLIC_PATHS = frozenset({'/manifest.webmanifest', '/console-mark.svg', '/icons/icon-192.png',
+                          '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'})
 
 
 def web_manifest():
@@ -81,7 +85,14 @@ def local_names(bind):
     return names
 
 
-def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, settings=None, language_preference=None):
+def network_names(names):
+    """The names other devices can use, addresses first: they work without name resolution."""
+    return sorted(names - LOOPBACK_NAMES, key=lambda name: (not re.fullmatch(r'[0-9.]+', name),
+                                                            name.startswith('127.'), name))
+
+
+def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, settings=None, language_preference=None,
+                 access=None):
     allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
     planner = planner if planner is not None else SequencePlanner()
     robot.stop_callback = planner.cancel
@@ -144,8 +155,26 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
         def do_GET(self):
             if not self.valid_host():
                 return self.reply(403, {'error': _('Host refused.')})
-            path = urlparse(self.path).path
-            if path == '/api/status':
+            url = urlparse(self.path)
+            path = url.path
+            offered = offered_key(url.query) if access and not path.startswith('/api/') else None
+            if offered is not None and access.matches(offered):
+                port = self.server.server_address[1]
+                # Redirect so that the key does not stay in the address bar or the history.
+                return self.reply(303, b'', 'text/plain', {'Location': '/', 'Set-Cookie': access.cookie(port)})
+            if path not in PUBLIC_PATHS and not self.admitted():
+                if path.startswith('/api/'):
+                    return self.reply(401, {'error': _('Access key required.')})
+                return self.reply(401, locked_page(offered is not None), 'text/html; charset=utf-8')
+            if path == '/api/access':
+                # Only the computer itself may show the key.
+                links = []
+                if access and is_this_computer(self.client_address[0]):
+                    port = self.server.server_address[1]
+                    links = [access.link(name, port) for name in network_names(allowed_hosts)
+                             if not name.startswith('127.')]
+                self.reply(200, {'links': links})
+            elif path == '/api/status':
                 status = robot.status()
                 status['voix'] = voice_view(status.get('voix'))
                 status['auto_connect'] = auto.snapshot() if auto else {'enabled': False}
@@ -246,6 +275,8 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
         def do_POST(self):
             if not self.valid_host():
                 return self.reply(403, {'error': _('Host refused.')})
+            if not self.admitted():
+                return self.reply(401, {'error': _('Access key required.')})
             origin = self.headers.get('Origin')
             host = self.headers.get('Host', '')
             if origin and origin != 'http://' + host:
@@ -464,6 +495,11 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             except Exception as exc:
                 self.reply(500, {'error': str(exc) or _('Internal error.')})
 
+        def admitted(self):
+            """Without a key every client is admitted; with one, this computer and the devices that know it."""
+            return (access is None or is_this_computer(self.client_address[0])
+                    or access.in_cookies(self.headers.get('Cookie'), self.server.server_address[1]))
+
         def valid_host(self):
             port = str(self.server.server_address[1])
             header = self.headers.get('Host', '')
@@ -490,9 +526,11 @@ def main():
     parser = argparse.ArgumentParser(description='Local Cozmo control console')
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--host', default='127.0.0.1',
-                        help='Listening address. 0.0.0.0 opens the console to the local network, without authentication: '
-                             'anyone on the network can then drive the robot, see its camera, read and erase its memory, '
-                             'and change settings and API keys.')
+                        help='Listening address. 0.0.0.0 opens the console to the local network; other devices then need '
+                             'the access key.')
+    parser.add_argument('--no-access-key', action='store_true',
+                        help='With --host, ask no key: anyone on the network can then drive the robot, see its camera, '
+                             'read and erase its memory, and change settings and API keys.')
     parser.add_argument('--auto-connect', action='store_true',
                         help='Connect to the robot as soon as it answers on its network, and after a lost link. '
                              '"Disconnect" suspends this behaviour until the next manual connection.')
@@ -520,6 +558,7 @@ def main():
     robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()))
     loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
     allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
+    access = None if loopback or args.no_access_key else AccessKey()
     auto = None
     settings = ConnectionSettings(robot_ip=args.robot_ip)
     language_preference = i18n.LanguagePreference()
@@ -529,10 +568,16 @@ def main():
         auto = AutoConnector(robot, settings.robot_ip)
         auto.start()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(robot, allowed, auto, settings=settings,
-                                                                       language_preference=language_preference))
+                                                                       language_preference=language_preference,
+                                                                       access=access))
     print(f'Console: http://127.0.0.1:{args.port}', flush=True)
-    if not loopback:
-        for name in sorted(allowed - LOOPBACK_NAMES):
+    if access:
+        print('Other devices open this link once (also in Settings, Information):', flush=True)
+        for name in network_names(allowed):
+            if not name.startswith('127.'):
+                print(f'          {access.link(name, args.port)}', flush=True)
+    elif not loopback:
+        for name in network_names(allowed):
             print(f'          http://{name}:{args.port}', flush=True)
         print('Warning: the console is open to the network, without authentication. Anyone on the network can '
               'drive the robot, see its camera, read and erase its memory, and change settings and API keys.',
