@@ -557,6 +557,10 @@ class MotionGate:
             c.set_lift_height(move.value, **move.kwargs)
         elif move.kind == 'lift_speed':
             c.move_lift(move.value)
+        elif move.kind == 'animation' and lease.origin == 'redressement':
+            # Turning back over needs the wheels while the robot reports a state
+            # PyCozmo refuses; this gate supervises the movement itself.
+            c.play_anim_ppclip(move.value, supervised=True)
         elif move.kind == 'animation':
             c.play_anim_ppclip(move.value)
             _keep_wheel_clip(c)
