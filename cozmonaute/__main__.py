@@ -491,7 +491,8 @@ def main():
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--host', default='127.0.0.1',
                         help='Listening address. 0.0.0.0 opens the console to the local network, without authentication: '
-                             'anyone on the network can then drive the robot.')
+                             'anyone on the network can then drive the robot, see its camera, read and erase its memory, '
+                             'and change settings and API keys.')
     parser.add_argument('--auto-connect', action='store_true',
                         help='Connect to the robot as soon as it answers on its network, and after a lost link. '
                              '"Disconnect" suspends this behaviour until the next manual connection.')
@@ -533,7 +534,9 @@ def main():
     if not loopback:
         for name in sorted(allowed - LOOPBACK_NAMES):
             print(f'          http://{name}:{args.port}', flush=True)
-        print('Warning: the console is open to the network, without authentication.', flush=True)
+        print('Warning: the console is open to the network, without authentication. Anyone on the network can '
+              'drive the robot, see its camera, read and erase its memory, and change settings and API keys.',
+              flush=True)
     try:
         interrupt_on_signals()
         server.serve_forever()

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from cozmonaute import i18n
-from cozmonaute.llm import SequencePlanner, parse_plan
+from cozmonaute.llm import SequencePlanner, cli_environment, parse_plan
 from cozmonaute.programs import compile_program
 
 
@@ -227,6 +227,44 @@ class PlannerTests(unittest.TestCase):
             with self.subTest(provider=provider), patch('cozmonaute.llm.shutil.which', return_value=str(executable)):
                 result = self.planner._cli(provider, 'Demande utilisateur : "Avance"', threading.Event())
                 self.assertEqual(json.loads(result), document())
+
+
+class CliEnvironmentTests(unittest.TestCase):
+    SHARED = ('HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TERM', 'TMPDIR', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE',
+              'XDG_CONFIG_HOME', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy',
+              'no_proxy', 'all_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'SYSTEMROOT',
+              'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'PATHEXT', 'COMSPEC', 'TEMP', 'TMP')
+    OWN = {'claude': ('ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR'), 'codex': ('OPENAI_API_KEY', 'CODEX_HOME')}
+    PRIVATE = ('AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'COZMO_RESOURCES', 'SSH_AUTH_SOCK', 'LD_PRELOAD', 'HOMEPAGE')
+
+    def test_only_allowed_variables_and_the_providers_own_are_passed(self):
+        every = self.SHARED + self.PRIVATE + self.OWN['claude'] + self.OWN['codex']
+        with patch.dict(os.environ, {name: 'value' for name in every}, clear=True):
+            for provider, own in self.OWN.items():
+                with self.subTest(provider=provider):
+                    self.assertEqual(set(cli_environment(provider)), set(self.SHARED + own))
+
+    def test_cloud_credentials_pass_only_when_claude_is_configured_for_that_cloud(self):
+        base = {'AWS_SECRET_ACCESS_KEY': 'x', 'GOOGLE_APPLICATION_CREDENTIALS': 'y'}
+        with patch.dict(os.environ, base, clear=True):
+            self.assertEqual(cli_environment('claude'), {})
+        with patch.dict(os.environ, {**base, 'CLAUDE_CODE_USE_BEDROCK': '1'}, clear=True):
+            self.assertIn('AWS_SECRET_ACCESS_KEY', cli_environment('claude'))
+            self.assertNotIn('GOOGLE_APPLICATION_CREDENTIALS', cli_environment('claude'))
+            self.assertNotIn('AWS_SECRET_ACCESS_KEY', cli_environment('codex'))
+
+    def test_the_launched_process_does_not_inherit_other_variables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / 'claude'
+            executable.write_text('#!/usr/bin/env python3\nimport json, os, sys\nsys.stdin.read()\n'
+                                  'print(json.dumps({"result": json.dumps(sorted(os.environ))}))\n')
+            executable.chmod(0o700)
+            with patch.dict(os.environ, {'GITHUB_TOKEN': 'x', 'OPENAI_API_KEY': 'x', 'ANTHROPIC_API_KEY': 'x'}), \
+                    patch('cozmonaute.llm.shutil.which', return_value=str(executable)):
+                seen = json.loads(SequencePlanner._cli('claude', 'prompt', threading.Event()))
+        self.assertIn('ANTHROPIC_API_KEY', seen)
+        self.assertNotIn('GITHUB_TOKEN', seen)
+        self.assertNotIn('OPENAI_API_KEY', seen)
 
 
 class FrenchMessageTests(unittest.TestCase):
