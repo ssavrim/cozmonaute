@@ -208,5 +208,16 @@
       if (saved) controls();
     }
   };
+  // Links with the access key, given only to the computer that runs the console.
+  api<{links?: string[]}>('/api/access').then(({links}) => {
+    if (!links?.length) return;
+    $('access-links').replaceChildren(...links.map(link => {
+      const item = document.createElement('li'), anchor = document.createElement('a');
+      anchor.href = anchor.textContent = link;
+      item.append(anchor);
+      return item;
+    }));
+    $('access-section').hidden = false;
+  }).catch(() => {});
   api<ConnectionSettings>('/api/settings').then(result => { render(result, true); loadNetworks(); }).catch(error => { $('connection-config-status').textContent = error.message; });
 })();
