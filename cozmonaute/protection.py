@@ -61,6 +61,24 @@ REASONS = {
 }
 
 
+def _keep_wheel_clip(client):
+    """Let a wheel clip outlive the thread that queued it.
+
+    PyCozmo cancels such a clip when that thread exits. Clips here are queued
+    from short-lived request and worker threads, and the motion gate owns their
+    lifetime, so hand them to the animation thread. PyCozmo's other checks
+    (fresh state, pickup, cliff, pose origin) stay in force.
+    """
+    from pycozmo.anim_controller import AnimationController
+    controller = getattr(client, 'anim_controller', None)
+    if not isinstance(controller, AnimationController):
+        return
+    with controller._stream_lock:
+        pending = controller._wheel_animation
+        if pending is not None and controller.thread is not None:
+            controller._wheel_animation = (controller.thread, pending[1])
+
+
 @dataclass(frozen=True)
 class Limits:
     speed_mmps: float = math.inf
@@ -541,6 +559,7 @@ class MotionGate:
             c.move_lift(move.value)
         elif move.kind == 'animation':
             c.play_anim_ppclip(move.value)
+            _keep_wheel_clip(c)
         else:
             c.conn.send(move.value)
 
