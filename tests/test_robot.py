@@ -457,6 +457,7 @@ class SessionTests(unittest.TestCase):
 
         def tick(t, voltage, status=0):
             self.client.robot_status = status
+            s.state_at = t                            # telemetry on the same synthetic clock
             s._track_charge_time(bool(status), t, charging=bool(status & 0x2000))
             s._track_battery(bool(status), voltage, t)
             o = replace(s._brain_observation(self.client, t), charger_known=not status)
