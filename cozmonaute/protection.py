@@ -753,6 +753,13 @@ class MotionGate:
             return self.request(origin, move, client=client)
         if not self.migration or origin == 'apprentissage':
             return self.request(origin, move, client=client)
+        if move.kind in ('head', 'lift', 'lift_speed'):
+            try:
+                finite = math.isfinite(move.value)
+            except (TypeError, OverflowError):
+                finite = False
+            if not finite:
+                return self._refuse('invalid', origin)
         with self.lock:
             lease = Lease(origin, move, client, Limits(), self.clock(), self.clock(), True)
             epoch = self._epoch
