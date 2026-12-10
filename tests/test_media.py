@@ -1,6 +1,8 @@
+import io
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -270,6 +272,46 @@ class CreationMediaTests(unittest.TestCase):
         self.assertNotIn('mine:combo', ids())
         self.library.creations.save(SOUND)
         self.assertIn('mine:combo', ids())
+
+
+class AnimationDetailsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.library = MediaLibrary(self.tmp.name)
+        self.library.animations = {}
+
+    def add(self, filename, data):
+        path = Path(self.tmp.name) / filename
+        path.write_bytes(data)
+        self.library.animations[filename] = SimpleNamespace(fspec=str(path))
+
+    @staticmethod
+    def encode(*names):
+        from pycozmo.anim_encoder import AnimClips, AnimClip, AnimRobotAudio
+        out = io.BytesIO()
+        AnimClips([AnimClip(name, [AnimRobotAudio(100, [1234], 1.0, [1.0])]) for name in names]).to_fb_stream(out)
+        return out.getvalue()
+
+    def test_corrupt_files_are_skipped_whole_without_losing_the_others(self):
+        self.add('a.bin', self.encode('first'))
+        self.add('b_empty.bin', b'')
+        self.add('c_garbage.bin', b'\xff' * 64)
+        # The first clip of this file reads fine, the name of the second does not.
+        partial = self.encode('partial', 'BADNAME')
+        self.assertIn(b'BADNAME', partial)
+        self.add('d_partial.bin', partial.replace(b'BADNAME', b'\xff' * 7))
+        self.add('e.bin', self.encode('last'))
+        details = self.library.animation_details()
+        self.assertEqual(set(details), {'first', 'last'})
+        self.assertEqual(details['last'], {'duration_ms': 100, 'sound': True, 'motion': False, 'moves_head': False})
+
+    def test_oversized_file_is_skipped(self):
+        small, large = self.encode('small'), self.encode('large')
+        self.add('small.bin', small)
+        self.add('large.bin', large + b'\0' * 1024)
+        with patch('cozmonaute.media.MAX_ANIMATION_FILE', len(small) + 512):
+            self.assertEqual(set(self.library.animation_details()), {'small'})
 
 
 class FrenchMessageTests(unittest.TestCase):

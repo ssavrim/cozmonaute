@@ -220,7 +220,7 @@ Useful options:
 |---|---|
 | `--auto-connect` | Connects as soon as the robot responds, and after a loss of link. |
 | `--companion` | Legacy option, ignored: the companion always starts on its own. |
-| `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). **No authentication**: anyone on the network can drive the robot. Never expose it to the Internet. |
+| `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). **No authentication**: anyone on the network can drive the robot, see its camera, read and erase its memory, and change settings and API keys. Never expose it to the Internet. |
 | `--allow-host NAME` | Adds an accepted host name (repeatable). |
 | `--resources [FOLDER]` | Uses the original resources prepared locally (see below). |
 | `--port`, `--robot-ip` | Console port (8766) and robot address (172.31.1.1). |

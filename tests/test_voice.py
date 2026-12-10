@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -34,6 +35,24 @@ class Response(io.BytesIO):
         return False
 
 
+CONFIG = json.dumps({'audio': {'sample_rate': 22050}}).encode()
+MODEL = b'x' * 4096
+
+
+def fake_pins():
+    files = {suffix: (hashlib.sha256(data).hexdigest(), len(data))
+             for suffix, data in (('.onnx', MODEL), ('.onnx.json', CONFIG))}
+    return mock.patch.dict(voice.PINS, {info['model']: files for info in voice.CATALOG.values()})
+
+
+def finished(downloads, ident):
+    for _ in range(100):
+        if downloads.snapshot(ident).get('state') != 'downloading':
+            break
+        time.sleep(.05)
+    return downloads.snapshot(ident)
+
+
 class VoiceTests(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(voice.Voices.parse('fr'), ('espeak', 'fr', None))
@@ -66,12 +85,12 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(voice.load_choice(), 'fr')
 
     def test_download_installs_only_catalog_voices(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}), fake_pins():
             asked = []
 
             def opener(url, timeout=0):
                 asked.append(url)
-                return Response(json.dumps({'audio': {'sample_rate': 22050}}).encode() if url.endswith('.json') else b'x' * 4096)
+                return Response(CONFIG if url.endswith('.json') else MODEL)
 
             downloads = voice.Downloads()
             with self.assertRaises(ValueError):
@@ -85,6 +104,42 @@ class VoiceTests(unittest.TestCase):
             self.assertTrue(voice.installed('siwis'))
             self.assertTrue(all(url.startswith(voice.BASE_URL) for url in asked))
             self.assertEqual(list(voice.data_dir().glob('*.part')), [])
+
+    def test_downloads_are_pinned_to_a_revision_for_every_voice(self):
+        self.assertIn('/resolve/3aa81dc90fa03bbac332095ba85e1f705d495d13/', voice.BASE_URL)
+        self.assertEqual(set(voice.PINS), {info['model'] for info in voice.CATALOG.values()})
+        for files in voice.PINS.values():
+            self.assertEqual(set(files), {'.onnx', '.onnx.json'})
+            for digest, size in files.values():
+                self.assertRegex(digest, r'\A[0-9a-f]{64}\Z')
+                self.assertTrue(0 < size <= voice.MAX_DOWNLOAD)
+
+    def test_mismatching_file_is_rejected_and_nothing_is_installed(self):
+        cases = {'model digest': (CONFIG, b'y' * len(MODEL), '.onnx'),
+                 'model truncated': (CONFIG, MODEL[:-1], '.onnx'),
+                 'model too long': (CONFIG, MODEL + b'x', '.onnx'),
+                 'config digest': (CONFIG.replace(b'22050', b'16000'), MODEL, '.onnx.json'),
+                 'config size': (CONFIG + b' ', MODEL, '.onnx.json')}
+        for label, (config, model, rejected) in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}), fake_pins():
+                downloads = voice.Downloads()
+                downloads.start('tom', lambda url, timeout=0: Response(config if url.endswith('.json') else model))
+                state = finished(downloads, 'tom')
+                self.assertEqual(state['state'], 'error')
+                self.assertIn(f'fr_FR-tom-medium{rejected}.', state['error'])
+                self.assertEqual(list(voice.data_dir().iterdir()), [])
+
+    def test_mismatch_keeps_the_installed_files(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}), fake_pins():
+            voice.data_dir().mkdir(parents=True)
+            for path in voice._files('tom'):
+                path.write_bytes(b'old')
+            downloads = voice.Downloads()
+            downloads.start('tom', lambda url, timeout=0: Response(CONFIG if url.endswith('.json') else b'bad'))
+            self.assertEqual(finished(downloads, 'tom')['state'], 'error')
+            self.assertEqual([path.read_bytes() for path in voice._files('tom')], [b'old', b'old'])
+            self.assertEqual(len(list(voice.data_dir().iterdir())), 2)
 
     def test_failed_download_leaves_nothing(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}):
