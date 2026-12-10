@@ -24,6 +24,7 @@ CLI_ENV_NAMES = frozenset({
     'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY',
     'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy',
     'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS',
+    'DBUS_SESSION_BUS_ADDRESS',  # Logins kept in the desktop keyring.
     # Windows essentials.
     'SYSTEMROOT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'PATHEXT', 'COMSPEC', 'TEMP', 'TMP'})
 CLI_ENV_PREFIXES = ('LC_', 'XDG_')
@@ -64,6 +65,12 @@ Respect the stated capabilities; if speech is requested but unavailable, explain
 
 def cli_environment(provider):
     prefixes = CLI_ENV_PREFIXES + PROVIDER_ENV_PREFIXES[provider]
+    # Claude through a cloud provider needs that provider's credentials, and only then.
+    if provider == 'claude':
+        if os.environ.get('CLAUDE_CODE_USE_BEDROCK'):
+            prefixes += ('AWS_',)
+        if os.environ.get('CLAUDE_CODE_USE_VERTEX'):
+            prefixes += ('GOOGLE_', 'CLOUD_ML_')
     return {name: value for name, value in os.environ.items()
             if name in CLI_ENV_NAMES or name.startswith(prefixes)}
 

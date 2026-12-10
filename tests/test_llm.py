@@ -244,6 +244,15 @@ class CliEnvironmentTests(unittest.TestCase):
                 with self.subTest(provider=provider):
                     self.assertEqual(set(cli_environment(provider)), set(self.SHARED + own))
 
+    def test_cloud_credentials_pass_only_when_claude_is_configured_for_that_cloud(self):
+        base = {'AWS_SECRET_ACCESS_KEY': 'x', 'GOOGLE_APPLICATION_CREDENTIALS': 'y'}
+        with patch.dict(os.environ, base, clear=True):
+            self.assertEqual(cli_environment('claude'), {})
+        with patch.dict(os.environ, {**base, 'CLAUDE_CODE_USE_BEDROCK': '1'}, clear=True):
+            self.assertIn('AWS_SECRET_ACCESS_KEY', cli_environment('claude'))
+            self.assertNotIn('GOOGLE_APPLICATION_CREDENTIALS', cli_environment('claude'))
+            self.assertNotIn('AWS_SECRET_ACCESS_KEY', cli_environment('codex'))
+
     def test_the_launched_process_does_not_inherit_other_variables(self):
         with tempfile.TemporaryDirectory() as tmp:
             executable = Path(tmp) / 'claude'
