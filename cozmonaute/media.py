@@ -13,6 +13,8 @@ from .i18n import _
 
 
 CREATION_PREFIX = 'mine:'
+# Original animation files weigh well under 1 MiB.
+MAX_ANIMATION_FILE = 32 * 1024 * 1024
 
 
 def creation_group():
@@ -84,18 +86,24 @@ class MediaLibrary:
                       'RobotAudioKeyFrame', 'BackpackLightsKeyFrame')
             for path in sorted(files):
                 try:
-                    clips = AnimClips.AnimClips.GetRootAsAnimClips(open(path, 'rb').read(), 0)
-                except OSError:
+                    with open(path, 'rb') as stream:
+                        data = stream.read(MAX_ANIMATION_FILE + 1)
+                    if len(data) > MAX_ANIMATION_FILE:
+                        continue
+                    clips = AnimClips.AnimClips.GetRootAsAnimClips(data, 0)
+                    found = {}
+                    for i in range(clips.ClipsLength()):
+                        clip = clips.Clips(i)
+                        frames = clip.Keyframes()
+                        counts = {t: getattr(frames, t + 'Length')() for t in tracks}
+                        end = max((getattr(frames, t)(n - 1).TriggerTimeMs() for t, n in counts.items() if n), default=0)
+                        found[clip.Name().decode()] = {
+                            'duration_ms': int(end), 'sound': counts['RobotAudioKeyFrame'] > 0,
+                            'motion': counts['BodyMotionKeyFrame'] > 0,
+                            'moves_head': counts['HeadAngleKeyFrame'] + counts['LiftHeightKeyFrame'] > 0}
+                except Exception:   # Corrupt FlatBuffers can raise almost anything: skip the whole file.
                     continue
-                for i in range(clips.ClipsLength()):
-                    clip = clips.Clips(i)
-                    frames = clip.Keyframes()
-                    counts = {t: getattr(frames, t + 'Length')() for t in tracks}
-                    end = max((getattr(frames, t)(n - 1).TriggerTimeMs() for t, n in counts.items() if n), default=0)
-                    details[clip.Name().decode()] = {
-                        'duration_ms': int(end), 'sound': counts['RobotAudioKeyFrame'] > 0,
-                        'motion': counts['BodyMotionKeyFrame'] > 0,
-                        'moves_head': counts['HeadAngleKeyFrame'] + counts['LiftHeightKeyFrame'] > 0}
+                details.update(found)
             self._details = details
         return self._details
 

@@ -511,6 +511,20 @@ class MotionGateTests(unittest.TestCase):
         self.client.set_head_angle.assert_not_called()
         self.client.set_lift_height.assert_not_called()
 
+    def test_migration_instant_moves_refuse_non_finite_values(self):
+        self.gate.migration = True
+        for value in (float('nan'), float('inf'), float('-inf'), None, 10 ** 400):
+            for move in (self.gate.head, self.gate.lift, self.gate.lift_speed):
+                with self.subTest(value=value, move=move.__name__):
+                    self.assertEqual(move('interface', self.client, value).code, 'invalid')
+        self.client.set_head_angle.assert_not_called()
+        self.client.set_lift_height.assert_not_called()
+        self.client.move_lift.assert_not_called()
+        self.assertTrue(self.gate.head('interface', self.client, .2))
+        self.assertTrue(self.gate.lift('interface', self.client, 40))
+        self.client.set_head_angle.assert_called_once_with(.2)
+        self.client.set_lift_height.assert_called_once_with(40)
+
     def test_invalid_requests_do_not_send(self):
         for origin, motion in [('bad', Motion()), ('compagnon', {}), ('compagnon', Motion(left=float('nan')))]:
             if motion == {}:

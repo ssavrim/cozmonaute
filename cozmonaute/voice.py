@@ -4,6 +4,7 @@ Voice identifiers: ``espeak:fr`` (variants ``fr+m3``, ``fr+f3``, ``fr+croak``) o
 ``piper:<voice>:<preset>`` with a preset from ``naturelle``, ``clair`` and ``aigu``.
 Legacy bare identifiers (``fr``, ``fr+m3``...) remain accepted.
 """
+import hashlib
 import json
 import os
 import re
@@ -25,7 +26,9 @@ PRESETS = {
     'aigu': (N_('High-pitched, little character'), 1.65, 1.18),
 }
 
-BASE_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/'
+# Pinned revision: every file it serves must match PINS.
+REVISION = '3aa81dc90fa03bbac332095ba85e1f705d495d13'
+BASE_URL = f'https://huggingface.co/rhasspy/piper-voices/resolve/{REVISION}/fr/fr_FR/'
 # Closed list: the interface cannot supply an address.
 CATALOG = {
     'siwis': {'name': 'Siwis', 'detail': N_('female voice'), 'folder': 'siwis/medium', 'model': 'fr_FR-siwis-medium', 'speaker': None},
@@ -33,6 +36,21 @@ CATALOG = {
     'pierre': {'name': 'Pierre', 'detail': N_('male voice'), 'folder': 'upmc/medium', 'model': 'fr_FR-upmc-medium', 'speaker': 1},
     'jessica': {'name': 'Jessica', 'detail': N_('female voice'), 'folder': 'upmc/medium', 'model': 'fr_FR-upmc-medium', 'speaker': 0},
     'gilles': {'name': 'Gilles', 'detail': N_('male voice, light'), 'folder': 'gilles/low', 'model': 'fr_FR-gilles-low', 'speaker': None},
+}
+# Model: {suffix: (SHA-256, size in bytes)}.
+PINS = {
+    'fr_FR-siwis-medium': {
+        '.onnx': ('b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef', 63221984),
+        '.onnx.json': ('3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43', 6369)},
+    'fr_FR-tom-medium': {
+        '.onnx': ('bf65074ccdeeeeaa832e75edb1c0a513c01c9a972bdf085ff8a6e71ea234fd41', 63511038),
+        '.onnx.json': ('2f7f885ad5a0aad802e3cc24e4f57239febdcb142b4876de5d238094674361cc', 4959)},
+    'fr_FR-upmc-medium': {
+        '.onnx': ('5fb1f33170653efe62f5d209d7c89743c5402e24e6010cb0b66cd39ec836e315', 76753841),
+        '.onnx.json': ('ee6df9a4ee72b042c0f8dc666bf3045c8a0c126c71b7bc5e45d2c61bcbdf8954', 6307)},
+    'fr_FR-gilles-low': {
+        '.onnx': ('5cd711846720e261c2a176f6924c198a7424d0a75dd4b0a5357a5fb9cb739285', 63104526),
+        '.onnx.json': ('5a47cc0789e91267d17666bbec842dd92950669271a09023eb6970ee364cf88a', 4158)},
 }
 MAX_DOWNLOAD = 200 * 1024 * 1024
 
@@ -226,6 +244,7 @@ class Downloads:
 
     def _run(self, ident, opener):
         info = CATALOG[ident]
+        parts = []                                            # (temporary, target), all verified
         try:
             data_dir().mkdir(parents=True, exist_ok=True)
             for suffix in ('.onnx.json', '.onnx'):            # le petit fichier d'abord
@@ -239,6 +258,7 @@ class Downloads:
                     if suffix == '.onnx':
                         self._set(ident, total=total, done=0)
                     done = 0
+                    digest = hashlib.sha256()
                     while True:
                         block = response.read(1 << 16)
                         if not block:
@@ -246,12 +266,18 @@ class Downloads:
                         done += len(block)
                         if done > MAX_DOWNLOAD:
                             raise ValueError(_('Voice file too large.'))
+                        digest.update(block)
                         part.write(block)
                         if suffix == '.onnx':
                             self._set(ident, done=done)
                     name = part.name
+                if (digest.hexdigest(), done) != PINS[info['model']][suffix]:
+                    raise ValueError(_('Incorrect SHA-256 digest or size: {file}. File rejected.', file=target.name))
                 if suffix == '.onnx.json':
                     json.loads(Path(name).read_text())
+                parts.append((name, target))
+            # Install only once both files are verified.
+            for name, target in parts:
                 os.replace(name, target)
             self._set(ident, state='done')
         except Exception as exc:
