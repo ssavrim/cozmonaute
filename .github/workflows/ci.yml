@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      # setup-uv publishes no moving major tag after v7.
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # No system packages: tests fake nmcli and eSpeak NG, and never reach a robot.
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      # Needed by the Python tests too: they extract interface strings with TypeScript.
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Python tests
+        run: uv run python -m unittest discover -s tests
+
+      - name: Interface tests
+        run: node tests/test_interface.js
+
+      - name: Shipped JavaScript matches TypeScript
+        run: npm run check:js
+
+      - name: Server translation catalogs
+        run: uv run python scripts/check_locales.py
+
+      - name: Documentation links
+        run: uv run python scripts/check_doc_links.py
