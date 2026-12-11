@@ -13,4 +13,6 @@ Elles sont incluses dans le candidat de revue et vérifiées à la construction.
 Sources primaires consultées le 10 novembre 2026 :
 [FlatBuffers v25.12.19](https://github.com/google/flatbuffers/blob/7e163021e59cca4f8e1e35a7c828b5c6b7915953/LICENSE),
 [Anki Cozmo SDK](https://github.com/anki/cozmo-python-sdk/blob/dd29edef18748fcd816550469195323842a7872e/LICENSE.txt).
-Ces copies ne choisissent pas la licence générale de la console.
+Ces copies documentent les droits des composants tiers ; la licence générale
+de la console est la licence MIT du fichier [`LICENSE`](../../LICENSE) à la
+racine du dépôt, qui ne couvre ni ces composants ni les ressources du robot.
