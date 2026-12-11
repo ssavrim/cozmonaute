@@ -167,7 +167,9 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
         self.born()
         self.s.memoire.set_life(heure_coucher='21:00')
         self.wall[0] = datetime.datetime(2026, 11, 20, 22).astimezone().timestamp()
-        tick = self.s.life_updated_at
+        # life_updated_at holds the host's time.monotonic() (its uptime). Near a power of two, (tick + period) - tick
+        # rounds below the period and the exact-boundary refresh is skipped, so pin a representable tick instead.
+        tick = self.s.life_updated_at = 4096.0
         self.s._life_tick(tick + self.s.LIFE_UPDATE_PERIOD - 1)
         self.assertEqual(self.s.status()['vie']['phase'], 'journee')
         self.s._life_tick(tick + self.s.LIFE_UPDATE_PERIOD)
