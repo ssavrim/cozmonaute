@@ -1955,6 +1955,9 @@ class RobotSession:
 
     def _reaction_utterance(self, situation, words=None):
         from .reactions import SPEECH_SITUATIONS, voice_emotion
+        if situation in ('battery_low', 'battery_critical') and not self.motion.stop_latched:
+            # A need, said in full whatever words he has learnt so far.
+            return parole.Utterance('sentence', REACTIONS[situation].phrase, emotion=voice_emotion(situation))
         context = SPEECH_SITUATIONS.get(situation, situation)
         labels = getattr(getattr(self.vision, 'registry', None), 'labels', {})
         known = labels.values() if isinstance(labels, dict) else ()
@@ -5068,6 +5071,9 @@ class RobotSession:
     GAZE_FRAME_MAX_AGE_S = .5
     GAZE_MATCH_DISTANCE = .25
     GAZE_SETTLE_S = .35
+    # Eyes kept while the battery is low or very low: heavy lids, outer corners drooping.
+    TIRED_FACES = {1: {'lid': .42, 'height': .9, 'droop': 12}, 2: {'lid': .56, 'height': .85, 'droop': 15}}
+    TIRED_GAZE = (.5, .62)
     # Camera frames arrive late: after a pivot, wait longer before comparing them, or the
     # scenery sliding into view reads as motion and Cozmo chases it round and round.
     GAZE_BODY_SETTLE_S = 1.0
@@ -5241,13 +5247,27 @@ class RobotSession:
                 and self.charger_search is None and now >= self.edge_quiet_until
                 and now >= self.cube_glance_until)
 
+    def _show_tired_face(self, c, captured_at, tiredness):
+        """Hold tired eyes between animations; clips and sounds keep priority over them."""
+        if self.reactive_face is None:
+            if getattr(c, 'anim_controller', None) is None:
+                return
+            from .visage_reactif import ReactiveFace
+            self.reactive_face = ReactiveFace(c)
+        from .sequences import face_params
+        parameters = regard.face_parameters(self.TIRED_GAZE, face_params(**self.TIRED_FACES[tiredness]))
+        self.reactive_face.set_gaze({'parameters': parameters}, captured_at)
+
     def _update_gaze(self, c, now, captured_at):
+        tiredness = self.brain.tiredness(now)
         if not self._gaze_motor_safe(c, now):
             # Reset dwell while another activity owns the head/body.
             self.gaze_state = regard.GazeState()
             self.regard_status = {'target_kind': None, 'point': [.5, .5],
                                   'follower': self._current_gaze_follower(now)}
-            if self.reactive_face is not None:
+            if tiredness:
+                self._show_tired_face(c, captured_at, tiredness)
+            elif self.reactive_face is not None:
                 self.reactive_face.clear()
             self._gaze_body_movement(c, now)
             return
@@ -5273,11 +5293,15 @@ class RobotSession:
             self.reactive_face = ReactiveFace(c)
         if self.reactive_face is not None:
             if decision.target is None and decision.movement.search_point is None:
-                self.reactive_face.clear()
+                if tiredness:
+                    self._show_tired_face(c, captured_at, tiredness)
+                else:
+                    self.reactive_face.clear()
             else:
                 from .sequences import face_params
                 sleepy = bool(self.day_phase and self.day_phase.sleepy)
-                base = face_params(lid=.3 if sleepy else 0., height=.9 if sleepy else 1.)
+                base = (face_params(**self.TIRED_FACES[tiredness]) if tiredness else
+                        face_params(lid=.3 if sleepy else 0., height=.9 if sleepy else 1.))
                 self.reactive_face.set_gaze({'parameters': regard.face_parameters(decision.point, base)}, captured_at)
         self.regard_status = {'target_kind': decision.target.kind if decision.target else None,
                               'point': list(decision.point),
@@ -7986,7 +8010,7 @@ class RobotSession:
                 continue
             if (now < self.object_follow_until and kind not in self.OBJECT_FOLLOW_ACTIONS
                     and not (kind == 'react' and (action[1] in self.URGENT_REACTIONS
-                                                  or action[1] == 'battery_critical'))):
+                                                  or action[1] in ('battery_low', 'battery_critical')))):
                 continue
             if kind == 'discover_body':
                 self._start_body_trial(now)
