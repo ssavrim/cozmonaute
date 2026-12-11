@@ -294,6 +294,7 @@ class RobotSession:
         self.object_follow_since = 0.0
         self.object_follow_rest_until = 0.0
         self.gaze_body_at = None
+        self.gaze_turn_sign, self.gaze_turn_count, self.gaze_turn_at = 0, 0, 0.0
         self.gaze_motion_lock = threading.Lock()
         self.reactive_face = None
         self.gaze_follower, self.gaze_follower_at = None, 0.0
@@ -5067,6 +5068,12 @@ class RobotSession:
     GAZE_FRAME_MAX_AGE_S = .5
     GAZE_MATCH_DISTANCE = .25
     GAZE_SETTLE_S = .35
+    # Camera frames arrive late: after a pivot, wait longer before comparing them, or the
+    # scenery sliding into view reads as motion and Cozmo chases it round and round.
+    GAZE_BODY_SETTLE_S = 1.0
+    # Backstop: at most this many pivots the same way in a row, until a quiet spell.
+    GAZE_BODY_MAX_REPEATS = 3
+    GAZE_BODY_REPEAT_RESET_S = 5.0
     GAZE_STILL_GYRO = .1
     GAZE_WARY_BELOW = -.3
     GAZE_CURIOUS_ABOVE = .5
@@ -5174,7 +5181,9 @@ class RobotSession:
                 if captured_at - self.gaze_frame_at < .8 / 15:
                     return
                 settled = (still and captured_at - max(self.last_auto_move, self.gaze_nonstill_at)
-                           >= self.GAZE_SETTLE_S)
+                           >= self.GAZE_SETTLE_S
+                           and (self.gaze_body_at is None
+                                or captured_at - self.gaze_body_at >= self.GAZE_BODY_SETTLE_S))
             import numpy as np
             gray = np.asarray(image.convert('L'))
             blob = regard.detect_motion(previous if settled and previous is not None
@@ -5323,6 +5332,11 @@ class RobotSession:
         if (body_deg and self.companion_wheels and not flags & (0x1000 | 0x2000)
                 and self._gaze_motor_safe(c, now) and self._turn_safe(now)):
             sign = 1 if body_deg > 0 else -1
+            repeated = (sign == self.gaze_turn_sign and now - self.gaze_turn_at < self.GAZE_BODY_REPEAT_RESET_S)
+            if repeated and self.gaze_turn_count >= self.GAZE_BODY_MAX_REPEATS:
+                return
+            self.gaze_turn_count = self.gaze_turn_count + 1 if repeated else 1
+            self.gaze_turn_sign, self.gaze_turn_at = sign, now
             self.motion.wheels('compagnon', c, -self.GAZE_TURN_MMPS * sign, self.GAZE_TURN_MMPS * sign,
                                lwheel_acc=self.GAZE_TURN_ACC_MMPS2, rwheel_acc=self.GAZE_TURN_ACC_MMPS2)
             self.search_wheels_active = True

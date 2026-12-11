@@ -33,6 +33,9 @@ The relays are relative requests: head between −20° and 35°, correction at m
 carried out by a short command of opposite wheels at 40 mm/s (lease at most 500 ms). Head and wheels ramp up and may
 move together. A target lost at an edge of the image is followed once, sideways by a pivot and up or down by the head.
 The angular calibration remains provisional.
+After a pivot, frames are not compared for 1 s, since they arrive late and the scenery sliding into view would read as
+motion. At most three pivots go the same way in a row until 5 s pass without one. The leftmost 8 columns of the camera
+image are ignored: they flicker on the robot even when nothing moves.
 Recent telemetry, robot set down, no edge and `_turn_safe` are checked; wheels allowed and off the charger
 for a pivot. Enrolment, games, exploration, search, navigation, docking, animations and reactions keep their
 motors. The edge watcher and the lease expiry stay active.
