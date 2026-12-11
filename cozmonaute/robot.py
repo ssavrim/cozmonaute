@@ -34,55 +34,55 @@ from . import regard
 from . import gestes_mains, signes, couleurs
 from . import i18n
 from .i18n import _, N_
-
-# Provisional session limits; validate on the robot before claiming accuracy.
-PROVISIONAL_HAND_FPS = 3.0
-PROVISIONAL_HAND_ENROLL_FPS = 1.0
-PROVISIONAL_HAND_FRESH_S = 0.8
-PROVISIONAL_HAND_ACTIVITY_S = 3.0
-PROVISIONAL_HAND_CAMERA_SETTLE_S = 0.25
-PROVISIONAL_SIGN_HEAD_NUDGE_DEG = 5.0
-PROVISIONAL_SIGN_PAUSE_S = 2.0
-PROVISIONAL_HAND_MOVE_MMPS = 20.0
-PROVISIONAL_HAND_MOVE_S = 0.6
-PROVISIONAL_HAND_TURN_S = 0.3
-PROVISIONAL_HAND_LIFT_MM = 60.0
-PROVISIONAL_HAND_REST_MM = 32.0
-PROVISIONAL_HAND_LIFT_SPEED = 0.5
-PROVISIONAL_HAND_LIFT_LEASE_S = 1.5
-PROVISIONAL_COLOUR_CAMERA_SETTLE_S = 2.0
-PROVISIONAL_HAND_CONFIDENCE = 0.8
-PROVISIONAL_HAND_CURIOSITY = 0.3
-PROVISIONAL_HAND_ABORT_SPEED = 0.9
-PROVISIONAL_HAND_SHAKE_GYRO = 0.8
-PROVISIONAL_HAND_SHAKE_ACCEL = 3000.0
-PROVISIONAL_HAND_COOLDOWN_S = 8.0
-PROVISIONAL_HAND_HABITUATION = 3
-PROVISIONAL_HAND_SHAKEN_S = 30.0
-PROVISIONAL_HIGH_FIVE_TIMEOUT_S = 4.0
-PROVISIONAL_HIGH_FIVE_SETTLE_S = 0.8
-PROVISIONAL_HIGH_FIVE_ACCEL = 500.0
-PROVISIONAL_HIGH_FIVE_GYRO = 0.06
-PROVISIONAL_COLOUR_COOLDOWN_S = 30.0
-PROVISIONAL_COLOUR_SCAN_S = 2.0
-PROVISIONAL_COLOUR_MIN_CAMERA_FPS = 5.0
-PROVISIONAL_COLOUR_CAMERA_WINDOW_S = 5.0
-PROVISIONAL_COLOUR_RATE_MIN_SPAN_S = 4.0
-PROVISIONAL_CAMERA_GAP_S = 5.0
-PROVISIONAL_COLOUR_HAND_REGION = 0.20
-PROVISIONAL_HAND_FRAME_WAIT_S = 0.2
-PROVISIONAL_ENROLL_TIMEOUT_S = 120.0
-PROVISIONAL_ENROLL_MAX_FRAMES = 32
-PROVISIONAL_SIGN_CONFIRM_S = 15.0
-PROVISIONAL_CREATION_HEAD_TOLERANCE_DEG = 3.0
-PROVISIONAL_CREATION_LIFT_TOLERANCE_MM = 3.0
 from .monde import CUBES, CubeWorld
 from .navigation import (NavigationRequest, NavigationRun, PoseSample, angle, charger_frame,
                          dock_reverse_command, plan_navigation, predock_goal, reason_message)
 
-
-class RobotError(Exception):
-    pass
+# Session domains, one mixin each (docs/plans/robot-split.md). Moved module-level names are
+# re-exported here: `from cozmonaute.robot import X` keeps working.
+from .session.common import RobotError
+from .session.limits import (PROVISIONAL_HAND_FPS, PROVISIONAL_HAND_ENROLL_FPS, PROVISIONAL_HAND_FRESH_S,
+                             PROVISIONAL_HAND_ACTIVITY_S, PROVISIONAL_HAND_CAMERA_SETTLE_S,
+                             PROVISIONAL_SIGN_HEAD_NUDGE_DEG, PROVISIONAL_SIGN_PAUSE_S, PROVISIONAL_HAND_MOVE_MMPS,
+                             PROVISIONAL_HAND_MOVE_S, PROVISIONAL_HAND_TURN_S, PROVISIONAL_HAND_LIFT_MM,
+                             PROVISIONAL_HAND_REST_MM, PROVISIONAL_HAND_LIFT_SPEED, PROVISIONAL_HAND_LIFT_LEASE_S,
+                             PROVISIONAL_COLOUR_CAMERA_SETTLE_S, PROVISIONAL_HAND_CONFIDENCE,
+                             PROVISIONAL_HAND_CURIOSITY, PROVISIONAL_HAND_ABORT_SPEED, PROVISIONAL_HAND_SHAKE_GYRO,
+                             PROVISIONAL_HAND_SHAKE_ACCEL, PROVISIONAL_HAND_COOLDOWN_S, PROVISIONAL_HAND_HABITUATION,
+                             PROVISIONAL_HAND_SHAKEN_S, PROVISIONAL_HIGH_FIVE_TIMEOUT_S, PROVISIONAL_HIGH_FIVE_SETTLE_S,
+                             PROVISIONAL_HIGH_FIVE_ACCEL, PROVISIONAL_HIGH_FIVE_GYRO, PROVISIONAL_COLOUR_COOLDOWN_S,
+                             PROVISIONAL_COLOUR_SCAN_S, PROVISIONAL_COLOUR_MIN_CAMERA_FPS,
+                             PROVISIONAL_COLOUR_CAMERA_WINDOW_S, PROVISIONAL_COLOUR_RATE_MIN_SPAN_S,
+                             PROVISIONAL_CAMERA_GAP_S, PROVISIONAL_COLOUR_HAND_REGION, PROVISIONAL_HAND_FRAME_WAIT_S,
+                             PROVISIONAL_ENROLL_TIMEOUT_S, PROVISIONAL_ENROLL_MAX_FRAMES, PROVISIONAL_SIGN_CONFIRM_S,
+                             PROVISIONAL_CREATION_HEAD_TOLERANCE_DEG, PROVISIONAL_CREATION_LIFT_TOLERANCE_MM)
+from .session.body_learning import BodyLearningMixin
+from .session.life import LifeMixin
+from .session.lifecycle import LifecycleMixin
+from .session.mood import MoodMixin
+from .session.speaking import SpeakingMixin
+from .session.meeting import MeetingMixin
+from .session.memory_views import MemoryViewsMixin
+from .session.world import WorldMixin
+from .session.navigating import NavigationMixin
+from .session.charger import ChargerMixin
+from .session.righting import RightingMixin
+from .session.docking import DockingMixin
+from .session.cubes import CubesMixin
+from .session.games import GamesMixin
+from .session.program_runs import ProgramRunsMixin
+from .session.gaze import GazeMixin
+from .session.hands import HandsMixin
+from .session.hand_actions import HandActionsMixin
+from .session.faces import FacesMixin
+from .session.status import StatusMixin
+from .session.edge_safety import EdgeSafetyMixin
+from .session.cube_activities import CubeActivitiesMixin
+from .session.fw_dock import FirmwareDockMixin
+from .session.companion import CompanionMixin
+from .session.brain_loop import BrainLoopMixin
+from .session.clips import ClipsMixin
+from .session.commands import CommandsMixin
 
 
 class SessionMotionGate(MotionGate):
@@ -194,7 +194,11 @@ SITUATION_LABELS = {
 }
 
 
-class RobotSession:
+class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, SpeakingMixin, MeetingMixin,
+                   MemoryViewsMixin, WorldMixin, NavigationMixin, ChargerMixin, RightingMixin, DockingMixin, CubesMixin,
+                   GamesMixin, ProgramRunsMixin, GazeMixin, HandsMixin, HandActionsMixin, FacesMixin, StatusMixin,
+                   EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, ClipsMixin,
+                   CommandsMixin):
     TELEMETRY_TIMEOUT = 3.0
     LIFE_UPDATE_PERIOD = 60.0
     NEEDS_REST_PERIOD = 300.0
