@@ -1,7 +1,7 @@
 # Plan: split `cozmonaute/robot.py` into session mixins
 
-Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR5 are on
-`main`; the move steps PR6 to PR9, then PR10 to PR12, remain. The [step table](#steps) tracks progress.
+Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR6 are on
+`main`; the move steps PR7 to PR9, then PR10 to PR12, remain. The [step table](#steps) tracks progress.
 
 This is a pure refactor with **zero behaviour change**. It splits `RobotSession` (10,041 lines in
 [`robot.py`](../../cozmonaute/robot.py) at `main` 9ab6dab: 362 methods, 165 class-level assignments,
@@ -210,7 +210,7 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 | PR3 | charger (+`volts`, `duration`), righting | re-export `volts`, `duration` (automatic) | `test_robot`, `test_charger_exit`, `test_docking`, `test_edge_raw`, `test_self_righting`, `test_camera_effects`, `test_companion_always` | done |
 | PR4 | docking | — | `test_docking`, `test_lifecycle`, `test_expression_session`, `test_cubes_session`, `test_edge_raw`, `test_camera_effects` | done |
 | PR5 | cubes, games, program_runs | — | `test_robot`, `test_cubes_session`, `test_jeux_session`, `test_game_session`, `test_monde_radio`, `test_studio_cubes`, `test_program_*`, `test_simulateur_cubes3` | done |
-| PR6 | gaze, hands, hand_actions | retarget the two `PROVISIONAL_*` patches (the checker names the modules) | `test_regard_session`, `test_mains_session`, `test_protection_session`, `test_histoire_secousses`, `test_companion_always`, `test_voix_session` | |
+| PR6 | gaze, hands, hand_actions | retarget the two `PROVISIONAL_*` patches (the checker names the modules) | `test_regard_session`, `test_mains_session`, `test_protection_session`, `test_histoire_secousses`, `test_companion_always`, `test_voix_session` | done |
 | PR7 | body_learning, faces, status, edge_safety | — | `test_corps_session`, `test_robot`, `test_regard_session`, `test_personnes`, `test_http`, `test_firmware`, `test_caress_praise`, `test_cubes_session`, `test_mains_session` | |
 | PR8 | cube_activities, fw_dock | — | `test_besoins_session`, `test_jeux_session`, `test_monde`, `test_robot`, `test_protection_session`, `test_docking` | |
 | PR9 | companion, brain_loop, clips (+`SITUATION_LABELS`) | re-export `SITUATION_LABELS` (automatic) | `test_companion_always`, `test_secousses`, `test_caress_praise`, `test_regard_session`, `test_expression_session`, `test_cubes_session`, `test_histoire_secousses`, `test_rencontre_session`, `test_scenarios_vie` | |
