@@ -912,7 +912,7 @@ class HandSimulatorTests(unittest.TestCase):
         self.addCleanup(sim.stop)
         # Under load the simulator's colour frame rate can fall below the fallback
         # threshold; the gray fallback is tested elsewhere and must not race the Stop.
-        rate = patch('cozmonaute.robot.PROVISIONAL_COLOUR_MIN_CAMERA_FPS', 0.)
+        rate = patch('cozmonaute.session.hands.PROVISIONAL_COLOUR_MIN_CAMERA_FPS', 0.)
         rate.start()
         self.addCleanup(rate.stop)
 
