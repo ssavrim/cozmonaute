@@ -4,6 +4,7 @@ import json
 import mimetypes
 import re
 import signal
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -11,6 +12,7 @@ from urllib.parse import urlparse
 
 from . import i18n
 from .access import AccessKey, is_this_computer, locked_page, offered_key
+from .realtime import MAX_CONNECTIONS, LiveChannel, handshake_problem, accept_key
 from .robot import RobotError, RobotSession
 from .programs import compile_program
 from .llm import SequencePlanner
@@ -42,6 +44,9 @@ def web_manifest():
             'start_url': '/', 'scope': '/', 'display': 'standalone',
             'background_color': '#f7f5f0', 'theme_color': '#0f1419', 'icons': icons}
 LOOPBACK_NAMES = frozenset({'127.0.0.1', 'localhost'})
+# Light status pushed over the WebSocket: heavy fields the page does not read continuously are left out.
+LIVE_STATUS_DROPPED = ('memory', 'world', 'saved_cubes', 'cube_diagnostics')
+LIVE_STATUS_EVENTS = 12
 
 
 def host_name(header):
@@ -131,6 +136,47 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                     'depuis': dates.get((w.person_id or 'voix', w.category, w.text)),
                     'premiere_parole': w.first_use} for w in words if w.sayable]}
 
+    def status_view():
+        status = robot.status()
+        status['voix'] = voice_view(status.get('voix'))
+        status['auto_connect'] = auto.snapshot() if auto else {'enabled': False}
+        status['llm'] = {'running': planner.running}
+        status['language'] = i18n.language()
+        return status
+
+    def live_status_view():
+        # Light status for the WebSocket push: see docs/specs/realtime-channel.md. GET /api/status stays complete.
+        status = status_view()
+        for key in LIVE_STATUS_DROPPED:
+            status.pop(key, None)
+        if isinstance(status.get('events'), list):
+            status['events'] = status['events'][-LIVE_STATUS_EVENTS:]
+        return status
+
+    def camera_frame():
+        with robot.lock:
+            robot.camera_viewed_at = time.monotonic()
+            return robot.image
+
+    def live_drive(left, right):
+        robot.command('drive', {'left': left, 'right': right})
+
+    def live_stop():
+        # Same two steps as POST /api/command/stop.
+        planner.cancel()
+        robot.command('stop', {})
+
+    live_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+    live_channels = set()
+    live_channels_lock = threading.Lock()
+    live_closing = threading.Event()
+
+    def close_live():
+        """Close every live channel with 1001 (going away) and refuse new ones; called before the server closes."""
+        live_closing.set()
+        for channel in open_channels():
+            channel.shutdown(1001, 'server stopping')
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
@@ -175,12 +221,9 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                              if not name.startswith('127.')]
                 self.reply(200, {'links': links})
             elif path == '/api/status':
-                status = robot.status()
-                status['voix'] = voice_view(status.get('voix'))
-                status['auto_connect'] = auto.snapshot() if auto else {'enabled': False}
-                status['llm'] = {'running': planner.running}
-                status['language'] = i18n.language()
-                self.reply(200, status)
+                self.reply(200, status_view())
+            elif path == '/api/live':
+                self.live()
             elif path == '/api/language':
                 self.reply(200, language_view())
             elif path.startswith('/api/locale/'):
@@ -250,6 +293,42 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 self.reply(200, data, kind or 'application/octet-stream')
             else:
                 self.reply(404, {'error': _('Not found.')})
+
+        def live(self):
+            """Upgrade to the realtime channel. Host and access key were checked by do_GET; the Origin is checked here.
+
+            A browser always names the page's origin in a WebSocket handshake and cookies do not protect it
+            (the console has none on this computer), so a page of another origin is refused. A client that
+            sends no Origin is not a browser page and has passed the same access check as the HTTP API.
+            """
+            origin = self.headers.get('Origin')
+            if origin and origin != 'http://' + self.headers.get('Host', '').lower():
+                return self.reply(403, {'error': _('Origin refused.')})
+            problem = handshake_problem(self.headers)
+            if problem:
+                return self.reply(problem[0], {'error': problem[1]})
+            if not live_slots.acquire(blocking=False):
+                return self.reply(503, {'error': _('Too many live connections.')})
+            try:
+                self.send_response(101)
+                self.send_header('Upgrade', 'websocket')
+                self.send_header('Connection', 'Upgrade')
+                self.send_header('Sec-WebSocket-Accept', accept_key(self.headers['Sec-WebSocket-Key']))
+                self.end_headers()
+                self.close_connection = True
+                channel = LiveChannel(self.connection, status_view=live_status_view, camera_frame=camera_frame,
+                                      drive=live_drive, stop=live_stop)
+                with live_channels_lock:
+                    live_channels.add(channel)
+                if live_closing.is_set():       # the server began stopping while this page was upgrading
+                    channel.shutdown(1001, 'server stopping')
+                try:
+                    channel.run()
+                finally:
+                    with live_channels_lock:
+                        live_channels.discard(channel)
+            finally:
+                live_slots.release()
 
         def download_creation(self, path):
             from .creations import NAME_RE, CreationError
@@ -504,6 +583,12 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             port = str(self.server.server_address[1])
             header = self.headers.get('Host', '')
             return host_port(header) == port and host_name(header) in allowed_hosts
+    def open_channels():
+        with live_channels_lock:
+            return list(live_channels)
+
+    Handler.close_live = staticmethod(close_live)
+    Handler.open_channels = staticmethod(open_channels)
     return Handler
 
 
@@ -567,9 +652,9 @@ def main():
         from .autoconnect import AutoConnector
         auto = AutoConnector(robot, settings.robot_ip)
         auto.start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(robot, allowed, auto, settings=settings,
-                                                                       language_preference=language_preference,
-                                                                       access=access))
+    handler = make_handler(robot, allowed, auto, settings=settings, language_preference=language_preference,
+                           access=access)
+    server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f'Console: http://127.0.0.1:{args.port}', flush=True)
     if access:
         print('Other devices open this link once (also in Settings, Information):', flush=True)
@@ -590,6 +675,7 @@ def main():
     finally:
         if auto:
             auto.stop()
+        handler.close_live()
         server.server_close()
         robot.close()
 
