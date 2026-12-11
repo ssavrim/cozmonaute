@@ -316,11 +316,13 @@ class ReactiveFaceTests(unittest.TestCase):
         sound = OutputAudio(samples=bytes(744))
         self.c.play_audio([sound])
         originals = (self.face._original_get, self.face._original_clear,
-                     self.face._original_sleeps, self.face._original_send)
+                     self.face._original_sleeps, self.face._original_send,
+                     self.face._original_run)
         self.face.close()
         self.face.close()
         self.assertEqual((self.c.queue.get, self.c.queue.clear,
-                          self.c.frame_sleeps, self.c._send_frame_packet), originals)
+                          self.c.frame_sleeps, self.c._send_frame_packet,
+                          self.c._run_frame), originals)
         self.assertIs(self.tick()[0], sound)
         with self.assertRaises(RuntimeError):
             self.face.set_gaze({}, self.clock.now)

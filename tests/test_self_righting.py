@@ -119,6 +119,7 @@ class SelfRightingGateTests(unittest.TestCase):
         lease = self.gate.play_clip('redressement', self.client, self.clip)
         self.assertTrue(lease)
         self.assertFalse(lease.migration)
+        self.client.play_anim_ppclip.assert_called_once_with(self.clip, supervised=True)
         self.now += .7
         self.state['state_at'] = self.now
         self.gate.tick()
@@ -176,7 +177,7 @@ class SelfRightingSessionTests(DockingFixture, unittest.TestCase):
         self.client.gyro = SimpleNamespace(x=0, y=0, z=0)
         self.client.pose_pitch = SimpleNamespace(radians=math.pi)
         self.played_phases = []
-        self.client.play_anim_ppclip = Mock(side_effect=lambda clip:
+        self.client.play_anim_ppclip = Mock(side_effect=lambda clip, **_:
             self.played_phases.append((self.session.self_righting.phase, clip)))
         self.session.brain.start(self.now)
         self.catalog = Mock()

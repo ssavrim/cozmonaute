@@ -78,11 +78,14 @@ class ReactiveFace:
         self._sequence = 0
         self._last_audio_frame = None
         self._shortened = False
+        self._rendered = None
         self._samples = deque(maxlen=TRACE_SIZE)
         self._original_get = self.queue.get
         self._original_clear = self.queue.clear
         self._original_sleeps = self.controller.frame_sleeps
         self._original_send = self.controller._send_frame_packet
+        self._original_run = self.controller._run_frame
+        self.controller._run_frame = self._run_frame
         self.queue.get = self._get_frame
         self.queue.clear = self._clear_queue
         self.controller.frame_sleeps = self._frame_sleeps
@@ -95,7 +98,7 @@ class ReactiveFace:
         Older camera results and results captured at/before clear() are ignored
         (return None). This method copies params under a short lock; it neither
         renders nor sends packets. Rendering happens on the controller thread,
-        outside the adapter/queue locks, at most once per camera interval. A
+        outside the adapter, queue and stream locks, at most once per camera interval. A
         rendering failure is logged and the previous unexpired frame retained.
         """
         if not math.isfinite(now):
@@ -133,6 +136,7 @@ class ReactiveFace:
             self.queue.clear = self._original_clear
             self.controller.frame_sleeps = self._original_sleeps
             self.controller._send_frame_packet = self._original_send
+            self.controller._run_frame = self._original_run
             del self.controller._reactive_face
             self._closed = True
 
@@ -184,7 +188,13 @@ class ReactiveFace:
             return None, self._active[0], None
         return None
 
-    def _get_frame(self):
+    def _run_frame(self):
+        # PyCozmo holds its stream lock while it sends a frame, so render first:
+        # new audio, clips and Stop must not wait for an image.
+        self._render_pending()
+        return self._original_run()
+
+    def _render_pending(self):
         request = None
         with self._lock:
             with self.queue.lock:
@@ -197,27 +207,34 @@ class ReactiveFace:
                     self._pending = None
                     self._last_selected_at = at
 
-        pkt = None
-        if request:
-            command_id, requested_at, params = request
-            try:
-                pkt = DisplayImage(image=bytes(ImageEncoder(procedural_image(**params)).encode()))
-            except Exception:
-                logger.exception('Cannot render reactive face.')
+        if not request:
+            return
+        command_id, requested_at, params = request
+        try:
+            pkt = DisplayImage(image=bytes(ImageEncoder(procedural_image(**params)).encode()))
+        except Exception:
+            logger.exception('Cannot render reactive face.')
+            return
+        with self._lock:
+            self._rendered = (pkt, request, generation, at)
 
+    def _get_frame(self):
         with self._lock:
             with self.queue.lock:
                 finished_at = self._clock()
                 self._expire(finished_at)
                 # Rendering may overlap Stop, a newer camera result or a new
                 # media. Recheck ownership before publishing the rendered frame.
-                if (pkt is not None and not self._closed
-                        and generation == self._generation and command_id == self._sequence
-                        and finished_at - requested_at < GAZE_STALE_SECONDS):
-                    if self._can_gaze():
-                        self._active = (pkt, command_id, requested_at, at)
-                    else:
-                        self._pending = request
+                rendered, self._rendered = self._rendered, None
+                if rendered and not self._closed:
+                    pkt, request, generation, at = rendered
+                    command_id, requested_at, _ = request
+                    if (generation == self._generation and command_id == self._sequence
+                            and finished_at - requested_at < GAZE_STALE_SECONDS):
+                        if self._can_gaze():
+                            self._active = (pkt, command_id, requested_at, at)
+                        else:
+                            self._pending = request
                 override = self._frame_override() if not self._closed else None
         return override if override is not None else self._original_get()
 

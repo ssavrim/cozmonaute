@@ -56,7 +56,8 @@ class HandshakeTests(SimulatorCase):
             client.wait_for_robot(timeout=5)
             self.assertEqual(client.robot_fw_sig['version'], 2381)
             self.assertEqual(client.serial_number, 0x12345678)
-            self.assertIsNotNone(client.camera_config)
+            # The calibration is read after the robot is ready.
+            self.assertTrue(wait_until(lambda: client.camera_config is not None, 2))
             self.assertTrue(wait_until(lambda: client.robot_status & IS_ON_CHARGER, 2))
             names = [c.name for c in sim.commands()]
             for expected in ('Connect', 'Enable', 'NvStorageOp', 'SetOrigin', 'SyncTime'):
