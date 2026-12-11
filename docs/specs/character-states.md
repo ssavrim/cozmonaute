@@ -128,6 +128,9 @@ modify them itself. The events are applied by `RobotSession`.
    (`look_for_cube`, `play_cube`, `explore`) is preceded by a hesitation reaction; below −0.6, it is replaced
    by
    that reaction and postponed by 60 s.
+4a. **Tiredness.** Once the filtered voltage has stayed under the low threshold for 10 s, Cozmo keeps heavy-lidded eyes with
+   drooping outer corners (a stronger version under the critical threshold), says that he is tired, and stops playing,
+   roaming, searching for people, dancing and inviting games. Touch, faces and the way back to the charger are unchanged.
 5. **Calm.** When calm is below −0.5: no more exploration or search for a person, the touch reactions
    take the annoyed variants, until calm rises back above −0.2.
 6. **Contact.** When sociability exceeds 0.5: `MAX_ATTENTION` goes from 3 to 5 (in practice 4 calls, the 35 s interval

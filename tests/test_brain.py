@@ -502,6 +502,14 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(t + 6, camera_ok=True)), [])
         self.assertEqual(self.brain.step(obs(t + 7 + self.brain.SEARCH_COOLDOWN, camera_ok=True)), [('search',)])
 
+    def test_low_battery_stops_play_and_roaming(self):
+        self.brain.next_idle_at = 1e9
+        state = dict(camera_ok=True, connected_cube=True, cube_seen=True, can_explore=True, battery_voltage=3.65)
+        actions = [a for t in range(0, 600, 5) for a in self.brain.step(obs(t, **state)) if t >= 15]
+        self.assertIn(('react', 'battery_low'), actions)
+        self.assertFalse([a for a in actions if a[0] in self.brain.TIRED_SKIPS
+                          or a[0] == 'react' and a[1] in self.brain.TIRED_SKIPPED_REACTIONS], actions)
+
     def test_goes_looking_for_a_connected_cube_out_of_sight(self):
         self.brain.next_idle_at = 1e9
         t = self.brain.CUBE_SEEK_COOLDOWN

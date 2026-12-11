@@ -122,8 +122,8 @@ REACTIONS = {
                           'rea:curieux', 'Hé ho !', speak=('Hé ho !', 'Tu es où ?', 'Coucou, tu reviens jouer ?'),
                           vary=True),
     'motion': Reaction(('Surprise', 'PounceInitial', 'ReactToNewBlockSmall'), 'rea:curieux', None, vary=True),
-    'battery_low': Reaction(('NeedsMildLowEnergyRequest',), 'rea:curieux', 'Je commence à fatiguer.'),
-    'battery_critical': Reaction(('NeedsSevereLowEnergyRequest',), 'rea:sommeil', 'Je dois recharger mes batteries !'),
+    'battery_low': Reaction(('NeedsMildLowEnergyRequest',), 'rea:curieux', 'Je suis fatigué.'),
+    'battery_critical': Reaction(('NeedsSevereLowEnergyRequest',), 'rea:sommeil', 'Je suis très fatigué, je dois recharger.'),
     'bored': Reaction(('NothingToDoBoredIdle', 'NothingToDoBoredEvent', 'LookInPlaceForFacesHeadMovePause',
                        'Hiccup'), 'rea:curieux', None, vary=True),
     # Now and then, for fun.

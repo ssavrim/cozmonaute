@@ -471,6 +471,18 @@ class RegardSessionTests(unittest.TestCase):
         self.assertTrue(pivot(100 + 2 * (limit + 2), -24.))
         self.assertTrue(pivot(200, 24.))
 
+    def test_low_battery_keeps_tired_eyes_even_without_a_target(self):
+        from cozmonaute.sequences import face_params
+        self.s.reactive_face = Mock()
+        self.s._update_gaze(self.c, 100, 100)
+        self.s.reactive_face.set_gaze.assert_not_called()
+        for level, since in ((1, 'low_since'), (2, 'critical_since')):
+            setattr(self.s.brain.memory, since, 80.)
+            self.assertEqual(self.s.brain.tiredness(100), level)
+            self.s._update_gaze(self.c, 100, 100)
+            expected = regard.face_parameters(self.s.TIRED_GAZE, face_params(**self.s.TIRED_FACES[level]))
+            self.assertEqual(self.s.reactive_face.set_gaze.call_args.args[0], {'parameters': expected})
+
     def test_head_then_body_are_bounded_and_keep_wheel_lease(self):
         box = [[85, 0, 10, 10]]
         for at in (100, 100.25, 100.9):
