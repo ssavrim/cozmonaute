@@ -657,5 +657,15 @@
   "So happy to see you again!": "Quel bonheur de te retrouver !",
   "It is such a joy to be together again!": "C’est une immense joie de se retrouver !",
   "Too many obstacles around me": "Trop d’obstacles autour de moi",
-  "{reason} Sending the stop command failed.": "{reason} L’envoi de la commande d’arrêt a échoué."
+  "{reason} Sending the stop command failed.": "{reason} L’envoi de la commande d’arrêt a échoué.",
+  "Cozmo can now say a few words.": "Cozmo sait maintenant dire quelques mots.",
+  "Cozmo can now say your name.": "Cozmo sait maintenant dire ton prénom.",
+  "Cozmo can now make short sentences.": "Cozmo sait maintenant faire de petites phrases.",
+  "Cozmo can now play red light, green light.": "Cozmo sait maintenant jouer à un, deux, trois, soleil.",
+  "Cozmo can now pounce on his cube.": "Cozmo sait maintenant bondir sur son cube.",
+  "Cozmo can now push his cube.": "Cozmo sait maintenant pousser son cube.",
+  "Cozmo can now spin with his cube.": "Cozmo sait maintenant faire la toupie avec son cube.",
+  "Cozmo can now carry his cube.": "Cozmo sait maintenant porter son cube.",
+  "Cozmo can now roll his cube over.": "Cozmo sait maintenant retourner son cube.",
+  "Cozmo can now stack his cubes.": "Cozmo sait maintenant empiler ses cubes."
 }
