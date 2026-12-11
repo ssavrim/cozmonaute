@@ -124,7 +124,7 @@ class NavigationSessionTests(unittest.TestCase):
                 raise RuntimeError('test planner was not released')
             return plan_navigation(request, pose)
 
-        with patch('cozmonaute.robot.plan_navigation', side_effect=blocked):
+        with patch('cozmonaute.session.navigating.plan_navigation', side_effect=blocked):
             self.session.command('navigate', navigation_data(self.session.pose_reference))
             self.assertTrue(entered.wait(1))
             try:
