@@ -457,6 +457,20 @@ class RegardSessionTests(unittest.TestCase):
             self.s._note_object_motion(rest_end + i / 10)
         self.assertGreater(self.s.object_follow_until, rest_end)
 
+    def test_pivots_the_same_way_stop_after_a_few_until_a_quiet_spell(self):
+        def pivot(at, deg):
+            self.now = at
+            self.s.state_at = at
+            self.s.drive_deadline, self.s.last_auto_move, self.s.gaze_body_at = 0, 0, None
+            before = sum(c[0] == 'drive' for c in self.c.commands)
+            self.s._gaze_body_movement(self.c, at, deg, regard.Target('motion', 'motion', (.01, .5)))
+            return sum(c[0] == 'drive' for c in self.c.commands) > before
+
+        limit = self.s.GAZE_BODY_MAX_REPEATS
+        self.assertEqual([pivot(100 + 2 * i, 24.) for i in range(limit + 2)], [True] * limit + [False] * 2)
+        self.assertTrue(pivot(100 + 2 * (limit + 2), -24.))
+        self.assertTrue(pivot(200, 24.))
+
     def test_head_then_body_are_bounded_and_keep_wheel_lease(self):
         box = [[85, 0, 10, 10]]
         for at in (100, 100.25, 100.9):
