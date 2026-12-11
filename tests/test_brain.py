@@ -492,24 +492,35 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(2, picked_up=True, busy=True)), [('react', 'picked_up')])
 
     def test_search_needs_camera_wheels_and_being_off_the_charger(self):
-        self.assertEqual(self.brain.step(obs(13, camera_ok=True, on_charger=True)), [])
-        self.assertEqual(self.brain.step(obs(14, camera_ok=True, wheels_allowed=False)), [])
-        self.assertEqual(self.brain.step(obs(15)), [])
-        self.assertEqual(self.brain.step(obs(16, camera_ok=True)), [('search',)])
-        self.assertEqual(self.brain.step(obs(17, camera_ok=True, searching=True)), [])
-        self.assertEqual(self.brain.step(obs(18, camera_ok=True)), [])
-        self.assertEqual(self.brain.step(obs(40, camera_ok=True)), [('search',)])
+        t = self.brain.FACE_LOST_DELAY
+        self.brain.next_idle_at = 1e9
+        self.assertEqual(self.brain.step(obs(t + 1, camera_ok=True, on_charger=True)), [])
+        self.assertEqual(self.brain.step(obs(t + 2, camera_ok=True, wheels_allowed=False)), [])
+        self.assertEqual(self.brain.step(obs(t + 3)), [])
+        self.assertEqual(self.brain.step(obs(t + 4, camera_ok=True)), [('search',)])
+        self.assertEqual(self.brain.step(obs(t + 5, camera_ok=True, searching=True)), [])
+        self.assertEqual(self.brain.step(obs(t + 6, camera_ok=True)), [])
+        self.assertEqual(self.brain.step(obs(t + 7 + self.brain.SEARCH_COOLDOWN, camera_ok=True)), [('search',)])
 
-    def test_idle_life_between_20_and_40_seconds(self):
+    def test_goes_looking_for_a_connected_cube_out_of_sight(self):
+        self.brain.next_idle_at = 1e9
+        t = self.brain.CUBE_SEEK_COOLDOWN
+        state = dict(camera_ok=True, connected_cube=True)
+        self.assertNotIn(('look_for_cube',), self.brain.step(obs(t - 1, **state)))
+        self.assertEqual(self.brain.step(obs(t + 1, **state)), [('look_for_cube',)])
+        self.assertNotIn(('look_for_cube',), self.brain.step(obs(t + 2, **state)))
+        self.assertNotIn(('look_for_cube',), self.brain.step(obs(3 * t, cube_recently_seen=True, **state)))
+
+    def test_idle_life_is_spaced_out(self):
         brain = CompanionBrain(random.Random(2))
         brain.start(0)
         times = []
-        for t in range(0, 200):
-            for action in brain.step(obs(t, on_charger=t >= 100)):
+        for t in range(0, 450):
+            for action in brain.step(obs(t, on_charger=t >= 225)):
                 if action in (('react', 'bored'), ('react', 'idle_on_charger'), ('react', 'fun')):
                     times.append((t, action))
         gaps = [b[0] - a[0] for a, b in zip(times, times[1:])]
-        self.assertTrue(times and all(20 <= g <= 41 for g in gaps), times)
+        self.assertTrue(gaps and all(brain.IDLE_MIN <= g <= brain.IDLE_MAX + 1 for g in gaps), times)
         self.assertIn(times[0][1], (('react', 'bored'), ('react', 'fun')))
         self.assertIn(times[-1][1], (('react', 'idle_on_charger'), ('react', 'fun')))
 

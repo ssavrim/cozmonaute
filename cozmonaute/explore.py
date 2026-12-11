@@ -47,9 +47,9 @@ class ExploreRun:
     BACKUP_MM = 60.0
     EDGE_STOP_MM = 40.0             # drive no closer than this to a known edge
     HEADING_TRIES = 8
-    STEP_MIN_MM, STEP_MAX_MM = 80.0, 200.0
+    STEP_MIN_MM, STEP_MAX_MM = 120.0, 260.0
     TURN_MIN_DEG, TURN_MAX_DEG = 40.0, 120.0       # app look-around turns 40–55°, wider to roam
-    PAUSE_MIN_S, PAUSE_MAX_S = 1.5, 3.5
+    PAUSE_MIN_S, PAUSE_MAX_S = .8, 2.0
     HEAD_SCAN_DEG = (-5.0, 15.0, 0.0)
     STALL_S = 1.0                  # driving without progress for this long = blocked
     STALL_PROGRESS_MM = 12.0
@@ -132,7 +132,7 @@ class ExploreRun:
         self.progress = [(s.now, 0.0)]
         return [('wheels', self.DRIVE_MMPS, self.DRIVE_MMPS)]
 
-    LOOK_CHANCE = .3                   # pauses that play a look-around animation
+    LOOK_CHANCE = .15                  # pauses that play a look-around animation
 
     def _start_pause(self, s):
         self.phase, self.phase_started = 'pause', s.now

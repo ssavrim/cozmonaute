@@ -29,8 +29,10 @@ It keeps the controller and its queues; clips, explicit images and sounds take p
 of images, on sleep transitions and on activity change; it is dismantled on disconnection.
 The historical manual tracking outside companion mode remains available.
 
-The relays are relative requests: head between −20° and 35°, correction at most 8°; pivot limited to 15° requested,
-carried out by a short command of opposite wheels (lease at most 250 ms). The angular calibration remains provisional.
+The relays are relative requests: head between −20° and 35°, correction at most 15°; pivot limited to 24° requested,
+carried out by a short command of opposite wheels at 40 mm/s (lease at most 500 ms). Head and wheels ramp up and may
+move together. A target lost at an edge of the image is followed once, sideways by a pivot and up or down by the head.
+The angular calibration remains provisional.
 Recent telemetry, robot set down, no edge and `_turn_safe` are checked; wheels allowed and off the charger
 for a pivot. Enrolment, games, exploration, search, navigation, docking, animations and reactions keep their
 motors. The edge watcher and the lease expiry stay active.
@@ -50,6 +52,13 @@ This estimate does not include exposure, compression or camera transmission befo
 a measurement of the screen lighting up. `ReactiveFace.samples` provides the raw send measurements, limited to 300 entries.
 Apply the [latency protocol](evaluation-protocols.md#gaze-step-4), notably at the first gaze and at the end
 of a sound. The freshness thresholds (image 0.5 s; face 1.2 s), association, rest and relays are provisional.
+
+## Following an object
+
+Three motion sightings within 2 s, each at least 150 pixels of the frame, make the companion follow what moves.
+Spontaneous behaviour is then held back: only physical reactions and battery actions run, and no glance for cubes
+is taken. Following ends 3 s after the last sighting, or after 30 s, followed by 15 s during which it cannot start
+again. It does not start during exploration, a cube search, a cube game, a program, navigation or learning.
 
 ## Show and response
 

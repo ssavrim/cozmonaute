@@ -19,14 +19,14 @@ class FakeRobot:
         self.robot_status = 0
         self.cliff_raw = 920
         self.battery_voltage = 4.0
-    def drive_wheels(self, left, right): self.commands.append(('drive', left, right))
+    def drive_wheels(self, left, right, **kwargs): self.commands.append(('drive', left, right))
     def set_cube_lights(self, object_id, states, **kwargs):
         from pycozmo.protocol_encoder import CubeId, CubeLights
         self.conn.send(CubeId(object_id=object_id))
         self.conn.send(CubeLights(states=states))
     def stop_all_motors(self): self.commands.append(('stop',))
     def cancel_anim(self): self.commands.append(('cancel',))
-    def set_head_angle(self, angle): self.commands.append(('head', angle))
+    def set_head_angle(self, angle, **kwargs): self.commands.append(('head', angle))
     def set_volume(self, value): self.commands.append(('volume', value))
     def disconnect(self): self.commands.append(('disconnect',))
     def stop(self): self.commands.append(('close',))
@@ -813,7 +813,8 @@ class SessionTests(unittest.TestCase):
         with self.session.lock:
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
-            self.session.brain.start(now - 13)
+            self.session.brain.start(now - self.session.brain.FACE_LOST_DELAY - 1)
+            self.session.brain.next_idle_at = now + 1000
             place(self.client)
             self.session._brain_tick(now)
             self.assertTrue(self.session.searching)

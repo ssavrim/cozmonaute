@@ -278,8 +278,8 @@ class SmoothingAndMappingTests(unittest.TestCase):
         for i in set(range(43)) - {0, 1, 5, 6, 24, 25}:
             self.assertEqual(mapped[i], center[i])
         self.assertEqual(center, before)
-        self.assertAlmostEqual((mapped[0] + mapped[5]) * r.PROCEDURAL_X_FACTOR, 5.5)
-        self.assertAlmostEqual(abs(mapped[1] + mapped[6]) * r.PROCEDURAL_Y_FACTOR, 8.)
+        self.assertAlmostEqual((mapped[0] + mapped[5]) * r.PROCEDURAL_X_FACTOR, 17.6)
+        self.assertAlmostEqual(abs(mapped[1] + mapped[6]) * r.PROCEDURAL_Y_FACTOR, 12.)
 
     def test_mapping_preserves_animated_eye_convergence(self):
         base = r.face_parameters((.5, .5))
@@ -293,7 +293,8 @@ class SmoothingAndMappingTests(unittest.TestCase):
         self.assertEqual(mapped[25], -3. - r.EYE_Y_UNITS)
         self.assertEqual(mapped[5] - mapped[24], 24.)
         self.assertEqual(base[5], 12.)
-        self.assertLessEqual(r.FACE_X_UNITS + r.EYE_X_UNITS, 10.)
+        # Default eyes leave 25 canvas pixels free on each side.
+        self.assertLessEqual((r.FACE_X_UNITS + r.EYE_X_UNITS) * r.PROCEDURAL_X_FACTOR, 25.)
         self.assertLessEqual(r.FACE_Y_UNITS + r.EYE_Y_UNITS, 50.)
 
     def test_invalid_smoothing_and_mapping_inputs(self):
@@ -364,21 +365,21 @@ class HandoffTests(unittest.TestCase):
 
     def test_axis_timers_are_independent(self):
         _, state = r.handoff(face(point=(.99, .5)), 0)
-        _, state = r.handoff(face(point=(.99, .01)), .7, state)
-        movement, state = r.handoff(face(point=(.99, .01)), .9, state)
+        _, state = r.handoff(face(point=(.99, .01)), .25, state)
+        movement, state = r.handoff(face(point=(.99, .01)), .4, state)
         self.assertLess(movement.body_deg, 0)
         self.assertEqual(movement.head_deg, 0)
-        movement, _ = r.handoff(face(point=(.99, .01)), 1.1, state)
+        movement, _ = r.handoff(face(point=(.99, .01)), .5, state)
         self.assertGreater(movement.head_deg, 0)
 
     def test_loss_pivots_once_searches_briefly_and_reacquisition_resets_timer(self):
         target = face(point=(.99, .01))
         _, state = r.handoff(target, 0)
-        movement, state = r.handoff(None, .5, state)
-        self.assertEqual(movement, r.Handoff(body_deg=-r.MAX_BODY_DEG, search_point=(1., 0.)))
-        movement, state = r.handoff(None, .8, state)
+        movement, state = r.handoff(None, .1, state)
+        self.assertEqual(movement, r.Handoff(r.MAX_HEAD_DEG, -r.MAX_BODY_DEG, (1., 0.)))
+        movement, state = r.handoff(None, .4, state)
         self.assertIsNotNone(movement.search_point)
-        self.assertEqual(movement.body_deg, 0.)
+        self.assertEqual((movement.head_deg, movement.body_deg), (0., 0.))
         movement, state = r.handoff(None, 2., state)
         self.assertEqual(movement, r.Handoff())
         movement, state = r.handoff(target, 3., state)
@@ -399,6 +400,13 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(r.handoff(None, .1, state)[0].body_deg, 0.)
         self.assertEqual(r.handoff(face(point=(.5, -1)), .1, state)[0].body_deg, 0.)
         self.assertEqual(r.handoff(face('other', (1.2, .5)), .1, state)[0].body_deg, 0.)
+
+    def test_loss_at_top_or_bottom_tilts_the_head_only(self):
+        for y, sign in ((.05, 1), (.95, -1)):
+            with self.subTest(y=y):
+                _, state = r.handoff(face(point=(.5, y)), 0)
+                movement, _ = r.handoff(None, .1, state)
+                self.assertEqual((movement.head_deg, movement.body_deg), (sign * r.MAX_HEAD_DEG, 0.))
 
     def test_side_loss_respects_body_cooldown(self):
         target = face(point=(1., .5))
