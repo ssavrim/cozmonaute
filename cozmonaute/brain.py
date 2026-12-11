@@ -164,9 +164,9 @@ class _Memory:
 
 
 class CompanionBrain:
-    FACE_LOST_DELAY = 12.0
+    FACE_LOST_DELAY = 45.0
     GREETING_COOLDOWN = 45.0
-    SEARCH_COOLDOWN = 20.0
+    SEARCH_COOLDOWN = 90.0
     MAX_SEARCH_ATTEMPTS = 3
     HELD_REPEAT = 10.0
     POST_SHAKE_SECONDS_PROVISIONAL = 2.0
@@ -197,7 +197,7 @@ class CompanionBrain:
     BODY_DISCOVERY_COOLDOWN_S = 60.0  # Provisional: quiet time between body proposals.
     FRAME_LOST_TIMEOUT = 120.0  # PROVISIONAL: bound the influence on idle decisions.
     MOTION_COOLDOWN = 30.0
-    IDLE_MIN, IDLE_MAX = 20.0, 40.0
+    IDLE_MIN, IDLE_MAX = 45.0, 90.0
     # Meeting a face: greet, follow it with the eyes, or invite to play; never the same twice.
     FACE_MODES = (('greet', .45), ('track', .35), ('play', .20))
     TRACK_MIN, TRACK_MAX = 8.0, 15.0            # the app tracks a face 8–15 s
@@ -211,13 +211,14 @@ class CompanionBrain:
     FUN_CHANCE = .2                   # idle moments that become a little dance or wiggle
     # Calmer pace (2026-11-14): with constant activity the battery went from 3.8 to 3.6 V in about
     # 30 min. Longer pauses between wheel activities stretch a session.
-    CUBE_PLAY_COOLDOWN = 90.0
+    CUBE_PLAY_COOLDOWN = 45.0
+    CUBE_SEEK_COOLDOWN = 90.0          # going to look for a connected cube that is out of sight
     # Between explorations: rest, look around, play an idle animation.
-    EXPLORE_REST_MIN, EXPLORE_REST_MAX = 60.0, 150.0
+    EXPLORE_REST_MIN, EXPLORE_REST_MAX = 15.0, 40.0
     # Moods: weight of a variant times (1 + MOOD_WEIGHT × mood), kept within these factors of its weight.
     MOOD_WEIGHT = .5
     MOOD_WEIGHT_MIN, MOOD_WEIGHT_MAX = .1, 2.0
-    CUBE_PLAY_COOLDOWN_MIN, CUBE_PLAY_COOLDOWN_MAX = 45.0, 180.0
+    CUBE_PLAY_COOLDOWN_MIN, CUBE_PLAY_COOLDOWN_MAX = 25.0, 90.0
     EXPLORE_REST_MOOD = .3
     EXPLORE_REST_FACTOR_MIN, EXPLORE_REST_FACTOR_MAX = .7, 1.5
     # Low confidence: hesitate before a wheel activity; lower still, give it up for a while.
@@ -1153,6 +1154,13 @@ class CompanionBrain:
         if obs.exploring:
             self._set('exploring', 'Exploration')
             return []
+        if (obs.connected_cube and not obs.cube_recently_seen and obs.camera_ok and obs.wheels_allowed
+                and not obs.on_charger and not obs.face and not obs.searching and not obs.sleepy
+                and not obs.quiet and not self.agitated and obs.unlocked_games != ()
+                and now - self.started_at >= self.CUBE_SEEK_COOLDOWN
+                and self._ready('seek_cube', now, self.CUBE_SEEK_COOLDOWN)):
+            self._set('searching', _("I'm going to look for my cube"))
+            return [('look_for_cube',)]
         if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at
                 and not self.agitated and obs.needs.get('repos', 1.0) >= .3):
             rest = min(max(1 - self.EXPLORE_REST_MOOD * self._mood(obs, 'confiance'), self.EXPLORE_REST_FACTOR_MIN),

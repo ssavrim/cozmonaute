@@ -122,8 +122,8 @@ modify them itself. The events are applied by `RobotSession`.
    `1 + 0.5 × state`, then clamped to [0.1 × weight, 2 × weight]:
    - in front of a face: `play` by the urge to play, `greet` by sociability, `track` unchanged;
    - face too close: `annoyed` by `−calm`, `scared` unchanged, `wary` by `−confidence`.
-3. **Delays.** `CUBE_PLAY_COOLDOWN` (90 s) is multiplied by `1 − 0.5 × urge to play`, clamped to [45, 180] s; the rest
-   between two explorations is multiplied by `1 − 0.3 × confidence`, clamped to [0.7, 1.5] times its value.
+3. **Delays.** `CUBE_PLAY_COOLDOWN` (45 s) is multiplied by `1 − 0.5 × urge to play`, clamped to [25, 90] s; the rest
+   between two explorations (15 to 40 s) is multiplied by `1 − 0.3 × confidence`, clamped to [0.7, 1.5] times its value.
 4. **Hesitation.** When confidence is below −0.3, a wheeled activity decided by the companion
    (`look_for_cube`, `play_cube`, `explore`) is preceded by a hesitation reaction; below −0.6, it is replaced
    by
