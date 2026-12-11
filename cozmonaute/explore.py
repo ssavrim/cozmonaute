@@ -56,7 +56,7 @@ class ExploreRun:
     TURN_TIMEOUT_S = 6.0
     DRIVE_TIMEOUT_S = 8.0
     MAX_RANGE_MM = 500.0           # from the anchor (charger or start), so the way back stays short
-    DURATION_MIN_S, DURATION_MAX_S = 40.0, 80.0
+    DURATION_MIN_S, DURATION_MAX_S = 60.0, 120.0
     MAX_ESCAPES = 4                # in a row without a clean step: give up for now
 
     MIN_BACKUP_MM = 15.0

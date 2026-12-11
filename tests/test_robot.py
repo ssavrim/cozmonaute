@@ -114,6 +114,19 @@ class SessionTests(unittest.TestCase):
             s.command('cube_play', {'game': 'unknown'})
         self.assertIsNone(s.cube_play)
 
+    def test_tap_after_invitation_starts_the_game(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+        s = self.prepare_cube()
+        s.game_invitation = ('feu_vert', 20.0)
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=15):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+        prepare.assert_called_once_with('feu_vert', 15)
+        self.assertIsNone(s.game_invitation)
+        s.game_invitation = ('feu_vert', 20.0)
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=25):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+        prepare.assert_not_called()
+
     def test_pickup_requires_target_motion_or_lift_load(self):
         from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
         s = self.prepare_cube()
