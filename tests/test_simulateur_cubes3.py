@@ -139,6 +139,11 @@ class SimulateurCubes3Tests(unittest.TestCase):
                 probe.bind((cls.HOST, cls.PORT))
         except OSError as exc:
             raise unittest.SkipTest('Local UDP unavailable: ' + str(exc))
+        # bind() alone succeeds in sandboxes that forbid sending; probe a real datagram round trip.
+        from cozmonaute.simulateur import loopback_available
+        ok, reason = loopback_available()
+        if not ok:
+            raise unittest.SkipTest('Local UDP unavailable: ' + str(reason))
 
     def connect(self, slots=3):
         self.sim = SimulatedCozmo(self.HOST, port=self.PORT, markers=False,

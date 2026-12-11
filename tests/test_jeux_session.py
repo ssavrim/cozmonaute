@@ -694,6 +694,11 @@ class SimulatorCubeGames(unittest.TestCase):
                 probe.bind(('127.0.0.76', 41001))
         except OSError as exc:
             raise unittest.SkipTest('UDP local indisponible : ' + str(exc))
+        # bind() alone succeeds in sandboxes that forbid sending; probe a real datagram round trip.
+        from cozmonaute.simulateur import loopback_available
+        ok, reason = loopback_available()
+        if not ok:
+            raise unittest.SkipTest('Local UDP unavailable: ' + str(reason))
 
     def setUp(self):
         from cozmonaute.protocol_client import ProtocolClient
