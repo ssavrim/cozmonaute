@@ -207,6 +207,7 @@ class RobotSession:
     # 2026-11-12); the robot's own volume cannot be read back.
     DEFAULT_VOLUME_PERCENT = 25
     SEARCH_LIMIT = 45.0
+    SEARCH_HEAD_DEG = 25.0
     # Picked up, falling, on charger, charging, cliff detected.
     SEARCH_UNSAFE_FLAGS = 0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000
     PROGRAM_MEDIA_QUIET_S = 2.0  # Conservative idle confirmation, not a measured hardware latency.
@@ -288,6 +289,10 @@ class RobotSession:
         self.gaze_previous = None
         self.gaze_frame_at = 0.0
         self.gaze_nonstill_at = 0.0
+        self.object_sightings = []
+        self.object_follow_until = 0.0
+        self.object_follow_since = 0.0
+        self.object_follow_rest_until = 0.0
         self.gaze_body_at = None
         self.gaze_motion_lock = threading.Lock()
         self.reactive_face = None
@@ -314,11 +319,10 @@ class RobotSession:
         self.edge_grace_until = 0.0      # held or just put down: the drop seen is the air, not an edge
         self.bumped_at = None            # last collision report from the robot
         self.search_started = 0.0
-        self.search_next_head = 0.0
         self.search_next_wheels = 0.0
         self.search_motion_origin = 'compagnon'
         self.search_step = 0
-        self.search_head_step = 0
+        self.search_head_raised = False
         self.search_wheels_active = False
         self.search_reason = None
         self.last_auto_move = 0.0
@@ -5067,10 +5071,27 @@ class RobotSession:
     GAZE_WARY_BELOW = -.3
     GAZE_CURIOUS_ABOVE = .5
     GAZE_HEAD_MIN_DEG, GAZE_HEAD_MAX_DEG = -20., 35.
-    GAZE_BODY_LEASE_S = .25
-    GAZE_BODY_DEG_PER_S = 60.
+    GAZE_BODY_LEASE_S = .5
+    GAZE_BODY_DEG_PER_S = 48.
+    GAZE_TURN_MMPS = 40.0  # At 22 mm/s the short pulse barely moved the robot (3-4 degrees).
+    # Ramped moves: at the default rates the head snaps and the wheels jolt.
+    GAZE_TURN_ACC_MMPS2 = 150.0
+    GAZE_HEAD_SPEED_RADPS = 1.5
+    GAZE_HEAD_ACC_RADPS2 = 5.0
     TOUCH_DEBOUNCE_S = .15
     GAZE_FOLLOWER_HOLD_S = 1.0  # UI persistence after an actual motor command.
+    # Following an object: this many motion sightings within the window start it. It ends
+    # after the hold time without any, or after the longest session, followed by a rest so
+    # that a busy room does not keep Cozmo following for ever.
+    OBJECT_FOLLOW_SIGHTINGS = 3
+    OBJECT_FOLLOW_WINDOW_S = 2.0
+    OBJECT_FOLLOW_HOLD_S = 3.0
+    OBJECT_FOLLOW_MAX_S = 30.0
+    OBJECT_FOLLOW_REST_S = 15.0
+    OBJECT_FOLLOW_MIN_PIXELS = 150      # of a 320x240 frame; smaller changes only move the eyes
+    # Brain actions that still run while following (physical reactions and energy).
+    OBJECT_FOLLOW_ACTIONS = frozenset({'halt', 'hand_stop', 'consume_whim', 'stop_search', 'stop_relocalise',
+                                       'recharge', 'find_charger'})
     NAME_VALID_S = 10.0
     NAME_LOOK_S = 1.5
     NAME_GLANCE_S = .5
@@ -5086,6 +5107,7 @@ class RobotSession:
         self.gaze_motion = self.gaze_cube = None
         self.gaze_faces = []
         self.gaze_frame_at = 0.0
+        self.object_sightings, self.object_follow_until = [], 0.0
         self.gaze_follower, self.gaze_follower_at = None, 0.0
         self.regard_status = {'target_kind': None, 'point': [.5, .5], 'follower': None}
         if self.reactive_face is not None:
@@ -5108,6 +5130,28 @@ class RobotSession:
                     and self.lifecycle == 'awake' and (self.camera_enabled or not camera)
                     and c.conn.state == c.conn.CONNECTED and self.state_at is not None
                     and 0 <= now - self.state_at < self.TELEMETRY_TIMEOUT)
+
+    def _note_object_motion(self, now):
+        """Sustained motion in view makes Cozmo attend to it and drop spontaneous behaviour."""
+        if (self.game.active or self.program.active or self.navigation.active or self.cube_play is not None
+                or self.learning_mode is not None or self.companion_orientation != 'upright'
+                # Roaming and cube hunting are not interrupted by whatever moves.
+                or self.explore is not None or self.cube_search is not None
+                or now < self.object_follow_rest_until):
+            return
+        following = now < self.object_follow_until
+        if following and now - self.object_follow_since >= self.OBJECT_FOLLOW_MAX_S:
+            self.object_sightings, self.object_follow_until = [], 0.0
+            self.object_follow_rest_until = now + self.OBJECT_FOLLOW_REST_S
+            return
+        self.object_sightings = [at for at in self.object_sightings
+                                 if now - at <= self.OBJECT_FOLLOW_WINDOW_S] + [now]
+        if not following and len(self.object_sightings) < self.OBJECT_FOLLOW_SIGHTINGS:
+            return
+        if not following:
+            self.object_follow_since = now
+            self._event(_("I'm following what moves"))
+        self.object_follow_until = now + self.OBJECT_FOLLOW_HOLD_S
 
     def _gaze_image(self, client, image, captured_at):
         """Diff at camera cadence outside the session lock; drop concurrent work."""
@@ -5144,6 +5188,8 @@ class RobotSession:
                 self.gaze_previous = gray if settled else None
                 self.gaze_frame_at = captured_at
                 self.gaze_motion = (regard.Target('motion', 'motion', blob.point), captured_at) if blob else None
+                if blob and blob.area >= self.OBJECT_FOLLOW_MIN_PIXELS:
+                    self._note_object_motion(now)
                 self._update_gaze(client, now, captured_at)
         finally:
             self.gaze_motion_lock.release()
@@ -5207,6 +5253,8 @@ class RobotSession:
         moods = self.humeurs.values()
         mood = ('wary' if moods['confiance'] < self.GAZE_WARY_BELOW or moods['calme'] < self.GAZE_WARY_BELOW else
                 'curious' if moods['envie_de_jouer'] > self.GAZE_CURIOUS_ABOVE else 'neutral')
+        if now < self.object_follow_until:
+            mood = 'curious'                # motion wins over faces, and no wary glances away
         if now < self.name_focus_until and any(t.kind == 'face' for t in candidates):
             candidates = [t for t in candidates if t.kind == 'face']
             mood = 'neutral'
@@ -5231,15 +5279,22 @@ class RobotSession:
         if self.follow_lease is not None or self._follow_driving(decision, now):
             return
         move = decision.movement
+        moved_at = self.last_auto_move
         if move.head_deg and now - self.last_auto_move >= .35 and self._turn_safe(now):
             current = math.degrees(c.head_angle.radians)
-            self.motion.head('compagnon', c, math.radians(max(self.GAZE_HEAD_MIN_DEG, min(self.GAZE_HEAD_MAX_DEG, current + move.head_deg))))
+            self.motion.head('compagnon', c, math.radians(max(self.GAZE_HEAD_MIN_DEG, min(self.GAZE_HEAD_MAX_DEG, current + move.head_deg))),
+                             max_speed=self.GAZE_HEAD_SPEED_RADPS, accel=self.GAZE_HEAD_ACC_RADPS2)
             self._note_gaze_follower('head', now)
             self.last_auto_move = now
-        self._gaze_body_movement(c, now, move.body_deg, decision.target)
+        self._gaze_body_movement(c, now, move.body_deg, decision.target, moved_at)
 
-    def _gaze_body_movement(self, c, now, body_deg=0., target=None):
-        """Arbitrate edge handoffs and requested face following under one wheel lease."""
+    def _gaze_body_movement(self, c, now, body_deg=0., target=None, moved_at=None):
+        """Arbitrate edge handoffs and requested face following under one wheel lease.
+
+        ``moved_at`` is the last move before this tick, so that a head move issued
+        just now does not delay the wheels: both move together.
+        """
+        moved_at = self.last_auto_move if moved_at is None else moved_at
         if (self._shake_priority(now) or self.drive_deadline or self.gaze_body_at == now or not self._gaze_available(c, now, camera=False)
                 or self.brain.state == 'resting' or self.companion_orientation != 'upright'
                 or self.enrolling or self._hand_owns_motion() or self.program.active or self.game.active
@@ -5247,7 +5302,7 @@ class RobotSession:
                 or now < self.name_look_until or now < self.name_focus_until
                 or self.cube_play is not None or self.cube_search is not None or self.fw_dock is not None
                 or self.put_down_run is not None or now < self.edge_quiet_until or now < self.cube_glance_until
-                or now - self.last_auto_move < self.GAZE_SETTLE_S):
+                or now - moved_at < self.GAZE_SETTLE_S):
             return
         face_target = target or self.gaze_state.handoff.target
         following = now < self.face_follow_until
@@ -5255,7 +5310,7 @@ class RobotSession:
             # A camera frame cannot reuse a pre-move face observation for another pulse.
             if (not self._face_in_view(now) or not self.faces
                     or not 0 <= now - self.face_capture_at <= self.GAZE_FACE_MAX_AGE_S
-                    or self.face_capture_at <= self.last_auto_move):
+                    or self.face_capture_at <= moved_at):
                 return
             x, _y, w, _h = self._focus_face(self.faces, self.face_names)
             error = (x + w / 2) / self.face_width - .5
@@ -5268,7 +5323,8 @@ class RobotSession:
         if (body_deg and self.companion_wheels and not flags & (0x1000 | 0x2000)
                 and self._gaze_motor_safe(c, now) and self._turn_safe(now)):
             sign = 1 if body_deg > 0 else -1
-            self.motion.wheels('compagnon', c, -self.FACE_TURN_MMPS * sign, self.FACE_TURN_MMPS * sign)
+            self.motion.wheels('compagnon', c, -self.GAZE_TURN_MMPS * sign, self.GAZE_TURN_MMPS * sign,
+                               lwheel_acc=self.GAZE_TURN_ACC_MMPS2, rwheel_acc=self.GAZE_TURN_ACC_MMPS2)
             self.search_wheels_active = True
             # Provisional angular calibration; always bounded by the existing lease.
             self.drive_deadline = now + min(self.GAZE_BODY_LEASE_S, abs(body_deg) / self.GAZE_BODY_DEG_PER_S)
@@ -6652,6 +6708,7 @@ class RobotSession:
         # Head raised (following a face): cubes on the table are out of view. Glance down now and then.
         head_deg = math.degrees(c.head_angle.radians)
         if (self.learning_mode is None and head_deg > 8 and now >= self.cube_glance_next and self.cube_play is None and self.explore is None
+                and now >= self.object_follow_until
                 and (self.cube_seen is None or now - self.cube_seen['at'] > 12)):
             self.cube_glance_next = now + (self.CUBE_TIGHT_PERIOD if now < self.cube_tight_until
                                            else self.CUBE_GLANCE_PERIOD)
@@ -7831,7 +7888,8 @@ class RobotSession:
             cube_recently_seen=bool(self.cube_seen and now - self.cube_seen['at'] < 10),
             motion=bool(self.motion_at and now - self.motion_at < 1.0),
             searching=self.searching, search_reason=self.search_reason, exploring=self.explore is not None,
-            busy=self.learning_trial is not None or now < self.companion_busy_until, charger_known=charger_known,
+            busy=(self.learning_trial is not None or now < self.companion_busy_until
+                  or now < self.object_follow_until), charger_known=charger_known,
             relocalising=bool(self.charger_search and self.charger_search.get('relocalise')),
             docking=self.docking is not None or self.charger_search is not None or self.pending_home is not None,
             charging=bool(flags & 0x2000), wheels_allowed=self.companion_wheels,
@@ -7911,6 +7969,10 @@ class RobotSession:
             # Keep perception and brain memory running, but leave the recovery
             # controller's stillness window and lease free of ordinary motion.
             if recovering and kind not in ('react', 'halt', 'hand_stop', 'consume_whim'):
+                continue
+            if (now < self.object_follow_until and kind not in self.OBJECT_FOLLOW_ACTIONS
+                    and not (kind == 'react' and (action[1] in self.URGENT_REACTIONS
+                                                  or action[1] == 'battery_critical'))):
                 continue
             if kind == 'discover_body':
                 self._start_body_trial(now)
@@ -8799,11 +8861,11 @@ class RobotSession:
         if self.faces and now - self.face_time < 2:
             self._stop_search(_('Face found'))
             return
-        if now >= self.search_next_head:
-            target = (30, -15)[self.search_head_step % 2]
-            self.motion.head(self.search_motion_origin, c, math.radians(target))
-            self.search_head_step += 1
-            self.search_next_head = now + 1.0
+        if not self.search_head_raised:
+            # Look up once, where faces are, and hold: only the body sweeps.
+            self.motion.head(self.search_motion_origin, c, math.radians(self.SEARCH_HEAD_DEG),
+                             max_speed=self.GAZE_HEAD_SPEED_RADPS, accel=self.GAZE_HEAD_ACC_RADPS2)
+            self.search_head_raised = True
         if (now >= self.search_next_wheels and not self.search_wheels_active
                 and not (self.brain.enabled and not self._turn_safe(now))):     # near an edge: head only
             # Sweep left, then right, return towards the start and change position.
@@ -9202,9 +9264,9 @@ class RobotSession:
                     self.searching = True
                     self.search_motion_origin = 'interface' if _user else 'compagnon'
                     self.search_started = now
-                    self.search_next_head = now
                     self.search_next_wheels = now
-                    self.search_step = self.search_head_step = 0
+                    self.search_step = 0
+                    self.search_head_raised = False
                     self.search_reason = None
                 else:
                     if _user:

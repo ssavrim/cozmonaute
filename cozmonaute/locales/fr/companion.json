@@ -230,6 +230,8 @@
   "Look, I can see cube {numero}.": "Tiens, je vois le cube {numero}.",
   "Look, cube {numero} is no longer where I saw it.": "Tiens, le cube {numero} n’est plus là où je l’avais vu.",
   "Looking for someone": "Recherche d’une personne",
+  "I'm following what moves": "Je suis ce qui bouge",
+  "I'm going to look for my cube": "Je vais chercher mon cube",
   "Maximum lease angle exceeded.": "Angle maximal du bail dépassé.",
   "Maximum lease distance exceeded.": "Distance maximale du bail dépassée.",
   "Maximum lease duration reached.": "Durée maximale du bail atteinte.",

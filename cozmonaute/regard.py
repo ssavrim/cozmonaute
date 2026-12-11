@@ -34,17 +34,17 @@ FAMILIARITY_SCALE = 5.0
 SMOOTH_TAU_S = .10
 WARY_PERIOD_S = 3.0
 WARY_GLANCE_S = .65
-EDGE_MARGIN = .15
-HEAD_DELAY_S = .35
-BODY_DELAY_S = .80
-HANDOFF_COOLDOWN_S = .80
-MAX_HEAD_DEG = 8.0
-MAX_BODY_DEG = 15.0
+EDGE_MARGIN = .25
+HEAD_DELAY_S = .20
+BODY_DELAY_S = .35
+HANDOFF_COOLDOWN_S = .50
+MAX_HEAD_DEG = 15.0
+MAX_BODY_DEG = 24.0
 SEARCH_GLANCE_S = .65
-FACE_X_UNITS = 6.0
-FACE_Y_UNITS = 24.0
-EYE_X_UNITS = 4.0
-EYE_Y_UNITS = 8.0
+FACE_X_UNITS = 24.0
+FACE_Y_UNITS = 36.0
+EYE_X_UNITS = 8.0
+EYE_Y_UNITS = 12.0
 # Renderer conversion factors, not tunable thresholds (procedural_face.py).
 PROCEDURAL_X_FACTOR = .55
 PROCEDURAL_Y_FACTOR = .25
@@ -299,9 +299,9 @@ def face_parameters(point: tuple[float, float], base: Sequence[float] | None = N
     5/6 and 24/25, preserving expression geometry (including +12/-12 convergence).
     Other parameters survive; base is copied and must be the original expression,
     not a previous gaze result. Positive x/y means right/down in the renderer.
-    Combined gaze displacements are at most 10 horizontal units (5.5 canvas
-    pixels) and 32 vertical units (8 canvas pixels), within the generator's
-    MAX_X_OFFSET=10 and MAX_Y_OFFSET=50 on its 128x64 canvas. Bounds apply to
+    Combined gaze displacements are at most 32 horizontal units (17.6 canvas
+    pixels) and 48 vertical units (12 canvas pixels) on the 128x64 canvas, wider
+    than PyCozmo's idle glances so that following is visible. Bounds apply to
     added gaze at default scales, not arbitrary base geometry or extreme scales.
     No import of PyCozmo or alteration of the animation queue.
     """
@@ -352,10 +352,10 @@ def handoff(target: Target | None, now: float, state: HandoffState = HandoffStat
     """Request head before body after sustained edge residence; cooldown each axis.
 
     Timers reset on target/edge-direction changes or loss. Loss produces a short
-    search glance and, once per loss, a bounded side pivot (REG-06) if the same
-    target explicitly exited horizontally or was last seen at a horizontal edge.
-    No pivot is inferred from a central disappearance or an unseen target.
-    The usual body cooldown applies; loss never requests head motion.
+    search glance and, once per loss, a bounded side pivot (REG-06) and head tilt
+    towards the side where the same target explicitly exited or was last seen at
+    an edge. No movement is inferred from a central disappearance or an unseen
+    target. The usual cooldowns apply.
     Reacquisition starts fresh edge timers. All requests need session protections.
     """
     _check_time(now, state.now)
@@ -366,6 +366,7 @@ def handoff(target: Target | None, now: float, state: HandoffState = HandoffStat
         search = None
         if last is not None and now - lost < SEARCH_GLANCE_S:
             search = tuple(_clamp(v + (.1 if v >= .5 else -.1)) for v in last.point)
+        head, head_at = 0., state.head_at
         body, body_at = 0., state.body_at
         if (state.target is not None and state.lost_since is None
                 and (target is None or target.id == state.target.id)):
@@ -373,9 +374,13 @@ def handoff(target: Target | None, now: float, state: HandoffState = HandoffStat
             side = _edge(last.point[0]) if explicit_side_exit else _edge(state.target.point[0])
             if side and (body_at is None or now - body_at >= HANDOFF_COOLDOWN_S):
                 body, body_at = -side * MAX_BODY_DEG, now
-        return Handoff(body_deg=body, search_point=search), replace(
+            explicit_height_exit = target is not None and not 0. <= target.point[1] <= 1.
+            height = _edge(last.point[1]) if explicit_height_exit else _edge(state.target.point[1])
+            if height and (head_at is None or now - head_at >= HANDOFF_COOLDOWN_S):
+                head, head_at = -height * MAX_HEAD_DEG, now
+        return Handoff(head, body, search), replace(
             state, target=last, x_since=None, y_since=None, body_at=body_at,
-            lost_since=lost, now=now)
+            head_at=head_at, lost_since=lost, now=now)
     same = state.target is not None and target.id == state.target.id and state.lost_since is None
     old_point = state.target.point if same else (.5, .5)
     x, y = target.point

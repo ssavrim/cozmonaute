@@ -1,4 +1,5 @@
 """Live gaze decisions, animation ownership and protected handoffs."""
+import math
 import socket
 import time
 import unittest
@@ -422,21 +423,55 @@ class RegardSessionTests(unittest.TestCase):
         self.faces(106.1, boxes[::-1])
         self.assertEqual([t.id for t, _ in self.s.gaze_faces], ids[::-1])
 
+    def test_sustained_motion_starts_following_and_mutes_spontaneous_actions(self):
+        self.s._note_object_motion(100)
+        self.s._note_object_motion(100.2)
+        self.assertEqual(self.s.object_follow_until, 0.)
+        self.s._note_object_motion(100.4)
+        self.assertEqual(self.s.object_follow_until, 100.4 + self.s.OBJECT_FOLLOW_HOLD_S)
+        self.s._companion_react = Mock()
+        self.s.brain.step = Mock(return_value=[('react', 'bored'), ('react', 'picked_up')])
+        self.now = 101
+        self.s._brain_tick(101)
+        self.assertEqual([c.args[0] for c in self.s._companion_react.call_args_list], ['picked_up'])
+        self.s._companion_react.reset_mock()
+        self.now = 120
+        self.s._brain_tick(120)
+        self.assertEqual([c.args[0] for c in self.s._companion_react.call_args_list], ['bored', 'picked_up'])
+        self.s._clear_gaze()
+        self.assertEqual(self.s.object_follow_until, 0.)
+
+    def test_following_ends_after_the_longest_session_and_rests(self):
+        at = 100.
+        for i in range(3):
+            self.s._note_object_motion(at + i / 10)
+        while at < 100 + self.s.OBJECT_FOLLOW_MAX_S + 1:
+            at += 1
+            self.s._note_object_motion(at)
+        self.assertLessEqual(self.s.object_follow_until, at)
+        rest_end = self.s.object_follow_rest_until
+        for i in range(3):
+            self.s._note_object_motion(rest_end - 1 + i / 10)
+        self.assertLessEqual(self.s.object_follow_until, rest_end)
+        for i in range(3):
+            self.s._note_object_motion(rest_end + i / 10)
+        self.assertGreater(self.s.object_follow_until, rest_end)
+
     def test_head_then_body_are_bounded_and_keep_wheel_lease(self):
         box = [[85, 0, 10, 10]]
-        for at in (100, 100.4, 100.9):
+        for at in (100, 100.25, 100.9):
             self.faces(at, box)
             self.frame(at)
             self.assertEqual(self.s.regard_status['follower'],
-                             'eyes' if at == 100 else 'head' if at == 100.4 else 'body')
+                             'eyes' if at == 100 else 'head' if at == 100.25 else 'body')
         heads = [c for c in self.c.commands if c[0] == 'head']
         drives = [c for c in self.c.commands if c[0] == 'drive']
         self.assertTrue(heads)
         self.assertTrue(drives)
-        self.assertLessEqual(abs(heads[0][1]), .15)
+        self.assertLessEqual(abs(heads[0][1]), math.radians(regard.MAX_HEAD_DEG) + .01)
         self.assertLess(self.c.commands.index(heads[0]), self.c.commands.index(drives[0]))
         self.assertAlmostEqual(drives[0][1], -drives[0][2])
-        self.assertLessEqual(self.s.drive_deadline - self.now, .25)
+        self.assertLessEqual(self.s.drive_deadline - self.now, self.s.GAZE_BODY_LEASE_S)
 
     def test_handoff_respects_all_movement_owners_and_protections(self):
         cases = ('wheels', 'edge', 'pickup', 'fall', 'charger', 'stale', 'busy', 'game', 'navigation', 'sleep', 'stop')

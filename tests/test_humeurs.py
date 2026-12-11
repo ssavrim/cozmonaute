@@ -204,7 +204,7 @@ class BrainMoodTests(unittest.TestCase):
         self.assertGreater(low, 0)                  # never impossible
 
     def test_play_delay_is_bounded(self):
-        for mood, delay in (({'envie_de_jouer': 1}, 45.0), ({'envie_de_jouer': -1}, 135.0), ({}, 90.0)):
+        for mood, delay in (({'envie_de_jouer': 1}, 25.0), ({'envie_de_jouer': -1}, 67.5), ({}, 45.0)):
             brain = self.brain()
             brain.step(observe(0.0, cube_seen=True, mood=mood))
             self.assertNotIn(('play_cube',), brain.step(observe(delay - 1, cube_seen=True, mood=mood)))
