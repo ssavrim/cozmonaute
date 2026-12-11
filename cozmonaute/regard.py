@@ -24,6 +24,8 @@ import numpy as np
 MOTION_THRESHOLD = 24
 MOTION_MIN_PIXELS = 20
 MOTION_GLOBAL_FRACTION = .60
+# Cozmo's camera flickers in its leftmost columns even when nothing moves.
+MOTION_NOISY_LEFT_COLUMNS = 8
 SWITCH_MARGIN = .25
 SWITCH_CONFIRM_S = .20
 MIN_DWELL_S = .60
@@ -90,6 +92,8 @@ def detect_motion(previous: np.ndarray | None, current: np.ndarray) -> MotionBlo
     if np.mean(np.abs(diff) > MOTION_THRESHOLD) >= MOTION_GLOBAL_FRACTION:
         return None
     mask = np.abs(diff - np.median(diff)) > MOTION_THRESHOLD
+    if current.shape[1] >= 160:      # camera frames; the flicker would read as motion on the left
+        mask[:, :MOTION_NOISY_LEFT_COLUMNS] = False
     # A run is (y, inclusive x0, exclusive x1); only overlapping adjacent runs join.
     edges = np.diff(np.pad(mask.astype(np.int8), ((0, 0), (1, 1))), axis=1)
     ys, starts = np.nonzero(edges == 1)

@@ -309,6 +309,17 @@ class SmoothingAndMappingTests(unittest.TestCase):
             r.face_parameters((.5, .5), [0.] * 42)
 
 
+class CameraFlickerTests(unittest.TestCase):
+    def test_flicker_in_the_leftmost_columns_is_not_motion(self):
+        still = np.zeros((240, 320), np.uint8)
+        flicker = still.copy()
+        flicker[40:200, :r.MOTION_NOISY_LEFT_COLUMNS] = 200
+        self.assertIsNone(r.detect_motion(still, flicker))
+        moved = flicker.copy()
+        moved[100:120, 20:40] = 200
+        self.assertEqual(r.detect_motion(still, moved).bbox, (20, 100, 20, 20))
+
+
 class HandoffTests(unittest.TestCase):
     def test_margin_and_delay_boundaries(self):
         target = face(point=(r.EDGE_MARGIN, 1 - r.EDGE_MARGIN))
