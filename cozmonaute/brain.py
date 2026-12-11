@@ -197,7 +197,7 @@ class CompanionBrain:
     BODY_DISCOVERY_COOLDOWN_S = 60.0  # Provisional: quiet time between body proposals.
     FRAME_LOST_TIMEOUT = 120.0  # PROVISIONAL: bound the influence on idle decisions.
     MOTION_COOLDOWN = 30.0
-    IDLE_MIN, IDLE_MAX = 45.0, 90.0
+    IDLE_MIN, IDLE_MAX = 30.0, 60.0
     # Meeting a face: greet, follow it with the eyes, or invite to play; never the same twice.
     FACE_MODES = (('greet', .45), ('track', .35), ('play', .20))
     TRACK_MIN, TRACK_MAX = 8.0, 15.0            # the app tracks a face 8–15 s
@@ -208,13 +208,14 @@ class CompanionBrain:
     # Too close: scared (backs away), wary or annoyed, varied.
     CLOSE_MODES = (('scared', .4), ('wary', .3), ('annoyed', .3))
     CLOSE_COOLDOWN = 12.0
-    FUN_CHANCE = .2                   # idle moments that become a little dance or wiggle
+    IDLE_WANDER_CHANCE = .5           # idle moments that become a stroll instead of an animation in place
+    FUN_CHANCE = .3                   # idle moments that become a little dance or wiggle
     # Calmer pace (2026-11-14): with constant activity the battery went from 3.8 to 3.6 V in about
     # 30 min. Longer pauses between wheel activities stretch a session.
     CUBE_PLAY_COOLDOWN = 45.0
     CUBE_SEEK_COOLDOWN = 90.0          # going to look for a connected cube that is out of sight
     # Between explorations: rest, look around, play an idle animation.
-    EXPLORE_REST_MIN, EXPLORE_REST_MAX = 15.0, 40.0
+    EXPLORE_REST_MIN, EXPLORE_REST_MAX = 8.0, 25.0
     # Moods: weight of a variant times (1 + MOOD_WEIGHT × mood), kept within these factors of its weight.
     MOOD_WEIGHT = .5
     MOOD_WEIGHT_MIN, MOOD_WEIGHT_MAX = .1, 2.0
@@ -225,7 +226,7 @@ class CompanionBrain:
     HESITATE_BELOW, GIVE_UP_BELOW = -.3, -.6
     HESITATE_POSTPONE = 60.0
     # Over-solicited: no wandering nor looking for people, annoyed by touches, until calmer.
-    AGITATED_BELOW, CALMED_ABOVE = -.5, -.2
+    AGITATED_BELOW, CALMED_ABOVE = -.5, -.35
     # Wanting company: call people back more often and look for them sooner.
     SOCIAL_ABOVE = .5
     SOCIAL_MAX_ATTENTION = 5
@@ -1217,6 +1218,12 @@ class CompanionBrain:
         # 5. Idle life.
         if now >= self.next_idle_at:
             self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
+            if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and not self.agitated
+                    and obs.needs.get('repos', 1.0) >= .3 and self.rng.random() < self.IDLE_WANDER_CHANCE):
+                # Rather than one more animation in place: go for a stroll.
+                self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX)
+                self._set('exploring', _('Exploration{pace}', pace=''))
+                return self._hesitant(obs, [], ('explore',), lambda: None)
             self._set('idle', _('Quiet life at rest'))
             if self.rng.random() < self.FUN_CHANCE:
                 return [('react', 'fun')]

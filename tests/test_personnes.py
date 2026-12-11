@@ -222,7 +222,7 @@ class PeopleSessionTests(unittest.TestCase):
         s.memoire.open(0x1234)
         place(self.client)
         self.played = []
-        s._play_companion_clip = lambda *args: self.played.append((args[5], args[1]))
+        s._play_companion_clip = lambda *args, **kw: self.played.append((args[5], args[1]))
         self.addCleanup(s.close)
 
     def events(self):
