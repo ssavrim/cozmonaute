@@ -181,7 +181,7 @@ SITUATION_LABELS = {
     'attention': N_('call'), 'fun': N_('little dance'), 'explore_look': N_('quick look'),
     'too_close_scared': N_('fear'), 'too_close_wary': N_('wariness'), 'too_close_annoyed': N_('too close'),
     'cube_seen': N_('a cube!'), 'cube_ready': N_('ready'), 'cube_pounce': N_('lift swipe'), 'cube_win': N_('joy'),
-    'cube_sad': N_('disappointment'), 'cube_invite': N_('tap the cube'), 'cube_inspect': N_('inspection'), 'cube_lost': N_('cube lost'),
+    'cube_sad': N_('disappointment'), 'game_finish_win': N_('joy'), 'game_finish_lose': N_('disappointment'), 'cube_invite': N_('tap the cube'), 'cube_inspect': N_('inspection'), 'cube_lost': N_('cube lost'),
     'first_face': N_('first face'), 'reunion': N_('reunion'), 'reunion_known': N_('reunion'),
     'face_known': N_('hello by name'), 'face_known_play': N_('shall we play?'), 'face_known_replay': N_('play again?'),
     'face_known_calm': N_('quiet hello'), 'stranger_shy': N_('shy'), 'acquaintance_study': N_('studying the face'),
@@ -371,6 +371,7 @@ class RobotSession:
         self.cube_tap_timestamps = {}
         self.game = CubeReactionGame()
         self.game_preparation = None
+        self.game_invitation = None         # (game, deadline): a spoken invitation a tap on a cube accepts
         self.game_name = 'feu_vert'
         self.game_recorded = False
         self.game_generation = 0
@@ -4202,6 +4203,7 @@ class RobotSession:
                         self.cube_pending_moves.setdefault(ident, now + self.CUBE_SHAKE_GRACE_S)
                 else:
                     self.cube_signal_at = now
+                    self._accept_game_invitation(now)
             if isinstance(packet, ObjectMoved):
                 self.cube_moved_at[int(packet.object_id)] = now
                 self._world_cube_moved(int(packet.object_id), now)
@@ -4227,6 +4229,18 @@ class RobotSession:
                             self._complete_program_step('tap_received')
             if self.brain.enabled and self.searching and not game_input and isinstance(packet, (ObjectTapped, ObjectMoved)):
                 self._stop_search(_('Cube handled'))
+
+    GAME_INVITATION_TAP_S = 30.0   # a tap on a cube this soon after "shall we play?" means yes
+
+    def _accept_game_invitation(self, now):
+        invitation, self.game_invitation = self.game_invitation, None
+        if not invitation or now > invitation[1] or not self.client or self.lifecycle != 'awake':
+            return
+        try:
+            self._prepare_game(invitation[0], now)
+            self._event(_('Game started by a tap on the cube'))
+        except (ValueError, RobotError):
+            pass
 
     def _make_cube_gestures(self):
         try:
@@ -4803,6 +4817,8 @@ class RobotSession:
                     if self.game_shared and self.game_had_input:
                         self._positive_social(now)
                     self._restore_game_light()
+                    # The game is over: say it, so nobody has to look at the screen.
+                    self._companion_react('game_finish_win' if score >= 4 else 'game_finish_lose', self.client, now)
 
     def _program_problem(self, now, plan, cube, camera_start=False, check_cube=True, *, starting=False):
         c = self.client
@@ -8049,6 +8065,7 @@ class RobotSession:
                 self._start_cube_play(c, now, autonomous=True)
             elif kind == 'invite_game':
                 self._companion_react('game_invite', c, now, {'jeu': self.GAME_LABELS[action[1]]})
+                self.game_invitation = (action[1], now + self.GAME_INVITATION_TAP_S)
                 self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[action[1]])))
             elif kind == 'stop_relocalise':
                 self._finish_charger_search('stopped', _('I am staying with you; I will find my bearings later'))

@@ -228,6 +228,19 @@ class GameSessionTests(unittest.TestCase):
         self.assertIsNotNone(self.session.game_light_error)
         self.assertIn('not sent', self.session.game.reason)
 
+    def test_finished_game_is_announced_aloud(self):
+        for outcome, expected in (('hit', 'game_finish_win'), ('miss', 'game_finish_lose')):
+            with self.subTest(outcome=outcome):
+                self.start()
+                game = self.session.game
+                game.round, game.state, game.deadline = game.ROUNDS, 'feedback', self.now
+                game.results = [{'round': i + 1, 'outcome': outcome, 'elapsed_ms': 100 if outcome == 'hit' else None} for i in range(game.ROUNDS)]
+                with patch.object(self.session, '_companion_react') as react:
+                    self.session._game_tick(self.now)
+                self.assertEqual(game.state, 'finished')
+                self.assertEqual(react.call_args.args[0], expected)
+                self.session.game.cancel('end of test')
+
     def test_cube_replaced_and_old_disconnect_cannot_remove_new_cube(self):
         from pycozmo.protocol_encoder import ObjectConnectionState
         self.start()

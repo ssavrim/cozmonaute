@@ -23,7 +23,7 @@ DECAY = {
     'confiance': ((0, 1), (600, 1), (3600, 0)),
     'envie_de_jouer': ((0, 1), (300, 1), (1800, 0)),
     'sociabilite': ((0, 1), (900, 1), (5400, 0)),
-    'calme': ((0, 1), (60, 1), (600, 0)),
+    'calme': ((0, 1), (30, 1), (240, 0)),
 }
 # A repeated event weighs nothing at once, fully after 30 s ...
 DEFAULT_PENALTY = ((0, 0), (30, 1))

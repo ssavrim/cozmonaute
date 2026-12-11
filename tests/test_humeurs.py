@@ -48,8 +48,8 @@ class HumeursTests(unittest.TestCase):
     def test_decay(self):
         self.h.apply('souleve')
         self.clock.now += 60
-        self.assertAlmostEqual(self.h.values()['calme'], -.15)
-        self.clock.now += 270                       # 330 s: halfway down from 60 to 600 s
+        self.assertAlmostEqual(self.h.values()['calme'], -.15 * 180 / 210)
+        self.clock.now += 75                        # 135 s: halfway down from 30 to 240 s
         self.assertAlmostEqual(self.h.values()['calme'], -.075)
         self.clock.now += 300
         self.assertAlmostEqual(self.h.values()['calme'], 0.0)
@@ -167,9 +167,19 @@ class BrainMoodTests(unittest.TestCase):
         brain = self.brain()
         brain.next_explore_at, brain.next_idle_at = 0.0, 1e9
         self.assertEqual(brain.step(observe(1.0, poked=True, mood={'calme': -.6})), [('react', 'too_close_annoyed')])
-        self.assertEqual(brain.step(observe(100.0, mood={'calme': -.3})), [])        # still agitated: no wandering
+        self.assertEqual(brain.step(observe(100.0, mood={'calme': -.4})), [])        # still agitated: no wandering
         self.assertTrue(brain.reason.startswith("I'm calming down"))
         self.assertEqual(brain.step(observe(200.0, mood={'calme': -.1})), [('explore',)])
+
+    def test_idle_moments_often_turn_into_a_stroll(self):
+        strolls = 0
+        for seed in range(40):
+            brain = self.brain(seed)
+            brain.next_explore_at, brain.next_idle_at = 1e9, 0.0
+            actions = brain.step(observe(1.0))
+            strolls += actions == [('explore',)]
+            self.assertTrue(actions == [('explore',)] or actions and actions[0][0] == 'react')
+        self.assertGreater(strolls, 10)
 
     def test_agitation_stops_looking_for_people(self):
         brain = self.brain()
