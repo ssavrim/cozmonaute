@@ -1,7 +1,7 @@
 # Plan: split `cozmonaute/robot.py` into session mixins
 
-Status: in progress. PR-A (command golden master, #34) and PR0 (tooling and package skeleton) are on
-`main`; the move steps PR1 to PR9, then PR10 to PR12, remain. The [step table](#steps) tracks progress.
+Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 are on
+`main`; the move steps PR2 to PR9, then PR10 to PR12, remain. The [step table](#steps) tracks progress.
 
 This is a pure refactor with **zero behaviour change**. It splits `RobotSession` (10,041 lines in
 [`robot.py`](../../cozmonaute/robot.py) at `main` 9ab6dab: 362 methods, 165 class-level assignments,
@@ -205,7 +205,7 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 |---|---|---|---|---|
 | PR-A | `tests/test_command_contract.py`: golden master of `command` | tests only | itself, `test_robot`, `test_http`, `test_protection_session` | done (#34) |
 | PR0 | script, package skeleton, `common.py`, `limits.py`, wiring, layout test, this plan | `RobotError`/`PROVISIONAL_*` moved and re-exported | `test_session_layout`, `test_robot`, `test_mains_session`, `test_voix_session`, `test_protection_session` | done |
-| PR1 | meeting, memory_views, world, navigating | retarget `test_navigation_session.py` to `cozmonaute.session.navigating.plan_navigation`; logger literal in `_refresh_memory_safely` | `test_rencontre_session`, `test_memoire_riche_session`, `test_memoire_session`, `test_monde*`, `test_navigation_session`, `test_docking`, `test_cubes_session` | |
+| PR1 | meeting, memory_views, world, navigating | retarget `test_navigation_session.py` to `cozmonaute.session.navigating.plan_navigation`; logger literal in `_refresh_memory_safely` | `test_rencontre_session`, `test_memoire_riche_session`, `test_memoire_session`, `test_monde*`, `test_navigation_session`, `test_docking`, `test_cubes_session` | done |
 | PR2 | life, lifecycle, mood, speaking | — | `test_vie_session`, `test_naissance`, `test_besoins_session`, `test_lifecycle`, `test_humeurs`, `test_personnes`, `test_voix_session`, `test_companion_always`, `test_connection` | |
 | PR3 | charger (+`volts`, `duration`), righting | re-export `volts`, `duration` (automatic) | `test_robot`, `test_charger_exit`, `test_docking`, `test_edge_raw`, `test_self_righting`, `test_camera_effects`, `test_companion_always` | |
 | PR4 | docking | — | `test_docking`, `test_lifecycle`, `test_expression_session`, `test_cubes_session`, `test_edge_raw`, `test_camera_effects` | |
