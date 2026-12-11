@@ -706,6 +706,13 @@ class CompanionBrain:
             return [('react', 'motion')]
         return None
 
+    def tiredness(self, now):
+        """0, 1 (low battery) or 2 (very low), as last confirmed by _battery."""
+        for level, since in ((2, self.memory.critical_since), (1, self.memory.low_since)):
+            if since is not None and now - since >= self.BATTERY_LOW_FOR:
+                return level
+        return 0
+
     def _battery(self, obs, now):
         """(low, critical) off the charger, on the filtered voltage once it stayed under a threshold BATTERY_LOW_FOR;
         just after leaving the charger, the thresholds are SETTLE_MARGIN lower (sag under the load of the wheels)."""
@@ -784,8 +791,19 @@ class CompanionBrain:
         self._set('giving', _('Very happy with {name}: a little show for you', name=obs.people[0][0]))
         return stop_wheels + [('gift_show', obs.people[0][0])]
 
+    # Dropped while the battery is low: no games, roaming or showing off.
+    TIRED_SKIPS = frozenset({'play_cube', 'look_for_cube', 'invite_game', 'explore', 'search', 'discover_body'})
+    TIRED_SKIPPED_REACTIONS = frozenset({'fun', 'attention', 'cube_seen', 'cube_discovery', 'cube_invite',
+                                         'face_play', 'face_known_play', 'face_known_replay'})
+
     def step(self, obs: Observation):
         actions = self._step(obs)
+        if self.tiredness(obs.now):
+            kept = [a for a in actions if not (a[0] in self.TIRED_SKIPS
+                    or a[0] == 'react' and a[1] in self.TIRED_SKIPPED_REACTIONS)]
+            if len(kept) != len(actions):
+                self._set('resting', _("I'm tired: no playing for now"))
+                actions = kept
         voluntary = any(action[0] in ('explore', 'search', 'look_for_cube', 'play_cube')
                         or action[0] == 'react' and action[1].startswith('face_') for action in actions)
         if voluntary:
