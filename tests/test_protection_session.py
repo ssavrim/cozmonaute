@@ -216,7 +216,7 @@ class ProtectionSessionTests(unittest.TestCase):
         drive_path(self.s, self.c, [(x, 0, 0) for x in range(-100, 1, 5)])
         # Exercise a deadline longer than the generic lease without changing the
         # provisional duration used on real hardware.
-        with patch('cozmonaute.robot.PROVISIONAL_HAND_MOVE_S', 1.5):
+        with patch('cozmonaute.session.hand_actions.PROVISIONAL_HAND_MOVE_S', 1.5):
             self.assertTrue(self.s._hand_move(self.c, self.now, 'recule'))
         lease = self.s.motion.active
         self.assertEqual(lease.deadline_at, self.s.hand_move_until)
