@@ -47,6 +47,8 @@ dependencies. Automated checks do not establish validation on a physical robot.
   `cozmonaute/static/`, run `npm run build:css` and include the resulting
   `cozmonaute/static/style.css`. The application ships these assets and must
   work without Node tooling or a CDN at runtime.
+- `RobotSession` (`cozmonaute/robot.py`) is split into one mixin per domain under
+  `cozmonaute/session/`; follow [its conventions](cozmonaute/session/__init__.py).
 - Add or change built-in choreographies in
   [cozmonaute/resources/sequences/](cozmonaute/resources/sequences/README.md).
 - Use `uv add <package>` for Python dependency changes and keep `uv.lock`

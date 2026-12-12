@@ -150,7 +150,9 @@ All these values are constants of `brain.py`, adjustable, and tested at the boun
 ## People
 
 Cases B1, B2, B3 and B6; requirements INT-01 to INT-04, INT-06, ETH-05. Implemented in `brain.py` (decisions) and
-`robot.py` (memory reads, face captures), to be validated on the robot. `RobotSession` passes in
+the session: memory reads in [`session/life.py`](../../cozmonaute/session/life.py), face captures in
+[`session/faces.py`](../../cozmonaute/session/faces.py), the observation in [`session/brain_loop.py`](../../cozmonaute/session/brain_loop.py);
+to be validated on the robot. `RobotSession` passes in
 `Observation` the number of faces in view (`faces`), the number of enrolled people (`known_people`) and the
 recognised people in view (`people`: first name, past visits, last game played together), best known first.
 All recognition stays local (OpenCV LBPH); every face in the field is compared, and the comparison of an unknown

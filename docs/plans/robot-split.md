@@ -1,7 +1,8 @@
 # Plan: split `cozmonaute/robot.py` into session mixins
 
-Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR11 are on
-`main`; PR12 remains. The [step table](#steps) tracks progress.
+Status: done (December 2026). PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to
+PR12 are on `main`; the [step table](#steps) and the [final sizes](#final-sizes) record the result. Phase 3 needs
+a separate approval.
 
 This is a pure refactor with **zero behaviour change**. It splits `RobotSession` (10,041 lines in
 [`robot.py`](../../cozmonaute/robot.py) at `main` 9ab6dab: 362 methods, 165 class-level assignments,
@@ -17,12 +18,12 @@ Line numbers below refer to `robot.py` at 9ab6dab.
 
 - `RobotSession` in `robot.py` inherits from every mixin and keeps the core: construction, motion
   gate glue, connection and telemetry, the command pipeline (`command`/`_command`), the watchdog and
-  teardown. After PR9 it keeps about 21 methods plus `__init__`:
+  teardown. It keeps 21 methods plus `__init__` and `_init_core_state`:
   `_motion_event _require_motion _migration_motion_state _motion_state connect _request_connection
   _connect _watch_manual_edge _on_state _event _finish_planner_stop command _command _number
   _drive_deadline_tick _watchdog disconnect _request_disconnection _disconnect_now _close_connection
   close`, plus `SessionMotionGate` and the cross-domain constants (`TELEMETRY_TIMEOUT`,
-  `MOTION_TELEMETRY_MAX_AGE`, `SEARCH_UNSAFE_FLAGS`).
+  `MOTION_TELEMETRY_MAX_AGE`, `SEARCH_UNSAFE_FLAGS`, `DEFAULT_VOLUME_PERCENT`).
 - A mixin is only a slice of `RobotSession`: its methods run on the session itself, with the same
   state and locks. One re-entrant `self.lock` guards the session; `connection_lock`,
   `hand_worker_lock`, `gaze_motion_lock` and `life_refresh_lock` guard their own resources. The split
@@ -222,7 +223,7 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 | PR9 | companion, brain_loop, clips (+`SITUATION_LABELS`) | re-export `SITUATION_LABELS` (automatic) | `test_companion_always`, `test_secousses`, `test_caress_praise`, `test_regard_session`, `test_expression_session`, `test_cubes_session`, `test_histoire_secousses`, `test_rencontre_session`, `test_scenarios_vie` | done |
 | PR10 | command registry | `_command` and new `_cmd_*` (substitution check) | `test_command_contract`, `test_http`, `test_robot`, `test_protection_session`, `test_voix_session`, `test_game_session`, `test_program_session` | done |
 | PR11 | `__init__` split and header constants | `__init__` and `_init_*_state` (snapshot and order checks) | `test_robot`, `test_connection`, `test_lifecycle`, `test_monde`, `test_corps_session`, `test_docking` | done |
-| PR12 | cleanup and docs | see below | full | |
+| PR12 | cleanup and docs | see below | full | done |
 
 ### Recipe for a move step
 
@@ -374,6 +375,41 @@ specs that describe `robot.py` responsibilities (`docs/specs/hands-signs-session
 `docs/studies/porting-to-pycozmo.md` as a dated snapshot; decide whether `split_session.py` stays
 until `develop` is reconciled (`test_session_layout.py` stays); optionally point AGENTS.md to
 `cozmonaute/session/__init__.py` (needs the owner's approval).
+
+Done:
+- 45 unused imports removed from `robot.py` (for example `datetime`, `copy`, `logging`, `regard`,
+  `gestes_mains`, `signes`, `vie`, `TableMemory`, `ProgramRun`, `NavigationRun`, `plan_navigation`). Kept:
+  the compatibility list (`time`, `threading`, `secrets`, `vocalises`, `expression`, `parole`, `couleurs`,
+  `compile_program`) and every `.session.*` re-export; `check` still reports every patch target effective.
+- Specs: the constants table of `hands-signs-session.md` is now titled `session/limits.py`;
+  `motion-protection.md`, `character-states.md` and `memory.md` name the session modules;
+  `docs/pycozmo-extraction.md` lists `session/` next to `robot.py`. `docs/studies/porting-to-pycozmo.md`
+  and the feasibility studies stay dated snapshots.
+- `scripts/split_session.py` stays: it replays the split on branches that still have the old `robot.py`
+  (`develop`, `essai/fiabilite`). Rebase such a branch onto 9ab6dab, run `move 0` to `move 9`, redo steps
+  10 and 11 by hand following this plan, and run `check --base <previous step>` after each step (it proves
+  steps 10 and 11 too). `move` builds session imports from `robot.py`'s own imports, which the pre-split
+  `robot.py` of such a branch still has. Delete the script once those branches are reconciled.
+  `tests/test_session_layout.py` stays.
+- AGENTS.md points to `cozmonaute/session/__init__.py` for the conventions.
+
+### Final sizes
+
+`robot.py`: 10,041 lines at 9ab6dab, 1,178 after PR12. `RobotSession` defines 23 methods itself; its
+`__init__` has 79 lines (325 before PR11). Lines per session module:
+
+| Module | Lines | Module | Lines | Module | Lines |
+|---|---|---|---|---|---|
+| `docking.py` | 728 | `brain_loop.py` | 386 | `edge_safety.py` | 208 |
+| `cubes.py` | 590 | `gaze.py` | 380 | `mood.py` | 203 |
+| `hands.py` | 553 | `body_learning.py` | 347 | `memory_views.py` | 191 |
+| `cube_activities.py` | 531 | `hand_actions.py` | 342 | `lifecycle.py` | 170 |
+| `clips.py` | 501 | `fw_dock.py` | 323 | `navigating.py` | 167 |
+| `companion.py` | 494 | `program_runs.py` | 286 | `world.py` | 160 |
+| `games.py` | 489 | `faces.py` | 245 | `speaking.py` | 152 |
+| `commands.py` | 469 | `righting.py` | 233 | `limits.py` | 46 |
+| `life.py` | 463 | `status.py` | 231 | `__init__.py` | 22 |
+| `charger.py` | 403 | `meeting.py` | 216 | `common.py` | 8 |
 
 ### Phase 3 (optional, separate approval)
 

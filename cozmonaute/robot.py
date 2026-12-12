@@ -1,9 +1,4 @@
 """Robot session and command boundary, independent of the web transport."""
-import datetime
-from dataclasses import replace
-import io
-import copy
-import logging
 import math
 import os
 import secrets
@@ -11,32 +6,22 @@ import random
 import threading
 import time
 from collections import deque
-from .brain import CompanionBrain, Observation
-from .apprentissage import (LearningState, LearningSession, BodyTrial, BodyObservation,
-                            CubeObservation, BudgetExceeded)
-from .protection import (Motion, MotionGate, Refusal, OBSERVATION_MAX_AGE_S, PROVISIONAL_FLOOR_STEP_MM, PROVISIONAL_FLOOR_STEP_DEG,
+from .brain import CompanionBrain
+from .protection import (Motion, MotionGate, Refusal, PROVISIONAL_FLOOR_STEP_MM, PROVISIONAL_FLOOR_STEP_DEG,
                          PROVISIONAL_TRACK_WIDTH_MM, BODY_PACKETS, WHEEL_PACKETS)
-from .edges import CliffRetreat, TableMemory
 from .cube_game import CubeReactionGame
-from .cube_slots import SlotAllocator, connect_cube, free_slot
-from .jeux import CacheCacheGame, ReveilleMoiGame, SuiteCouleursGame, MemoireCubesGame
-from .gestes_cube import CubeGestureRecognizer
-from .programs import ProgramRun, compile_program, MAX_SECONDS
-from .firmware import describe_firmware
-from .humeurs import Humeurs, LABELS as MOOD_LABELS, MOODS
+from .cube_slots import SlotAllocator
+from .jeux import CacheCacheGame, SuiteCouleursGame
+from .programs import compile_program
+from .humeurs import Humeurs
 from .besoins import Besoins
-from . import vie, expression, parole, vocalises
-from .memoire import Memoire, MemoryClosed
+from . import expression, parole, vocalises
+from .memoire import Memoire
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
-from .reactions import REACTIONS, battery_percent, gentle_touch
-from . import regard
-from . import gestes_mains, signes, couleurs
-from . import i18n
-from .i18n import _, N_
-from .monde import CUBES, CubeWorld
-from .navigation import (NavigationRequest, NavigationRun, PoseSample, angle, charger_frame,
-                         dock_reverse_command, plan_navigation, predock_goal, reason_message)
+from . import couleurs
+from .i18n import _
+from .navigation import angle
 
 # Session domains, one mixin each (docs/plans/robot-split.md). Moved module-level names are
 # re-exported here: `from cozmonaute.robot import X` keeps working.
