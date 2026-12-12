@@ -23,6 +23,10 @@ class WorldMixin:
     CUBE_TIGHT_FOR = 600.0              # cube taken again: watch it more closely for this long
     CUBE_TIGHT_PERIOD = 6.0
 
+    def _init_world_state(self):
+        self.discovered_cubes = set()
+        self.cube_discoveries = deque(maxlen=3)
+
     def _reset_world(self):
         self.world = CubeWorld()
         self.world_taken = None             # {'at', 'name', 'count'}: the latest cube taken out of view

@@ -15,6 +15,25 @@ from .common import RobotError
 class FacesMixin:
     """Faces: detections, focus and learning a face."""
 
+    def _init_faces_state(self):
+        self.vision = None
+        self.faces = []
+        self.face_names = None
+        self.face_width = 1
+        self.face_time = 0.0
+        self.face_capture_at = 0.0
+        self.face_name = None
+        self.last_face_seen_at = 0.0
+        self.last_face_event_at = 0.0
+        self.people_seen = {}               # face label -> last time recognized in view (RAM, this connection)
+        self.face_count = 0                 # faces in the latest frame
+        self.enrolling = False              # a face is being learned (B3)
+        self.face_registry_generation = 0   # clearing faces invalidates any enrollment still collecting samples
+        self.motion_at = 0.0
+        self.face_follow_until = 0.0       # turn the body toward the face in view until then
+        self.face_sizes = []               # (time, width fraction) of the largest face, recent
+        self.face_close_at = None
+
     def _on_detection(self, faces, width, height, detected_at, identity=None, motion=0.0, names=None):
         with self.lock:
             if not self.vision or self.phase != 'connected' or detected_at < self.face_capture_at:

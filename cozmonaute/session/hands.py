@@ -23,6 +23,8 @@ from .limits import (PROVISIONAL_HAND_FPS, PROVISIONAL_HAND_ENROLL_FPS, PROVISIO
 class HandsMixin:
     """Hand perception: camera frames, hand models, gestures, signs and colours."""
 
+    CAMERA_VIEW_COLOUR_S = 4.0          # keep the colour stream while someone is watching the image
+
     def _init_hands(self):
         self.stop_callback = None
         self.planner_stop_thread = None

@@ -17,6 +17,14 @@ from .common import RobotError
 class BrainLoopMixin:
     """The companion brain loop: observations, brain tick and intentions."""
 
+    def _init_brain_loop_state(self):
+        self.name_called_at = None
+        self.positive_social = {}          # person label -> last praise/shared-game time
+        self.intentions = set()
+        self.night_rest_return = None
+        self.last_brain_state = 'off'
+        self.brain_generation = 0
+
     def _brain_observation(self, c, now):
         from ..reactions import orientation
         self._cube_gesture_stream_tick()

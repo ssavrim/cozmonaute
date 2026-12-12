@@ -17,6 +17,10 @@ class MemoryViewsMixin:
 
     MEMORY_REFRESH_PERIOD_S = 60.0
 
+    def _init_memory_views_state(self):
+        self._memory_aliases = {}
+        self._rich_memory_generation = 0
+
     def _memory_view_token(self):
         return (self._rich_memory_generation, self.memoire._opening,
                 self.memoire._view_generation, self.memoire.is_open)

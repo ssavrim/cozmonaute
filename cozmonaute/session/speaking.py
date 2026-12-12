@@ -14,6 +14,18 @@ from ..i18n import _
 class SpeakingMixin:
     """Voice and speech: saved voice choice, utterances and the voice tick."""
 
+    def _init_speaking_state(self):
+        self.vocalizations_enabled = True
+        self._voice_setting_pending = None
+        self._voice_erased = False
+        self._companion_vocal_audio = ()
+        self.voice_personality = vocalises.Personality()
+        self.vocabulary = parole.Vocabulary()
+        self.voice_seed = 0
+        self.last_utterance = None
+        self._voice_pending = None
+        self._speech_new_word = None
+
     def _restore_voice(self, serial=None, *, persist=True):
         try:
             saved = self.memoire.load_voice() if self.memoire.is_open else None
