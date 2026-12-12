@@ -3,6 +3,494 @@
 Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
+import math
+import threading
+import time
+from ..jeux import ReveilleMoiGame
+from .. import expression, vocalises
+from ..event_journal import Level
+from ..reactions import REACTIONS
+from .. import i18n
+from ..i18n import _, N_
+
+SITUATION_LABELS = {
+    'gift_show': N_('little show'), 'called_by_name': N_('called by my name'),
+    'game_body_wake': N_('woken by a body shake'),
+    'touch_happy': N_('touched, happy'), 'touch_annoyed': N_('gently'),
+    'robot_shaken': N_('shaken'), 'robot_dizzy': N_('dizzy'), 'robot_annoyed': N_('annoyed by the shaking'), 'robot_recovery': N_('coming round'),
+    'robot_stunned': N_('stunned in the hand'), 'robot_groggy': N_('groggy on the ground'),
+    'robot_groggy_strong': N_('very groggy on the ground'),
+    'falling': N_('fall'), 'picked_up': N_('picked up'), 'held': N_('held in arms'), 'put_down': N_('put down'),
+    'upside_down': N_('upside down'), 'on_back': N_('on his back'), 'on_face': N_('on his face'), 'on_left': N_('on his side'),
+    'on_right': N_('on his side'), 'stuck_left': N_('asking for help'), 'stuck_right': N_('asking for help'),
+    'stuck_over': N_('asking for help'), 'placed_on_charger': N_('put on the charger'), 'cliff': N_('edge'),
+    'poked': N_('touched'), 'cube': N_('cube'), 'cube_again': N_('cube, again'), 'face': N_('hello'), 'motion': N_('movement'), 'battery_low': N_('tiredness'),
+    'battery_critical': N_('battery very low'), 'bored': N_('little life'), 'idle_on_charger': N_('resting on the charger'),
+    'obstacle': N_('obstacle'), 'face_greet': N_('hi there'), 'face_track': N_('looking at you'), 'face_play': N_('shall we play?'),
+    'attention': N_('call'), 'fun': N_('little dance'), 'explore_look': N_('quick look'),
+    'too_close_scared': N_('fear'), 'too_close_wary': N_('wariness'), 'too_close_annoyed': N_('too close'),
+    'cube_seen': N_('a cube!'), 'cube_ready': N_('ready'), 'cube_pounce': N_('lift swipe'), 'cube_win': N_('joy'),
+    'cube_sad': N_('disappointment'), 'game_finish_win': N_('joy'), 'game_finish_lose': N_('disappointment'), 'cube_invite': N_('tap the cube'), 'cube_inspect': N_('inspection'), 'cube_lost': N_('cube lost'),
+    'first_face': N_('first face'), 'reunion': N_('reunion'), 'reunion_known': N_('reunion'),
+    'face_known': N_('hello by name'), 'face_known_play': N_('shall we play?'), 'face_known_replay': N_('play again?'),
+    'face_known_calm': N_('quiet hello'), 'stranger_shy': N_('shy'), 'acquaintance_study': N_('studying the face'),
+    'acquainted': N_('nice to meet you'),
+    'hand_curious': N_('hand held out, curiosity'), 'hand_wary': N_('hand held out, caution'),
+    'high_five_happy': N_('high five done'), 'high_five_timeout': N_('high five, another time'),
+    'sign_greet': N_('hello in sign'), 'sign_play': N_('invitation to play in sign'),
+    'sign_praise': N_('well done in sign'), 'sign_yes': N_('yes in sign'), 'sign_no': N_('no in sign'),
+    'colour_found': N_('colour recognised'),
+}
+
 
 class ClipsMixin:
     """Expression clips: building, fast reactions and companion clip playback."""
+
+    def _build_expression_clip(self, name, still=False):
+        """Modulate only our procedural scripts, preserving catalog timing and physical controllers."""
+        if not name.startswith('rea:') or name in ('rea:bonjour', 'rea:curieux'):
+            clip = self.media.build_animation(name, motion=False, still=still)
+            if self.day_phase and self.day_phase.quiet_reactions:
+                from pycozmo.anim import PreprocessedClip
+                from pycozmo.protocol_encoder import OutputAudio
+                return PreprocessedClip({at: [p for p in packets if not isinstance(p, OutputAudio)]
+                                         for at, packets in clip.keyframes.items()})
+            return clip
+        from pycozmo.anim import PreprocessedClip
+        from pycozmo.image_encoder import ImageEncoder
+        from pycozmo.protocol_encoder import AnimBackpackLights, AnimHead, AnimLift, DisplayImage
+        from ..original_media import FRAME_MS, add_audio, on_grid
+        from ..sequences import EXPRESSIVE, procedural_image, packets_from
+        with self.lock:
+            stage = (self.life or {}).get('stade') or 'adulte'
+            moods = self.humeurs.values()
+            quiet = bool(self.day_phase and self.day_phase.quiet_reactions)
+            if self.day_phase and self.day_phase.sleepy:
+                moods['envie_de_jouer'] = min(moods['envie_de_jouer'], -.5)
+            parameters = expression.modulate_parameters(moods, stage, self.variant_chooser.rng)
+        if name in EXPRESSIVE:
+            faces, head, lift, sounds, lights = EXPRESSIVE[name]()
+        else:
+            return self.media.build_animation(name, motion=False, still=still)
+        speed, amplitude = parameters['speed_factor'], parameters['amplitude_factor']
+        pause = parameters['pause_ms']
+        frames = {}
+        def at_ms(at):
+            return round(pause + at / speed)
+        previous, previous_at = {}, 0
+        for at, shape in faces:
+            # Spark coordinates are discrete decorations; interpolate numeric face controls only.
+            simple = {key: value for key, value in shape.items() if isinstance(value, (int, float, dict))}
+            simple['height'] = max(.1, simple.get('height', 1.0) + parameters['eye_scale_offset'])
+            simple['lid'] = max(0.0, min(1.0, simple.get('lid', 0.0) - parameters['eye_openness_offset']))
+            span = min(150, max(0, at_ms(at) - previous_at))
+            for offset, face in expression.transition_face(previous, simple, duration_ms=span):
+                when = max(previous_at, at_ms(at) - span) + offset
+                frames[when] = [DisplayImage(image=bytes(ImageEncoder(procedural_image(**face)).encode()))]
+            frames[at_ms(at)] = [DisplayImage(image=bytes(ImageEncoder(procedural_image(**dict(shape, **simple))).encode()))]
+            previous, previous_at = simple, at_ms(at)
+        if not still:
+            for at, duration, degrees in head:
+                frames.setdefault(at_ms(at), []).append(AnimHead(duration_ms=round(duration / speed),
+                    angle_deg=max(-25, min(44, degrees * amplitude))))
+            for at, duration, mm in lift:
+                frames.setdefault(at_ms(at), []).append(AnimLift(duration_ms=round(duration / speed),
+                    height_mm=max(32, min(48, 32 + (mm - 32) * amplitude))))
+        for at, level in lights:
+            frames.setdefault(at_ms(at), []).append(AnimBackpackLights(colors=(level,) * 5))
+        grid = on_grid(frames)
+        # Preserve scripted contours and silent fallbacks; night reactions have no audio.
+        pitch = 2 ** (parameters['pitch_offset'] / 12)
+        if sounds and not quiet:
+            for at, samples in sounds:
+                shifted = [samples[min(len(samples) - 1, int(i * pitch))]
+                           for i in range(int(len(samples) / pitch))]
+                add_audio(grid, at_ms(at), packets_from(shifted))
+        clip = PreprocessedClip(grid)
+        # Authored face accents exclude the interpolated transition frames.
+        clip.voice_accents_ms = tuple(round(at_ms(at) / FRAME_MS) * FRAME_MS
+                                      for index, (at, shape) in enumerate(faces)
+                                      if index and shape != faces[index - 1][1])
+        return clip
+
+    def _robot_greeting_busy(self, now):
+        """Called under the session lock, including after clip preparation."""
+        return (any(run is not None for run in
+                    (self.charger_exit, self.docking, self.charger_search, self.pending_home,
+                     self.fw_dock, self.cube_play, self.cube_search, self.put_down_run,
+                     self.learning_trial, self.learning_mode, self.explore, self.cliff_retreat))
+                or bool(self.drive_deadline or self.enrolling or self.searching or self.motion.active)
+                or self.program.active or self.game.active or self.navigation.active
+                or now < self.companion_busy_until)
+
+    SHAKE_REACTIONS = frozenset({'robot_shaken', 'robot_dizzy', 'robot_annoyed', 'robot_recovery',
+                                  'robot_stunned', 'robot_groggy', 'robot_groggy_strong'})
+    FAST_REACTIONS = {'robot_shaken': 'startle', 'robot_dizzy': 'dizzy',
+                      'robot_annoyed': 'annoyed', 'robot_recovery': 'recovery',
+                      'robot_stunned': 'stunned', 'robot_groggy': 'groggy', 'robot_groggy_strong': 'groggy_strong', 'cube_startle': 'startle',
+                      'startle': 'startle', 'game_wake': 'startle', 'game_body_wake': 'startle'}
+
+    def _warm_fast_reactions(self, client, generation):
+        """Start one cancellable worker; synthesis waits for the wake to finish."""
+        with self.lock:
+            if (self.client is not client or self.connection_generation != generation
+                    or self.phase != 'connected' or self.closed.is_set()
+                    or self._fast_reaction_stop.is_set()
+                    or self._fast_reaction_worker and self._fast_reaction_worker.is_alive()):
+                return
+            stop = self._fast_reaction_stop
+            worker = threading.Thread(target=self._prepare_fast_reactions,
+                                      args=(client, generation, stop), daemon=True,
+                                      name='fast-reactions')
+            self._fast_reaction_worker = worker
+            worker.start()
+
+    def _stop_fast_reactions(self):
+        with self.lock:
+            self._fast_reaction_stop.set()
+            worker = self._fast_reaction_worker
+        # A synthesis already in progress may finish, but no closed session retains
+        # a CPU worker. Never join while holding the lock it needs for publication.
+        if worker and worker is not threading.current_thread():
+            worker.join()
+        with self.lock:
+            if self._fast_reaction_worker is worker:
+                self._fast_reaction_worker = None
+                self._fast_reaction_cache = {}
+
+    def _prepare_fast_reactions(self, client, generation, stop):
+        """Keep the current stage's three vocals and two derived grumbles; retain no PCM."""
+        from ..sequences import with_voice
+        from ..audio import pcm_to_packets
+        try:
+            while not stop.is_set():
+                with self.lock:
+                    if (self.client is not client or self.connection_generation != generation
+                            or self.phase != 'connected' or self.closed.is_set()):
+                        return
+                    stage = (self.life or {}).get('stade') or 'bebe'
+                    ready = (not self.memory_opening and self.lifecycle == 'awake'
+                             and not self.pending_wake_after_put_down)
+                    kinds = (('startle', 'surprise'), ('dizzy', 'surprise'), ('annoyed', 'colere'))
+                    personality = self.voice_personality
+                    missing = [(kind, emotion) for kind, emotion in kinds
+                               if (stage, personality, kind) not in self._fast_reaction_cache]
+                if not ready or not missing:
+                    if stop.wait(.05):
+                        return
+                    continue
+                kind, emotion = missing[0]
+                silent = self._fast_reaction_silent[kind]
+                if stop.is_set():
+                    return
+                vocal = vocalises.synthesize(emotion, personality=personality, seed=7, stage=stage)
+                if stop.is_set():
+                    return
+                audio = tuple(pcm_to_packets(vocal.samples))
+                voiced = with_voice(silent, audio, vocal.timing, urgent=True)
+                still_silent = self._fast_reaction_still_silent[kind]
+                still_voiced = with_voice(still_silent, audio, vocal.timing, urgent=True)
+                grumbles = {}
+                if kind == 'annoyed':
+                    # Derive a short wordless grumble off-lock, with a quiet tail.
+                    import numpy as np
+                    pcm = vocal.samples[:int(.22 * vocal.sample_rate)].copy()
+                    fade = min(len(pcm), int(.04 * vocal.sample_rate))
+                    pcm[-fade:] = (pcm[-fade:] * np.linspace(1, 0, fade)).astype(pcm.dtype)
+                    grumble_audio = tuple(pcm_to_packets(pcm))
+                    del pcm
+                    for after in ('groggy', 'groggy_strong'):
+                        quiet = self._fast_reaction_silent[after]
+                        still = self._fast_reaction_still_silent[after]
+                        grumbles[(stage, personality, after)] = (
+                            quiet, with_voice(quiet, grumble_audio, urgent=True), grumble_audio,
+                            still, with_voice(still, grumble_audio, urgent=True))
+                del vocal
+                with self.lock:
+                    if (self.client is not client or self.connection_generation != generation
+                            or self.closed.is_set() or stop.is_set()):
+                        return
+                    if (stage == ((self.life or {}).get('stade') or 'bebe')
+                            and personality == self.voice_personality):
+                        self._fast_reaction_cache = {key: value for key, value in self._fast_reaction_cache.items()
+                                                     if key[:2] == (stage, personality)}
+                        self._fast_reaction_cache[(stage, personality, kind)] = (silent, voiced, audio, still_silent, still_voiced)
+                        self._fast_reaction_cache.update(grumbles)
+        except Exception as exc:
+            with self.lock:
+                if self.client is client and self.connection_generation == generation:
+                    self._event(_('Fast reaction preparation unavailable: {error}', error=type(exc).__name__))
+
+    def _play_fast_reaction(self, situation, client, detected_at):
+        """Reuse a prepared clip; Stop and transport/game state are checked at execution."""
+        with self.lock:
+            game_reaction = situation in ('game_wake', 'game_body_wake')
+            if (self.motion.stop_latched or self.client is not client or self.phase != 'connected'
+                    or client.conn.state != client.conn.CONNECTED or self.lifecycle != 'awake'
+                    or self.state_at is None or time.monotonic() - self.state_at >= self.TELEMETRY_TIMEOUT
+                    or self.program.active or self.navigation.active
+                    or (not self.brain.enabled and not game_reaction)
+                    or self.game.active and not game_reaction
+                    or game_reaction and (not isinstance(self.game, ReveilleMoiGame) or self.game.state != 'waking')):
+                return False
+            stage = (self.life or {}).get('stade') or 'bebe'
+            kind = self.FAST_REACTIONS[situation]
+            prepared = self._fast_reaction_cache.get((stage, self.voice_personality, kind))
+            voiced = bool(self.vocalizations_enabled and not (self.day_phase and self.day_phase.quiet_reactions))
+            shake_motion = situation in self.SHAKE_REACTIONS or situation == 'game_body_wake'
+            if shake_motion:
+                clip = prepared[1 if voiced else 0] if prepared else self._fast_reaction_silent[kind]
+            else:
+                clip = (prepared[4 if voiced else 3] if prepared
+                        else self._fast_reaction_still_silent[kind])
+            # Invalidate an older, slower physical reaction worker before it can enqueue.
+            self.brain_generation += 1
+            client.cancel_anim()
+            client.enable_animations(True)
+            held_face = self._shake_face_hold is not None
+            if situation in self.SHAKE_REACTIONS:
+                self._hold_shake_face(client)
+            # Only these prepared body-shake clips receive the held allowance.
+            if shake_motion and self.motion.active and self.motion.origin == 'secousse':
+                self.motion.finish(self.motion.active)
+            result = self.motion.play_clip('secousse' if shake_motion else 'compagnon', client, clip)
+            if (result is not None and not result) or self.motion.stop_latched:
+                if not held_face:
+                    self._release_shake_face()
+                return False
+            # Send the already encoded first face now, without waiting for the animation
+            # controller's next 30 Hz tick. All motor tracks passed the common gate.
+            first = next((p for at in sorted(clip.keyframes) for p in clip.keyframes[at]
+                          if type(p).__name__ == 'DisplayImage'), None)
+            if first is not None:
+                client.conn.send(first)
+                if self._shake_face_hold is not None:
+                    # The animation's initial transport frame has no image. It
+                    # must repeat this expression rather than the previous face.
+                    self._shake_face_hold[0].last_image_pkt = first
+                latency_ms = max(0.0, (time.monotonic() - detected_at) * 1000)
+                self._event(_('Fast reaction: detection → first packet {latency} ms', latency='{:.1f}'.format(latency_ms)),
+                            category='robot.latence', level=Level.EVENT)
+            self._companion_body_until = 0.0
+            if shake_motion:
+                self._shake_motion_until = time.monotonic() + max(clip.keyframes, default=0) / 1000 + .35
+            self.companion_busy_until = time.monotonic() + max(clip.keyframes, default=0) / 1000 + .1
+            self._companion_vocal_audio = prepared[2] if prepared and voiced else ()
+            self._voice_pending = None
+            self.last_utterance = {'type': 'vocalization' if self._companion_vocal_audio else 'silence',
+                                   'texte': '', 'emotion': 'colere' if kind == 'annoyed' else 'surprise'}
+            self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
+            return True
+
+    def _companion_react(self, situation, client, now, words=None):
+        from ..reactions import choose
+        if self.self_right_back or self.self_righting.active:
+            if not self.self_righting.active and self.self_righting.phase != 'announcing':
+                if situation in self.URGENT_REACTIONS or situation == 'stuck_over':
+                    if self.self_righting.phase != 'help':
+                        self._self_right_signal()
+                    elif (self._self_right_help_at is None
+                          or now - self._self_right_help_at >= self.brain.STUCK_REPEAT):
+                        self._self_right_help()
+            return
+        if self._shake_priority(now) and situation != 'falling' and situation not in self.SHAKE_REACTIONS and situation not in ('game_wake', 'game_body_wake'):
+            return
+        if situation == 'falling' and self.motion.origin == 'secousse':
+            self.motion.finish(self.motion.active)
+        if situation in self.FAST_REACTIONS:
+            if situation == 'robot_groggy_strong':
+                self._mood_event('secoue_fort', apply_needs=False)
+            elif situation == 'robot_groggy':
+                self._mood_event('secoue_apres', apply_needs=False)
+            if situation in self.REACTION_MOODS:
+                self._mood_event(self.REACTION_MOODS[situation])
+            self._play_companion_clip(REACTIONS[situation].fallback, None, self.brain_generation,
+                                      client, True, situation, still=True, detected_at=now)
+            return
+        if situation == 'robot_greeting':
+            with self.lock:
+                if self.motion.stop_latched or self._robot_greeting_busy(now):
+                    return
+        # Learning belongs to external facts, never to a reaction or its retries.
+        if situation in self.REACTION_MOODS:
+            self._mood_event(self.REACTION_MOODS[situation],
+                             apply_needs=not (self.cube_play is not None and situation in ('cube_win', 'cube_sad')))
+        flags = client.robot_status if type(client.robot_status) is int else 0
+        if flags & 0x4000 and situation not in self.URGENT_REACTIONS and not flags & 0x1000:
+            return
+        head = math.degrees(getattr(getattr(client, 'head_angle', None), 'radians', 0.0))
+        name, fallback, phrase = choose(situation, self._trigger_lib(), head, chooser=self.variant_chooser,
+                                        moods=self.humeurs.values(), stage=(self.life or {}).get('stade') or 'adulte',
+                                        traits=self.besoins.trait_weights())
+        if situation in ('first_face', 'reunion', 'reunion_known'):
+            self._life_met(situation)
+        if phrase and '{' in phrase:
+            # The name (and the game) of the person met; without them, the plain phrase.
+            words = dict(words or {})
+            if self.face_name:
+                words.setdefault('nom', self.face_name)
+            try:
+                phrase = phrase.format(**words)
+            except (KeyError, IndexError, ValueError):
+                phrase = REACTIONS[situation].phrase
+        if ((self.stage_behavior and self.stage_behavior.max_vocabulary == 0)
+                or (self.day_phase and self.day_phase.quiet_reactions)):
+            phrase = None
+        # A meeting worker must see other reactions' reservations, not its own.
+        if situation != 'robot_greeting':
+            self.companion_busy_until = now + 1.0       # until the clip is ready
+        generation = self.brain_generation
+        urgent = situation in self.URGENT_REACTIONS
+        threading.Thread(target=self._play_companion_clip, daemon=True,
+                         args=(name or fallback, phrase, generation, client, urgent, situation,
+                               # Studying a face: no head swing that would lose it.
+                               situation.startswith(('game_', 'hand_', 'high_five_', 'sign_'))
+                               or situation in ('cube_colour', 'colour_found') or bool(flags & 0x8)
+                               or situation == 'acquaintance_study' or not self._turn_safe(now)),
+                         kwargs=({**({'game_context': (self.game_generation, self.game.state)}
+                                    if situation.startswith('game_') else {}),
+                                  **({'words': dict(words)} if words and situation == 'colour_found' else {})})).start()
+
+    def _play_companion_clip(self, name, phrase, generation, client, urgent, situation, still=False, game_context=None, words=None, detected_at=None):
+        played = False
+        try:
+            played = self._try_play_companion_clip(name, phrase, generation, client, urgent, situation,
+                                                  still=still, game_context=game_context, words=words, detected_at=detected_at)
+        finally:
+            if situation == 'gift_show' and not played:
+                with self.lock:
+                    self.brain.discard_gift()
+
+    def _try_play_companion_clip(self, name, phrase, generation, client, urgent, situation, still=False, game_context=None, words=None, detected_at=None):
+        if self._shake_priority(time.monotonic()) and situation != 'falling' and not situation.startswith(('robot_', 'game_')):
+            return False
+        if situation in self.FAST_REACTIONS:
+            with self.lock:
+                if (self.brain_generation != generation
+                        or game_context is not None and game_context != (self.game_generation, self.game.state)):
+                    return False
+                return self._play_fast_reaction(situation, client, time.monotonic() if detected_at is None else detected_at)
+        try:
+            # Near a known edge: eyes and sound only, no head or lift swing to shift the weight.
+            clip = self._build_expression_clip(name, still=still)
+        except Exception as exc:
+            with self.lock:
+                self._event(_('Reaction unavailable: {error}', error=str(exc) or type(exc).__name__))
+            return
+        with self.lock:
+            utterance = self._reaction_utterance(situation, words)
+            quiet = bool(self.day_phase and self.day_phase.quiet_reactions)
+            enabled = self.vocalizations_enabled
+            personality, seed = self.voice_personality, self.voice_seed
+            self.voice_seed += 1
+            stage = (self.life or {}).get('stade') or 'bebe'
+        audio, vocal = None, None
+        spoken_text = ''
+        # Automatic learned words use the installed Piper voice; manual speech keeps its existing choice.
+        if utterance.text and not quiet:
+            try:
+                variant = self.voice_variant
+                if self.media.speech.parse(variant)[0] != 'piper' or not self.media.voice_usable(variant):
+                    from ..voice import CATALOG
+                    variant = next(('piper:' + name + ':naturelle' for name in CATALOG
+                                    if self.media.voice_usable('piper:' + name + ':naturelle')), None)
+                if variant:
+                    audio = self.media.synthesize(utterance.text, variant)
+                    spoken_text = utterance.text
+            except Exception:
+                audio = None
+        if not audio and enabled and not quiet and utterance.kind != 'silence':
+            vocal = vocalises.synthesize(utterance.emotion,
+                babbling=bool(utterance.kind == 'babbling' or utterance.text),
+                personality=personality, seed=seed, stage=stage,
+                syllables=utterance.syllables or None)
+            from ..audio import pcm_to_packets
+            audio = pcm_to_packets(vocal.samples)
+        from ..sequences import with_voice
+        original_clip = clip
+        if audio:
+            clip = with_voice(clip, audio, vocal.timing if vocal else None, urgent=urgent or situation == 'cliff')
+        with self.lock:
+            game_reaction = situation.startswith('game_') and situation != 'game_invite'
+            if game_context is not None and game_context != (self.game_generation, self.game.state):
+                return
+            if self.lifecycle != 'awake':
+                return
+            if self._shake_priority(time.monotonic()) and situation != 'falling' and situation not in self.SHAKE_REACTIONS and not game_reaction:
+                return False
+            meeting_reaction = (situation == 'robot_greeting' and self.meeting_transport is not None
+                                and self.meeting_channel is not None and self.meeting.phase == 'cooldown')
+            if ((not self.brain.enabled and not game_reaction and situation != 'cube_colour' and not meeting_reaction)
+                    or situation == 'robot_greeting' and not meeting_reaction
+                    or self.brain_generation != generation or self.client is not client):
+                return
+            if self.state_at is None or time.monotonic() - self.state_at >= self.TELEMETRY_TIMEOUT:
+                return
+            if self.program.active or self.game.active and not game_reaction or self.navigation.active:
+                return
+            if situation == 'robot_greeting' and (self.motion.stop_latched
+                    or self._robot_greeting_busy(time.monotonic())):
+                return
+            if spoken_text:
+                current = {word.key: word for word in self.vocabulary.words if word.sayable}
+                labels = getattr(getattr(self.vision, 'registry', None), 'labels', {})
+                people = {self._person(label) for label in labels.values()} if isinstance(labels, dict) else set()
+                if any(key not in current or current[key].category == 'name' and
+                       (current[key].person_id not in people or current[key].text not in spoken_text)
+                       for key in utterance.word_keys):
+                    return False
+            if situation == 'gift_show':
+                moods = self.humeurs.values()
+                flags = client.robot_status if type(client.robot_status) is int else 0
+                if (flags & (0x8 | 0x20 | 0x4000) or self.enrolling or self.drive_deadline
+                        or self.companion_orientation != 'upright' or not self._turn_safe(time.monotonic())
+                        or self.explore is not None or self.searching or self.cube_play is not None
+                        or self.cube_search is not None or self.docking is not None or self.charger_search is not None
+                        or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.quiet_reactions)
+                        or moods['calme'] <= self.brain.GIFT_CALM_ABOVE):
+                    return
+            if vocal and not self.vocalizations_enabled:
+                clip = original_clip
+                vocal = None
+                audio = None
+            if urgent:
+                client.cancel_anim()
+            duration = (max(clip.keyframes) / 1000.0 if clip.keyframes else 1.0) + .5
+            if audio:
+                duration = max(duration, len(audio) / 30.0 + .5)
+            self.companion_busy_until = time.monotonic() + duration
+            self._companion_body_until = (time.monotonic() + duration if any(
+                type(p).__name__ in ('AnimHead', 'AnimLift')
+                for ps in clip.keyframes.values() for p in ps) and not self.motion.has_wheels(clip) else 0.0)
+            client.enable_animations(True)
+            played = self.motion.play_clip('compagnon', client, clip)
+            if played is not None and not played:
+                self._companion_body_until = 0.0
+                self.companion_busy_until = time.monotonic()
+                return False
+            self._companion_vocal_audio = tuple(audio) if vocal else ()
+            self.last_utterance = {'type': utterance.kind if spoken_text else
+                                   ('babbling' if vocal and (utterance.text or utterance.kind == 'babbling') else
+                                    'vocalization' if vocal else 'silence'),
+                                   'texte': spoken_text, 'emotion': utterance.emotion}
+            self._voice_pending = ({'utterance': utterance, 'generation': generation, 'client': client,
+                                    'end': time.monotonic() + duration} if spoken_text else None)
+            if situation == 'called_by_name' and self.name_look_until:
+                self.name_look_until = time.monotonic() + duration + self.NAME_LOOK_S
+            if situation == 'called_by_name' and self.name_focus_until:
+                self.name_focus_until = time.monotonic() + duration + self.NAME_LOOK_S
+            if situation == 'gift_show':
+                at = time.monotonic()
+                self.gift_lights = {'until': at + duration, 'cubes': []}
+                for ident, cube in self.cube_connections.items():
+                    self.gift_lights['cubes'].append((ident, cube['factory_id'], cube.get('color', 'off')))
+                    try:
+                        self._cube_light(ident, 'green', temporary=True)
+                    except Exception:
+                        self._event(_('Cube light unavailable for the show'))
+                self.brain.gift_wait_until = at + duration + self.brain.GIFT_WAIT_S
+                # Reuse the existing mood event vocabulary; this is no game result.
+                self._remember('humeur', subject=self._person(self.gift_person),
+                               data={'spectacle': 'cadeau', 'sequence': 'rea:cadeau'})
+            self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
+            return True
