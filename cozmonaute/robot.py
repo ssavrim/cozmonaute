@@ -161,351 +161,85 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                    EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, ClipsMixin,
                    CommandsMixin):
     TELEMETRY_TIMEOUT = 3.0
-    LIFE_UPDATE_PERIOD = 60.0
-    NEEDS_REST_PERIOD = 300.0
-    REST_RECOVERED = .7                 # a rest return lasts until the rest need reaches this level
-    REST_REQUEST_MAX_S = 900.0
-    CAMERA_VIEW_COLOUR_S = 4.0          # keep the colour stream while someone is watching the image
-    NEEDS_ACTIVITY_PERIOD = 20 * 60.0
-    NEEDS_ACTIVITY_WINDOW = 60 * 60.0
     # Speaker volume sent at every connection: low by default (user request
     # 2026-11-12); the robot's own volume cannot be read back.
     DEFAULT_VOLUME_PERCENT = 25
-    SEARCH_LIMIT = 45.0
-    SEARCH_HEAD_DEG = 25.0
     # Picked up, falling, on charger, charging, cliff detected.
     SEARCH_UNSAFE_FLAGS = 0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000
-    PROGRAM_MEDIA_QUIET_S = 2.0  # Conservative idle confirmation, not a measured hardware latency.
-    # Leaving the charger: the front cliff sensor sees the platform edge as a
-    # drop (observed 2026-11-12, ~22 mm), so stop-on-cliff is suspended for a
-    # straight, bounded drive and always re-enabled afterwards.
-    CHARGER_EXIT_SPEED = 30.0
-    CHARGER_EXIT_EXTRA_MM = 60.0
-    CHARGER_EXIT_MAX_MM = 90.0
-    CHARGER_EXIT_CONTACT_MM = 40.0
-    CHARGER_EXIT_TIMEOUT = 6.0
-    DOCK_TIMEOUT = 10.0
     # Wi-Fi gaps of up to a second happen; the wheel commands' own 0.6 s lease still bounds motion.
     MOTION_TELEMETRY_MAX_AGE = 1.5
-    DOCK_EXTRA_MM = 40.0
-    DOCK_CLIFF_IGNORE_MM = 40.0
+
     def __init__(self, client_factory=None, progress=None, memoire=None):
         self.lock = threading.RLock()
         self.connection_lock = threading.RLock()
-        self.connection_generation = 0
-        self.connection_ip = None
+        # Inert state first: one _init_*_state() per domain (docs/plans/robot-split.md). Then every
+        # statement with an effect (disk, environment, randomness, helpers, threads), in its original order.
+        self._init_core_state()
+        self._init_speaking_state()
+        self._init_lifecycle_state()
+        self._init_charger_state()
+        self._init_faces_state()
+        self._init_gaze_state()
+        self._init_brain_loop_state()
+        self._init_companion_state()
+        self._init_edge_safety_state()
+        self._init_docking_state()
+        self._init_status_state()
+        self._init_cubes_state()
+        self._init_games_state()
+        self._init_world_state()
+        self._init_memory_views_state()
+        self._init_life_state()
+        self._init_mood_state()
+        self._init_program_runs_state()
+        self._init_navigation_state()
+        self._init_cube_activities_state()
+        self._init_fw_dock_state()
+        self._init_righting_state()
+        self._init_clips_state()
         self.client_factory = client_factory
-        self.client = None
-        self.phase = 'disconnected'
-        self.error = None
-        self.image = None
-        self.camera_enabled = False
-        self.state_at = None
-        self.drive_deadline = 0.0
         from .media import MediaLibrary
         self.media = MediaLibrary()
         from .voice import load_choice
         self.voice_variant = load_choice()
-        self.volume_percent = None
-        self.vocalizations_enabled = True
-        self._voice_setting_pending = None
-        self._voice_erased = False
-        self._companion_vocal_audio = ()
-        self.voice_personality = vocalises.Personality()
-        self.vocabulary = parole.Vocabulary()
         self.speech_stage = parole.SPEECH_BABILLAGE
         self.speech_rng = random.Random()
-        self.voice_seed = 0
-        self.last_utterance = None
-        self._voice_pending = None
-        self._speech_new_word = None
-        self.lifecycle = 'awake'
-        self.lifecycle_generation = 0
-        self.lifecycle_worker = None
-        self.charger_present = None
-        self.charger_candidate = None
-        self.charger_changed_at = 0.0
-        # Since when the robot is on its charger, whatever companion mode does; brief contact losses do not count.
-        self.charger_since = None
-        self.charger_off_at = None
-        # During this stay: the charging flag was seen on, and since when it is off again (see _track_charge_time).
-        self.charge_seen = False
-        self.charge_ended_at = None
-        # The last departure from the charger, for the diagnostics and the anti-loop; kept across reconnections.
-        self.departure = None
-        self.weak_return_pending = False   # went back for a low battery shortly after leaving: the next stay is longer
-        self.weak_stay = False             # this stay follows such a return
-        # Off the charger: (time, volts) samples for a filtered voltage; on it the robot reads the charger's voltage.
-        self.battery_samples = deque()
-        self.battery_sampled_at = None
-        self.pending_wake_after_put_down = False
-        self.pending_sleep_after_put_down = False
-        self.vision = None
-        self.faces = []
-        self.face_names = None
-        self.face_width = 1
-        self.face_time = 0.0
-        self.face_capture_at = 0.0
-        self.gaze_state = regard.GazeState()
-        self.gaze_faces = []
-        self.gaze_face_serial = 0
-        self.gaze_motion = None
-        self.gaze_cube = None
-        self.gaze_previous = None
-        self.gaze_frame_at = 0.0
-        self.gaze_nonstill_at = 0.0
-        self.object_sightings = []
-        self.object_follow_until = 0.0
-        self.object_follow_since = 0.0
-        self.object_follow_rest_until = 0.0
-        self.gaze_body_at = None
-        self.gaze_turn_sign, self.gaze_turn_count, self.gaze_turn_at = 0, 0, 0.0
-        self.gaze_motion_lock = threading.Lock()
-        self.reactive_face = None
-        self.gaze_follower, self.gaze_follower_at = None, 0.0
-        self.regard_status = {'target_kind': None, 'point': [.5, .5], 'follower': None}
-        self.name_called_at = None
-        self.name_look_until = 0.0
-        self.name_look_step = None
-        self.name_focus_until = 0.0
-        self.touch_times = deque()
-        self.positive_social = {}          # person label -> last praise/shared-game time
-        self.gift_lights = None            # temporary colours, restored after the authored show
-        self.face_name = None
-        self.last_face_seen_at = 0.0
-        self.last_face_event_at = 0.0
-        self.autonomy = False
-        self.searching = False
-        self.explore = None              # ExploreRun while the companion wanders
-        self.table = TableMemory()       # known edges and floor, for blind moves
-        self.cliff_retreat = None        # CliffRetreat after the sensor saw a drop
-        self.edge_note_at = 0.0          # last edge-safety event (rate limit)
-        self.edge_stuck = False          # a retreat could not clear the drop: wait for help
-        self.edge_quiet_until = 0.0      # wheels still settling after a retreat
-        self.edge_grace_until = 0.0      # held or just put down: the drop seen is the air, not an edge
-        self.bumped_at = None            # last collision report from the robot
-        self.search_started = 0.0
-        self.search_next_wheels = 0.0
-        self.search_motion_origin = 'compagnon'
-        self.search_step = 0
-        self.search_head_raised = False
-        self.search_wheels_active = False
-        self.search_reason = None
-        self.last_auto_move = 0.0
-        self.loss_handled = False
-        # Leaving the charger (Anki DriveOffChargerContacts + 60 mm): see _charger_exit_tick.
-        self.charger_exit = None
-        self.charger_exit_result = {'state': 'idle', 'reason': None, 'distance_mm': None}
-        # Return to the charger: last robot pose seen on it (x, y, heading, origin).
-        self.charger_home = None
-        self.charger_home_source = None
         self.carried_home = self._load_carried_home()   # charger relative to the robot when the link dropped
-        self.link_gaps = []                # (time, seconds) of telemetry gaps over 1 s
-        self.docking = None
-        self.docking_result = {'state': 'idle', 'phase': None, 'reason': None}
-        # Visual charger search (rotate, look for its marker, then dock).
-        self.charger_search = None
-        self.charger_search_result = {'state': 'idle', 'reason': None, 'sightings': 0}
-        self.raw_image = None
-        self.raw_image_at = 0.0
-        self._marker_catalog = None
         self.brain = CompanionBrain()
-        self.events = deque(maxlen=40)
         self.event_journal = EventJournal(events=self.events)
-        self.objects = {}
-        self.cube_connections = {}
-        self.cubes_multi_confirmed = False
-        self.cubes_multi_diagnostic = None
-        self.cubes_multi_result = _('Three-cube check not run yet.')
-        self.cubes_multi_reports = deque(maxlen=30)
-        self.cube_reported_slots = {}
-        self.cube_slots = SlotAllocator()
-        self.cube_connect_pending = None
-        self.game_cubes = {}             # reserved object_id -> physical factory_id
-        self.game_saved_lights = []
-        self.cube_moved_at = {}
-        self.cube_blinks = {}              # object_id -> time to restore its colour
-        # The robot keeps a light state per connection slot and gives it to the next cube
-        # connected there: the colour is remembered per slot and sent again on connection.
-        self.cube_slot_colors = {}
-        # Cubes the user paired in the original app, read from robot NV:
-        # factory_id -> ObjectType value. Read-only.
-        self.saved_cubes = {}
-        self.saved_cubes_state = 'unknown'
-        self.saved_cube_reader = None
-        self.cube_tap_timestamps = {}
         self.game = CubeReactionGame()
-        self.game_preparation = None
-        self.game_invitation = None         # (game, deadline): a spoken invitation a tap on a cube accepts
-        self.game_name = 'feu_vert'
-        self.game_recorded = False
-        self.game_generation = 0
-        self.game_had_input = False
-        self.game_shared = False
-        self.game_saved_light = None
-        self.cube_colors = {}
-        self.discovered_cubes = set()
-        self.cube_discoveries = deque(maxlen=3)
-        self.cube_shaken_at = None
         self.gesture_thresholds = os.environ.get('COZMONAUTE_CUBE_THRESHOLDS') or None
         self.cube_gestures = self._make_cube_gestures()
-        self.cube_accel_streams = set()
-        self.cube_pending_moves = {}
-        self.cube_shake_until = {}
         self.progress = progress if progress is not None else LocalProgress()
         # The robot's own memory (docs/specs/memory.md): RAM only unless the app gives a folder.
         self.memoire = memoire if memoire is not None else Memoire()
-        self._memory_aliases = {}
         self._rich_memory_snapshot = {**self.memoire.snapshot(), 'episodes': [], 'reflections': []}
-        self._rich_memory_generation = 0
         self._rich_memory_token = self._memory_view_token()
         self._init_meeting()
         self._init_hands()
-        # Its life (docs/use-cases/a-birth-daily-life.md), read from the memory when it opens.
-        self.memory_opening = False         # the memory of this connection is being opened and read
-        self.life = None                    # {'naissance_a', 'nom'}, None until the memory was read
-        self.newborn = False                # no birth in the memory: companion mode starts with the birth
-        self.birth_sequence = None          # chosen once for this pending birth; kept through Stop/disconnection
-        self.birth_sequence_robot = None    # a different robot must get its own choice
-        self.pending_birth_sequences = {}   # robot serial -> story, until its birth completes or is erased
-        self.first_face_pending = False     # born, and no face seen yet
-        self.reunion = None                 # {'days', 'people', 'slow_wake'}: a long absence, until a face is met
-        self.lifecycle_variant = None       # what the current wake plays: 'wake', 'reunion' or 'birth'
         # Character moods (docs/specs/character-states.md), saved in the memory.
-        self.mood_holiday_started = None
-        self.mood_holiday_offset = 0.0
         self.humeurs = Humeurs(clock=lambda: (self.mood_holiday_started if self.mood_holiday_started is not None
                                               else time.monotonic()) - self.mood_holiday_offset,
                               wall=self.memoire.clock)
         self.besoins = Besoins(clock=time.monotonic)
         self.variant_chooser = expression.VariantChooser()
-        self.life_updated_at = None
-        self.life_generation = 0            # RAM version: every life setter invalidates pending disk snapshots
-        self.life_paused = False
-        self.life_refresh_lock = threading.Lock()
-        self.life_info = None
-        self.stage_behavior = None
-        self.day_phase = None
-        self.needs_activity_at = None
-        self.needs_was_active = False
-        self.needs_activity_intervals = deque()
-        self.needs_rest_since = None
-        self.intentions = set()
-        self.pending_home = None
-        self.home_purpose = None
-        self.rest_return_error = None
-        self.rest_return_error_until = 0.0
-        self.camera_reward = None
-        self.camera_reward_serial = 0
-        self.night_rest_return = None
-        self.mood_saved_at = 0.0
-        self.mood_face_last = None          # last time a face was in view (moods)
-        self.presence = None                # {'since', 'last', 'names', 'familiar'}: people in view, for the memory
-        self.people_seen = {}               # face label -> last time recognized in view (RAM, this connection)
-        self.face_count = 0                 # faces in the latest frame
-        self.game_people = set()            # people present when a Feu vert game started
-        self.enrolling = False              # a face is being learned (B3)
-        self.face_registry_generation = 0   # clearing faces invalidates any enrollment still collecting samples
-        self.mood_face_since = None         # start of the current continuous presence
-        self.mood_long_done = False
-        self.game_light_error = None
-        self.program = ProgramRun()
-        self.navigation = NavigationRun()
-        self.navigation_generation = 0
-        self.navigation_client = None
-        self.navigation_motion_origin = 'interface'
-        self.navigation_worker = None
         self.pose_reference = secrets.token_hex(16)
-        self._last_pose_origin = None
-        self._pose_was_unsafe = False
-        self.cube_diagnostics = deque(maxlen=12)
-        self.cube_attempts = {}
-        self.cube_signal_at = 0.0
-        self.poked_at = 0.0
-        self.motion_at = 0.0
-        self.last_brain_state = 'off'
-        # Companion reactions: animation in progress, orientation memory, triggers.
-        self.companion_busy_until = 0.0
-        self.companion_orientation = 'upright'
-        self.companion_wheels = True
-        self.companion_explore = True      # wander when nothing else happens (needs wheels)
-        self.companion_sleep_full_since = None
-        self.companion_slept_at = None
-        self.companion_off_charger_since = None
-        self.face_follow_until = 0.0       # turn the body toward the face in view until then
-        self.face_sizes = []               # (time, width fraction) of the largest face, recent
-        self.cube_seen = None              # {'at', 'xy', 'name', 'distance'}: latest cube from the camera
-        self.cube_look_at = 0.0            # when the latest cube look finished (seen or not)
         self._reset_world()
-        self.cube_watch_worker = None
-        self.cube_watch_next = 0.0
-        self.cube_look_wanted = False      # the cube game asks for a look now
-        self.cube_play = None
-        self.cube_play_last_game = None
-        self.cube_play_nav = None          # navigation run id started by the cube game
-        self.cube_play_tap_seen = 0.0
-        self.cube_play_pickup_at = None
-        self.cube_glance_until = 0.0       # head lowered to look at the table for cubes
-        self.cube_glance_next = 0.0
-        self.cube_glance_from = None       # head angle (rad) before it was lowered for cubes
-        self.cube_looks = 0
-        self.cube_search = None            # turning in place looking for a cube
-        self.fw_dock = None                # experimental docking with the robot's own controller
-        self.fw_dock_log = []
-        self.fw_dock_result = None         # latest PickAndPlaceResult: {'at', 'success', 'result'}
-        self.lift_load = None              # latest LiftLoad answer: {'at', 'has_load'}
-        self.lift_check_due = None
-        self.put_down_run = None
-        self.raw_image_ts = None           # robot timestamp of raw_image
-        self.robot_ts = None               # latest robot clock from RobotState
-        self.cube_look_error = None
-        self.face_close_at = None
-        self.manual_edge = False
-        self.game_falling_since = None
-        self.companion_wanted = True
-        self.companion_resume_after = 0.0
-        self.program_media_quiet_since = None
-        self.companion_disabled_controls = set()
-        self.companion_errors = 0
-        self.companion_healthy_since = None
-        self.cliff_guard_receipt = None
-        self.cliff_guard_requested_at = None
         from .edge_sensor import ChargerEdgeSensor
         from .self_righting import SelfRighting
         self.charger_edge = ChargerEdgeSensor()
         self.self_righting = SelfRighting()
-        self.self_right_lease = None
-        self.self_right_back = False
-        self._self_right_preparation = None
-        self._self_right_help_clip = None
-        self._self_right_help_at = None
-        self.rest_requested_until = 0.0     # a rest return was asked: stay on the charger until rested
-        self.camera_viewed_at = -math.inf   # last time a browser fetched the camera image
-        self.charger_void_noted = False
-        self._trigger_library = None
         from .reactions import CaressPraise, TapDetector
         self.tap_detector = TapDetector()
         self.caress_praise = CaressPraise()
         from .secousses import ShakeDetector
         from .sequences import shake_reaction
         self.shake_detector = ShakeDetector()
-        self.robot_shaken_at = None
-        self.robot_shake_times = deque(maxlen=16)
-        self._companion_body_until = 0.0
-        self._fast_reaction_cache = {}
-        self._fast_reaction_worker = None
-        self._fast_reaction_stop = threading.Event()
         self._fast_reaction_silent = {kind: shake_reaction(kind) for kind in ('startle', 'dizzy', 'annoyed', 'recovery', 'stunned', 'groggy', 'groggy_strong')}
         self._fast_reaction_still_silent = {kind: shake_reaction(kind, motors=False)
                                             for kind in ('startle', 'dizzy', 'annoyed', 'recovery', 'stunned', 'groggy', 'groggy_strong')}
         self._fast_reaction_fallback = self._fast_reaction_silent['startle']
-        self._shake_motion_until = -math.inf
-        self._shake_face_hold = None
-        self.brain_generation = 0
-        # Provisional, adjustable threshold; not a battery percentage.
-        self.low_battery_voltage = 3.5
         self._init_motor_learning()
-        self.closed = threading.Event()
         self.motion = SessionMotionGate(lambda: self.client, state=self._motion_state,
                                  journal=self._motion_event, migration=True,
                                  migration_state=self._migration_motion_state)
@@ -514,6 +248,25 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.watchdog.start()
         self.memory_worker = threading.Thread(target=self._memory_refresh_loop, daemon=True, name='memory-views')
         self.memory_worker.start()
+
+    def _init_core_state(self):
+        self.connection_generation = 0
+        self.connection_ip = None
+        self.client = None
+        self.phase = 'disconnected'
+        self.error = None
+        self.image = None
+        self.camera_enabled = False
+        self.state_at = None
+        self.drive_deadline = 0.0
+        self.volume_percent = None
+        self.loss_handled = False
+        self.link_gaps = []                # (time, seconds) of telemetry gaps over 1 s
+        self.events = deque(maxlen=40)
+        self._last_pose_origin = None
+        self._pose_was_unsafe = False
+        self.manual_edge = False
+        self.closed = threading.Event()
 
     def _motion_event(self, entry):
         if (entry['stopped_by'] == 'stop_not_confirmed'

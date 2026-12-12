@@ -19,6 +19,15 @@ class FirmwareDockMixin:
     FW_DOCK_ACTIONS = {'pickup_low': 0, 'pickup_high': 1, 'place_low': 3, 'roll_low': 5, 'align': 10}
     FW_DOCK_TIMEOUT = 30.0
 
+    def _init_fw_dock_state(self):
+        self.fw_dock = None                # experimental docking with the robot's own controller
+        self.fw_dock_log = []
+        self.fw_dock_result = None         # latest PickAndPlaceResult: {'at', 'success', 'result'}
+        self.lift_load = None              # latest LiftLoad answer: {'at', 'has_load'}
+        self.lift_check_due = None
+        self.put_down_run = None
+        self.robot_ts = None               # latest robot clock from RobotState
+
     def _marker_catalog_names(self):
         catalog = self._marker_catalog
         return {v['name'] for v in getattr(catalog, 'variants', {}).values()} if catalog is not None else set()

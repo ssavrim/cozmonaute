@@ -1,7 +1,7 @@
 # Plan: split `cozmonaute/robot.py` into session mixins
 
-Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR10 are on
-`main`; PR11 and PR12 remain. The [step table](#steps) tracks progress.
+Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR11 are on
+`main`; PR12 remains. The [step table](#steps) tracks progress.
 
 This is a pure refactor with **zero behaviour change**. It splits `RobotSession` (10,041 lines in
 [`robot.py`](../../cozmonaute/robot.py) at `main` 9ab6dab: 362 methods, 165 class-level assignments,
@@ -105,7 +105,7 @@ not line-driven**, so it replays on a rebased or older branch. Run it with the p
 python scripts/split_session.py steps                  # list steps and members
 python scripts/split_session.py move STEP              # STEP = 0..9
 python scripts/split_session.py check --base REV       # REV = origin/main or the previous step's branch
-python scripts/split_session.py check --base REV --new NAME... --changed NAME...   # PR11 only
+python scripts/split_session.py check --base REV --new NAME... --changed NAME...   # extra allowed names
 ```
 
 `move STEP`:
@@ -199,7 +199,7 @@ member lists are the `STEPS` manifest of the script.
 | `commands.py` | `CommandsMixin` | handlers from 9196–9563 | PR10 |
 
 Expected `robot.py` size: about 1,780 lines after PR9 (1,804 measured), 1,420 after PR10 (1,440 measured), 1,150
-after PR11. The largest module is `docking.py` (about 700 lines).
+after PR11 (1,193 measured, with an `__init__` of 79 lines). The largest module is `docking.py` (about 700 lines).
 
 ## Steps
 
@@ -221,7 +221,7 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 | PR8 | cube_activities, fw_dock | — | `test_besoins_session`, `test_jeux_session`, `test_monde`, `test_robot`, `test_protection_session`, `test_docking` | done |
 | PR9 | companion, brain_loop, clips (+`SITUATION_LABELS`) | re-export `SITUATION_LABELS` (automatic) | `test_companion_always`, `test_secousses`, `test_caress_praise`, `test_regard_session`, `test_expression_session`, `test_cubes_session`, `test_histoire_secousses`, `test_rencontre_session`, `test_scenarios_vie` | done |
 | PR10 | command registry | `_command` and new `_cmd_*` (substitution check) | `test_command_contract`, `test_http`, `test_robot`, `test_protection_session`, `test_voix_session`, `test_game_session`, `test_program_session` | done |
-| PR11 | `__init__` split and header constants | `__init__` and `_init_*_state` (snapshot and order checks) | `test_robot`, `test_connection`, `test_lifecycle`, `test_monde`, `test_corps_session`, `test_docking` | |
+| PR11 | `__init__` split and header constants | `__init__` and `_init_*_state` (snapshot and order checks) | `test_robot`, `test_connection`, `test_lifecycle`, `test_monde`, `test_corps_session`, `test_docking` | done |
 | PR12 | cleanup and docs | see below | full | |
 
 ### Recipe for a move step
@@ -333,9 +333,11 @@ Header constants move by usage: `LIFE_UPDATE_PERIOD` and `NEEDS_*` to `LifeMixin
 `__init__` (325 lines, about 80 after): each mixin gets `_init_<domain>_state(self)` with only
 **inert** assignments in their original relative order (literal, `None`, empty container,
 `deque(maxlen=...)`, `float('-inf')`, `_('literal')`, or a whitelisted in-memory constructor that reads
-no disk, environment or global state: `regard.GazeState`, `TableMemory`, `SlotAllocator`,
-`CubeReactionGame`, `ProgramRun`, `NavigationRun`, `expression.VariantChooser`,
-`vocalises.Personality`, `parole.Vocabulary`, `threading.Lock/RLock/Event`, the detector classes).
+no disk, environment or global state: `regard.GazeState`, `TableMemory`, `SlotAllocator`, `ProgramRun`,
+`NavigationRun`, `vocalises.Personality`, `parole.Vocabulary`, `threading.Lock/RLock/Event`). Reading
+the classes removed three entries of the first draft: `CubeReactionGame` and `expression.VariantChooser`
+create an OS-seeded `random.Random()` (effectful, like `speech_rng`), and the detectors are imported
+inside `__init__`, so they stay there with their imports.
 `__init__` keeps the two locks, calls every `_init_*_state()` first, then every effectful statement
 in its exact original order (`MediaLibrary()`, `load_choice()`, `CompanionBrain()`, `EventJournal`,
 `os.environ.get`, `_load_carried_home()`, `LocalProgress`, `Memoire`, `_init_meeting()`,
@@ -343,6 +345,26 @@ in its exact original order (`MediaLibrary()`, `load_choice()`, `CompanionBrain(
 motion gate, and the two threads last). Keep `_init_meeting`, `_init_hands`, `_reset_world`,
 `_init_motor_learning`: tests and runtime call them. Acceptance: the `vars(session)` snapshot
 (normalized values) is equal at base and HEAD, and the effectful statement subsequence is unchanged.
+
+Done: 259 inert assignments in 23 `_init_<domain>_state()` methods (one per mixin that owns attributes,
+plus `RobotSession._init_core_state()` for the connection, telemetry and event state the core reads);
+`__init__` keeps the locks, the 23 calls and the 44 effectful statements in their order. Attributes go
+to the domain that owns their prefix or uses them most (for example `camera_viewed_at` to `StatusMixin`,
+`low_battery_voltage` to `ChargerMixin`, `pending_home` and `rest_requested_until` to `DockingMixin`).
+`split_session.py check` proves the step without flags when `__init__` differs from REV:
+- **order**: inlining the `_init_*_state()` calls gives the same effectful statements in the same order,
+  the same multiset of inert assignments, and the same assignment count per attribute (counting the
+  helpers `__init__` calls, such as `_reset_world`); each `_init_*_state` holds only inert assignments and
+  is called once, only from `__init__`; and for every inert assignment whose order changed relative to an
+  effectful statement, that statement (following the session methods it names, transitively) neither
+  assigns nor `getattr`s the attribute, nor reads it before it exists;
+- **snapshot**: a subprocess builds a `RobotSession` at REV and one in the working tree (threads not
+  started, `secrets.token_hex` fixed, HOME, XDG, face and memory folders in a temporary directory) and
+  compares `vars()` with normalized values (`repr` of primitives and plain containers, else the type),
+  plus every class constant of `RobotSession`.
+Mutation tests (swapped effectful statements, changed value, attribute assigned twice, inert assignment
+delayed past its reader or hoisted before a helper that reassigns it, effectful statement in a state
+method, state method not called, changed moved constant) each failed the check.
 
 ### PR12: cleanup
 

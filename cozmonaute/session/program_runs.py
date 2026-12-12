@@ -6,13 +6,19 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import threading
 import time
-from ..programs import MAX_SECONDS
+from ..programs import ProgramRun, MAX_SECONDS
 from ..event_journal import Level
 from ..i18n import _
 
 
 class ProgramRunsMixin:
     """Programmed sequences: checks, steps, speech, media recovery, cleanup."""
+
+    PROGRAM_MEDIA_QUIET_S = 2.0  # Conservative idle confirmation, not a measured hardware latency.
+
+    def _init_program_runs_state(self):
+        self.program = ProgramRun()
+        self.program_media_quiet_since = None
 
     def _program_problem(self, now, plan, cube, camera_start=False, check_cube=True, *, starting=False):
         c = self.client

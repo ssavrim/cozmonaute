@@ -26,6 +26,24 @@ class CubeActivitiesMixin:
     CUBE_SIDE_FACES = ('_FRONT', '_BACK', '_LEFT', '_RIGHT')
     CUBE_HALF_MM = 22.0
 
+    def _init_cube_activities_state(self):
+        self.cube_seen = None              # {'at', 'xy', 'name', 'distance'}: latest cube from the camera
+        self.cube_look_at = 0.0            # when the latest cube look finished (seen or not)
+        self.cube_watch_worker = None
+        self.cube_watch_next = 0.0
+        self.cube_look_wanted = False      # the cube game asks for a look now
+        self.cube_play = None
+        self.cube_play_last_game = None
+        self.cube_play_nav = None          # navigation run id started by the cube game
+        self.cube_play_tap_seen = 0.0
+        self.cube_play_pickup_at = None
+        self.cube_glance_until = 0.0       # head lowered to look at the table for cubes
+        self.cube_glance_next = 0.0
+        self.cube_glance_from = None       # head angle (rad) before it was lowered for cubes
+        self.cube_looks = 0
+        self.cube_search = None            # turning in place looking for a cube
+        self.cube_look_error = None
+
     def _cube_watch_tick(self, now):
         c = self.client
         if (c is None or not (self.learning_mode or self.brain.enabled or self.game.active and self.game_name == 'cache_cache')

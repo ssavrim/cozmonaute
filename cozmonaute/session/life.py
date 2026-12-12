@@ -18,6 +18,35 @@ from ..monde import CUBES
 class LifeMixin:
     """Life state: memory opening, birth, life and needs ticks, holidays, praise."""
 
+    LIFE_UPDATE_PERIOD = 60.0
+    NEEDS_REST_PERIOD = 300.0
+    NEEDS_ACTIVITY_PERIOD = 20 * 60.0
+    NEEDS_ACTIVITY_WINDOW = 60 * 60.0
+
+    def _init_life_state(self):
+        # Its life (docs/use-cases/a-birth-daily-life.md), read from the memory when it opens.
+        self.memory_opening = False         # the memory of this connection is being opened and read
+        self.life = None                    # {'naissance_a', 'nom'}, None until the memory was read
+        self.newborn = False                # no birth in the memory: companion mode starts with the birth
+        self.birth_sequence = None          # chosen once for this pending birth; kept through Stop/disconnection
+        self.birth_sequence_robot = None    # a different robot must get its own choice
+        self.pending_birth_sequences = {}   # robot serial -> story, until its birth completes or is erased
+        self.first_face_pending = False     # born, and no face seen yet
+        self.reunion = None                 # {'days', 'people', 'slow_wake'}: a long absence, until a face is met
+        self.mood_holiday_started = None
+        self.mood_holiday_offset = 0.0
+        self.life_updated_at = None
+        self.life_generation = 0            # RAM version: every life setter invalidates pending disk snapshots
+        self.life_paused = False
+        self.life_refresh_lock = threading.Lock()
+        self.life_info = None
+        self.stage_behavior = None
+        self.day_phase = None
+        self.needs_activity_at = None
+        self.needs_was_active = False
+        self.needs_activity_intervals = deque()
+        self.needs_rest_since = None
+
     def _open_memory(self, client, generation):
         try:
             self._read_memory(client, generation)

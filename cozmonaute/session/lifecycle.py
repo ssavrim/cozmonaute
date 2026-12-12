@@ -14,6 +14,14 @@ from .common import RobotError
 class LifecycleMixin:
     """Wake and sleep transitions, played by a worker thread."""
 
+    def _init_lifecycle_state(self):
+        self.lifecycle = 'awake'
+        self.lifecycle_generation = 0
+        self.lifecycle_worker = None
+        self.pending_wake_after_put_down = False
+        self.pending_sleep_after_put_down = False
+        self.lifecycle_variant = None       # what the current wake plays: 'wake', 'reunion' or 'birth'
+
     def _cancel_lifecycle(self, reason=None):
         self.lifecycle_generation += 1
         self.pending_wake_after_put_down = False

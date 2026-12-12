@@ -9,7 +9,8 @@ hand_worker_lock, gaze_motion_lock and life_refresh_lock guard their own resourc
 says otherwise, its methods expect the caller to hold self.lock; worker threads take it themselves.
 
 Conventions, enforced by tests/test_session_layout.py and scripts/split_session.py check:
-- A mixin has no __init__, no super() and no __slots__; state is created by RobotSession.__init__.
+- A mixin has no __init__, no super() and no __slots__; state is created by RobotSession.__init__, which first
+  calls each mixin's _init_<domain>_state() (plain assignments without side effects), then does the rest.
 - A member name lives in exactly one class of RobotSession's MRO.
 - Imports mirror robot.py with one more dot (from .. import vocalises, from ..i18n import _, N_), plain
   `import time` / `import threading` (never `from time import monotonic`: tests patch

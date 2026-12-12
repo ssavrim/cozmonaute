@@ -16,6 +16,14 @@ from ..monde import CUBES
 class StatusMixin:
     """Status and diagnostics for the interface, camera images and effects."""
 
+    def _init_status_state(self):
+        self.raw_image = None
+        self.raw_image_at = 0.0
+        self.camera_reward = None
+        self.camera_reward_serial = 0
+        self.raw_image_ts = None           # robot timestamp of raw_image
+        self.camera_viewed_at = -math.inf   # last time a browser fetched the camera image
+
     def _on_image(self, client, image):
         captured_at = time.monotonic()
         captured_pose = self._navigation_pose() if client is self.client else None

@@ -15,6 +15,27 @@ from .common import RobotError
 class DockingMixin:
     """Going home: rest returns, charger search, mounting, docking and charging."""
 
+    REST_RECOVERED = .7                 # a rest return lasts until the rest need reaches this level
+    REST_REQUEST_MAX_S = 900.0
+    DOCK_TIMEOUT = 10.0
+    DOCK_EXTRA_MM = 40.0
+
+    def _init_docking_state(self):
+        # Return to the charger: last robot pose seen on it (x, y, heading, origin).
+        self.charger_home = None
+        self.charger_home_source = None
+        self.docking = None
+        self.docking_result = {'state': 'idle', 'phase': None, 'reason': None}
+        # Visual charger search (rotate, look for its marker, then dock).
+        self.charger_search = None
+        self.charger_search_result = {'state': 'idle', 'reason': None, 'sightings': 0}
+        self._marker_catalog = None
+        self.pending_home = None
+        self.home_purpose = None
+        self.rest_return_error = None
+        self.rest_return_error_until = 0.0
+        self.rest_requested_until = 0.0     # a rest return was asked: stay on the charger until rested
+
     def _valid_home(self):
         pose = self._navigation_pose()
         home = self.charger_home

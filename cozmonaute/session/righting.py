@@ -11,6 +11,13 @@ from ..i18n import _
 class RightingMixin:
     """Self-righting: motion readings, diagnosis, permission and its tick."""
 
+    def _init_righting_state(self):
+        self.self_right_lease = None
+        self.self_right_back = False
+        self._self_right_preparation = None
+        self._self_right_help_clip = None
+        self._self_right_help_at = None
+
     @staticmethod
     def _gyro(c):
         gyro = getattr(c, 'gyro', None)
