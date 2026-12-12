@@ -14,6 +14,21 @@ from .common import RobotError
 class GamesMixin:
     """Cube games: preparation, start, actions, records and the game tick."""
 
+    def _init_games_state(self):
+        self.game_cubes = {}             # reserved object_id -> physical factory_id
+        self.game_saved_lights = []
+        self.game_preparation = None
+        self.game_invitation = None         # (game, deadline): a spoken invitation a tap on a cube accepts
+        self.game_name = 'feu_vert'
+        self.game_recorded = False
+        self.game_generation = 0
+        self.game_had_input = False
+        self.game_shared = False
+        self.game_saved_light = None
+        self.game_people = set()            # people present when a Feu vert game started
+        self.game_light_error = None
+        self.game_falling_since = None
+
     def _stop_game(self, reason):
         self._cancel_game_preparation(reason)
         if not self.game.active:

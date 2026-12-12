@@ -15,11 +15,17 @@ The plan, its conventions and its step table are in docs/plans/robot-split.md.
       Prove that the working tree only moved code relative to REV (a commit: origin/main, or the previous
       step's branch): same members, same AST per member, globals bound to the same objects, patch targets
       still effective, comments and i18n messages kept, every session module importable. Prints OK or the
-      problems, then a size report; exit status 1 on problems. --new and --changed name the members a step
-      may add or rewrite (step 11). Step 10 needs no flag: when REV still has the if/elif dispatch chain of
+      problems, then a size report; exit status 1 on problems. --new and --changed name extra members a
+      step may add or rewrite. Steps 10 and 11 need no flag. When REV still has the if/elif dispatch chain of
       _command and the working tree has COMMAND_HANDLERS, check proves the registry by substitution (each
       _cmd_* handler is its old branch with the CommandContext fields read through ctx, and _command is the
-      old one with the chain replaced by the dispatch).
+      old one with the chain replaced by the dispatch). When RobotSession.__init__ differs from REV's, check
+      proves the step 11 split: inlining the _init_*_state() calls gives the same effectful statements in the
+      same order and the same inert assignments, and a session built at REV and one built in the working tree
+      have the same attributes and values (see INERT_CONSTRUCTORS).
+
+  Replaying the split on another branch (develop, for example): rebase it onto the commit before the split,
+  run `move 0` to `move 9`, then redo steps 10 and 11 by hand following the plan; check proves each step.
 
   python scripts/split_session.py steps
       List the steps and the members each one moves.
@@ -32,9 +38,11 @@ import ast
 import builtins
 import collections
 import copy
+import difflib
 import dis
 import fnmatch
 import io
+import json
 import os
 import re
 import runpy
@@ -417,7 +425,8 @@ hand_worker_lock, gaze_motion_lock and life_refresh_lock guard their own resourc
 says otherwise, its methods expect the caller to hold self.lock; worker threads take it themselves.
 
 Conventions, enforced by tests/test_session_layout.py and scripts/split_session.py check:
-- A mixin has no __init__, no super() and no __slots__; state is created by RobotSession.__init__.
+- A mixin has no __init__, no super() and no __slots__; state is created by RobotSession.__init__, which first
+  calls each mixin's _init_<domain>_state() (plain assignments without side effects), then does the rest.
 - A member name lives in exactly one class of RobotSession's MRO.
 - Imports mirror robot.py with one more dot (from .. import vocalises, from ..i18n import _, N_), plain
   `import time` / `import threading` (never `from time import monotonic`: tests patch
@@ -530,7 +539,7 @@ def step_names(step):
 
 def move(step):
     if step not in STEPS:
-        raise SplitError(f'unknown step {step}; steps are {sorted(STEPS)} (10 and 11 are done by hand)')
+        raise SplitError(f'unknown step {step}; steps are {sorted(STEPS)} (10 and 11 are done by hand; check proves them)')
     created = ensure_skeleton() if step == 0 else []
     missing_files = [m for m in MODULES if not (ROOT / SESSION / f'{m}.py').exists()]
     if missing_files:
@@ -1158,12 +1167,333 @@ def command_registry_check(base_root, problems, notes):
     return verified | set(handlers)
 
 
+# --- check: __init__ split (step 11) ----------------------------------------------------------------------------
+#
+# Step 11 splits RobotSession.__init__: every inert assignment (INERT_RULES) moves, in its original relative order,
+# into one _init_<domain>_state() method of the class that owns the attributes, and __init__ calls those methods
+# before its remaining (effectful) statements, which keep their exact original order. check proves it twice:
+#   - statically: __init__ with each _init_*_state() call inlined has the same effectful statements in the same
+#     order, the same multiset of inert statements, and the same attribute assignment counts (also counting the
+#     helpers __init__ calls, like _reset_world); no effectful statement whose relative order with an inert one
+#     changed can observe the difference (it neither assigns nor getattr()s the attribute, nor reads it early);
+#   - at run time: a session built at REV and one built in the working tree (threads not started, user data
+#     redirected to a temporary directory) have the same vars() with normalized values, and RobotSession has the
+#     same class constants.
+# INERT_RULES: a literal, an empty or literal container, deque() or deque(maxlen=<literal>), float('inf'/'-inf'),
+# math.inf, _('<literal>'), or a call without arguments to INERT_CONSTRUCTORS. These classes were read: they only
+# build in-memory state (no disk, environment, clock, random or other global state, apart from _() like
+# _('<literal>')). CubeReactionGame and expression.VariantChooser create random.Random() (seeded from the OS), so,
+# like random.Random() itself, they stay effectful.
+INERT_CONSTRUCTORS = ('threading.Lock', 'threading.RLock', 'threading.Event', 'regard.GazeState', 'TableMemory',
+                      'SlotAllocator', 'ProgramRun', 'NavigationRun', 'vocalises.Personality', 'parole.Vocabulary')
+STATE_METHOD = re.compile(r'_init_\w+_state$')
+SNAPSHOT = r'''
+import collections, json, os, sys
+from unittest.mock import patch
+root = sys.argv[1]
+sys.path.insert(0, root)
+import cozmonaute.robot as robot
+assert os.path.realpath(robot.__file__).startswith(os.path.realpath(root) + os.sep), robot.__file__
+PRIMITIVE = (type(None), bool, int, float, complex, str, bytes)
+CONTAINERS = (list, tuple, set, frozenset, dict, collections.deque)
+
+def plain(value):
+    """repr of a primitive or of a container of plain values (sets sorted), else None."""
+    if isinstance(value, PRIMITIVE):
+        return repr(value)
+    if type(value) not in CONTAINERS:
+        return None
+    if isinstance(value, dict):
+        items = [(plain(k), plain(v)) for k, v in value.items()]
+        return None if any(None in pair for pair in items) else 'dict{' + ', '.join(f'{k}: {v}' for k, v in items) + '}'
+    items = [plain(item) for item in value]
+    if None in items:
+        return None
+    if isinstance(value, (set, frozenset)):
+        items.sort()
+    extra = f' maxlen={value.maxlen}' if isinstance(value, collections.deque) else ''
+    return f'{type(value).__name__}[{", ".join(items)}]{extra}'
+
+def normalize(value):
+    text = plain(value)
+    return text if text is not None else f'<{type(value).__module__}.{type(value).__qualname__}>'
+
+with patch('threading.Thread'), patch('secrets.token_hex', return_value='0' * 32):
+    session = robot.RobotSession()
+state = {name: normalize(value) for name, value in vars(session).items()}
+constants = {name: normalize(getattr(robot.RobotSession, name)) for name in dir(robot.RobotSession)
+             if name.isupper() and not callable(getattr(robot.RobotSession, name))}
+session.client, session.phase = None, 'disconnected'
+with patch('threading.Thread'):
+    session.close()
+print(json.dumps({'state': state, 'constants': constants}))
+'''
+
+
+def dotted_name(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        head = dotted_name(node.value)
+        return head and f'{head}.{node.attr}'
+    return None
+
+
+def inert_value(node):
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return inert_value(node.operand)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return all(inert_value(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(k is not None and inert_value(k) and inert_value(v) for k, v in zip(node.keys, node.values))
+    if isinstance(node, ast.Attribute):
+        return dotted_name(node) == 'math.inf'
+    if isinstance(node, ast.Call):
+        name, args, keywords = dotted_name(node.func), node.args, node.keywords
+        literal = len(args) == 1 and not keywords and isinstance(args[0], ast.Constant)
+        if name in ('set', 'dict', 'list', 'tuple', 'deque') + INERT_CONSTRUCTORS and not args and not keywords:
+            return True
+        if (name == 'deque' and not args and [k.arg for k in keywords] == ['maxlen']
+                and isinstance(keywords[0].value, ast.Constant)):
+            return True
+        if name == 'float' and literal and args[0].value in ('inf', '-inf'):
+            return True
+        if name == '_' and literal and isinstance(args[0].value, str):
+            return True
+    return False
+
+
+def self_attributes(target):
+    """Attribute names of a `self.x` or `self.x, self.y` target, or None for any other target."""
+    if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id == 'self':
+        return [target.attr]
+    if isinstance(target, ast.Tuple):
+        names = [self_attributes(e) for e in target.elts]
+        return None if None in names else [n for part in names for n in part]
+    return None
+
+
+def inert_statement(node):
+    return (isinstance(node, ast.Assign) and all(self_attributes(t) is not None for t in node.targets)
+            and inert_value(node.value))
+
+
+def assigned_attributes(node):
+    return [n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+            and isinstance(n.value, ast.Name) and n.value.id == 'self']
+
+
+def session_methods(root):
+    """{name: FunctionDef} over RobotSession and every mixin under root."""
+    methods = {}
+    for path, _module in split_files(root):
+        for node in ast.parse(path.read_text(encoding='utf-8')).body:
+            if isinstance(node, ast.ClassDef) and (node.name == 'RobotSession' or node.name.endswith('Mixin')):
+                for member in node.body:
+                    if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        methods[member.name] = member
+    return methods
+
+
+def self_call(node):
+    """The method name of a bare `self.m()` statement, else None."""
+    if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and not node.value.args
+            and not node.value.keywords and isinstance(node.value.func, ast.Attribute)
+            and isinstance(node.value.func.value, ast.Name) and node.value.func.value.id == 'self'):
+        return node.value.func.attr
+    return None
+
+
+def reach(node, methods):
+    """What a statement can do to the session, following the session methods it names (self.m), transitively:
+    (attributes assigned, attributes read, attributes named in getattr/hasattr, dynamic access seen)."""
+    stores, loads, named, dynamic = set(), set(), set(), False
+    todo, seen = [node], set()
+    while todo:
+        current = todo.pop()
+        for n in ast.walk(current):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == 'self':
+                if isinstance(n.ctx, ast.Store):
+                    stores.add(n.attr)
+                else:
+                    loads.add(n.attr)
+                    if n.attr in methods and n.attr not in seen:
+                        seen.add(n.attr)
+                        todo.append(methods[n.attr])
+                if n.attr == '__dict__':
+                    dynamic = True
+            elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.args
+                  and isinstance(n.args[0], ast.Name) and n.args[0].id == 'self'):
+                if n.func.id in ('getattr', 'hasattr', 'setattr', 'delattr'):
+                    if len(n.args) > 1 and isinstance(n.args[1], ast.Constant):
+                        named.add(n.args[1].value)
+                    else:
+                        dynamic = True
+                elif n.func.id == 'vars':
+                    dynamic = True
+    return stores, loads, named, dynamic
+
+
+def init_sequence(root, problems, label):
+    """(statements of RobotSession.__init__ with every _init_*_state() call inlined, methods, state methods)."""
+    methods = session_methods(root)
+    init = methods['__init__']
+    state_methods = {name for name in methods if STATE_METHOD.match(name)}
+    sequence, called = [], []
+    for node in init.body:
+        name = self_call(node)
+        if name in state_methods:
+            called.append(name)
+            body = [n for n in methods[name].body if not is_docstring(n)]
+            if methods[name].args.args[1:] or methods[name].args.kwonlyargs or methods[name].args.vararg:
+                problems.append(f'{label}: {name} takes arguments')
+            for statement in body:
+                if not inert_statement(statement):
+                    problems.append(f'{label}: {name} line {statement.lineno} is not an inert assignment')
+            sequence.extend(body)
+        else:
+            sequence.append(node)
+    for name in sorted(state_methods):
+        if called.count(name) != 1:
+            problems.append(f'{label}: __init__ calls {name} {called.count(name)} times (once expected)')
+        others = [m for m, f in methods.items() if m != '__init__' and any(
+            isinstance(n, ast.Attribute) and n.attr == name for n in ast.walk(f))]
+        if others:
+            problems.append(f'{label}: {name} is used outside __init__ ({", ".join(sorted(others))})')
+    return sequence, methods, state_methods
+
+
+def chain_assignments(sequence, methods, state_methods):
+    """Counter of attributes assigned by the sequence and by the session helpers it calls (one level)."""
+    counts = collections.Counter()
+    for node in sequence:
+        counts.update(assigned_attributes(node))
+        for n in ast.walk(node):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+                    and n.func.value.id == 'self' and n.func.attr in methods and n.func.attr not in state_methods):
+                counts.update(assigned_attributes(methods[n.func.attr]))
+    return counts
+
+
+def init_order_check(base_root, problems, notes):
+    """Static half of the step 11 proof; returns the names it allows to be new or changed."""
+    before, methods_before, _states = init_sequence(base_root, problems, 'REV')
+    after, methods, state_methods = init_sequence(ROOT, problems, 'working tree')
+    key = ast.dump
+    effects_before = [key(n) for n in before if not inert_statement(n)]
+    effects_after = [key(n) for n in after if not inert_statement(n)]
+    if effects_before != effects_after:
+        listed_before = [n for n in before if not inert_statement(n)]
+        listed_after = [n for n in after if not inert_statement(n)]
+        matcher = difflib.SequenceMatcher(a=effects_before, b=effects_after, autojunk=False)
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag != 'equal':
+                problems.append(f'__init__: effectful statements differ ({tag}): REV '
+                                f'{"; ".join(ast.unparse(n) for n in listed_before[i1:i2]) or "-"} | working tree '
+                                f'{"; ".join(ast.unparse(n) for n in listed_after[j1:j2]) or "-"}')
+    inert_before = collections.Counter(key(n) for n in before if inert_statement(n))
+    inert_after = collections.Counter(key(n) for n in after if inert_statement(n))
+    for dump in sorted((inert_before - inert_after) + (inert_after - inert_before)):
+        side = 'lost' if inert_before[dump] > inert_after[dump] else 'added'
+        node = next(n for n in before + after if key(n) == dump)
+        problems.append(f'__init__: inert assignment {side}: {ast.unparse(node)}')
+    counts_before = chain_assignments(before, methods_before, set())
+    counts_after = chain_assignments(after, methods, state_methods)
+    for name in sorted(set(counts_before) | set(counts_after)):
+        if counts_before[name] != counts_after[name]:
+            problems.append(f'__init__: self.{name} assigned {counts_after[name]} times in the init chain '
+                            f'(REV: {counts_before[name]})')
+    # Relative order of each (inert, effectful) pair: a change must be invisible to the effectful statement.
+    position_before = {id(n): i for i, n in enumerate(before)}
+    order_after = {key(n): [] for n in after}
+    for i, n in enumerate(after):
+        order_after[key(n)].append(i)
+    rank = {}
+    used = collections.Counter()
+    for n in before:
+        k = key(n)
+        rank[id(n)] = order_after[k][used[k]] if used[k] < len(order_after.get(k, ())) else None
+        used[k] += 1
+    effects = [n for n in before if not inert_statement(n)]
+    reached = {id(e): reach(e, methods) for e in effects}
+    for s in (n for n in before if inert_statement(n)):
+        if rank[id(s)] is None:
+            continue
+        names = {a for t in s.targets for a in self_attributes(t)}
+        for e in effects:
+            if rank[id(e)] is None:
+                continue
+            was_before = position_before[id(s)] < position_before[id(e)]
+            now_before = rank[id(s)] < rank[id(e)]
+            if was_before == now_before:
+                continue
+            stores, loads, named, dynamic = reached[id(e)]
+            seen = (stores | named if now_before else loads | named) & names
+            if seen or dynamic:
+                problems.append(f'__init__: `{ast.unparse(s)}` now runs {"before" if now_before else "after"} '
+                                f'`{ast.unparse(e)[:60]}`, which '
+                                + (f'uses {", ".join(sorted(seen))}' if seen else 'accesses attributes dynamically'))
+    moved = sum(1 for n in before if inert_statement(n))
+    notes.append(f'__init__: {len(effects_after)} effectful statements in the same order, {moved} inert assignments '
+                 f'in {len(state_methods)} _init_*_state methods; {len(init_lines(ROOT))} lines '
+                 f'(REV: {len(init_lines(base_root))})')
+    return {'__init__'} | state_methods
+
+
+def init_lines(root):
+    init = session_methods(root)['__init__']
+    return range(init.lineno, init.end_lineno + 1)
+
+
+def init_snapshot_check(base_root, problems, notes):
+    """Run-time half of the step 11 proof: the same vars() at REV and in the working tree."""
+    snapshots = []
+    with tempfile.TemporaryDirectory(prefix='split-session-snapshot-') as folder:
+        home = Path(folder) / 'home'
+        env = {**os.environ, 'PYTHONHASHSEED': '0', 'HOME': str(home), 'XDG_CONFIG_HOME': f'{home}/config',
+               'XDG_DATA_HOME': f'{home}/data', 'XDG_CACHE_HOME': f'{home}/cache', 'COZMO_FACE_DIR': f'{home}/faces',
+               'COZMO_MEMORY_DIR': f'{home}/memory', 'COZMO_CREATIONS': f'{home}/creations', 'COZMO_RESOURCES': ''}
+        env.pop('COZMONAUTE_CUBE_THRESHOLDS', None)
+        for root in (base_root, ROOT):
+            if home.exists():
+                subprocess.run(['rm', '-rf', str(home)], check=True)
+            home.mkdir()
+            result = subprocess.run([sys.executable, '-c', SNAPSHOT, str(root)], cwd=folder, env=env,
+                                    capture_output=True, text=True)
+            if result.returncode:
+                problems.append(f'session snapshot failed at {root}: {result.stderr.strip().splitlines()[-1:]}')
+                return
+            snapshots.append(json.loads(result.stdout.strip().splitlines()[-1]))
+    for part in ('state', 'constants'):
+        before, after = snapshots[0][part], snapshots[1][part]
+        for name in sorted(set(before) | set(after)):
+            if before.get(name) != after.get(name):
+                problems.append(f'snapshot {part}: {name} is {after.get(name, "missing")} '
+                                f'(REV: {before.get(name, "missing")})')
+    notes.append(f'session snapshot: {len(snapshots[1]["state"])} attributes and {len(snapshots[1]["constants"])} '
+                 'class constants compared with REV')
+
+
+def init_split_check(base_root, problems, notes):
+    """Step 11 when __init__ differs from REV; returns the names it verified (None when it does not apply)."""
+    base_init = session_methods(base_root).get('__init__')
+    init = session_methods(ROOT).get('__init__')
+    if base_init is None or init is None or ast.dump(base_init) == ast.dump(init):
+        return None
+    verified = init_order_check(base_root, problems, notes)
+    init_snapshot_check(base_root, problems, notes)
+    return verified
+
+
 def check(base, new=(), changed=()):
     problems, notes = [], []
     with tempfile.TemporaryDirectory(prefix='split-session-base-') as folder:
         base_root = extract(base, folder)
         before, after = definitions(base_root), definitions(ROOT)
         registry = command_registry_check(base_root, problems, notes) or set()
+        registry |= init_split_check(base_root, problems, notes) or set()
         new, changed = set(new) | registry, set(changed) | registry
         for key in sorted(set(before) | set(after)):
             kind, name = key
@@ -1212,7 +1542,7 @@ def list_steps():
             cls = MODULES[module][0] or 'module level'
             print(textwrap.fill(' '.join(names), LINE, initial_indent=f'  {module} ({cls}): ',
                                 subsequent_indent='      '))
-    print('step 10 (commands) and step 11 (__init__ and header constants): by hand, see the plan')
+    print('step 10 (commands) and step 11 (__init__ and header constants): by hand, see the plan; check proves them')
 
 
 def main(argv=None):

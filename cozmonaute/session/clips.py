@@ -46,6 +46,11 @@ SITUATION_LABELS = {
 class ClipsMixin:
     """Expression clips: building, fast reactions and companion clip playback."""
 
+    def _init_clips_state(self):
+        self._fast_reaction_cache = {}
+        self._fast_reaction_worker = None
+        self._fast_reaction_stop = threading.Event()
+
     def _build_expression_clip(self, name, still=False):
         """Modulate only our procedural scripts, preserving catalog timing and physical controllers."""
         if not name.startswith('rea:') or name in ('rea:bonjour', 'rea:curieux'):

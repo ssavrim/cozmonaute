@@ -4,6 +4,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import math
+import threading
 import time
 from .. import regard
 from ..i18n import _
@@ -55,6 +56,31 @@ class GazeMixin:
     NAME_LOOK_S = 1.5
     NAME_GLANCE_S = .5
     NAME_HEAD_NUDGE_DEG = 5.
+
+    def _init_gaze_state(self):
+        self.gaze_state = regard.GazeState()
+        self.gaze_faces = []
+        self.gaze_face_serial = 0
+        self.gaze_motion = None
+        self.gaze_cube = None
+        self.gaze_previous = None
+        self.gaze_frame_at = 0.0
+        self.gaze_nonstill_at = 0.0
+        self.object_sightings = []
+        self.object_follow_until = 0.0
+        self.object_follow_since = 0.0
+        self.object_follow_rest_until = 0.0
+        self.gaze_body_at = None
+        self.gaze_turn_sign, self.gaze_turn_count, self.gaze_turn_at = 0, 0, 0.0
+        self.gaze_motion_lock = threading.Lock()
+        self.reactive_face = None
+        self.gaze_follower, self.gaze_follower_at = None, 0.0
+        self.regard_status = {'target_kind': None, 'point': [.5, .5], 'follower': None}
+        self.name_look_until = 0.0
+        self.name_look_step = None
+        self.name_focus_until = 0.0
+        self.gift_lights = None            # temporary colours, restored after the authored show
+        self.last_auto_move = 0.0
 
     def _clear_gaze(self, close=False):
         self._stop_following()

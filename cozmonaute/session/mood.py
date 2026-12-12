@@ -24,6 +24,13 @@ class MoodMixin:
     MOOD_FACE_GAP = 5.0                 # shorter absences do not end a presence
     MOOD_LONG_PRESENCE = 180.0          # a presence this long: sociability is satisfied
 
+    def _init_mood_state(self):
+        self.mood_saved_at = 0.0
+        self.mood_face_last = None          # last time a face was in view (moods)
+        self.presence = None                # {'since', 'last', 'names', 'familiar'}: people in view, for the memory
+        self.mood_face_since = None         # start of the current continuous presence
+        self.mood_long_done = False
+
     def _mood_event(self, event, data=None, apply_needs=True):
         """Apply a mood event (humeurs.EVENTS) and note its effect in the journal; `data` goes with its memory."""
         if event in self.MOOD_MEMORIES:

@@ -6,6 +6,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import os
 import time
+from collections import deque
 from ..event_journal import Level
 from .. import i18n
 from ..i18n import _
@@ -27,6 +28,41 @@ class ChargerMixin:
 
     CARRIED_HOME_MAX_GAP = 90.0
     CARRIED_HOME_FILE = None      # set by the console's main program (not in tests)
+
+    # Leaving the charger: the front cliff sensor sees the platform edge as a
+    # drop (observed 2026-11-12, ~22 mm), so stop-on-cliff is suspended for a
+    # straight, bounded drive and always re-enabled afterwards.
+    CHARGER_EXIT_SPEED = 30.0
+    CHARGER_EXIT_EXTRA_MM = 60.0
+    CHARGER_EXIT_MAX_MM = 90.0
+    CHARGER_EXIT_CONTACT_MM = 40.0
+    CHARGER_EXIT_TIMEOUT = 6.0
+    DOCK_CLIFF_IGNORE_MM = 40.0
+
+    def _init_charger_state(self):
+        self.charger_present = None
+        self.charger_candidate = None
+        self.charger_changed_at = 0.0
+        # Since when the robot is on its charger, whatever companion mode does; brief contact losses do not count.
+        self.charger_since = None
+        self.charger_off_at = None
+        # During this stay: the charging flag was seen on, and since when it is off again (see _track_charge_time).
+        self.charge_seen = False
+        self.charge_ended_at = None
+        # The last departure from the charger, for the diagnostics and the anti-loop; kept across reconnections.
+        self.departure = None
+        self.weak_return_pending = False   # went back for a low battery shortly after leaving: the next stay is longer
+        self.weak_stay = False             # this stay follows such a return
+        # Off the charger: (time, volts) samples for a filtered voltage; on it the robot reads the charger's voltage.
+        self.battery_samples = deque()
+        self.battery_sampled_at = None
+        # Leaving the charger (Anki DriveOffChargerContacts + 60 mm): see _charger_exit_tick.
+        self.charger_exit = None
+        self.charger_exit_result = {'state': 'idle', 'reason': None, 'distance_mm': None}
+        self.cliff_guard_receipt = None
+        self.cliff_guard_requested_at = None
+        # Provisional, adjustable threshold; not a battery percentage.
+        self.low_battery_voltage = 3.5
 
     def _save_carried_home(self):
         """Also on disk, so that a restart of the console keeps the charger (wall-clock time)."""

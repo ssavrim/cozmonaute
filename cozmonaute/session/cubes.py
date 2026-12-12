@@ -4,7 +4,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import time
-from ..cube_slots import connect_cube, free_slot
+from collections import deque
+from ..cube_slots import SlotAllocator, connect_cube, free_slot
 from ..jeux import CacheCacheGame, MemoireCubesGame
 from ..gestes_cube import CubeGestureRecognizer
 from ..event_journal import Level
@@ -15,6 +16,36 @@ from .common import RobotError
 
 class CubesMixin:
     """Cube links and signals: radio, lights, gestures, the three-cube check."""
+
+    def _init_cubes_state(self):
+        self.objects = {}
+        self.cube_connections = {}
+        self.cubes_multi_confirmed = False
+        self.cubes_multi_diagnostic = None
+        self.cubes_multi_result = _('Three-cube check not run yet.')
+        self.cubes_multi_reports = deque(maxlen=30)
+        self.cube_reported_slots = {}
+        self.cube_slots = SlotAllocator()
+        self.cube_connect_pending = None
+        self.cube_moved_at = {}
+        self.cube_blinks = {}              # object_id -> time to restore its colour
+        # The robot keeps a light state per connection slot and gives it to the next cube
+        # connected there: the colour is remembered per slot and sent again on connection.
+        self.cube_slot_colors = {}
+        # Cubes the user paired in the original app, read from robot NV:
+        # factory_id -> ObjectType value. Read-only.
+        self.saved_cubes = {}
+        self.saved_cubes_state = 'unknown'
+        self.saved_cube_reader = None
+        self.cube_tap_timestamps = {}
+        self.cube_colors = {}
+        self.cube_shaken_at = None
+        self.cube_accel_streams = set()
+        self.cube_pending_moves = {}
+        self.cube_shake_until = {}
+        self.cube_diagnostics = deque(maxlen=12)
+        self.cube_attempts = {}
+        self.cube_signal_at = 0.0
 
     def _read_saved_cubes(self, client):
         """Read the saved cube IDs once per connection; failure only loses the preference."""

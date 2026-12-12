@@ -6,6 +6,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import datetime
 import math
 import time
+from collections import deque
 from ..jeux import ReveilleMoiGame
 from .. import vie
 from ..reactions import gentle_touch
@@ -17,6 +18,43 @@ from .limits import PROVISIONAL_HAND_SHAKE_GYRO, PROVISIONAL_HAND_SHAKE_ACCEL, P
 
 class CompanionMixin:
     """Companion mode: pokes and shakes, pause, resume, sleep, exploring."""
+
+    SEARCH_LIMIT = 45.0
+    SEARCH_HEAD_DEG = 25.0
+
+    def _init_companion_state(self):
+        self.touch_times = deque()
+        self.autonomy = False
+        self.searching = False
+        self.explore = None              # ExploreRun while the companion wanders
+        self.bumped_at = None            # last collision report from the robot
+        self.search_started = 0.0
+        self.search_next_wheels = 0.0
+        self.search_motion_origin = 'compagnon'
+        self.search_step = 0
+        self.search_head_raised = False
+        self.search_wheels_active = False
+        self.search_reason = None
+        self.poked_at = 0.0
+        # Companion reactions: animation in progress, orientation memory, triggers.
+        self.companion_busy_until = 0.0
+        self.companion_orientation = 'upright'
+        self.companion_wheels = True
+        self.companion_explore = True      # wander when nothing else happens (needs wheels)
+        self.companion_sleep_full_since = None
+        self.companion_slept_at = None
+        self.companion_off_charger_since = None
+        self.companion_wanted = True
+        self.companion_resume_after = 0.0
+        self.companion_disabled_controls = set()
+        self.companion_errors = 0
+        self.companion_healthy_since = None
+        self._trigger_library = None
+        self.robot_shaken_at = None
+        self.robot_shake_times = deque(maxlen=16)
+        self._companion_body_until = 0.0
+        self._shake_motion_until = -math.inf
+        self._shake_face_hold = None
 
     def _on_poked(self, client, _packet):
         with self.lock:

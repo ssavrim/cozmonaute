@@ -4,13 +4,22 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import time
-from ..edges import CliffRetreat
+from ..edges import CliffRetreat, TableMemory
 from .. import i18n
 from ..i18n import _, N_
 
 
 class EdgeSafetyMixin:
     """Edge safety: safe turns, edge notes, cliff retreats, backing away."""
+
+    def _init_edge_safety_state(self):
+        self.table = TableMemory()       # known edges and floor, for blind moves
+        self.cliff_retreat = None        # CliffRetreat after the sensor saw a drop
+        self.edge_note_at = 0.0          # last edge-safety event (rate limit)
+        self.edge_stuck = False          # a retreat could not clear the drop: wait for help
+        self.edge_quiet_until = 0.0      # wheels still settling after a retreat
+        self.edge_grace_until = 0.0      # held or just put down: the drop seen is the air, not an edge
+        self.charger_void_noted = False
 
     # --- Table edges: blind moves only where they are safe -----------------
     def _turn_safe(self, now):

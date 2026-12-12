@@ -13,6 +13,13 @@ from .common import RobotError
 class NavigationMixin:
     """Navigation runs: planning in a worker, the navigation tick and stop."""
 
+    def _init_navigation_state(self):
+        self.navigation = NavigationRun()
+        self.navigation_generation = 0
+        self.navigation_client = None
+        self.navigation_motion_origin = 'interface'
+        self.navigation_worker = None
+
     def _navigation_pose(self):
         c = self.client
         if c is None or self.state_at is None:
