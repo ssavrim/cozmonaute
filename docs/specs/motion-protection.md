@@ -14,6 +14,11 @@ checks. Stop cancels them one by one. Project rules (Stop always works, wheels c
 without a command, short and slow movements, handling disconnection, low battery, pickup,
 turnover and cliffs) are enforced path by path, rather than by construction.
 
+Since December 2026 these paths live in the session modules of
+[`cozmonaute/session/`](../../cozmonaute/session/__init__.py), one per domain (for example `docking.py`,
+`companion.py`, `cube_activities.py`, `navigating.py`); `robot.py` keeps `RobotSession`, the motion gate glue,
+connection, telemetry, the command pipeline and the watchdog.
+
 Motor learning will add trials decided by Cozmo himself: these must not become another path with
 its own checks.
 

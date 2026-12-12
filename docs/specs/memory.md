@@ -190,8 +190,9 @@ quick return), `hors_chargeur_s`, `tension_10s_v` and `tension_60s_v` (filtered 
 
 ## Life: birth, reunion, name
 
-Cases A1, A3 and I3; requirements VIE-01, VIE-02, VIE-10, MEM-07, IHM-03. Code: `RobotSession` (`robot.py`) reads
-memory on opening; `brain.py` receives `first_face`, `reunion_days` and `reunion_known` in `Observation`.
+Cases A1, A3 and I3; requirements VIE-01, VIE-02, VIE-10, MEM-07, IHM-03. Code: `RobotSession` reads memory on opening
+([`session/life.py`](../../cozmonaute/session/life.py)); `brain.py` receives `first_face`, `reunion_days` and
+`reunion_known` in `Observation`.
 
 - **Birth**: a robot whose `vie` table has no birth date is born the first time **Companion
   mode** runs with him. Waking on connection waits for memory to be read, without falling back to an

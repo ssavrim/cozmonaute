@@ -428,9 +428,9 @@ Conventions, enforced by tests/test_session_layout.py and scripts/split_session.
 - A mixin has no __init__, no super() and no __slots__; state is created by RobotSession.__init__, which first
   calls each mixin's _init_<domain>_state() (plain assignments without side effects), then does the rest.
 - A member name lives in exactly one class of RobotSession's MRO.
-- Imports mirror robot.py with one more dot (from .. import vocalises, from ..i18n import _, N_), plain
-  `import time` / `import threading` (never `from time import monotonic`: tests patch
-  cozmonaute.robot.time.monotonic, which is the shared module object).
+- Imports are relative to the package, like robot.py's with one more dot (from .. import vocalises,
+  from ..i18n import _, N_), with plain `import time` / `import threading` (never `from time import monotonic`:
+  tests patch cozmonaute.robot.time.monotonic, which is the shared module object).
 - Session modules import each other only for names they re-export from robot.py (.common, .limits, a few
   module-level helpers) and never import cozmonaute.robot (no cycles).
 - No logging.getLogger(__name__): use the literal 'cozmonaute.robot' so logger names stay stable.
@@ -539,7 +539,8 @@ def step_names(step):
 
 def move(step):
     if step not in STEPS:
-        raise SplitError(f'unknown step {step}; steps are {sorted(STEPS)} (10 and 11 are done by hand; check proves them)')
+        raise SplitError(f'unknown step {step}; steps are {sorted(STEPS)} '
+                         '(10 and 11 are done by hand; check proves them)')
     created = ensure_skeleton() if step == 0 else []
     missing_files = [m for m in MODULES if not (ROOT / SESSION / f'{m}.py').exists()]
     if missing_files:
@@ -1542,7 +1543,8 @@ def list_steps():
             cls = MODULES[module][0] or 'module level'
             print(textwrap.fill(' '.join(names), LINE, initial_indent=f'  {module} ({cls}): ',
                                 subsequent_indent='      '))
-    print('step 10 (commands) and step 11 (__init__ and header constants): by hand, see the plan; check proves them')
+    print('step 10 (commands) and step 11 (__init__ and header constants): by hand, see the plan; '
+          'check proves them')
 
 
 def main(argv=None):
