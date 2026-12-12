@@ -149,7 +149,10 @@ The existing common telemetry, edge and life-cycle limits also apply. The consta
 pure modules are listed to make the evaluation reproducible; the units are in the code and in the
 [evaluation protocols](evaluation-protocols.md). No change after measurement keeps the same protocol.
 
-### `robot.py`
+### `session/limits.py`
+
+Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/session/hands.py) for perception,
+[`session/hand_actions.py`](../../cozmonaute/session/hand_actions.py) for the actions) and re-exported by `robot.py`.
 
 | Constant | Value |
 |---|---|
