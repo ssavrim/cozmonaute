@@ -97,6 +97,14 @@ class SessionLayoutTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(robot, name))
 
+    def test_every_command_handler_resolves_to_a_method(self):
+        # COMMAND_HANDLERS holds method names, so a typo would only fail when that command is sent.
+        self.assertTrue(RobotSession.COMMAND_HANDLERS)
+        for action, handler in RobotSession.COMMAND_HANDLERS.items():
+            with self.subTest(action=action):
+                self.assertIsInstance(handler, str)
+                self.assertTrue(callable(getattr(RobotSession, handler, None)), handler)
+
     def test_each_session_module_imports_alone(self):
         # A fresh interpreter per module: an import cycle or a missing import shows up here.
         modules = ['cozmonaute.session'] + [f'cozmonaute.session.{path.stem}' for path in MODULES]

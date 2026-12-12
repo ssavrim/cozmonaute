@@ -1,7 +1,7 @@
 # Plan: split `cozmonaute/robot.py` into session mixins
 
-Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR9 are on
-`main`; PR10 to PR12 remain. The [step table](#steps) tracks progress.
+Status: in progress. PR-A (command golden master, #34), PR0 (tooling and package skeleton) and PR1 to PR10 are on
+`main`; PR11 and PR12 remain. The [step table](#steps) tracks progress.
 
 This is a pure refactor with **zero behaviour change**. It splits `RobotSession` (10,041 lines in
 [`robot.py`](../../cozmonaute/robot.py) at `main` 9ab6dab: 362 methods, 165 class-level assignments,
@@ -105,7 +105,7 @@ not line-driven**, so it replays on a rebased or older branch. Run it with the p
 python scripts/split_session.py steps                  # list steps and members
 python scripts/split_session.py move STEP              # STEP = 0..9
 python scripts/split_session.py check --base REV       # REV = origin/main or the previous step's branch
-python scripts/split_session.py check --base REV --new NAME... --changed NAME...   # PR10/PR11 only
+python scripts/split_session.py check --base REV --new NAME... --changed NAME...   # PR11 only
 ```
 
 `move STEP`:
@@ -149,9 +149,15 @@ When PR0 landed, a dry run replayed `move 1` to `move 9` in a scratch worktree (
 `check` was OK at every step once the three known patch retargets were applied, and `robot.py` ended
 at 1,804 lines with 22 methods of its own.
 
-PR10 (command handlers) needs a substitution comparison that `check` does not implement yet: each
-`_cmd_*` body must equal its original branch after the variable map of [PR10](#pr10-command-registry).
-Whoever does PR10 extends `check` first.
+For PR10 (command handlers), `check` proves the registry by substitution, with no flag: when REV still has
+the `if/elif` chain of `_command` and the working tree has `COMMAND_HANDLERS`, it requires that each `_cmd_*`
+body equals its original branch after the variable map of [PR10](#pr10-command-registry) (plus
+`return enrolling` where the branch assigns `enrolling`), that the table maps exactly the chain's actions with
+one handler per branch, that no branch reads another `_command` local, returns a value or sets a local
+`_command` reads afterwards, that `CommandContext` has the fields in order, and that the new `_command` equals
+the old one with the chain replaced by the dispatch and the guard tuples read through
+`STOP_LATCHED_ACTIONS`/`INTERRUPTING_ACTIONS` (which must hold the same literals). It also checks at run time
+that every `COMMAND_HANDLERS` value names a method of `RobotSession`.
 
 ## Module map
 
@@ -192,8 +198,8 @@ member lists are the `STEPS` manifest of the script.
 | `clips.py` | `ClipsMixin` | 8217–8666, `SITUATION_LABELS` 167–195 | PR9 |
 | `commands.py` | `CommandsMixin` | handlers from 9196–9563 | PR10 |
 
-Expected `robot.py` size: about 1,780 lines after PR9, 1,420 after PR10, 1,150 after PR11. The
-largest module is `docking.py` (about 700 lines).
+Expected `robot.py` size: about 1,780 lines after PR9 (1,804 measured), 1,420 after PR10 (1,440 measured), 1,150
+after PR11. The largest module is `docking.py` (about 700 lines).
 
 ## Steps
 
@@ -214,7 +220,7 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 | PR7 | body_learning, faces, status, edge_safety | — | `test_corps_session`, `test_robot`, `test_regard_session`, `test_personnes`, `test_http`, `test_firmware`, `test_caress_praise`, `test_cubes_session`, `test_mains_session` | done |
 | PR8 | cube_activities, fw_dock | — | `test_besoins_session`, `test_jeux_session`, `test_monde`, `test_robot`, `test_protection_session`, `test_docking` | done |
 | PR9 | companion, brain_loop, clips (+`SITUATION_LABELS`) | re-export `SITUATION_LABELS` (automatic) | `test_companion_always`, `test_secousses`, `test_caress_praise`, `test_regard_session`, `test_expression_session`, `test_cubes_session`, `test_histoire_secousses`, `test_rencontre_session`, `test_scenarios_vie` | done |
-| PR10 | command registry | `_command` and new `_cmd_*` (substitution check) | `test_command_contract`, `test_http`, `test_robot`, `test_protection_session`, `test_voix_session`, `test_game_session`, `test_program_session` | |
+| PR10 | command registry | `_command` and new `_cmd_*` (substitution check) | `test_command_contract`, `test_http`, `test_robot`, `test_protection_session`, `test_voix_session`, `test_game_session`, `test_program_session` | done |
 | PR11 | `__init__` split and header constants | `__init__` and `_init_*_state` (snapshot and order checks) | `test_robot`, `test_connection`, `test_lifecycle`, `test_monde`, `test_corps_session`, `test_docking` | |
 | PR12 | cleanup and docs | see below | full | |
 
