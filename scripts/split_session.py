@@ -16,7 +16,10 @@ The plan, its conventions and its step table are in docs/plans/robot-split.md.
       step's branch): same members, same AST per member, globals bound to the same objects, patch targets
       still effective, comments and i18n messages kept, every session module importable. Prints OK or the
       problems, then a size report; exit status 1 on problems. --new and --changed name the members a step
-      may add or rewrite (steps 10 and 11 only).
+      may add or rewrite (step 11). Step 10 needs no flag: when REV still has the if/elif dispatch chain of
+      _command and the working tree has COMMAND_HANDLERS, check proves the registry by substitution (each
+      _cmd_* handler is its old branch with the CommandContext fields read through ctx, and _command is the
+      old one with the chain replaced by the dispatch).
 
   python scripts/split_session.py steps
       List the steps and the members each one moves.
@@ -794,6 +797,9 @@ def runtime_checks(problems, notes):
     for name in KEPT_IN_ROBOT:
         if not hasattr(robot, name):
             problems.append(f'cozmonaute.robot.{name} is gone: tests patch it')
+    for action, handler in getattr(robot.RobotSession, 'COMMAND_HANDLERS', {}).items():
+        if not callable(getattr(robot.RobotSession, handler, None)):
+            problems.append(f'COMMAND_HANDLERS[{action!r}] = {handler!r} is not a method of RobotSession')
     # Patch targets in tests and the simulator.
     pattern = re.compile(r"""patch\(\s*['"](cozmonaute\.(?:robot|session\.\w+))\.(\w+)((?:\.\w+)*)['"]""")
     sources = sorted((ROOT / 'tests').rglob('*.py')) + sorted((ROOT / 'cozmonaute/simulateur').rglob('*.py'))
@@ -903,11 +909,262 @@ def report():
     return '\n'.join(lines)
 
 
+# --- check: command registry (step 10) --------------------------------------------------------------------------
+#
+# Step 10 replaces the final if/elif chain of RobotSession._command by COMMAND_HANDLERS and one _cmd_* method per
+# branch (cozmonaute/session/commands.py). It is not a pure move, so check proves it by substitution instead:
+#   - each _cmd_* body is its old branch with the CONTEXT_FIELDS names read as ctx.<field> (plus a final
+#     `return enrolling` when the branch assigns enrolling), and its signature is (self, action, c, data, ctx);
+#   - COMMAND_HANDLERS maps exactly the chain's actions, one handler per branch;
+#   - the new _command is the old one with the chain replaced by DISPATCH_TEMPLATE and, optionally, the guard
+#     tuple literals read through GUARD_TUPLES class constants that hold the very same literals.
+
+COMMANDS = 'cozmonaute/session/commands.py'
+# _command local -> CommandContext field, in CommandContext's (positional) order.
+CONTEXT_FIELDS = {'_user': 'user', 'plan': 'plan', 'audio': 'audio', 'clip': 'clip',
+                  'early_stop_confirmed': 'early_stop_confirmed', 'stop_confirmed': 'stop_confirmed'}
+STOP_ONLY_FIELDS = ('early_stop_confirmed', 'stop_confirmed')
+HANDLER_ARGS = ('self', 'action', 'c', 'data', 'ctx')
+GUARD_TUPLES = ('STOP_LATCHED_ACTIONS', 'INTERRUPTING_ACTIONS')
+DISPATCH_TEMPLATE = '''\
+handler = self.COMMAND_HANDLERS.get(action)
+if handler is None:
+    raise ValueError(_('Unknown command.'))
+enrolling = getattr(self, handler)(action, c, data, CommandContext(
+    _user, plan, audio, clip,
+    early_stop_confirmed if action == 'stop' else None,
+    stop_confirmed if action == 'stop' else None))
+'''
+REGISTRY_NAMES = ('_command', 'COMMAND_HANDLERS', 'CommandContext') + GUARD_TUPLES
+
+
+def class_member(root_tree, class_name, member):
+    cls = find_class(root_tree, class_name)
+    for node in cls.body if cls else ():
+        if member in node_names(node):
+            return node
+    return None
+
+
+def statement_lists(node):
+    """Every statement list directly under node and its descendants (bodies, else branches, handlers)."""
+    for child in ast.walk(node):
+        for field in ('body', 'orelse', 'finalbody'):
+            value = getattr(child, field, None)
+            if isinstance(value, list) and value and isinstance(value[0], ast.stmt):
+                yield value
+
+
+def action_keys(test):
+    """Actions an `action == 'x'` / `action in ('x', 'y')` test selects, or None for any other test."""
+    if not (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name) and test.left.id == 'action'
+            and len(test.ops) == 1):
+        return None
+    right = test.comparators[0]
+    if isinstance(test.ops[0], ast.Eq) and isinstance(right, ast.Constant) and isinstance(right.value, str):
+        return [right.value]
+    if (isinstance(test.ops[0], ast.In) and isinstance(right, ast.Tuple)
+            and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in right.elts)):
+        return [e.value for e in right.elts]
+    return None
+
+
+def find_dispatch_chain(function):
+    """(statement list, index) of the if/elif chain that starts with `action == 'called_by_name'`, or None."""
+    for body in statement_lists(function):
+        for index, node in enumerate(body):
+            if isinstance(node, ast.If) and action_keys(node.test) == ['called_by_name']:
+                return body, index
+    return None
+
+
+def chain_branches(node):
+    """([(actions, body)], final else body) of an if/elif chain."""
+    branches = []
+    while True:
+        keys = action_keys(node.test)
+        if keys is None:
+            raise SplitError(f'line {node.lineno}: dispatch branch is not an action test')
+        branches.append((keys, node.body))
+        if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+            node = node.orelse[0]
+            continue
+        return branches, node.orelse
+
+
+def names_in(nodes, ctx_type):
+    found = set()
+    for node in nodes:
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ctx_type):
+                found.add(n.id)
+            elif ctx_type is ast.Store and isinstance(n, (ast.Import, ast.ImportFrom)):
+                found |= {a.asname or a.name.split('.')[0] for a in n.names}
+            elif ctx_type is ast.Store and isinstance(n, ast.ExceptHandler) and n.name:
+                found.add(n.name)
+    return found
+
+
+class ContextRename(ast.NodeTransformer):
+    """Read the _command locals a handler receives through ctx (CONTEXT_FIELDS)."""
+    def visit_Name(self, node):
+        if node.id in CONTEXT_FIELDS and isinstance(node.ctx, ast.Load):
+            return ast.Attribute(value=ast.Name(id='ctx', ctx=ast.Load()), attr=CONTEXT_FIELDS[node.id],
+                                 ctx=ast.Load())
+        return node
+
+
+class GuardTuples(ast.NodeTransformer):
+    """Replace self.<guard tuple constant> by the literal tuple the constant holds."""
+    def __init__(self, values):
+        self.values = values
+
+    def visit_Attribute(self, node):
+        if (node.attr in self.values and isinstance(node.value, ast.Name) and node.value.id == 'self'
+                and isinstance(node.ctx, ast.Load)):
+            return copy.deepcopy(self.values[node.attr])
+        return self.generic_visit(node)
+
+
+def dump_statements(statements, module):
+    wrapper = ast.Module(body=copy.deepcopy(list(statements)), type_ignores=[])
+    return ast.dump(Normalize(module).visit(wrapper))
+
+
+def command_registry_check(base_root, problems, notes):
+    """Prove step 10 by substitution. Returns the names it verified (None when the step does not apply)."""
+    base_tree = ast.parse((base_root / ROBOT).read_text(encoding='utf-8'))
+    head_tree = ast.parse(read(ROBOT))
+    commands_path = ROOT / COMMANDS
+    if not commands_path.exists():
+        return None
+    commands_tree = ast.parse(commands_path.read_text(encoding='utf-8'))
+    mixin = find_class(commands_tree, 'CommandsMixin')
+    old_command = class_member(base_tree, 'RobotSession', '_command')
+    if mixin is None or old_command is None or not any('COMMAND_HANDLERS' in node_names(n) for n in mixin.body):
+        return None
+    located = find_dispatch_chain(old_command)
+    if located is None:
+        return None   # base already has the registry: the usual pure-move comparison applies
+    before = len(problems)
+    verified = set(REGISTRY_NAMES)
+    parent, index = located
+    try:
+        branches, final = chain_branches(parent[index])
+    except SplitError as error:
+        problems.append(f'command registry: {error}')
+        return verified
+    template = ast.parse(DISPATCH_TEMPLATE).body
+    if dump_statements(final, 'cozmonaute.robot') != dump_statements(template[1].body, 'cozmonaute.robot'):
+        problems.append("command registry: the old chain does not end with raise ValueError(_('Unknown command.'))")
+    # CommandContext: a NamedTuple with the CONTEXT_FIELDS fields in order, all but the first defaulting to None.
+    context = find_class(commands_tree, 'CommandContext')
+    fields = [n for n in context.body if isinstance(n, ast.AnnAssign)] if context else []
+    if (context is None or [ast.dump(b) for b in context.bases] != [ast.dump(ast.Name('NamedTuple', ast.Load()))]
+            or [f.target.id for f in fields] != list(CONTEXT_FIELDS.values())
+            or fields[0].value is not None
+            or not all(isinstance(f.value, ast.Constant) and f.value.value is None for f in fields[1:])):
+        problems.append(f'command registry: CommandContext must be a NamedTuple with fields '
+                        f'{", ".join(CONTEXT_FIELDS.values())} (all but the first defaulting to None)')
+    # COMMAND_HANDLERS: a literal {action: method name}, one handler per old branch.
+    table_node = next(n for n in mixin.body if 'COMMAND_HANDLERS' in node_names(n))
+    value = table_node.value
+    if not (isinstance(value, ast.Dict) and all(isinstance(k, ast.Constant) and isinstance(k.value, str)
+                                                and isinstance(v, ast.Constant) and isinstance(v.value, str)
+                                                for k, v in zip(value.keys, value.values))):
+        problems.append('command registry: COMMAND_HANDLERS must be a literal dict of strings')
+        return verified
+    keys = [k.value for k in value.keys]
+    table = dict(zip(keys, (v.value for v in value.values)))
+    duplicates = sorted(k for k, n in collections.Counter(keys).items() if n > 1)
+    if duplicates:
+        problems.append(f'command registry: COMMAND_HANDLERS repeats {duplicates}')
+    chain_actions = [k for actions, _body in branches for k in actions]
+    if sorted(set(chain_actions)) != sorted(table) or len(chain_actions) != len(set(chain_actions)):
+        problems.append(f'command registry: COMMAND_HANDLERS actions {sorted(table)} differ from the old chain\'s '
+                        f'{sorted(chain_actions)}')
+    methods = {n.name: n for n in mixin.body if isinstance(n, ast.FunctionDef)}
+    handlers = [n for n in methods if n.startswith('_cmd_')]
+    orphans = sorted(set(handlers) - set(table.values()))
+    if orphans:
+        problems.append(f'command registry: handlers missing from COMMAND_HANDLERS: {orphans}')
+    # Names the old branches may read from _command: what a handler receives, plus what it assigns itself.
+    command_locals = names_in(old_command.body, ast.Store) | {a.arg for a in old_command.args.args
+                                                                + old_command.args.kwonlyargs}
+    received = {'self', 'action', 'c', 'data'} | set(CONTEXT_FIELDS)
+    outer = next(i for i, n in enumerate(old_command.body) if n.lineno <= parent[index].lineno <= n.end_lineno)
+    read_after = names_in(old_command.body[outer + 1:] + parent[index + 1:], ast.Load)
+    signature = ast.dump(ast.parse(f'def f({", ".join(HANDLER_ARGS)}):\n    pass').body[0].args)
+    used = set()
+    for actions, body in branches:
+        names = sorted({table.get(k) for k in actions})
+        label = '/'.join(actions)
+        if len(names) != 1 or names[0] is None:
+            problems.append(f'command registry: actions {label} must map to one handler, not {names}')
+            continue
+        name = names[0]
+        if name in used:
+            problems.append(f'command registry: {name} handles two branches')
+        used.add(name)
+        handler = methods.get(name)
+        if handler is None:
+            problems.append(f'command registry: CommandsMixin has no method {name} (for {label})')
+            continue
+        loads, stores = names_in(body, ast.Load), names_in(body, ast.Store)
+        leaked = (loads & command_locals) - received - stores
+        if leaked:
+            problems.append(f'command registry: branch {label} reads _command locals {sorted(leaked)}')
+        clobbered = stores & (received | {'ctx'})
+        if clobbered or 'ctx' in loads:
+            problems.append(f'command registry: branch {label} assigns or reads {sorted(clobbered | {"ctx"} & loads)}')
+        if (stores & read_after) - {'enrolling'}:
+            problems.append(f'command registry: branch {label} sets {sorted((stores & read_after) - {"enrolling"})}, '
+                            'read by _command after the dispatch')
+        if any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(ast.Module(body, []))):
+            problems.append(f'command registry: branch {label} returns a value')
+        if set(actions) != {'stop'} and loads & set(STOP_ONLY_FIELDS):
+            problems.append(f'command registry: branch {label} reads {sorted(loads & set(STOP_ONLY_FIELDS))}, '
+                            'which only Stop receives')
+        if ast.dump(handler.args) != signature or handler.decorator_list or handler.returns:
+            problems.append(f'command registry: {name} must be a plain def {name}({", ".join(HANDLER_ARGS)})')
+        expected = [ContextRename().visit(statement) for statement in copy.deepcopy(body)]
+        if 'enrolling' in stores:
+            expected.append(ast.Return(value=ast.Name(id='enrolling', ctx=ast.Load())))
+        if dump_statements(expected, 'cozmonaute.robot') != dump_statements(handler.body,
+                                                                             'cozmonaute.session.commands'):
+            problems.append(f'command registry: {name} is not the old branch {label} after substitution')
+    # _command: the old one with the chain replaced by the dispatch, guard tuples read through constants.
+    guards = {}
+    for owner in (mixin, find_class(head_tree, 'RobotSession')):
+        for node in owner.body if owner else ():
+            for name in set(node_names(node)) & set(GUARD_TUPLES):
+                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Tuple) and all(
+                        isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.value.elts):
+                    guards[name] = node.value
+                else:
+                    problems.append(f'command registry: {name} must be a tuple of strings')
+    new_command = class_member(head_tree, 'RobotSession', '_command')
+    expected = copy.deepcopy(old_command)
+    expected_parent, expected_index = find_dispatch_chain(expected)
+    expected_parent[expected_index:expected_index + 1] = template
+    actual = GuardTuples(guards).visit(copy.deepcopy(new_command)) if new_command else None
+    if actual is None or dump_statements([expected], 'cozmonaute.robot') != dump_statements([actual],
+                                                                                            'cozmonaute.robot'):
+        problems.append('command registry: _command is not the old one with the chain replaced by the dispatch')
+    if len(problems) == before:
+        notes.append(f'command registry: {len(branches)} branches, {len(table)} actions, {len(used)} handlers '
+                     f'equal by substitution; _command equal with the dispatch'
+                     + (f' and {", ".join(sorted(guards))}' if guards else ''))
+    return verified | set(handlers)
+
+
 def check(base, new=(), changed=()):
     problems, notes = [], []
     with tempfile.TemporaryDirectory(prefix='split-session-base-') as folder:
         base_root = extract(base, folder)
         before, after = definitions(base_root), definitions(ROOT)
+        registry = command_registry_check(base_root, problems, notes) or set()
+        new, changed = set(new) | registry, set(changed) | registry
         for key in sorted(set(before) | set(after)):
             kind, name = key
             places = after.get(key, [])
