@@ -516,4 +516,13 @@ eyes, the cleaning, Stop and widths from 320 px to 1440 px. The server uses
 port 41000 (changeable with `COZMO_SCREENSHOT_PORT`); the memory screenshots wait for the data to be actually loaded.
 
 The visual charter and the interface rules are in [DESIGN.md](DESIGN.md).
-The licences of the third-party components are in [`third_party/`](third_party).
+
+## Licence
+
+Cozmonaute is released under the [MIT licence](LICENSE); see also the
+[NOTICE](NOTICE) file. Third-party components keep their own licences,
+listed in [`third_party/`](third_party). Animations, sounds and other robot
+resources originating from Anki / Digital Dream Labs are not covered by the
+MIT licence: any rights in them belong to their respective rights holders,
+and this project does not grant, and cannot grant, any right to
+redistribute them.

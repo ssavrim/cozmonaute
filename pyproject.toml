@@ -3,6 +3,9 @@ name = "cozmonaute"
 version = "0.1.0"
 description = "Local companion app for the Cozmo robot: driving, companion mode, cubes and Studio through PyCozmo."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sebastien Savrimoutou" }]
 requires-python = ">=3.12"
 dependencies = [
     "pycozmo",

@@ -1,0 +1,15 @@
+Cozmonaute
+Copyright (c) 2026 Sebastien Savrimoutou
+
+This product is released under the MIT licence; see the LICENSE file.
+
+Third-party components are not covered by that licence and keep their own
+licences, listed in third_party/. The pinned PyCozmo fork carries its own
+NOTICE (third_party/pycozmo/NOTICE) with the Apache License 2.0 section 4(d)
+attributions for the Anki Cozmo Python SDK and cozmoclad code it includes.
+
+Animations, sounds and other robot resources originating from Anki /
+Digital Dream Labs are not covered by the MIT licence. Any rights in them
+belong to their respective rights holders, and this project does not grant,
+and cannot grant, any right to redistribute them. Nothing in this
+repository licenses them.
