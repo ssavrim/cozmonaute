@@ -904,6 +904,11 @@ class HandSimulatorTests(unittest.TestCase):
                 probe.bind(('127.0.0.68', 41068))
         except OSError as exc:
             raise unittest.SkipTest('Local UDP unavailable: ' + str(exc))
+        # bind() alone succeeds in sandboxes that forbid sending; probe a real datagram round trip.
+        from cozmonaute.simulateur import loopback_available
+        ok, reason = loopback_available()
+        if not ok:
+            raise unittest.SkipTest('Local UDP unavailable: ' + str(reason))
 
     def test_camera_worker_stop_reaches_wire_and_never_restarts(self):
         from cozmonaute.protocol_client import ProtocolClient
