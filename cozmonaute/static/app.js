@@ -1196,7 +1196,12 @@ async function showCameraBlob(blob) {
             canvas.width = bitmap.width;
             canvas.height = bitmap.height;
         }
-        canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+        const context = canvas.getContext('2d');
+        if (context) {
+            context.imageSmoothingEnabled = true;
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(bitmap, 0, 0);
+        }
     }
     bitmap.close();
     renderCameraFeed(true);

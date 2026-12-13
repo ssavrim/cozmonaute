@@ -73,9 +73,10 @@ live in companion mode, play with his cubes and create sequences.
   on the charger (he then says he still has to charge); put the charger
   on the floor, the cliff protection being briefly suspended during the bounded descent.
   Before any charger manoeuvre, the protection must be acknowledged and a recent
-  telemetry must confirm his posture. The camera stays on while awake and turns off during sleep,
-  unless explicitly disabled. Disabling camera, detection, tracking or search suspends
-  the automatic resumption until each command is re-enabled or a new explicit
+  telemetry must confirm his posture. The camera turns off during sleep. While awake, an unwatched,
+  idle companion [samples the scene in bursts](docs/specs/realtime-channel.md#idle-camera)
+  unless you explicitly enable continuous capture or turn the camera off.
+  Disabling camera, detection, tracking or search suspends the automatic resumption until each command is re-enabled or a new explicit
   connection. After Stop, disabling and erasing stay available without
   restarting the motors.
   The [supervised protocol](docs/protocols/supervised-companion-charger.md) remains to be run on the robot. He judges his
