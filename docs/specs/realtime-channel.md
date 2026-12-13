@@ -95,7 +95,38 @@ authority and no change to Stop, drive or the motion gate.
   `POST /api/command/drive`. A half-open socket (server gone without a close) therefore stops swallowing
   drives as soon as the pushed status goes stale.
 
+## Idle camera
+
+The session watchdog checks every 100 ms under the session lock. An awake companion in
+`observing` or `idle` needs **4 uninterrupted seconds** of quiet capture before it pauses
+the wire for **12 seconds**. It then starts another 4-second burst. These provisional
+timings use monotonic time and take effect on the first eligible tick.
+
+- Every HTTP fetch or subscribed WebSocket frame request counts as a viewer for 4 seconds,
+  even when there is no image yet. It wakes capture on the next tick. The quiet interval
+  starts after that window expires, so the first pause comes at least 8 seconds after
+  the last request. Status keeps `camera` true during a pause so clients can resubscribe.
+  `camera_paused` reports the pause. Cached frames are discarded when pausing.
+- Touch, pickup, put-down, shaking, cube interaction and user robot commands (including
+  voice calls) interrupt a pause and reset the timer. Stop or loss of companion control
+  ends an idle pause and restores the previously active stream while awake. This leaves
+  the Stop latch intact. If capture cannot restart, both camera flags become false.
+  Explicitly enabling camera, detection or following requests continuous capture for
+  the connection. An explicit camera-off preference takes precedence. Starting sleep
+  leaves a paused stream off. Entering sleep turns off any active stream.
+- Activity keeps capture running through games, sequences, navigation, exploration,
+  searches, docking, learning, playback and lifecycle transitions. Recent faces,
+  movement, cube sightings, gaze following, hands and colour work also defer pauses.
+  Visual events alone cannot be sensed while capture is off. A brief event can be missed.
+  Cliff protection continues to use telemetry.
+- Browser frames use JPEG quality 88. Both canvases request high-quality smoothing
+  when drawing. The browser controls the final display scaling.
+
+Before tuning the timings, measure camera restart latency, detection after a pause,
+battery use and JPEG throughput on supervised hardware. No power savings have been measured.
+
 ## Tests
 
+`tests/test_camera_duty.py` (fake camera timing, activity and inhibitors),
 `tests/test_realtime.py` (handshake, key, Origin, messages, Stop preemption, backpressure, limits) and the
 last block of `tests/test_interface.js` (page: push, drive, Stop, fallback, backoff).

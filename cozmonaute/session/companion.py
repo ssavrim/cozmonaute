@@ -78,6 +78,7 @@ class CompanionMixin:
         # RobotPoked and accelerometer detection can describe the same tap.
         if self.touch_times and 0 <= now - self.touch_times[-1] < self.TOUCH_DEBOUNCE_S:
             return
+        self._camera_activity()
         self.caress_praise.touch(now, gentle=gentle)
         self.poked_at = now
         self.touch_times.append(now)
@@ -148,6 +149,8 @@ class CompanionMixin:
 
     def _companion_control_preference(self, control, enabled):
         """Explicit off choices suspend automatic resume for this connection."""
+        if enabled and control in ('camera', 'vision', 'autonomy'):
+            self.camera_continuous = True
         if enabled:
             self.companion_disabled_controls.discard(control)
         else:
@@ -310,6 +313,7 @@ class CompanionMixin:
             return
         self.poked_at = 0.0
         self.tap_detector.reset()
+        self._camera_activity()
         self.robot_shake_times.append(now)
         data = {'rms_mmps2': round(self.shake_detector.rms),
                 'gyro_radps': round(self.shake_detector.gyro_peak, 3)}

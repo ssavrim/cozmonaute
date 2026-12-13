@@ -639,6 +639,20 @@ class BackpressureTests(unittest.TestCase):
         slot.close()
         self.assertIsNone(slot.take())
 
+    def test_close_drops_the_pending_drive_and_invalidates_the_one_in_flight(self):
+        slot = DriveSlot()
+        slot.put(1, 1)
+        slot.close()
+        self.assertIsNone(slot.take())
+        slot = DriveSlot()
+        slot.put(2, 2)
+        epoch, _left, _right = slot.take()
+        slot.close()
+        self.assertFalse(slot.current(epoch))
+        slot.put(3, 3)
+        slot.close()
+        self.assertIsNone(slot.take())
+
 
 if __name__ == '__main__':
     unittest.main()

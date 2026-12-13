@@ -11,7 +11,7 @@ Messages are JSON text frames, apart from the camera, which is a binary frame ho
 Server to page::
 
     {"type": "hello", "version": 1, "status_ms": 500, "camera_ms": 250}
-    {"type": "status", "data": {...}}                 same object as GET /api/status
+    {"type": "status", "data": {...}}                 light status view: GET /api/status minus the heavy fields
     {"type": "stop", "ok": true}                      Stop was executed
     {"type": "error", "for": "drive", "message": "…"}  a refused message or command
 
@@ -236,6 +236,8 @@ class DriveSlot:
     def close(self):
         with self._ready:
             self._closed = True
+            self._epoch += 1            # a drive already taken must not run after the channel is gone
+            self._pending = None
             self._ready.notify_all()
 
     def take(self):
