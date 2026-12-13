@@ -10,12 +10,12 @@ Cozmo is small, but he drives, he sits on a table and he has no general obstacle
 
 The **Stop** button is always visible: red at the top right on a computer, a round red button at the bottom right on a phone.
 
-![Stop active on a desktop: the header and the Resume button.](img/07-stop-desktop.png)
+![Stop active on a desktop: the Stop button turned into the Play button.](img/07-stop-desktop.png)
 
-*Stop. ① The Stop button. ② Resume.*
+*Stop active. ① The same button, now showing Play: touch it to resume.*
 
 - It **stops every motor**: wheels, head, arm, animation, and the sequence or analysis of Studio in progress.
-- It **locks**: until you touch **Resume**, Cozmo refuses any movement you did not ask for yourself. The Companion image freezes in grey with a pause symbol.
+- It **locks**: until you touch **Play** (the Stop button, which becomes Play while Stop is active), Cozmo refuses any movement you did not ask for yourself. The Companion image freezes in grey with a pause symbol.
 - Nothing lifts this lock for you: not a game, not the moon, not a lesson.
 - The wheels also stop **by themselves** 600 ms after the last command.
 

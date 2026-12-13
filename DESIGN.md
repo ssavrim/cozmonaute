@@ -50,7 +50,8 @@ Adjustments delivered in the console: Studio on demand with suggestion then laun
   The home card carries a short status line. Games, sequences, driving,
   learning, recording and diagnostics pause it; it resumes on its own
   at their end, after two seconds of calm for driving. After Stop, only
-  the "Resume" action, visible on the home card in that state, lifts the lock.
+  the Play action lifts the lock: the Stop button, icon-only, becomes a green Play
+  button (accessible name and title "Resume") and posts the same resume request.
   Automatic reconnection keeps this lock.
   The explicit commands that turn off camera, detection, tracking or search
   also suspend automatic resumption until they are re-enabled or until a
@@ -78,7 +79,7 @@ The decision of 5 December, section 19, replaces the old home cards.
 Companion presents a single 4:3 camera (native 320 × 240 image), a sentence, then
 the "His journal" and "Teach him" links. On desktop, the same centred column
 measures at most 800 px and adapts to the height to keep the links
-and "Resume" within a 1440 × 900 window. On phone, the camera comes
+and the Stop/Play button within a 1440 × 900 window. On phone, the camera comes
 first. Explore keeps its camera/controls layout, with a 4:3 camera.
 The same widget moves from one space to the other without recreating its stream.
 
@@ -86,7 +87,7 @@ On the image: a small status label, the microphone options and three round
 icons with no visible text, including the informative sun. Rest uses sun, moon then moon with Zzz; Play,
 a game controller; Care, sparkles then a drop. Need satisfied: turquoise
 with no badge; intermediate: amber ring and dot; low: coral ring and "!".
-Red stays reserved for Stop. The accessible names and titles state the need,
+Red stays reserved for Stop (icon-only square; Play is green with a triangle). The accessible names and titles state the need,
 its state and the action; the targets measure at least 44 px.
 
 The controller opens Games. The drop immediately declares the cleaning through the
@@ -99,7 +100,7 @@ him" and "Play with him" buttons, as well as the "How he is" card, disappear.
 A primary action appears only to connect, wake him, resume after
 Stop, name him, get acquainted, return to the charger or handle an error.
 Birth opens the form in Teach him. Errors can be
-dismissed; Stop and Resume remain a priority over care feedback.
+dismissed; Stop and Play (resume) remain a priority over care feedback.
 
 Without an image, the eyes and "Touch to see through his eyes" fill the widget.
 Touching activates the camera; the label allows turning it off according to the
@@ -147,7 +148,7 @@ stay those of the existing return. The label says "He is going to rest" during
 the announcement, the search and the trip; double touches are ignored.
 Offline, Stop, a game, a sequence, driving, posture and the impossibility of searching
 each receive an explanation. Already on the charger: "He is already resting.", with no
-movement. Only Resume lifts Stop. Deferred failures also appear on the
+movement. Only Play (resume) lifts Stop. Deferred failures also appear on the
 label for six seconds at most and disappear as soon as he reaches the
 charger. See the [effects contract](docs/specs/camera-effects.md).
 
@@ -168,7 +169,7 @@ in CSS and DOM, with no processing of the server image and no change to the visi
 - Shake and its reaction: tilt, doubling, stars and "Dizzy".
   On his back or upside down: the image stays as the robot sees it (upside down) with "Turn me over!" (thumbnail "On his back"). Low battery:
   dark edges and a battery, at the same threshold as the header. Evening and night: warm tint.
-  Stop: last image frozen in grey, paused, until Resume.
+  Stop: last image frozen in grey, paused, until Play.
 - A recognised face receives a soft frame and its name. The normalised boxes
   come from the existing detections, in memory only and for two
   seconds at most since capture. No anonymous face is named.

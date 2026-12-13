@@ -254,7 +254,7 @@ class CompanionMixin:
         c = self.client
         conditions = [
             ('not_requested', not self.companion_wanted, N_('Companion is not requested.')),
-            ('stop', self.motion.stop_latched, N_('Stop is active. Touch Resume to continue.')),
+            ('stop', self.motion.stop_latched, N_('Stop is active. Touch Play to continue.')),
             ('controls_off', bool(self.companion_disabled_controls), N_('A companion control was explicitly turned off.')),
             ('connection', c is None or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED,
              N_('The robot is not connected.')),

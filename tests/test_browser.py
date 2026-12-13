@@ -279,11 +279,12 @@ class BrowserLayoutTests(unittest.TestCase):
                         self.assertEqual(page.locator('#companion').count(), 0)
                         self.assertEqual(page.locator('#companion-wheels, #companion-explore').count(), 0)
                         companion_status['stopped'] = True
-                        page.get_by_role('button', name=label("Resume", "Reprendre"), exact=True).wait_for()
+                        page.locator('#stop[data-state="stopped"]').wait_for()
+                        self.assertEqual(page.locator('#stop').get_attribute('aria-label'), label("Resume", "Reprendre"))
                         with page.expect_request('**/api/command/resume'):
-                            page.locator('#hero-action').click()
+                            page.locator('#stop').click()
                         companion_status['stopped'] = False
-                        page.get_by_role('button', name=label("Resume", "Reprendre"), exact=True).wait_for(state='hidden')
+                        page.locator('#stop[data-state="running"]').wait_for()
                         page.locator('.activity-nav [data-view="explore"]').click()
                         with page.expect_request('**/api/command/drive', timeout=2000) as request:
                             page.keyboard.down('ArrowUp')
@@ -410,10 +411,10 @@ class BrowserLayoutTests(unittest.TestCase):
                         self.assertEqual(page.locator('#view-jeux details').count(), 0)
                         self.assertTrue(page.locator('#game-screen').is_hidden())
                         robot.stopped = True
-                        page.get_by_role('button', name=label("Resume", "Reprendre"), exact=True).wait_for()
-                        self.assertTrue(page.locator('.hero').is_visible(), 'Stop keeps resume available in Games')
+                        page.locator('#stop[data-state="stopped"]').wait_for()
+                        self.assertTrue(page.locator('#stop').is_enabled(), 'Stop keeps Play available in Games')
                         robot.stopped = False
-                        page.locator('.hero').wait_for(state='hidden')
+                        page.locator('#stop[data-state="running"]').wait_for()
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollHeight'), 844)
                         choices = page.locator('#view-jeux [data-game]').all()
                         boxes = [choice.bounding_box() for choice in choices]

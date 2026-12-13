@@ -73,7 +73,7 @@ The thresholds are 0.7 (below it, amber) and 0.3 (below it, coral). The needs ch
 The moon tells him to go and rest. He uses the usual **protected return to the charger**, without asking you to confirm, and keeps his rest and wake cycle afterwards. The label says "He's going home to rest". It can fail, and that is normal:
 
 - offline: "He is offline. Connect him before sending him home.";
-- under **Stop**: "He is stopped. Touch Resume before sending him home.";
+- under **Stop**: "He is stopped. Touch Play before sending him home.";
 - during a game, a sequence or driving, or when his posture, position or telemetry do not allow it safely, the app refuses and says why.
 
 If he is already on his charger, he does not move. **Stop** always cancels this return.
@@ -90,7 +90,7 @@ Touching the drop declares that he is clean: the image becomes sharp again after
 
 Under the camera, **one sentence** sums up the moment: his mood ("Confident and playful.", "Quiet, at his own pace."), the person he recognised, or the state that needs your attention ("… is in your arms", "… is charging", "… is tired").
 
-A **main button** only appears when an action is useful: Connect, Try again, Wake him, Resume, Give him a name, Get acquainted, Return to charger (low battery, when he knows his charger). There is deliberately no "play" button here: to play, touch the game controller.
+A **main button** only appears when an action is useful: Connect, Try again, Wake him, Give him a name, Get acquainted, Return to charger (low battery, when he knows his charger). There is deliberately no "play" button here: to play, touch the game controller.
 
 ## Camera effects
 
@@ -109,16 +109,16 @@ The camera image also shows what he feels. The effects are drawn by your browser
 | **"Turn me over!"** | He is on his back or upside down. The image stays as he sees it. | ![Call for help: turn me over.](img/02-effect-back.png) |
 | **Dark edges and battery** | Low battery (same threshold as the header). | ![Dark edges and a low battery.](img/02-effect-battery.png) |
 | **Warm tint** | It is evening or night for him. | ![Image with a warm tint.](img/02-effect-evening.png) |
-| **Frozen grey image and pause** | **Stop** is active, until Resume. | ![Frozen grey image with a pause symbol.](img/02-effect-stop.png) |
+| **Frozen grey image and pause** | **Stop** is active, until Play. | ![Frozen grey image with a pause symbol.](img/02-effect-stop.png) |
 | **Return to charger** | He is going to rest after you touched the moon. | ![Return to charger.](img/02-effect-return-to-charger.png) |
 
 Several needs can add up. When several situations coincide, the most important one wins: **Stop** comes first, then being on his back, the shake, the battery, the needs, the evening. The first four hide the lower-ranking effects. Effects never get in the way of touches: the icons, the microphone and the label stay sharp and usable.
 
 > **Tip.** The captures in this chapter are simulated states. On your robot an effect only appears when the matching real state is true, and only while the image arrives.
 
-![The Companion when Stop is active: the Resume button.](img/02-stop-phone.png)
+![The Companion when Stop is active: the Stop button turned into Play.](img/02-stop-phone.png)
 
-*Stop is active. ① The Stop button. ② Resume: the robot stays still until you touch it.*
+*Stop is active. ① The Stop button is now a Play button (accessible name "Resume"): the robot stays still until you touch it.*
 
 ## Other states you will see
 

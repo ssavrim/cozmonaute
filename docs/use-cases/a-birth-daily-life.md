@@ -57,7 +57,7 @@
 Games, Studio sequences, learning, face registration and diagnostics
 pause the companion. It resumes when they end; manual driving leaves two
 seconds of calm before it resumes. A disconnection followed by a reconnection resumes it
-as well, except after Stop: only "Resume" on the Companion page allows it to resume.
+as well, except after Stop: only the Play button (Resume) on the Companion page allows it to resume.
 No ordinary command or automatic reconnection lifts this lock.
 Charged and rested, Cozmo leaves his charger; low battery, tiredness or night
 send him back. See the [supervised validation protocol](../protocols/supervised-companion-charger.md).
@@ -74,7 +74,7 @@ send him back. See the [supervised validation protocol](../protocols/supervised-
   praise button or main button for playing.
 - **Depending on state**: unusual posture, charging or low battery appear on the
   Companion page when they matter. The same server threshold serves the header and Games.
-  After Stop, "Resume" remains reachable, including from the subpages.
+  After Stop, the Play button (Resume) remains reachable, including from the subpages.
 - **Path**: His journal gathers age, stage, birth, words, milestones, episodes,
   skills and recent activity without repeated messages. Teach him keeps the
   consents for the face, gestures, signs and colors before any recording.
@@ -88,6 +88,6 @@ send him back. See the [supervised validation protocol](../protocols/supervised-
 - The journal title receives focus for assisted reading, without a visual frame.
 - Old Hide-and-seek episodes remain readable; impressions carry a single short explanation.
 - The camera can be turned off even if no image has been received. After Stop, only a sentence
-  and "Resume" accompany the widget. A main button appears only
+  and the Play button (Resume) accompany the widget. A main button appears only
   when an action is needed: connection, waking, birth, low battery or error.
 - In Teach him, a sentence describes the last sign recognized; with no observation, the line disappears.
