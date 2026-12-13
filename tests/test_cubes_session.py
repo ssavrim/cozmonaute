@@ -39,6 +39,10 @@ class CubeSessionTests(unittest.TestCase):
         self.s.cliff_guard_receipt.set()
         self.s.memoire.open(1234)
         self.s.brain.start(self.now)
+        # start() draws the idle and exploration timers from an unseeded RNG (30-60 s / 5-15 s). A test that
+        # advances the brain clock by tens of seconds would otherwise hit a random idle 'bored'/'fun' reaction
+        # or stroll that occupies the companion and swallows the reaction under test. Keep them out of reach.
+        self.s.brain.next_idle_at = self.s.brain.next_explore_at = float('inf')
         self.s._play_companion_clip = Mock()
         self.s._trigger_lib = Mock(return_value=None)
         original_react = self.s._companion_react
