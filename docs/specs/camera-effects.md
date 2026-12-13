@@ -18,7 +18,7 @@ unchanged. Explore and the other views receive no effect.
 | Call for help (the image stays as the robot sees it) | `companion.orientation` | `on_back` or `upside_down` |
 | Dark edges and battery | voltage and `companion.low_battery_voltage` | Same threshold as the header |
 | Warm tint | `vie.phase` (life, phase) | `soiree` (evening) or `nuit` (night) |
-| Frozen grey image and pause | `companion.stopped` | Until Resume |
+| Frozen grey image and pause | `companion.stopped` | Until Play (Resume) |
 
 The blur keeps the scene recognisable at 390 px, even combined with the amber colours and
 eyelids. The centre of the image stays visible in the exhausted state.

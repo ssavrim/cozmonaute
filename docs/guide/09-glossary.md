@@ -36,11 +36,11 @@
 
 **Piper**, **eSpeak NG**: the two voice engines.
 
-**Resume**: lifts the lock set by **Stop**.
+**Play** (Resume): the Stop button turns into Play while Stop is active; touching it lifts the lock set by **Stop**.
 
 **Stage**: a step of his life (for example "Child"), depending on his age, visits and games.
 
-**Stop**: the red button, always visible. It cuts everything and locks movement until **Resume**.
+**Stop**: the red button, always visible. It cuts everything and locks movement until **Play**. It is icon-only: a square while running, a triangle (Play) once stopped.
 
 **Studio**: the page where you ask for a sequence in plain words, play expressions and manage your creations.
 

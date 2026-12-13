@@ -2,7 +2,7 @@
 
 [← The Companion](02-companion.md) · [Contents](README.md) · [Explore →](04-explore.md)
 
-The **Games** page lets you pick a game and play with Cozmo and his cubes. Cozmo must be **connected**: otherwise the page says "The games are waiting for Cozmo". Games do not start under **Stop** either: touch Resume first.
+The **Games** page lets you pick a game and play with Cozmo and his cubes. Cozmo must be **connected**: otherwise the page says "The games are waiting for Cozmo". Games do not start under **Stop** either: touch **Play** (the Stop button turns into Play) first.
 
 > **Tip.** A game on the list is not unlocked forever: the list follows what your robot can do. Cozmo prepares his cubes **by himself**, so there is nothing to set up beforehand.
 

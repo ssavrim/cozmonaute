@@ -75,7 +75,7 @@ class DockingMixin:
     def _rest_home(self, c, now):
         """Explicit moon action; keep the companion and all common motion guards."""
         if self.motion.stop_latched:
-            raise RobotError(_('He is stopped. Touch Resume before sending him home.'))
+            raise RobotError(_('He is stopped. Touch Play before sending him home.'))
         if (self.phase != 'connected' or c is None or c.conn.state != c.conn.CONNECTED):
             raise RobotError(_('He is offline. Connect him before sending him home.'))
         if c.robot_status & 0x1000:

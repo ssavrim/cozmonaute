@@ -37,7 +37,7 @@ const views = ['companion', 'explore', 'jeux', 'studio'].map(view => ({
 }));
 const panels = [...views.map((view, index) => ({dataset:{viewPanel:view.dataset.view}, hidden:index !== 0})), ...['journal', 'teach'].map(view => ({dataset:{viewPanel:view}, hidden:true}))];
 function element(id) {
-  if (!elements.has(id)) elements.set(id, {id, focus(){this.focused = true}, children:[], style:{setProperty(name, value){this[name] = value}}, getAttribute(name){return this[name] ?? null}, setAttribute(name, value){this[name] = value}, value: '', dataset: {}, classList: {remove(){}, toggle(){}}, replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}, setPointerCapture(){}, width:320, height:240, drawn:0, getContext(){ const el=this; return {drawImage(){ el.drawn++; }}; }, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
+  if (!elements.has(id)) elements.set(id, {id, focus(){this.focused = true}, children:[], style:{setProperty(name, value){this[name] = value}}, getAttribute(name){return this[name] ?? null}, setAttribute(name, value){this[name] = value}, value: '', dataset: {}, classList: {classes:new Set(), remove(){}, toggle(name, on){on ? this.classes.add(name) : this.classes.delete(name)}, contains(name){return this.classes.has(name)}}, replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}, setPointerCapture(){}, width:320, height:240, drawn:0, getContext(){ const el=this; return {drawImage(){ el.drawn++; }}; }, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
   return elements.get(id);
 }
 const context = {console, createImageBitmap: async () => ({width:320, height:240, close(){}}), clearTimeout(){}, setTimeout(){return 1}, setInterval(){return 1}, clearInterval(){}, URL, confirm(){return false},
@@ -335,18 +335,56 @@ setImmediate(async () => {
   assert.equal(element('hero-eyes').dataset.state, 'happy');
   statusExtra = {companion:{enabled:false, stopped:true}};
   await vm.runInContext('poll()', context);
-  assert.equal(element('hero-action').textContent, 'Resume');
+  assert.equal(element('hero-action').hidden, true, 'no separate Resume action: the Stop button becomes Play');
+  assert.equal(element('hero-action').textContent, '');
+  assert.equal(element('stop').dataset.state, 'stopped');
+  assert.equal(element('stop').getAttribute('aria-label'), 'Resume');
+  assert.equal(element('stop').getAttribute('title'), 'Resume');
+  assert.equal(element('stop').disabled, false, 'Play is enabled while stopped and connected');
   assert.equal(element('companion-state').hidden, true);
-  assert.equal(element('welcome-message').textContent, 'He stays still until you resume.');
-  await element('hero-action').onclick();
+  assert.equal(element('welcome-message').textContent, 'He stays still until you touch Play.');
+  const stopCallsBefore = calls.filter(([url]) => url === '/api/command/stop').length;
+  await element('stop').onclick();
+  assert.equal(calls.filter(([url]) => url === '/api/command/resume').length, 1, 'Play uses the resume path');
+  assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, stopCallsBefore, 'Play never sends Stop');
+  statusExtra = {companion:{enabled:true, stopped:false}};
+  await vm.runInContext('poll()', context);
+  assert.equal(element('stop').dataset.state, 'running');
+  assert.equal(element('stop').getAttribute('aria-label'), 'Stop');
+  assert.equal(element('stop').getAttribute('title'), 'Stop');
+  assert.equal(element('stop').disabled, false);
+  element('stop').onclick();
+  assert.equal(calls.filter(([url]) => url === '/api/command/stop').length, stopCallsBefore + 1, 'Stop keeps its own path');
   assert.equal(calls.filter(([url]) => url === '/api/command/resume').length, 1);
+  // Console becomes unreachable while stopped: the button must leave the Play state.
+  statusExtra = {companion:{enabled:false, stopped:true}};
+  await vm.runInContext('poll()', context);
+  assert.equal(element('stop').dataset.state, 'stopped');
+  assert.equal(element('stop').classList.contains('is-resume'), true);
+  const realFetch = context.fetch;
+  context.fetch = async () => { throw new Error('offline'); };
+  await new Promise(resolve => setImmediate(resolve)); // let polls started by earlier clicks settle
+  await vm.runInContext('poll()', context);
+  context.fetch = realFetch;
+  assert.equal(vm.runInContext('resumeMode', context), false, 'offline resets resumeMode');
+  assert.equal(element('stop').dataset.state, 'running');
+  assert.equal(element('stop').disabled, true, 'offline: Stop disabled');
+  assert.equal(element('stop').classList.contains('is-resume'), false);
+  assert.equal(element('stop').getAttribute('aria-label'), 'Stop');
+  assert.equal(element('stop').getAttribute('title'), 'Stop');
+  const resumeBefore = calls.filter(([url]) => url === '/api/command/resume').length;
+  await element('stop').onclick();
+  assert.equal(calls.filter(([url]) => url === '/api/command/resume').length, resumeBefore, 'offline click never resumes');
+  statusExtra = {companion:{enabled:true, stopped:false}};
+  await vm.runInContext('poll()', context);
+  calls.length = 0;
   statusExtra = {companion:{enabled:true, stopped:false}};
   await vm.runInContext('poll()', context);
   assert.equal(element('companion-state').textContent, 'Companion active');
   statusExtra = {companion:{enabled:false, stopped:false, pause_reason:'caméra désactivée'}};
   await vm.runInContext('poll()', context);
   assert.equal(element('companion-state').textContent, 'Companion paused: caméra désactivée');
-  assert.notEqual(element('hero-action').textContent, 'Resume');
+  assert.equal(element('stop').dataset.state, 'running');
   assert.equal(calls.filter(([url]) => url === '/api/command/companion').length, 0);
   statusExtra = {};
   await vm.runInContext('poll()', context);
@@ -1013,7 +1051,7 @@ setImmediate(async () => {
   snapshot.companion.stopped = true;
   await vm.runInContext('poll()', context);
   await element('mood-repos').onclick();
-  assert.match(element('camera-status').textContent, /Resume/);
+  assert.match(element('camera-status').textContent, /Touch Play/);
   assert.equal(moonCalls().length, beforeMoon + 1, 'moon never resumes a Stop');
   snapshot.phase = 'lost';
   snapshot.companion.stopped = false;
@@ -1021,6 +1059,12 @@ setImmediate(async () => {
   await element('mood-repos').onclick();
   assert.match(element('camera-status').textContent, /offline/);
   assert.equal(moonCalls().length, beforeMoon + 1);
+  assert.equal(element('stop').disabled, true, 'connection lost: neither Stop nor Play is available');
+  snapshot.companion.stopped = true;
+  await vm.runInContext('poll()', context);
+  assert.equal(element('stop').dataset.state, 'running', 'a stale stopped flag never offers Play while disconnected');
+  assert.equal(element('stop').disabled, true);
+  snapshot.companion.stopped = false;
   snapshot.phase = 'connected';
   const normalEffectFetch = context.fetch;
   context.fetch = async (url, opts) => url === '/api/command/return_to_charger'
