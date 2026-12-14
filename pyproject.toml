@@ -1,0 +1,37 @@
+[project]
+name = "cozmonaute"
+version = "0.1.0"
+description = "Local companion app for the Cozmo robot: driving, companion mode, cubes and Studio through PyCozmo."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sebastien Savrimoutou" }]
+requires-python = ">=3.12"
+dependencies = [
+    "pycozmo",
+    "numpy",
+    "piper-tts",
+    "pillow",
+]
+
+[project.optional-dependencies]
+# Read-only MCP server on the memory (cozmonaute-memoire).
+mcp = ["mcp>=2,<3"]
+
+[project.scripts]
+cozmonaute = "cozmonaute.__main__:main"
+cozmonaute-memoire = "cozmonaute.memoire_mcp:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cozmonaute*"]
+
+[tool.setuptools.package-data]
+cozmonaute = ["static/*", "static/fonts/*", "static/icons/*", "resources/sequences/*.json", "resources/sequences/README.md", "locales/*/*.json"]
+
+[tool.uv.sources]
+# PyCozmo fork pinned by the third_party/pycozmo submodule.
+pycozmo = { path = "third_party/pycozmo", editable = true }

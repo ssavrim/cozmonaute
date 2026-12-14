@@ -1,0 +1,19 @@
+{
+  "name": "cozmonaute-ui",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i frontend/styles.css -o cozmonaute/static/style.css --minify",
+    "watch:css": "tailwindcss -i frontend/styles.css -o cozmonaute/static/style.css --watch",
+    "build:js": "tsc -p .",
+    "watch:js": "tsc -p . --watch",
+    "check:js": "node frontend/check-js.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/nunito": "5.3.0",
+    "@tailwindcss/cli": "4.3.5",
+    "daisyui": "5.7.50",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  }
+}
