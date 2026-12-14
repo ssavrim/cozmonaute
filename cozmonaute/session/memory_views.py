@@ -119,6 +119,7 @@ class MemoryViewsMixin:
         with self.lock:
             self.life_paused = True
             self.life_generation += 1
+            self.learning_generation += 1
             self._clear_memory_snapshot()
             self._memory_aliases.clear()
             if scope in ('tout', 'avant'):
@@ -156,6 +157,9 @@ class MemoryViewsMixin:
             self._restore_voice(persist=scope != 'tout')
             self._restore_hand_learning()
             self._restore_motor_learning()
+            if scope == 'avant':
+                # The date cut may have forgotten only part of it: keep exactly what the memory still holds.
+                self._restore_companion_learning()
             if self.presence is not None:
                 self.presence['familiar'] = {}        # what is left is read again at the next visit
         if scope == 'tout':

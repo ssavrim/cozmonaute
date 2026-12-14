@@ -129,7 +129,8 @@ class GoalJournal:
         try:
             own = choice if choice and choice.goal == goal else None
             self.pending.put_nowait((goal, rows, reaction, cube_taken, own and own.scores.copy(),
-                                     own and own.bonus.copy(), own and own.curious))
+                                     own and own.bonus.copy(), own and own.curious,
+                                     own and own.remembered))
         except Exception:
             # Drop annotations on overload or queue failure.
             pass
@@ -141,13 +142,15 @@ class GoalJournal:
             try:
                 if item is None:
                     return
-                goal, rows, reaction, taken, scores, bonus, curious = item
+                goal, rows, reaction, taken, scores, bonus, curious, remembered = item
                 line = goal_journal_line(goal, rows, reaction, taken)
                 if scores:
                     summary = ', '.join(
                         f"{arm}={_('untried') if score == 'new' else format(score, '.3f')}"
                         for arm, score in sorted(scores.items()))
                     line = _('{line} | UCB scores: {scores}', line=line, scores=summary)
+                    if remembered:
+                        line = _('{line} | scores include earlier sessions', line=line)
                 if bonus:
                     detail = ', '.join(f'{arm}=+{total:.3f} ({novelty:.2f}+{surprise:.2f})'
                                        for arm, (total, novelty, surprise) in sorted(bonus.items()))

@@ -316,9 +316,9 @@ before choosing a goal while one is active, so long animations are never truncat
 **Records.** With curiosity on, each goal outcome carries `curiosity: {state, curious}` next to the
 existing fields. The scores and the day budget are rebuilt from the last 100 outcome records the first
 time they are needed, so a restart keeps habituation and the day budget; a full erasure resets them and
-does not rebuild them. A partial erasure (person, people, before) rebuilds the budget and the recent outcomes
-from memory, but keeps the in-memory visit counts and skills, which are symbolic and hold no personal data;
-only a full erasure clears those (the bandit behaves the same way). The console goal journal appends the bonus split (`novelty+surprise`) and whether
+does not rebuild them. A partial erasure (person, people) rebuilds the budget and the recent outcomes
+from memory and keeps the counts, which are symbolic; a full erasure and an erasure of old memories handle
+them as described under Persistence below. The console goal journal appends the bonus split (`novelty+surprise`) and whether
 it changed the choice. `session.brain.bandit.snapshot()['curiosity']` shows visits, skills and budgets.
 
 Run `uv run python -m unittest discover -s tests -p 'test_curiosity.py'`. The scripted scenario plays 14 days
@@ -327,3 +327,32 @@ turning) in real controllers and a simulated table, with and without curiosity. 
 picks happen in several cube contexts within the budgets, that no goal repeats beyond the bandit's run
 limit, and that gate revocations equal the bandit-only run. These accelerated tests do not measure
 cube interaction in the room; the physical trial protocol still applies.
+
+## Persistence of bandit and curiosity state (#62)
+
+Under the same opt-in flags (`COZMONAUTE_GOAL_BANDIT=1`, plus `COZMONAUTE_CURIOSITY=1` for curiosity), the
+learned state is kept in the robot's own memory file, so it is per robot serial and survives restarts. Nothing is stored,
+read or restored when the bandit is off.
+
+* **Where.** Rows of the existing `faits` table, subject `compagnon`: `bandit:<context>` (counts and rewards per
+  arm), `curiosite:visite:<state>` and `curiosite:competence:<state>|<skill>`. Each is a **deduction** of source
+  `cozmonaute` (computed from recorded outcomes, never an observation), with a confidence that grows with the
+  number of trials. The memory MCP server can read them, as it reads every fact, and stays read-only.
+* **Expiry.** A row expires 30 days after its last change, so a context nobody revisits is forgotten on its own;
+  an unchanged row is never rewritten, which keeps its date.
+* **Restart.** On connection the state is loaded before the first decision. A remembered count changes the UCB scores
+  of that context (`untried` becomes a number), and the goal journal then adds `scores include earlier sessions`.
+  An empty memory, another robot or an unseen context yields exactly the previous (Phase 0) scoring.
+  Restored curiosity counts are not counted again from the outcome records, which still restore the day budget and
+  habituation.
+* **Corrupt or stale.** A row with another nature or source, a date in the future, unreadable JSON or an impossible
+  value (negative count, reward larger than its count, unknown goal or context) discards the whole part it
+  belongs to: the policy forgets and scores as Phase 0 (curiosity then rebuilds from records as before). The state
+  is only read by the scoring step that comes after every veto, so it can change which eligible goal is picked,
+  never whether the robot moves, and it never goes through the motion gate.
+* **Erasure.** The Settings erasure of everything deletes these rows with the rest of the memory and resets the live
+  state without rebuilding it. Erasing what is older than a date deletes the rows created before it (their date is the
+  first write), then reloads what is left. Erasing people leaves them: they hold no personal data.
+
+Run `uv run python -m unittest discover -s tests -p 'test_learning_persistence.py'`. Automated checks do not establish
+that the remembered scores help on a physical robot.

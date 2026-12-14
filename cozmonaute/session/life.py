@@ -115,6 +115,7 @@ class LifeMixin:
             if snapshot_current:
                 self._restore_hand_learning()
                 self._restore_motor_learning()
+                self._restore_companion_learning()
                 self._restore_world(places)
                 self.discovered_cubes.update(discoveries)
                 self.cube_discoveries = deque((n for n in self.cube_discoveries
