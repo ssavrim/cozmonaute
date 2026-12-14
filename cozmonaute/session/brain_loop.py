@@ -4,6 +4,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import math
+import threading
 import time
 from ..brain import Observation
 from ..humeurs import MOODS
@@ -21,9 +22,102 @@ class BrainLoopMixin:
         self.name_called_at = None
         self.positive_social = {}          # person label -> last praise/shared-game time
         self.intentions = set()
+        self._goals = {}
+        self._goal_lock = threading.Lock()
         self.night_rest_return = None
         self.last_brain_state = 'off'
         self.brain_generation = 0
+
+    # Controller slots, not brain states: a reaction may accompany a search,
+    # and returning home can cross several controllers without a new goal.
+    GOAL_CONTROLLERS = {
+        'search': ('searching', 'face_found'),
+        'explore': ('explore', 'exploration_finished'),
+        'look_for_cube': ('cube_search', 'cube_found'),
+        'play_cube': ('cube_play', 'game_won'),
+        'discover_body': ('learning_trial', 'trial_measured'),
+        'relocalise': ('charger_search', 'charger_located'),
+        'leave_charger': ('charger_exit', 'charger_left'),
+        'sleep': ('sleep', 'asleep'),
+        'high_five': ('high_five', 'contact'),
+        'hand_move': ('hand_move_until', 'movement_window_elapsed'),
+        'back_away': ('drive_deadline', 'movement_window_elapsed'),
+        'track_face': ('face_follow_until', 'face_in_view'),
+        'turn_to_face': ('face_follow_until', 'face_in_view'),
+        **dict.fromkeys(('find_charger', 'rest_on_charger', 'recharge'), ('home', 'on_charger')),
+    }
+
+    def _begin_goal(self, action, obs, *, suppressed=False):
+        kind = action[0]
+        if kind in ('consume_whim', 'halt', 'hand_stop', 'stop_search', 'stop_relocalise'):
+            return None
+        slot, prediction = self.GOAL_CONTROLLERS.get(kind, (kind, 'dispatched'))
+        data = {'started_at': time.monotonic(), 'goal': kind, 'predicted': prediction,
+                'context': {'face': obs.face, 'cube_seen_recently': obs.cube_seen,
+                            'cube_taken': obs.cube_taken, 'cliff': obs.cliff,
+                            'on_charger': obs.on_charger, 'charger_known': obs.charger_known}}
+        if kind == 'react':
+            data['reaction'] = action[1]  # never the words, which may contain names
+        if suppressed:
+            # A skipped request must leave any live controller in this slot alone.
+            self._record_goal(data, 'failed', 'suppressed')
+            return None
+        self._end_goal(slot, 'stopped', 'replaced')
+        with self._goal_lock:
+            self._goals[slot] = data
+        return slot
+
+    def _end_goal(self, slot, state, cause):
+        # Claim before enqueueing. Later cleanup (including Stop) is a no-op.
+        with self._goal_lock:
+            data = self._goals.pop(slot, None)
+        if data is None:
+            return
+        if 'revocation' in data:
+            state, cause = 'stopped', data.pop('revocation')
+        self._record_goal(data, state, cause)
+
+    def _record_goal(self, data, state, cause):
+        data['duration_s'] = time.monotonic() - data.pop('started_at')
+        status = {'completed': 'success', 'failed': 'failed', 'stopped': 'interrupted'}[state]
+        data.update(status=status, cause=cause, observed=cause if state == 'completed' else state)
+        self._remember('objectif_termine', data=data)
+
+    def _interrupt_goals(self, cause):
+        for slot in list(self._goals):
+            self._end_goal(slot, 'stopped', cause)
+
+    def _goal_motion_event(self, entry):
+        # The gate monitor may own the gate lock. Never acquire the session
+        # lock or write memory here. The session consumes the first cause.
+        code = entry['stopped_by']
+        if code == 'stop_latched':
+            code = 'stop'
+        if not entry.get('revoked') or code == 'finished':
+            return
+        # Wheel replacement can expire the previous command normally. The
+        # learner also accepts a duration/budget limit at measurement time.
+        if entry.get('origin') == 'compagnon' and code == 'lease_expired':
+            return
+        if entry.get('origin') == 'apprentissage' and code in ('duration_limit', 'learning_budget'):
+            return
+        with self._goal_lock:
+            for slot, data in self._goals.items():
+                origin = 'apprentissage' if slot == 'learning_trial' else 'compagnon'
+                if entry.get('origin') == origin and data['predicted'] != 'dispatched' and slot != 'sleep':
+                    data.setdefault('revocation', code)
+
+    def _goal_tick(self, now):
+        with self._goal_lock:
+            revoked = [slot for slot, data in self._goals.items() if 'revocation' in data]
+        for slot in revoked:
+            self._end_goal(slot, 'stopped', 'revoked')
+        if 'face_follow_until' in self._goals and now >= self.face_follow_until:
+            seen = self._face_in_view(now)
+            self._end_goal('face_follow_until', 'completed' if seen else 'failed',
+                           'face_in_view' if seen else 'face_lost')
+        if 'drive_deadline' in self._goals and not self.drive_deadline:
+            self._end_goal('drive_deadline', 'stopped', 'drive_cancelled')
 
     def _brain_observation(self, c, now):
         from ..reactions import orientation
@@ -175,6 +269,10 @@ class BrainLoopMixin:
                 and observation.gesture != 'stop'):
             self.hand_events.clear()
             return
+        if not observation.link_ok:
+            self._interrupt_goals('link_lost')
+        elif observation.picked_up or observation.falling:
+            self._interrupt_goals('picked_up' if observation.picked_up else 'falling')
         actions = self.brain.step(observation)
         if recovering and self.self_righting.phase == 'help' and self.brain.enabled:
             self.brain.reason = _('Turn me over please!')
@@ -193,11 +291,13 @@ class BrainLoopMixin:
             kind = action[0]
             # Keep perception and brain memory running, but leave the recovery
             # controller's stillness window and lease free of ordinary motion.
-            if recovering and kind not in ('react', 'halt', 'hand_stop', 'consume_whim'):
-                continue
+            suppressed = recovering and kind not in ('react', 'halt', 'hand_stop', 'consume_whim')
             if (now < self.object_follow_until and kind not in self.OBJECT_FOLLOW_ACTIONS
                     and not (kind == 'react' and (action[1] in self.URGENT_REACTIONS
                                                   or action[1] in ('battery_low', 'battery_critical')))):
+                suppressed = True
+            slot = self._begin_goal(action, observation, suppressed=suppressed)
+            if suppressed:
                 continue
             if kind == 'discover_body':
                 self._start_body_trial(now)
@@ -205,7 +305,8 @@ class BrainLoopMixin:
                 self.command('stop', {})
                 return
             elif kind == 'hand_move':
-                self._hand_move(c, now, action[1])
+                if not self._hand_move(c, now, action[1]):
+                    self._end_goal(slot, 'failed', 'not_started')
             elif kind == 'hand_offer':
                 self._hand_offer(c, now, action[1])
             elif kind == 'high_five':
@@ -248,12 +349,15 @@ class BrainLoopMixin:
                 except (ValueError, RobotError) as exc:
                     self._event(_('I cannot find my bearings yet: {error}', error=str(exc)))
             elif kind == 'back_away':
-                self._back_away(c, now)
+                if not self._back_away(c, now):
+                    self._end_goal(slot, 'failed', 'not_started')
             elif kind == 'turn_to_face':
                 self.face_follow_until = now + 3.0
             elif kind == 'answer_name':
                 if self._answer_name(c, now):
                     self.name_called_at = None
+                else:
+                    self._end_goal(slot, 'failed', 'not_started')
             elif kind == 'gift_show':
                 self._gift_show(c, now, action[1])
             elif kind == 'track_face':
@@ -285,6 +389,8 @@ class BrainLoopMixin:
                 self.companion_sleep_full_since = None
                 self.companion_slept_at = now
                 self._start_lifecycle('sleep', c)
+                if self.lifecycle != 'sleeping':
+                    self._end_goal(slot, 'failed', 'not_started')
                 return
             elif kind == 'leave_charger':
                 try:
@@ -309,6 +415,15 @@ class BrainLoopMixin:
                     self.cube_shaken_at = None
                 elif action[1] == 'notice' and self.world_changes:
                     self.world_changes.popleft()
+            if slot is None:
+                continue
+            if kind not in self.GOAL_CONTROLLERS:
+                self._end_goal(slot, 'completed', 'dispatched')
+            elif slot == 'home':
+                if self.pending_home is None and self.docking is None and self.charger_search is None:
+                    self._end_goal(slot, 'failed', 'not_started')
+            elif not getattr(self, slot):
+                self._end_goal(slot, 'failed', 'not_started')
 
     # Physical situations interrupt a reaction in progress; others wait for it.
     URGENT_REACTIONS = frozenset({'robot_shaken', 'robot_dizzy', 'robot_annoyed', 'falling', 'picked_up', 'upside_down', 'on_back', 'on_face', 'on_left', 'on_right'})
@@ -343,6 +458,7 @@ class BrainLoopMixin:
                 or self.motion.stop_latched
                 or client.robot_status & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000)):
             self.pending_home = None
+            self._end_goal('home', 'stopped', 'return_cancelled')
             self.intentions.discard('aller_chargeur')
             if self.home_purpose == 'rest' and not self.motion.stop_latched:
                 self._set_rest_return_error(_('Return interrupted: put him down flat and check the link.'), now)
@@ -358,9 +474,14 @@ class BrainLoopMixin:
                 self._set_rest_return_error(str(exc), now)
                 self.home_purpose = None
             self._event(str(exc))
+            self._end_goal('home', 'failed', 'not_started')
             self._finish_intention('aller_chargeur', 'stopped', client)
 
     def _finish_intention(self, intention, state, client):
+        if intention == 'aller_chargeur':
+            self._end_goal('home', state, 'on_charger' if state == 'completed' else 'return_' + state)
+        elif intention == 'chercher_cube':
+            self._end_goal('cube_search', state, 'cube_found' if state == 'completed' else 'cube_not_found')
         if intention not in self.intentions:
             return
         self.intentions.discard(intention)

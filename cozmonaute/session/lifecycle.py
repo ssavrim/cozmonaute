@@ -33,6 +33,7 @@ class LifecycleMixin:
                 c.enable_procedural_face(True)
             except Exception:
                 pass
+        self._end_goal('sleep', 'stopped', 'transition_cancelled')
         self.lifecycle = 'awake'
         self.lifecycle_variant = None
         if reason:
@@ -48,6 +49,7 @@ class LifecycleMixin:
         self._stop_program(_('Wake or sleep transition.'))
         self._stop_game(_('Wake or sleep transition.'))
         if self.lifecycle in ('waking', 'sleeping'):
+            self._end_goal('sleep', 'stopped', 'transition_replaced')
             try:
                 client.cancel_anim()
             except Exception:
@@ -64,6 +66,7 @@ class LifecycleMixin:
         worker.start()
 
     def _enter_sleep(self, client):
+        self._end_goal('sleep', 'completed', 'entered_sleep')
         self.lifecycle = 'asleep'
         if self.camera_enabled or self.camera_paused_until is not None:
             self._set_camera(client, False)
@@ -86,6 +89,7 @@ class LifecycleMixin:
                         if self.newborn and (kind != 'wake' or not self.companion_wanted):
                             # A technical connection is not the first meeting. Until companion mode is
                             # requested, do not pre-empt the birth with an ordinary wake or sleep clip.
+                            self._end_goal('sleep', 'stopped', 'first_contact')
                             self.lifecycle = 'awake'
                             self.lifecycle_variant = None
                             self._event(_('First awakening waiting to resume'))
@@ -120,6 +124,7 @@ class LifecycleMixin:
                 client.enable_procedural_face(False)
                 result = self.motion.play_clip('compagnon', client, clip, lifecycle=True)
                 if isinstance(result, Refusal):
+                    self._end_goal('sleep', 'stopped', result.code)
                     return
                 # The animation queue contains one audio slot per frame.
                 # Replace its first silent slots with our synthesized signal.

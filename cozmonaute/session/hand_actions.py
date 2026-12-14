@@ -104,6 +104,7 @@ class HandActionsMixin:
         return False
 
     def _finish_high_five(self, c, now, happy):
+        self._end_goal('high_five', 'completed' if happy else 'failed', 'contact' if happy else 'no_contact')
         self.high_five = None
         self.hand_rest_pending = True
         self._rest_hand_lift(c, now)

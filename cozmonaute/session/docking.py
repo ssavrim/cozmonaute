@@ -188,6 +188,7 @@ class DockingMixin:
             pass
         self._event(_('Looking for the charger: {reason}', reason=reason))
         if run.get('relocalise'):
+            self._end_goal('charger_search', state, 'relocalisation_' + state)
             if state != 'completed':
                 self.world.relocalisation_failed()
             self.home_purpose = None

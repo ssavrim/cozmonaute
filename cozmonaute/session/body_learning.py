@@ -78,6 +78,7 @@ class BodyLearningMixin:
         now = time.monotonic() if now is None else now
         self._stop_following()
         trial = self.learning_trial
+        self._end_goal('learning_trial', 'stopped', 'trial_stopped')
         self.learning_trial = None
         self.learning_mode = None
         self.learning_reason = reason
@@ -221,6 +222,7 @@ class BodyLearningMixin:
             self.learning_budget.finish(now=now)
             self.learning_trial = None
             self.learning_next_at = now + self.LEARNING_PAUSE_S
+            self._end_goal('learning_trial', 'completed', 'measurement')
             self.learning_reason = _('Trial measured.')
             self._save_motor_learning()
             self.learning_mode = None

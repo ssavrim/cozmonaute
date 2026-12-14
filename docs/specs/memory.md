@@ -38,7 +38,7 @@ Companion decision changed by a memory (see [`continuity-loop.md`](continuity-lo
 |---------|---------|
 | `id` | integer |
 | `a` | UTC date (ISO 8601) |
-| `type` | closed list: `objet_deplace_hors_vue`, `cube_retrouve`, `cube_perdu`, `jeu_fini`, `jeu_solo`, `visage_vu`, `souleve`, `retourne`, `retour_chargeur`, `etat_change`, ... |
+| `type` | closed list: `objet_deplace_hors_vue`, `cube_retrouve`, `cube_perdu`, `jeu_fini`, `jeu_solo`, `visage_vu`, `souleve`, `retourne`, `retour_chargeur`, `etat_change`, `objectif_termine`, ... |
 | `sujet` | object (`cube:2`, `chargeur`) or person (face label), or empty |
 | `donnees` | bounded JSON (4 KiB), specific to each type |
 | `source` | `robot`, `interface` |
@@ -47,6 +47,41 @@ Companion decision changed by a memory (see [`continuity-loop.md`](continuity-lo
 A solo cube game is a `jeu_solo` event: it satisfies the Play need without counting toward
 growth. `jeu_fini` counts shared games (person present or Green Light through the interface).
 Here, `evenements` means events, `sujet` subject, `donnees` data, and `jeu_fini` game finished.
+
+#### Companion goal outcomes
+
+The session records one `objectif_termine` event per autonomous action emitted
+by `CompanionBrain.step`. A stop instruction or budget update does not start a
+goal. A reaction and a search requested together have separate outcomes. The
+event ID, UTC completion time and `robot` source provide provenance.
+
+| Field in `donnees` | Meaning |
+| --- | --- |
+| `goal` | Brain action code, with a separate `reaction` code for expressions |
+| `context` | Start snapshot of face presence, recent cube sighting, cube taken count, cliff and charger flags |
+| `predicted` | Expected result assigned before dispatch |
+| `duration_s` | Elapsed seconds from goal start to termination on the monotonic clock. Only the duration is stored. |
+| `observed` | Completion signal, `failed` or `stopped` |
+| `status` | `success`, `interrupted` or `failed` |
+| `cause` | Stable controller or interruption code, such as `timeout`, `stop` or `cliff` |
+
+Recovery and object following can suppress an action before dispatch. It gets
+status `failed` and cause `suppressed` without replacing an active goal.
+Stop uses `stop` with or without an active motion lease.
+
+Searches, exploration, cube play, body trials, sleep, high fives and charger
+operations use the controller's terminal result. Timed face following checks
+face presence at the end of its window. Timed moves report elapsed time,
+without claiming a measured distance. A return includes the initial wait,
+search and docking. For one-shot requests such as expressions and invitations, success
+means dispatch only. It says nothing about playback or a person's response.
+
+The session removes a pending goal before enqueueing its event. A gate revocation
+can mark the first interruption before controller cleanup. Attribution is by
+motion origin, so concurrent motion goals can share a revocation. Normal wheel command
+expiry alone does not end a goal. Pending goals live in RAM. The usual memory
+write, retention and erasure rules apply, including discarding pending goals on
+full erasure. No names, speech, images or free-form reasons are stored here.
 
 ### `faits` (what Cozmo believes)
 

@@ -126,6 +126,7 @@ class MemoryViewsMixin:
                 from ..rencontre import Meeting
                 self.meeting = Meeting()
             if scope == 'tout':
+                self._interrupt_goals('erased')
                 self._voice_erased = True
                 self.life = None
                 self.life_info = self.stage_behavior = self.day_phase = None

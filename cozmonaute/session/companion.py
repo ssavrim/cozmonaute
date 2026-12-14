@@ -114,6 +114,7 @@ class CompanionMixin:
             self.companion_busy_until = 0.0
 
     def _stop_companion(self, reason, keep_wanted=True, *, restore_hand_lift=True, now=None):
+        self._interrupt_goals('companion_stopped')
         self._end_shake_reaction()
         if self.self_righting.active or self.self_righting.phase == 'announcing':
             self.self_righting.interrupt()
@@ -379,6 +380,7 @@ class CompanionMixin:
         return self._trigger_library
 
     def _stop_search(self, reason):
+        self._end_goal('searching', 'stopped', 'search_stopped')
         self._stop_explore(reason)
         self.searching = False
         self.search_reason = reason
@@ -411,6 +413,7 @@ class CompanionMixin:
     def _stop_explore(self, reason):
         if self.explore is None:
             return
+        self._end_goal('explore', 'stopped', 'exploration_stopped')
         self.explore = None
         self.drive_deadline = 0
         if self.client:
@@ -455,6 +458,9 @@ class CompanionMixin:
                 self._companion_react(command[1], c, now)
             elif kind == 'done':
                 self._event(command[1])
+                blocked = run.escapes > run.MAX_ESCAPES
+                self._end_goal('explore', 'failed' if blocked else 'completed',
+                               'obstacles' if blocked else 'route_finished')
                 self.explore = None
                 self.drive_deadline = 0
 
@@ -472,9 +478,11 @@ class CompanionMixin:
             return
         if now - self.search_started >= self.SEARCH_LIMIT:
             self._mood_event('recherche_visage_vaine')
+            self._end_goal('searching', 'failed', 'timeout')
             self._stop_search(_('Search finished without a face'))
             return
         if self.faces and now - self.face_time < 2:
+            self._end_goal('searching', 'completed', 'face_detected')
             self._stop_search(_('Face found'))
             return
         if not self.search_head_raised:
