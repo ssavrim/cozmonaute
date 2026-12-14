@@ -13,6 +13,8 @@ Two honest signals, both over symbols (never pixels, so a television cannot attr
   that is *inconsistent* in a state is worth practising. One that always fails, or whose
   failures were safety stops (cliff, pickup, obstacles), is unreliable and earns nothing.
 """
+import math
+import re
 import time
 from .memoire import from_iso
 
@@ -20,6 +22,8 @@ CUBE_SKILLS = frozenset({'look_for_cube', 'play_cube'})
 # Outcomes that say something about the skill itself. User Stop, disconnection, erasure,
 # replacement or a revoked gate say nothing about it and are ignored.
 _INFORMATIVE = {'cube_found': 1., 'cube_not_found': 0., 'game_finished': None}   # None: follows the status
+_STATE = r'(matin|journee|soiree|other)/cube=(seen|recent|connected[23]?|none)/person=(present|absent|unknown)'
+_VISIT, _SKILL = re.compile(_STATE), re.compile(_STATE + r'\|(look_for_cube|play_cube)')
 _UNSAFE = frozenset({'cliff', 'picked_up', 'obstacles'})
 
 
@@ -52,6 +56,7 @@ class CubeCuriosity:
         self._day_spent = {}
         self._last_state = None          # state of the latest curiosity-driven pick
         self._last_at = None
+        self._restored = False           # counts come from stored facts: records must not count them twice
         # After an erasure nothing may be rebuilt from a memory window that is still draining.
         self._replayed = erased
 
@@ -70,6 +75,49 @@ class CubeCuriosity:
         return {'visits': {k: round(v, 3) for k, v in self._visits.items()},
                 'skills': {f'{state}|{skill}': dict(row) for (state, skill), row in self._skills.items()},
                 'session_spent': self._session_spent, 'day_spent': dict(self._day_spent)}
+
+    # --- persistence ------------------------------------------------------
+    def export(self):
+        """{predicate: (value, confidence)} for visits and per-skill predictions (budgets are rebuilt from records)."""
+        out = {f'curiosite:visite:{state}': (round(visits, 6), min(1., visits / 10))
+               for state, visits in self._visits.items() if visits > 1e-6}
+        for (state, skill), row in self._skills.items():
+            out[f'curiosite:competence:{state}|{skill}'] = (
+                {'n': row['n'], 'p': round(row['p'], 6), 'error': round(row['error'], 6), 'unsafe': row['unsafe']},
+                min(1., (row['n'] + row['unsafe']) / 10))
+        return out
+
+    def restore(self, items):
+        """Load stored counts; unreadable ones are dropped altogether and the records rebuild them as before.
+
+        Budgets and habituation belong to the session, not to the learning: a reconnection keeps them."""
+        self._visits, self._skills, self._restored, self._replayed = {}, {}, False, False
+        visits, skills = {}, {}
+        try:
+            for predicate, (value, _confidence) in (items or {}).items():
+                if predicate.startswith('curiosite:visite:'):
+                    state = predicate[len('curiosite:visite:'):]
+                    if (not _VISIT.fullmatch(state) or type(value) not in (int, float)
+                            or not math.isfinite(value) or not 0 < value <= 1e6):
+                        raise ValueError(predicate)
+                    visits[state] = float(value)
+                elif predicate.startswith('curiosite:competence:'):
+                    key = predicate[len('curiosite:competence:'):]
+                    if not _SKILL.fullmatch(key):
+                        raise ValueError(predicate)
+                    state, skill = key.split('|')
+                    n, unsafe = value['n'], value['unsafe']
+                    p, error = value['p'], value['error']
+                    if (type(n) is not int or type(unsafe) is not int or not 0 <= n <= 1e6 or not 0 <= unsafe <= 1e6
+                            or any(type(x) not in (int, float) or not math.isfinite(x) or not 0 <= x <= 1 for x in (p, error))):
+                        raise ValueError(predicate)
+                    skills[(state, skill)] = {'n': n, 'p': float(p), 'error': float(error), 'unsafe': unsafe}
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return False
+        if not visits and not skills:
+            return False
+        self._visits, self._skills, self._restored = visits, skills, True
+        return True
 
     # --- scoring ---------------------------------------------------------
     def _allowed(self, obs, calm):
@@ -135,20 +183,24 @@ class CubeCuriosity:
     def replay(self, rows, now=None):
         """Rebuild in commit order. Older paid records only restore budget and habituation."""
         day = self.day_clock()
+        charged = 0
         for row in reversed(rows):
             data = row.get('donnees')
             info = data.get('curiosity') if isinstance(data, dict) else None
             if not isinstance(info, dict) or not isinstance(info.get('state'), str):
                 continue
-            if not row.get('budget_only') and isinstance(data.get('goal'), str) and isinstance(data.get('cause'), str):
+            if not row.get('budget_only') and not self._restored and isinstance(data.get('goal'), str) and isinstance(data.get('cause'), str):
                 self.observe({**data, 'status': data.get('status')})
             if info.get('curious') is True:
                 if info.get('day', str(row.get('a', ''))[:10]) == day:
-                    self._day_spent[day] = self._day_spent.get(day, 0) + 1
+                    charged += 1
                 self._last_state = info['state']
                 at = from_iso(str(row.get('a', '')))
                 if now is not None and at is not None:
                     self._last_at = now - max(0., time.time() - at)
+        if charged:
+            # Never below what this session already spent: a rebuild after a reconnection must not refund it.
+            self._day_spent[day] = max(self._day_spent.get(day, 0), charged)
         self._replayed = True
 
     def _apply(self, state, goal, cause, status, prediction=None):

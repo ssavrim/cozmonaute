@@ -27,6 +27,8 @@ class BrainLoopMixin:
         self.night_rest_return = None
         self.last_brain_state = 'off'
         self.brain_generation = 0
+        self.learning_generation = 0       # bumped by every erasure: an outcome of an earlier one is not learned
+        self._learning_warned = False
 
     # Controller slots, not brain states: a reaction may accompany a search,
     # and returning home can cross several controllers without a new goal.
@@ -53,6 +55,7 @@ class BrainLoopMixin:
             return None
         slot, prediction = self.GOAL_CONTROLLERS.get(kind, (kind, 'dispatched'))
         data = {'started_at': time.monotonic(), 'goal': kind, 'predicted': prediction,
+                '_learning': self.learning_generation,
                 'context': {'face': obs.face, 'cube_seen_recently': obs.cube_seen,
                             'cube_taken': obs.cube_taken, 'cliff': obs.cliff,
                             'on_charger': obs.on_charger, 'charger_known': obs.charger_known}}
@@ -88,15 +91,50 @@ class BrainLoopMixin:
         status = {'completed': 'success', 'failed': 'failed', 'stopped': 'interrupted'}[state]
         data.update(status=status, cause=cause, observed=cause if state == 'completed' else state)
         choice = data.pop('_choice', None)
-        if choice and self.brain.bandit is not None:
-            self.brain.bandit.observe(choice, status, cause)
-        if 'curiosity' in data and self.brain.bandit and self.brain.bandit.curiosity:
-            self.brain.bandit.curiosity.observe(data)
+        generation = data.pop('_learning', None)
+        with self.lock:
+            # An erasure that ran since this goal began has already emptied the policy and its memory: what this
+            # goal learned belongs to the erased life and must neither repopulate nor be written back.
+            if generation == self.learning_generation:
+                if choice and self.brain.bandit is not None:
+                    self.brain.bandit.observe(choice, status, cause)
+                if 'curiosity' in data and self.brain.bandit and self.brain.bandit.curiosity:
+                    self.brain.bandit.curiosity.observe(data)
+                self._save_companion_learning()
         try:
             self._remember('objectif_termine', data=data)
         except Exception:
             # An unavailable outcome store cannot prevent controller cleanup.
             pass
+
+    def _save_companion_learning(self):
+        """Persist the opt-in bandit and curiosity state in the robot's memory (docs/specs/natural-behavior.md 4.5-4.6).
+
+        Best effort and never on the motion path: the write is queued, and a failure only loses the learning."""
+        bandit = self.brain.bandit
+        if bandit is None or not self.memoire.is_open or self.life_paused:
+            return
+        try:
+            self.memoire.save_companion_learning(bandit.export(), bandit.owned_prefixes)
+        except Exception:
+            # Never on the motion path, but never silent either: say it once per session.
+            if not self._learning_warned:
+                self._learning_warned = True
+                self._event(_('Learning could not be saved: Cozmo will forget it at the next connection'))
+
+    def _restore_companion_learning(self, *, erased=False):
+        """Load the stored state, or start from nothing (Phase 0 scoring) when there is none or it cannot be trusted."""
+        bandit = self.brain.bandit
+        if bandit is None:
+            return
+        items = None
+        if self.memoire.is_open and not erased:
+            try:
+                items = self.memoire.load_companion_learning()
+            except Exception:
+                items = None
+        bandit.restore(items)
+        self.brain.goal_choice = None
 
     def _interrupt_goals(self, cause):
         for slot in list(self._goals):
