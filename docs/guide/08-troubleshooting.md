@@ -41,12 +41,12 @@ When he stays **idle or asleep** for a while, he can stop broadcasting his Wi-Fi
 - Simply browsing does not turn the camera on: touch the label or "Touch to see through his eyes".
 - "Paused" means the camera is off; "Offline" means no connection.
 - He may be asleep: wake him.
-- Under **Stop** the image is frozen in grey: touch **Resume**.
+- Under **Stop** the image is frozen in grey: touch **Play**.
 - If the link is unstable, check the MTU and the Wi-Fi.
 
 ## He does not move
 
-- Is **Stop** active? Touch **Resume**.
+- Is **Stop** active? Touch **Play**.
 - Is he **in your arms**, **on his back**, **on the charger** or **asleep**? The page says so.
 - Is a **game, a sequence** or a game preparation running? He then refuses other movements.
 - He may have refused for **your safety**: a known edge, a low battery, old telemetry. The message gives the reason.
@@ -58,7 +58,7 @@ Studio sequences that move the wheels are refused while he sits on his charger, 
 
 A sequence without wheel movements can run on the charger. It still stops if Cozmo is picked up, falls, detects an edge or loses fresh telemetry. The reason remains visible in Studio until another sequence is attempted, and the journal keeps the last 40 events.
 
-After a sequence finishes or is interrupted, the companion resumes and his eyes return. **Stop** and controls you explicitly turned off still take priority: touch **Resume** after Stop, and turn those controls back on if needed. If recovery is blocked, the `companion.resume_blockers` field in `/api/status` reports the reason, including an activity still running or an unavailable connection. A failed cleanup is also listed in `program.cleanup_errors`; reconnect Cozmo if the connection cannot complete it.
+After a sequence finishes or is interrupted, the companion resumes and his eyes return. **Stop** and controls you explicitly turned off still take priority: touch **Play** after Stop, and turn those controls back on if needed. If recovery is blocked, the `companion.resume_blockers` field in `/api/status` reports the reason, including an activity still running or an unavailable connection. A failed cleanup is also listed in `program.cleanup_errors`; reconnect Cozmo if the connection cannot complete it.
 
 ## The moon or the drop do nothing
 

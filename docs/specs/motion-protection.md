@@ -206,7 +206,7 @@ the clip's mechanical result on the robot.
 - Stop (button, keyboard shortcut, command) sets the **stop latch**: the gate stops wheels, head and lift, cancels
   the current animation, ends all leases, and also cancels an ongoing LLM analysis (existing rule).
 - While latched, every request is refused except `securite`.
-- The latch is released only by "Resume" on the home page; no other command,
+- The latch is released only by the Play (resume) button, which replaces Stop in the header while Stop is latched; no other command,
   sequence, automatic reconnection or learning session releases it.
 - Stop is processed even if another motion holds the gate's internal lock (it does not wait for it).
 
@@ -322,7 +322,7 @@ origins. The following deviations preserve their previous behavior; they do not 
 - **Life transitions after Stop.** The session no longer starts waking or sleeping under
   the Stop latch. An ongoing transition is canceled. Disconnection closes
   the transport directly when Stop is latched; automatic reconnection retains the latch.
-  Only the "Resume" button calls `resume(user=True)`; no other command
+  Only the Play (resume) button calls `resume(user=True)`; no other command
   releases it. Activity-ending commands keep their cleanup effects.
 - **Disconnection without user Stop.** Disconnection stops motors, animation and audio and invalidates
   ongoing transmissions, but does not set the user latch (unlike the `arret` example in the table). It retains any
