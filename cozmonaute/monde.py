@@ -310,6 +310,18 @@ class CubeWorld:
             rest = False
         return {'au_repos': rest, 'face_haut': cube.up_axis, 'retourne': cube.flipped_at is not None}
 
+    def uncertainty_mm(self, name):
+        """Rounded positional uncertainty, independent of localized descriptions."""
+        cube = self.cubes[name]
+        distance, driven, baseline = cube.distance_mm, self._driven_mm, cube.driven_at_seen
+        try:
+            if not all(type(v) in (int, float) and math.isfinite(v) for v in (distance, driven, baseline)):
+                return None
+            estimate = UNCERTAINTY_MM + UNCERTAINTY_RATE * (distance + driven - baseline)
+        except OverflowError:
+            return None
+        return round(estimate) if math.isfinite(estimate) else None
+
     def where(self, name, now):
         """What is known about the cube, with a sentence built only from these fields."""
         cube, state = self.cubes[name], self.state(name, now)
@@ -329,8 +341,7 @@ class CubeWorld:
             phrase = _('{description}, but I have been moved since.', description=phrase[:-1])
         return {'etat': state, 'position': cube.xy, 'repere_valide': cube.valid, 'depuis_s': round(age, 1),
                 'repere': cube.origin, 'raison': i18n._(cube.reason), 'phrase': phrase,
-                'incertitude_mm': None if cube.driven_at_seen is None else round(UNCERTAINTY_MM + UNCERTAINTY_RATE *
-                                         (cube.distance_mm + self._driven_mm - cube.driven_at_seen)),
+                'incertitude_mm': self.uncertainty_mm(name),
                 **self.radio(name)}
 
     def snapshot(self, now):

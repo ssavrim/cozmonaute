@@ -179,7 +179,7 @@ and L5. It is a *summary*, never raw video, audio or face images.
   "at": "2026-12-10T20:14:03+01:00",
   "body": {"posture": "upright", "on_charger": false, "battery": "ok",
            "cliff": false, "picked_up": false, "state_age_ms": 40},
-  "place": {"frame": "valid", "known_floor": true, "edge_near": false,
+  "place": {"frame": "valid", "known_floor": true,
             "charger": "known, 320 mm behind-left"},
   "cubes": [{"id": 1, "state": "observed", "distance_mm": 210,
              "bearing_deg": -15, "seen_ago_s": 2, "moved_since_seen": false}],
@@ -200,6 +200,85 @@ rule). Names are included only if the user enabled name sharing (the
 memory already has this switch, `memoire.py:96`); otherwise people are
 "known/unknown, N visits". No image leaves the machine in the default
 configuration (see §7).
+
+#### World brief (Phase 0, implemented)
+
+[world_brief.py](../../cozmonaute/world_brief.py) implements
+`build_world_brief(observation, cube_world=None, *, moods=None, needs=None,
+outcomes=(), include_names=False)`. This pure builder has no session,
+deliberation, model or motion integration. It computes no affordances.
+The example above remains a proposal.
+
+Version 1 uses a scalar `version` and wraps every fact as
+`{value, freshness, age_s, confidence}`. Current snapshots have age zero.
+Confidence bands are 1.0 for direct current facts, 0.7 for derived, recent
+or historical facts, 0.4 for stale evidence and 0.0 for unknowns (null age
+and value, except the explicit cube state `unknown`). Ages use only
+`Observation.now` or supplied elapsed seconds. Clamp to 0–31,536,000 s
+and round to the nearest second through 60 s, ten seconds through 600 s,
+then minute. Counts truncate to
+0–9999. No absolute times, images, narrative text or raw memory enter the brief.
+
+- `body` reports current `link_ok` and `camera_ok`. Without a link,
+  `posture` (upright, upside_down, on_back, on_face, on_left, on_right),
+  `on_charger`, `charging`, `cliff`, `picked_up`, `falling` and `battery`
+  are unknown. Off charger, filtered voltage (raw if absent) gives
+  critical below 3.6 V, low below 3.7 V and ok otherwise. On charger,
+  use `charging` alone and leave the band unknown.
+- With a confirmed link, `place.frame` combines both sources, prioritizing
+  relocalising over lost over valid. `charger_known` comes from the observation.
+  Both fields are unknown without a confirmed link. Only `body.cliff` reports
+  cliff evidence. A negative reading cannot establish distance to an edge.
+- `cubes` is empty for an unavailable world (unknown coverage), otherwise
+  IDs 1–3 in order. `state.age_s` gives sighting age. A valid, undisplaced
+  camera sighting under 3 s old remains `observed` with `distance_mm` even
+  if the camera or link subsequently drops. It is recent (0.7), never
+  current. A lost or relocalising frame precludes observed status.
+  Known and displaced sightings are recent (0.7) through 60 s inclusive
+  and stale (0.4) thereafter, using elapsed time before rounding.
+  Unseen cubes and future sightings (clock mismatch) have unknown state,
+  null age and distance, and no movement or uncertainty estimate.
+  `moved_since_seen` retains displacement evidence after frame loss.
+  Omit `uncertainty_mm` when the cube's position in the frame is invalid
+  (`cube.valid` is false). Distances and `uncertainty_mm`
+  from `CubeWorld.uncertainty_mm` round to 10 mm up to 100,000 mm.
+  `connected` requires a link. Radio `at_rest` and `up_axis` are historical
+  with unknown age, independent of sighting validity.
+- `people.known_people` is a current local memory count (derived, 0.7)
+  even without a camera. Without camera evidence, `face_present`,
+  `face_close`, `faces` and the `people` list are unknown. Otherwise scan
+  at most 16 entries for up to four recognized people in input order
+  (`known`, `visits`, plus at most 32 characters of `name` only with
+  explicit opt-in). Skip malformed entries without using a result slot.
+- `self` retains native `stage` (bebe/enfant/adulte) and `day_phase`
+  (matin/journee/soiree/nuit). Supplied `moods` and `needs` replace
+  observation defaults. Only present MOODS/NEEDS keys survive, clamped
+  to [−1,1]/[0,1] respectively and rounded to two decimals. Invalid
+  numbers become unknown. The builder mirrors `humeurs.MOODS` locally to
+  avoid loading PyCozmo and imports `besoins.NEEDS` directly.
+- `outcomes` scans at most 50 newest-first rows for up to five valid
+  [goal outcomes](memory.md#companion-goal-outcomes)
+  (bare payload or row with `donnees`). Each requires a goal. Goal,
+  reaction, predicted, observed, status and cause must match
+  `[a-z0-9_]{1,32}`. Status additionally requires
+  success/interrupted/failed. Malformed tokens become unknown fields.
+  Duration in `duration_s` rounds to tenths
+  within 0–86400. Context shares one historical wrapper across all flags.
+  Context flags inherit the wrapper’s freshness, age and confidence. Its
+  `value` keeps boolean face, cube_seen_recently, cliff,
+  on_charger and charger_known plus the cube_taken count. Valid evidence,
+  including top-level `last_goal` and `last_outcome` (status), is historical
+  with null age unless the payload gives `age_s` or `ended_ago_s`.
+
+`canonical_json` sorts keys, uses compact separators and ASCII escapes.
+`brief_key` is its UTF-8 SHA-256 hex digest. To stay within **8192 bytes**,
+drop older outcomes oldest first, then trailing people (unknown list if
+fully removed), then newest context, duration, reaction, predicted,
+observed and cause. Finally omit cube up_axis, at_rest, uncertainty_mm,
+moved_since_seen and connected in that order, highest ID first per field.
+If necessary, remove the remaining outcome and raise `RuntimeError` if
+the brief still exceeds the limit. Omissions imply no evidence. The newest
+goal and status survive in `last_goal` and `last_outcome`.
 
 ### 4.3 Bounded action contract (L5 → L2)
 
