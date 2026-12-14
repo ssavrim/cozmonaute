@@ -12,6 +12,7 @@ import tempfile
 
 from pycozmo import anim_encoder as anim
 from .i18n import _
+from .paths import app_data_path
 
 SOUND_ID_BASE = 1 << 40
 MAX_DURATION_MS = 30000
@@ -299,8 +300,7 @@ class VariantPicker:
 class CreationStore:
     def __init__(self, root=None):
         if root is None:
-            root = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
-            root = root / 'cozmo-console' / 'creations'
+            root = app_data_path('creations')
         self.root = Path(root)
 
     def _path(self, kind, name):

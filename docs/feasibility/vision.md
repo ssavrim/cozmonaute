@@ -40,7 +40,7 @@ tracking and privacy) and [`sign-language.md`](sign-language.md).
   `handpose_estimation_mediapipe_2023feb.onnx` (4,099,621 bytes), both under Apache 2.0. The
   [detailed catalogue](mediapipe.md) gives the URL, SHA-256 digests and licence notices. Installation with
   `scripts/modeles_mains.py` (`modeles_mains` = hand models) into `$COZMONAUTE_MODELES/mains`, otherwise
-  `~/.local/share/cozmo-console/modeles/mains`; never a download at run time. Missing or corrupted models:
+  `~/.local/share/cozmonaute/modeles/mains`; never a download at run time. Missing or corrupted models:
   `unavailable` state with a reason message.
 - **Tracking**: the previous points are used for the next crop; the palm search resumes after tracking is lost and,
   if fewer than two hands are tracked, every three frames processed since the last search

@@ -142,7 +142,7 @@ Explicit, one-time installation from the repository root:
 ```
 
 The directory is `$COZMONAUTE_MODELES/mains`, or, without that variable,
-`~/.local/share/cozmo-console/modeles/mains`. `--directory CHEMIN` points directly to the `mains` directory for
+`~/.local/share/cozmonaute/modeles/mains`. `--directory CHEMIN` points directly to the `mains` directory for
 installation. The download writes a temporary file in the same directory, verifies its size and SHA-256,
 then publishes it by atomic replacement. An existing file is reverified; a wrong hash causes
 rejection, without silent overwriting. The app reverifies models on loading and **never downloads**.

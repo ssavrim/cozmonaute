@@ -5,6 +5,7 @@ the robot lock, keeping stop commands independent of disk latency.
 """
 from . import i18n
 from .i18n import N_
+from .paths import app_data_path
 
 from copy import deepcopy
 import json
@@ -21,7 +22,7 @@ MAX_BYTES = 32768
 
 
 def default_path():
-    return Path.home() / '.local/share/cozmo-console/progress.json'
+    return app_data_path('progress.json', historical_first=True)
 
 
 def fresh_progress():

@@ -73,16 +73,29 @@ Cozmo remembers what he lives: touches, lifts, turn-overs, returns to the charge
 
 | Data | Where | Details |
 | --- | --- | --- |
-| Memories, name, life | One SQLite file per robot in `~/.local/share/cozmo-console/memoire/` (`memoire` = memory) | Readable by your account only. |
-| Faces, game progress | `~/.local/share/cozmo-console/` | A few images of the face and a first name, only on your computer. |
+| Memories, name, life | One SQLite file per robot in `~/.local/share/cozmonaute/memoire/` (`memoire` = memory) | Readable by your account only. |
+| Faces, game progress | `~/.local/share/cozmonaute/` | A few images of the face and a first name, only on your computer. |
 | Learned hands and colors | In the local memory | Only the points of the hands, never video or images. Color statistics linked to a first name you consented to. |
 | Connection | `~/.config/cozmonaute/connection.json` | The password is not sent back to the browser. |
 | LLM engine | `~/.config/cozmonaute/llm.json` | The API key is not sent back to the browser. |
 | Language | `~/.config/cozmonaute/language.json` | Your language choice. |
 | Piper voices | `~/.local/share/cozmonaute/voices` | Downloaded once. |
-| Creations | `~/.local/share/cozmo-console/creations` | An `animations/` folder and a `sounds/` folder, plus `studio/` for Studio. |
+| Creations | `~/.local/share/cozmonaute/creations` | An `animations/` folder and a `sounds/` folder, plus `studio/` for Studio. |
 
 (These folders follow `XDG_DATA_HOME` and `XDG_CONFIG_HOME` if you set them.)
+
+**Upgrading from an older version.** Data used to live under `cozmo-console`
+instead of `cozmonaute`. Each legacy item (memory, faces, game
+progress, creations, hand models, and the carried-home file in the cache folder)
+is moved on its own to the matching `cozmonaute` location, the first time that
+item is used, not all at once at startup. Do not delete the old `cozmo-console`
+folder until you have used the features you care about (or checked that their
+data now sits under `cozmonaute`). Both the `XDG_DATA_HOME` and the historical
+`~/.local/share` / `~/.cache` locations are looked at. If both the old and the
+new location already exist, nothing is moved or merged: the old one is left
+untouched, a warning is written to the log, and you can merge the two by hand.
+If a move fails, the old location keeps being used. Folders set through
+environment variables (such as `COZMO_MEMORY_DIR`) are never moved.
 
 ## Your consents
 

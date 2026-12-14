@@ -378,11 +378,11 @@ class StoreTests(unittest.TestCase):
             with patch.dict(os.environ, {'XDG_DATA_HOME': directory}):
                 store = CreationStore()
                 store.save(sound())
-                self.assertEqual(store.root, Path(directory) / 'cozmo-console' / 'creations')
+                self.assertEqual(store.root, Path(directory) / 'cozmonaute' / 'creations')
                 self.assertTrue((store.root / 'sounds' / 'beep.json').is_file())
             with patch.dict(os.environ, {'XDG_DATA_HOME': ''}), patch.object(Path, 'home', return_value=Path(directory)):
                 self.assertEqual(CreationStore().root,
-                                 Path(directory) / '.local' / 'share' / 'cozmo-console' / 'creations')
+                                 Path(directory) / '.local' / 'share' / 'cozmonaute' / 'creations')
 
     def test_names_and_kinds_refused_before_path_access(self):
         with tempfile.TemporaryDirectory() as directory:
