@@ -304,14 +304,21 @@ class CubesMixin:
     GAME_INVITATION_TAP_S = 30.0   # a tap on a cube this soon after "shall we play?" means yes
 
     def _accept_game_invitation(self, now):
-        invitation, self.game_invitation = self.game_invitation, None
-        if not invitation or now > invitation[1] or not self.client or self.lifecycle != 'awake':
+        invitation = self.game_invitation
+        if not invitation or now > invitation[1]:
+            self.game_invitation = None
+            return
+        if not self.client or self.lifecycle != 'awake':
+            reason = _('Cozmo is disconnected.') if not self.client else _('Cozmo is not awake.')
+            self._event(_('Cannot start the game: {error}', error=reason))
             return
         try:
             self._prepare_game(invitation[0], now)
-            self._event(_('Game started by a tap on the cube'))
-        except (ValueError, RobotError):
-            pass
+        except (ValueError, RobotError) as exc:
+            self._event(_('Cannot start the game: {error}', error=str(exc)))
+            return
+        self.game_invitation = None
+        self._event(_('Game started by a tap on the cube'))
 
     def _make_cube_gestures(self):
         try:

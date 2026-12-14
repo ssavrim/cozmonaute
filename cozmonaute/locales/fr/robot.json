@@ -266,6 +266,8 @@
   "Cannot change cube: connection request not sent.": "Changement de cube impossible : demande de connexion non envoyée.",
   "Error receiving a game input: game stopped.": "Erreur de réception d’une entrée du jeu : partie arrêtée.",
   "Cube handled": "Cube manipulé",
+  "Cannot start the game: {error}": "Impossible de lancer la partie : {error}",
+  "Cozmo is disconnected.": "Cozmo est déconnecté.",
   "Game started by a tap on the cube": "Partie lancée d’un tapotement sur le cube",
   "The cube was shaken": "Le cube a été secoué",
   "Cannot send the lights.": "Envoi des lumières impossible.",

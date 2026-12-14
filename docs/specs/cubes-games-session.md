@@ -36,7 +36,9 @@ Cancellation does not count as a finished game. Moods and needs receive the resu
 Explicit commands are available at every stage. For spontaneous invitations, this version's conservative
 choice is: Green Light according to its unlock status and Memory at the
 adult stage. A person present, a low Play need and a delay between invitations are required. An invitation
-does not start a game without the person's knowledge.
+naming a playable game, including a greeting proposing a replay, opens a 30-second window to
+start preparation by tapping a connected cube. If preparation is refused, the journal shows the
+reason and another tap can retry until the original deadline.
 
 ## Play with one gesture — feedback from 3 December 2026
 
