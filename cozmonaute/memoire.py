@@ -16,6 +16,7 @@ import threading
 import time
 
 
+OUTCOME_WINDOW = 100
 SCHEMA_VERSION = 4
 MAX_DATA_BYTES = 4096
 MAX_SUBJECT = 100
@@ -170,6 +171,7 @@ class Memoire:
         self.last_activity = None
         self._queue = None
         self._worker = None
+        self.recent_outcomes = None
         self._opening = 0
         self._episodes_cache = None
         self._reflection_cache = None
@@ -217,6 +219,7 @@ class Memoire:
                                             name='memoire')
             self._worker.start()
             self._forget_locked(self.clock())
+            self._refresh_outcomes(db)
             self._opening += 1
             return self._opening
 
@@ -324,6 +327,7 @@ class Memoire:
                 return
             q, worker = self._queue, self._worker
             self._queue = self._worker = None
+            self.recent_outcomes = None
             if q is None:
                 return
             q.put(None)
@@ -396,9 +400,27 @@ class Memoire:
         def write(db):
             db.execute('BEGIN')
             self._note_activity(db, row[0])
-            db.execute('INSERT INTO evenements (a, type, sujet, donnees, source, importance) VALUES (?, ?, ?, ?, ?, ?)', row)
+            cursor = db.execute('INSERT INTO evenements (a, type, sujet, donnees, source, importance) VALUES (?, ?, ?, ?, ?, ?)', row)
             db.execute('COMMIT')
+            if kind == 'objectif_termine':
+                self._refresh_outcomes(db, (cursor.lastrowid, row[0], row[3]))
         self._submit(write)
+
+    def _refresh_outcomes(self, db, inserted=None):
+        """Publish a new window after commit. Readers never acquire the DB lock."""
+        if db is not self.db or self._queue is None:
+            return
+        try:
+            if inserted is None or self.recent_outcomes is None:
+                rows = self.events(limit=OUTCOME_WINDOW, kind='objectif_termine')
+            else:
+                ident, at, payload = inserted
+                rows = [{'id': ident, 'a': at, 'donnees': json.loads(payload)}, *self.recent_outcomes]
+                rows.sort(key=lambda row: (row['a'], row['id']), reverse=True)
+            self.recent_outcomes = tuple(rows[:OUTCOME_WINDOW])
+        except Exception:
+            # This optional projection must never fail a write or opening.
+            self.recent_outcomes = None
 
     def events(self, limit=20, kind=None, since=None, subject=None):
         """The latest events, newest first."""
@@ -846,6 +868,7 @@ class Memoire:
             self._view_generation += 1
             self._episodes_cache = self._reflection_cache = None
             self._forget(db, now)
+            self._refresh_outcomes(db)
         with self.lock:
             self._view_generation += 1
             self._episodes_cache = self._reflection_cache = None
@@ -943,6 +966,7 @@ class Memoire:
                                ('jalons_effaces', 0, 0, iso(self.clock()), _json(metadata, limit=262144)))
                 self._invalidate_views(db)
                 db.execute('COMMIT')
+                self._refresh_outcomes(db)
                 db.execute('VACUUM')
                 if self.path is not None:
                     db.execute('PRAGMA wal_checkpoint(TRUNCATE)')

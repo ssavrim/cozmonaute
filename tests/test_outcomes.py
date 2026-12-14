@@ -11,7 +11,7 @@ from cozmonaute.simulateur.simulateur import CLIFF_DETECTED, IS_PICKED_UP, Simul
 from test_docking import DockingFixture
 
 
-class OutcomeTests(DockingFixture, unittest.TestCase):
+class OutcomeFixture(DockingFixture):
     def setUp(self):
         super().setUp()
         s = self.session
@@ -55,6 +55,8 @@ class OutcomeTests(DockingFixture, unittest.TestCase):
         self.assertIsNotNone(self.session.explore)
         self.assertEqual(self.outcomes('explore'), [])
 
+
+class OutcomeTests(OutcomeFixture, unittest.TestCase):
     def test_stop_then_cleanup(self):
         self.explore()
         self.assertIsNone(self.session.motion.active)

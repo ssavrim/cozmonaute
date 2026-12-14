@@ -83,6 +83,35 @@ expiry alone does not end a goal. Pending goals live in RAM. The usual memory
 write, retention and erasure rules apply, including discarding pending goals on
 full erasure. No names, speech, images or free-form reasons are stored here.
 
+#### Journal reasons for goals
+
+Before each `brain.step()`, the session captures one reference to the latest
+committed window of up to 100 `objectif_termine` events across **all** goals,
+ordered by descending timestamp and ID. Opening memory, retention and erasure
+rebuild this window. The memory writer updates it after each outcome commit.
+Pending writes and results committed during the decision are excluded.
+
+For each unsuppressed goal, the session offers the snapshot, goal and reaction
+codes and observed cube count to a 32-entry queue without waiting for space.
+A separate worker [formats the console line](../../cozmonaute/goal_reasons.py)
+and emits it. No SQLite query, memory lock, translation or console write is
+needed on the control thread for this annotation. Overload, shutdown or errors
+can drop lines. They are not persisted. Free-form brain reasons and speech
+are never copied into them.
+
+Counts, latest status and cause refer only to the three newest matching
+records (same goal and, for reactions, same reaction code). The line cites
+their IDs. An empty store, no match in the window and unavailable history
+have distinct messages. A missing match says nothing about older records.
+
+These citations describe **associated history**. Phase 0 does not use
+`objectif_termine` to rank or select actions. In
+[continuity scenario A](continuity-loop.md#scenario-a-the-cube-that-gets-taken-away),
+the `cube_again` line also reports the actual decision input, the seven-day
+count of out-of-view moves (prior `objet_deplace_hors_vue` events plus the
+current move). That count selects the reaction variant. Reopening the store
+and citing a previous reaction does not demonstrate an outcome-driven choice.
+
 ### `faits` (what Cozmo believes)
 
 | Column | Contents |
