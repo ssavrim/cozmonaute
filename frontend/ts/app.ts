@@ -7,7 +7,7 @@ function cubeName(value: unknown) { return String(value || 'Cube').replace(/^Blo
 type Direction = 'forward' | 'backward' | 'left' | 'right';
 let connected = false, camera = false, active: Direction | null = null;
 let driveTimer: ReturnType<typeof setInterval> | null = null, cameraTimer: ReturnType<typeof setInterval> | null = null;
-let imageUrl: string | null = null;
+let cameraFrameSeq = 0;
 let canStop = false;
 let vision = false, autonomy = false, searching = false;
 let companion = false;
@@ -50,6 +50,75 @@ async function post(path: string, data: unknown = {}, options: PostOptions = {})
 }
 function report(promise: Promise<unknown>) { promise.catch(() => {}); }
 window.consolePost = post;
+// Realtime channel (docs/specs/realtime-channel.md). The server pushes the status and the camera frames over one WebSocket and takes
+// the drive and Stop messages. Without it, or whenever it stops delivering, the page polls the HTTP API as before.
+const LIVE_FRESH_MS = 3000;
+let liveSocket: WebSocket | null = null, liveStatusAt = 0, liveFrameAt = 0, liveFailures = 0, fullStatusAt = 0;
+// The pushed status is light (no memory, world, saved_cubes, cube_diagnostics; last events only). It is merged over the
+// last known full status, which a slower HTTP refresh keeps current while the channel is fresh.
+const FULL_STATUS_MS = 30000;
+const LIVE_STATUS_DROPPED = ['memory', 'world', 'saved_cubes', 'cube_diagnostics'] as const;
+function mergeLiveStatus(light: Status, previous: Status): Status {
+  const merged = {...light} as Record<string, unknown>, before = previous as unknown as Record<string, unknown>;
+  for (const key of LIVE_STATUS_DROPPED) if (!(key in light) && key in before) merged[key] = before[key];
+  return merged as unknown as Status;
+}
+let liveReconnect: ReturnType<typeof setTimeout> | null = null;
+function liveBackoff(failures: number, random: () => number = Math.random): number {
+  return Math.min(30000, 1000 * 2 ** failures) * (0.5 + random() / 2);
+}
+function liveOpen(): boolean { return liveSocket?.readyState === 1; }
+function liveFresh(): boolean { return liveOpen() && Date.now() - liveStatusAt < LIVE_FRESH_MS; }
+function liveSend(message: object): boolean {
+  if (!liveOpen()) return false;
+  try { liveSocket!.send(JSON.stringify(message)); return true; } catch (_) { return false; }
+}
+function syncLiveCamera() { liveSend({type: 'camera', enabled: camera && !document.hidden}); }
+function scheduleLive() {
+  if (liveReconnect) return;
+  liveReconnect = setTimeout(() => { liveReconnect = null; connectLive(); }, liveBackoff(liveFailures++));
+}
+function connectLive() {
+  if (typeof WebSocket === 'undefined' || liveSocket || !window.location) return;
+  let socket: WebSocket;
+  try { socket = new WebSocket((window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host + '/api/live'); }
+  catch (_) { scheduleLive(); return; }
+  liveSocket = socket;
+  socket.onopen = () => syncLiveCamera();
+  socket.onmessage = event => {
+    if (typeof event.data !== 'string') { showLiveFrame(event.data as Blob); return; }
+    let message: {type?: string, data?: Status, message?: string, for?: string};
+    try { message = JSON.parse(event.data); } catch (_) { return; }
+    if (message.type === 'status' && message.data) {
+      liveFailures = 0; liveStatusAt = Date.now();
+      report(renderStatus(mergeLiveStatus(message.data, lastStatus)));
+    } else if (message.type === 'error' && message.message && message.for !== 'camera') {
+      showCommandError(message.message.replace(/\bCozmo\b/g, () => currentName));
+    }
+  };
+  socket.onclose = () => {
+    if (liveSocket !== socket) return;
+    liveSocket = null; scheduleLive();
+    report(poll());      // the panel keeps working on polling until the channel is back
+  };
+}
+function showLiveFrame(blob: Blob) {
+  if (!camera || document.hidden || (activeView === 'companion' && (cameraStopPending || lastStatus.companion?.stopped))) return;
+  liveFrameAt = Date.now();
+  showCameraBlob(blob);
+}
+// Driving goes over the channel while it is open and its status is fresh, else over HTTP (a half-open socket
+// stays open but delivers nothing); the server applies the same checks to both.
+function sendDrive(left: number, right: number) {
+  if (!liveFresh() || !liveSend({type: 'drive', left, right})) report(post('/api/command/drive', {left, right}));
+}
+function pollTick() {
+  if (!liveFresh()) { report(poll()); return; }
+  if (Date.now() - fullStatusAt >= FULL_STATUS_MS) { fullStatusAt = Date.now(); report(poll()); }
+  // Pushed status is flowing. A camera that stopped delivering shows as paused, as a failed fetch would.
+  if (camera && !$('image').hidden && Date.now() - liveFrameAt > LIVE_FRESH_MS) renderCameraFeed(false);
+}
+document.addEventListener('visibilitychange', syncLiveCamera);
 async function connectRobot() {
   if (connectionPending) return;
   connectionPending = true;
@@ -86,9 +155,11 @@ function stop(force = false) {
   document.querySelectorAll('[data-drive]').forEach(b => b.classList.remove('pressed'));
   if (canStop && force) {
     cameraStopPending = true; ++cameraFeedGeneration;
+    // Stop leaves by two independent paths, the channel and plain HTTP: neither waits for the other.
+    liveSend({type: 'stop'});
     report(post('/api/command/stop').then(() => { window.sequenceStudio?.cancelPending(); return poll(); }).finally(() => { cameraStopPending = false; }));
   }
-  else if (canStop && wasDriving) report(post('/api/command/drive', {left:0, right:0}));
+  else if (canStop && wasDriving) sendDrive(0, 0);
 }
 function showView(view: string, updateUrl = true, settingsTab?: string) {
   const oldCubes = view === 'cubes';
@@ -158,7 +229,7 @@ function startDrive(direction: Direction) {
   if (!connected || gameActive || programActive || active === direction) return;
   clearInterval(driveTimer ?? undefined); active = direction;
   document.querySelectorAll<HTMLElement>('[data-drive]').forEach(b => b.classList.toggle('pressed', b.dataset.drive === direction));
-  const send = () => { const v = Number($input('speed').value); const pairs: Record<Direction, [number, number]> = {forward:[v,v], backward:[-v,-v], left:[-v,v], right:[v,-v]}; if (active) report(post('/api/command/drive', {left:pairs[active][0], right:pairs[active][1]})); };
+  const send = () => { const v = Number($input('speed').value); const pairs: Record<Direction, [number, number]> = {forward:[v,v], backward:[-v,-v], left:[-v,v], right:[v,-v]}; if (active) sendDrive(pairs[active][0], pairs[active][1]); };
   send(); driveTimer = setInterval(send, 180);
 }
 document.querySelectorAll<HTMLElement>('[data-drive]').forEach(button => {
@@ -795,9 +866,33 @@ function renderCamera() {
   ++cameraFeedGeneration;
   renderCameraFeed(false);
   clearInterval(cameraTimer ?? undefined); cameraTimer = camera ? setInterval(loadImage, 300) : null;
+  syncLiveCamera();
+}
+async function showCameraBlob(blob: Blob) {
+  // Frames are decoded off the main thread and drawn to canvases: no object URL per frame.
+  const seq = ++cameraFrameSeq, generation = cameraFeedGeneration;
+  let bitmap: ImageBitmap;
+  try { bitmap = await createImageBitmap(blob); } catch (_) { return; }
+  // Stop, a stopped status or a camera restart during the decode discards the frame:
+  // the same guard loadImage and showLiveFrame apply before handing the frame over.
+  if (seq !== cameraFrameSeq || generation !== cameraFeedGeneration || !camera || document.hidden
+      || (activeView === 'companion' && (cameraStopPending || lastStatus.companion?.stopped))) { bitmap.close(); return; }
+  for (const id of ['image', 'camera-echo']) {
+    const canvas = $<HTMLCanvasElement>(id);
+    if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) { canvas.width = bitmap.width; canvas.height = bitmap.height; }
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(bitmap, 0, 0);
+    }
+  }
+  bitmap.close();
+  renderCameraFeed(true);
 }
 async function loadImage() {
   if (!camera || document.hidden || (activeView === 'companion' && (cameraStopPending || lastStatus.companion?.stopped))) return;
+  if (liveFresh()) return;      // the frames are pushed
   const generation = cameraFeedGeneration;
   if (cameraFeedInFlight === generation) return;
   cameraFeedInFlight = generation;
@@ -809,9 +904,7 @@ async function loadImage() {
     if (!res.ok) { renderCameraFeed(false); return; }
     const blob = await res.blob();
     if (!camera || generation !== cameraFeedGeneration || (activeView === 'companion' && (cameraStopPending || lastStatus.companion?.stopped))) return;
-    const next = URL.createObjectURL(blob);
-    $<HTMLImageElement>('image').src = next; $<HTMLImageElement>('camera-echo').src = next; renderCameraFeed(true);
-    if (imageUrl) URL.revokeObjectURL(imageUrl); imageUrl = next;
+    showCameraBlob(blob);
   } catch (_) { if (camera && generation === cameraFeedGeneration && !cameraStopPending && !(activeView === 'companion' && lastStatus.companion?.stopped)) renderCameraFeed(false); }
   finally { clearTimeout(watchdog); if (cameraFeedInFlight === generation) cameraFeedInFlight = null; }
 }
@@ -908,13 +1001,23 @@ function renderHero(s: Status) {
   $('hero-action').hidden = !heroRun || (activeView === 'companion' && [t("View game"), t("View sequence")].includes($('hero-action').textContent || '')) || (activeView === 'jeux' && heroOpensGames);
   $button('hero-action').disabled = connectionPending || !h.run;
 }
-async function poll() {
+// The status comes from polling, or already fetched from the realtime channel.
+async function poll() { await renderStatus(null); }
+async function renderStatus(pushed: Status | null) {
   try {
-    const revision = languageRequest;
-    const s: Status = await (await fetch('/api/status')).json();
+    const revision = languageRequest, requestedAt = Date.now();
+    const s: Status = pushed ?? await (await fetch('/api/status')).json();
+    // A status pushed while this request was in flight is newer than its answer.
+    if (!pushed && liveStatusAt > requestedAt) {
+      // Only the fields the light status leaves out are taken from the slower full answer.
+      const heavy = Object.fromEntries(LIVE_STATUS_DROPPED.filter(key => key in s).map(key => [key, (s as unknown as Record<string, unknown>)[key]]));
+      lastStatus = {...lastStatus, ...heavy};
+      return;
+    }
     if (s.language && revision === languageRequest && !languagePending) {
       try { await setUILanguage(s.language); } catch (_) { /* Keep status usable if a catalog request fails. */ }
     }
+    if (!pushed) fullStatusAt = Date.now();
     lastStatus = s; const was = connected; connected = s.phase === 'connected';
     if (!s.error) {
       dismissedRobotError = '';
@@ -1014,6 +1117,8 @@ async function poll() {
     $('x').innerHTML = (telemetry ? telemetry.x_mm.toFixed(0) : '—') + ' <small>mm</small>'; $('y').innerHTML = (telemetry ? telemetry.y_mm.toFixed(0) : '—') + ' <small>mm</small>';
     $('wheels').innerHTML = (telemetry ? telemetry.left_mmps.toFixed(0) + ' / ' + telemetry.right_mmps.toFixed(0) : '—') + ' <small>mm/s</small>';
   } catch (_) {
+    // A failed background full refresh says nothing while the live channel still delivers fresh statuses.
+    if (pushed === null && liveFresh()) return;
     if (listening) stopListening();
     renderHands({phase: 'disconnected'});
     renderGaze({phase: 'disconnected'});
@@ -1187,7 +1292,7 @@ function renderHands(s: Status) {
   handsControls();
 }
 
-poll(); loadCatalog(); setInterval(poll, 800);
+poll(); loadCatalog(); connectLive(); setInterval(pollTick, 800);
 
 // His available words are observations; the interface never infers understanding.
 $input('voice-vocalizations').onchange = async () => {
