@@ -137,8 +137,9 @@ class SpeakingMixin:
     def select_voice(self, variant):
         """Choose the speech synthesis voice (usable without a connected robot) and remember it."""
         self.media.speech.parse(variant)                    # ValueError : voix inconnue
-        if not self.media.voice_usable(variant):
-            raise ValueError(_('This voice is not installed: download it in Settings.'))
+        refusal = self.media.voice_refusal(variant)
+        if refusal:
+            raise ValueError(refusal)
         self.voice_variant = variant
         from ..voice import save_choice
         save_choice(variant)

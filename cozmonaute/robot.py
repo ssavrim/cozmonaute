@@ -187,7 +187,9 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         from .media import MediaLibrary
         self.media = MediaLibrary()
         from .voice import load_choice
-        self.voice_variant = load_choice()
+        # The saved file is left untouched: without the optional Piper module the voice falls back to
+        # eSpeak NG for this run only, so reinstalling the extra restores the saved choice.
+        self.voice_variant = self.media.voice_effective(load_choice())
         self.speech_stage = parole.SPEECH_BABILLAGE
         self.speech_rng = random.Random()
         self.carried_home = self._load_carried_home()   # charger relative to the robot when the link dropped

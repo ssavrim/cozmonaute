@@ -482,7 +482,7 @@
   "Piper voices to download": "Voix Piper à télécharger",
   "Piper: available, no voices downloaded.": "Piper : disponible, aucune voix téléchargée.",
   "Piper: available.": "Piper : disponible.",
-  "Piper: module missing, reinstall Cozmonaute to get it.": "Piper : module absent, réinstalle Cozmonaute pour l’obtenir.",
+  "Piper: optional, not installed (uv sync --extra piper).": "Piper : optionnel, non installé (uv sync --extra piper).",
   "Pitch and tone": "Hauteur et timbre",
   "Pixel, Beep, Nougat…": "Pixel, Bip, Nougat…",
   "Play": "Jouer",

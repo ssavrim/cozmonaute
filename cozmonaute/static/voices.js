@@ -100,7 +100,7 @@
         $('voice-piper-empty').hidden = engine !== 'piper' || voices.length > 0;
         $('voice-download').hidden = engine !== 'piper';
         i18nText($('voice-engine-status'), () => (data.engines.espeak.available ? t("eSpeak NG: available. ") : t("eSpeak NG: not installed on this computer. "))
-            + (!hasPiper ? t("Piper: module missing, reinstall Cozmonaute to get it.")
+            + (!hasPiper ? t("Piper: optional, not installed (uv sync --extra piper).")
                 : voices.length ? t("Piper: available.") : t("Piper: available, no voices downloaded.")));
         $('voice-test').disabled = !connected || busy;
         $('voice-catalog').replaceChildren(...data.catalog.map(row));

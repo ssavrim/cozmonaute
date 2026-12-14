@@ -10,13 +10,16 @@ requires-python = ">=3.12"
 dependencies = [
     "pycozmo",
     "numpy",
-    "piper-tts",
     "pillow",
 ]
 
 [project.optional-dependencies]
 # Read-only MCP server on the memory (cozmonaute-memoire).
 mcp = ["mcp>=2,<3"]
+# Optional natural voice. WARNING: piper-tts is licensed GPL-3.0-or-later and is not
+# part of the default install; installing this extra is the user's choice.
+# Piper voice models are downloaded separately and carry their own licences.
+piper = ["piper-tts"]
 
 [project.scripts]
 cozmonaute = "cozmonaute.__main__:main"

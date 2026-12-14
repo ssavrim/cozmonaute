@@ -612,6 +612,7 @@
   "Turn on face detection.": "Activez la détection de visage.",
   "Cozmo is already learning a face: wait a moment.": "Cozmo apprend déjà un visage : attends un instant.",
   "The volume must be a whole number between 0 and 100.": "Le volume doit être un entier entre 0 et 100.",
+  "Piper is optional and not installed: run `uv sync --extra piper`.": "Piper est optionnel et n’est pas installé : lance `uv sync --extra piper`.",
   "This voice is not installed: download it in Settings.": "Cette voix n’est pas installée : télécharge-la dans les réglages.",
   "The three-cube check must be requested explicitly.": "Le diagnostic des trois cubes doit être demandé explicitement.",
   "Invalid cube identifier.": "Identifiant de cube invalide.",

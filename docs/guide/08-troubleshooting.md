@@ -70,7 +70,7 @@ Check that he is connected and that Stop is not active, then open *Settings → 
 
 ## He does not speak
 
-In *Settings → Voice*, choose an engine: eSpeak NG (install `espeak-ng`, then reload the page) or Piper (download a voice first). Also check the speaker volume on the same tab. The robot's current volume cannot be read back: only the last value sent is shown.
+In *Settings → Voice*, choose an engine: eSpeak NG (install `espeak-ng`, then reload the page) or Piper (optional: install it with `uv sync --extra piper`, then download a voice; a plain `uv sync` removes it, so repeat `--extra piper`). Also check the speaker volume on the same tab. The robot's current volume cannot be read back: only the last value sent is shown.
 
 ## Studio shows no request field
 

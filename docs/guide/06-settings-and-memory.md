@@ -44,7 +44,7 @@ The **theme** (light or dark) is chosen in **Display options**. It is saved in y
 
 ## Voice
 
-Two engines to choose from. **eSpeak NG** is light. **Piper** sounds more natural: voices are downloaded once (60 to 80 MB each, from the public Piper repository) and then work offline. Check the licence of a voice before any use other than your own.
+Two engines to choose from. **eSpeak NG** is light. **Piper** sounds more natural: voices are downloaded once (60 to 80 MB each, from the public Piper repository) and then work offline. Piper is optional: install it with `uv sync --extra piper` (the `piper-tts` package is GPL-3.0-or-later; repeat `--extra piper` on each `uv sync`, since a plain `uv sync` removes it). Without it, Cozmo speaks with eSpeak NG, and a saved Piper choice is kept and used again once Piper is reinstalled. Check the licence of a voice before any use other than your own.
 
 ![Settings → Voice.](img/06-settings-voice-desktop.png)
 

@@ -193,13 +193,21 @@ uv sync
 `uv.lock`, those tested with the robot. After updating the submodule
 (`git submodule update`), run `uv sync` again.
 
+Note: a plain `uv sync` removes optional extras. If you use Piper, repeat
+`--extra piper` on every sync (`uv sync --extra piper`; likewise `--extra mcp` for the
+MCP server). Without the extra, a saved Piper choice falls back to eSpeak NG for that run;
+the saved choice is kept, so reinstalling the extra restores it.
+
 For Cozmo to speak, there are two engines to choose from:
 
-- **Piper** is installed with Cozmonaute (natural voice). At least one voice must be
+- **eSpeak NG** (default, lighter): `sudo apt install espeak-ng`.
+- **Piper** (optional, natural voice) is not installed by default. Opt in with
+  `uv sync --extra piper`. Warning: `piper-tts` is licensed under GPL-3.0-or-later; installing it
+  is your choice and its terms apply to your copy. Voice models are downloaded separately
+  and carry their own licences. At least one voice must be
   downloaded: **Settings → Voice**, *Download* button (60 to 80 MB per voice, once only; the
   voices are stored in `~/.local/share/cozmonaute/voices`). Three pitch and
   timbre settings are offered: natural, clear, high.
-- **eSpeak NG**, lighter: `sudo apt install espeak-ng`.
 
 The choice of engine and voice is made in **Settings → Voice** and is remembered.
 

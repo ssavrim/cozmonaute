@@ -305,8 +305,9 @@ class CommandsMixin:
     def _cmd_voice_variant(self, action, c, data, ctx):
         variant = data.get('voice')
         self.media.speech.parse(variant)            # ValueError : voix inconnue
-        if not self.media.voice_usable(variant):
-            raise ValueError(_('This voice is not installed: download it in Settings.'))
+        refusal = self.media.voice_refusal(variant)
+        if refusal:
+            raise ValueError(refusal)
         self.voice_variant = variant
         from ..voice import save_choice
         save_choice(variant)

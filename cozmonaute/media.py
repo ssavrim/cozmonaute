@@ -556,6 +556,22 @@ class MediaLibrary:
         engine = self.speech.parse(voice)[0]
         return self.espeak_available() if engine == 'espeak' else self.speech.usable(voice)
 
+    def voice_refusal(self, voice):
+        """Why ``voice`` cannot be selected now (None if it can)."""
+        if self.voice_usable(voice):
+            return None
+        from .voice import piper_available
+        if self.speech.parse(voice)[0] == 'piper' and not piper_available():
+            return _('Piper is optional and not installed: run `uv sync --extra piper`.')
+        return _('This voice is not installed: download it in Settings.')
+
+    def voice_effective(self, voice):
+        """The saved voice, or eSpeak NG when it is a Piper voice and the optional module is absent."""
+        from .voice import piper_available
+        if self.speech.parse(voice)[0] == 'piper' and not piper_available():
+            return 'espeak:fr'
+        return voice
+
     def voice_settings(self):
         return self.speech.snapshot(self.espeak_available())
 
