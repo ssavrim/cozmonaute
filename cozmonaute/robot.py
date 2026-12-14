@@ -7,6 +7,7 @@ import threading
 import time
 from collections import deque
 from .brain import CompanionBrain
+from .curiosity import CubeCuriosity
 from .goal_bandit import GoalBandit
 from .protection import (Motion, MotionGate, Refusal, PROVISIONAL_FLOOR_STEP_MM, PROVISIONAL_FLOOR_STEP_DEG,
                          PROVISIONAL_TRACK_WIDTH_MM, BODY_PACKETS, WHEEL_PACKETS)
@@ -194,15 +195,21 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.speech_stage = parole.SPEECH_BABILLAGE
         self.speech_rng = random.Random()
         self.carried_home = self._load_carried_home()   # charger relative to the robot when the link dropped
-        bandit = GoalBandit() if os.getenv('COZMONAUTE_GOAL_BANDIT') == '1' else None
+        # The robot's own memory (docs/specs/memory.md): RAM only unless the app gives a folder.
+        self.memoire = memoire if memoire is not None else Memoire()
+        bandit = None
+        if os.getenv('COZMONAUTE_GOAL_BANDIT') == '1':
+            curiosity = None
+            if os.getenv('COZMONAUTE_CURIOSITY') == '1':
+                self.memoire.curiosity_limit = CubeCuriosity.DAY_BUDGET
+                curiosity = CubeCuriosity(source=self.memoire.curiosity_history)
+            bandit = GoalBandit(curiosity=curiosity)
         self.brain = CompanionBrain(bandit=bandit)
         self.event_journal = EventJournal(events=self.events)
         self.game = CubeReactionGame()
         self.gesture_thresholds = os.environ.get('COZMONAUTE_CUBE_THRESHOLDS') or None
         self.cube_gestures = self._make_cube_gestures()
         self.progress = progress if progress is not None else LocalProgress()
-        # The robot's own memory (docs/specs/memory.md): RAM only unless the app gives a folder.
-        self.memoire = memoire if memoire is not None else Memoire()
         self._rich_memory_snapshot = {**self.memoire.snapshot(), 'episodes': [], 'reflections': []}
         self._rich_memory_token = self._memory_view_token()
         self._init_meeting()

@@ -172,6 +172,8 @@ class Memoire:
         self._queue = None
         self._worker = None
         self.recent_outcomes = None
+        self.curiosity_limit = 0
+        self._curiosity_charges = ()
         self._opening = 0
         self._episodes_cache = None
         self._reflection_cache = None
@@ -328,6 +330,7 @@ class Memoire:
             q, worker = self._queue, self._worker
             self._queue = self._worker = None
             self.recent_outcomes = None
+            self._curiosity_charges = ()
             if q is None:
                 return
             q.put(None)
@@ -413,14 +416,30 @@ class Memoire:
         try:
             if inserted is None or self.recent_outcomes is None:
                 rows = self.events(limit=OUTCOME_WINDOW, kind='objectif_termine')
+                if self.curiosity_limit:
+                    # Keep the latest paid decisions even when unrelated reactions fill the window.
+                    paid = db.execute("SELECT id, a, donnees FROM evenements WHERE type='objectif_termine' "
+                                      "AND json_extract(donnees, '$.curiosity.curious') = 1 "
+                                      "ORDER BY a DESC, id DESC LIMIT ?", (self.curiosity_limit,))
+                    self._curiosity_charges = tuple({'id': key, 'a': at, 'donnees': json.loads(payload)}
+                                                    for key, at, payload in paid)
             else:
                 ident, at, payload = inserted
                 rows = [{'id': ident, 'a': at, 'donnees': json.loads(payload)}, *self.recent_outcomes]
+                if self.curiosity_limit and (rows[0]['donnees'].get('curiosity') or {}).get('curious'):
+                    self._curiosity_charges = (rows[0], *self._curiosity_charges)[:self.curiosity_limit]
                 rows.sort(key=lambda row: (row['a'], row['id']), reverse=True)
             self.recent_outcomes = tuple(rows[:OUTCOME_WINDOW])
         except Exception:
             # This optional projection must never fail a write or opening.
             self.recent_outcomes = None
+
+    def curiosity_history(self):
+        rows = self.recent_outcomes
+        if rows is None:
+            return None
+        ids = {row['id'] for row in rows}
+        return rows + tuple(dict(row, budget_only=True) for row in self._curiosity_charges if row['id'] not in ids)
 
     def events(self, limit=20, kind=None, since=None, subject=None):
         """The latest events, newest first."""
