@@ -8,9 +8,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
-from . import i18n
+from . import i18n, resource_install
 from .access import AccessKey, is_this_computer, locked_page, offered_key
 from .realtime import MAX_CONNECTIONS, LiveChannel, handshake_problem, accept_key
 from .robot import RobotError, RobotSession
@@ -243,6 +243,11 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 self.reply(200, memory_view())
             elif path == '/api/settings/wifi/networks':
                 self.reply(200, settings.wifi_networks())
+            elif path == '/api/resources':
+                try:
+                    self.reply(200, resource_install.status(robot.media))
+                except OSError:
+                    self.reply(500, {'error': _('Could not update resources. Check disk space and permissions.')})
             elif path == '/api/voices':
                 self.reply(200, robot.media.voice_settings())
             elif path == '/api/catalog':
@@ -351,6 +356,19 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 return self.reply(500, {'error': str(exc) or _('Internal error.')})
             self.reply(200, data, content_type, {'Content-Disposition': f'attachment; filename="{filename}"'})
 
+        def change_resources(self, upload=None, unverified=False):
+            try:
+                result = resource_install.change(robot, upload, unverified)
+            except resource_install.Busy as exc:
+                return self.reply(409, {'error': str(exc)})
+            except resource_install.UploadTooLarge as exc:
+                return self.reply(413, {'error': str(exc)})
+            except ValueError as exc:
+                return self.reply(400, {'error': str(exc)})
+            except OSError:
+                return self.reply(500, {'error': _('Could not update resources. Check disk space and permissions.')})
+            self.reply(200, result)
+
         def do_POST(self):
             if not self.valid_host():
                 return self.reply(403, {'error': _('Host refused.')})
@@ -358,8 +376,25 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 return self.reply(401, {'error': _('Access key required.')})
             origin = self.headers.get('Origin')
             host = self.headers.get('Host', '')
-            if origin and origin != 'http://' + host:
+            url = urlparse(self.path)
+            requires_origin = url.path in ('/api/resources/install', '/api/resources/remove')
+            if (requires_origin or origin) and origin != 'http://' + host:
                 return self.reply(403, {'error': _('Origin refused.')})
+            if url.path == '/api/resources/install':
+                if self.headers.get_content_type() != 'multipart/form-data':
+                    return self.reply(415, {'error': _('Multipart upload required.')})
+                try:
+                    size = int(self.headers.get('Content-Length', '0'))
+                except ValueError:
+                    size = 0
+                if size > resource_install.MAX_UPLOAD:
+                    return self.reply(413, {'error': _('Resource upload too large.')})
+                if size <= 0 or self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length')) != 1:
+                    return self.reply(400, {'error': _('Invalid upload length.')})
+                if hasattr(self.connection, 'settimeout'):
+                    self.connection.settimeout(60)
+                return self.change_resources((self.rfile, size, self.headers.get_boundary()),
+                                             parse_qs(url.query).get('unverified') == ['1'])
             if self.headers.get_content_type() != 'application/json':
                 return self.reply(415, {'error': _('JSON required.')})
             try:
@@ -378,6 +413,8 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
                     raise ValueError(_('JSON object required.'))
+                if path == '/api/resources/remove':
+                    return self.change_resources()
                 if path == '/api/program/validate':
                     return self.reply(200, compile_program(data.get('program')).summary())
                 elif path in ('/api/creations/preview', '/api/creations/load', '/api/creations/save', '/api/creations/play'):

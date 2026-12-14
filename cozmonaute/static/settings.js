@@ -46,6 +46,66 @@
             throw new Error(result.error || t("Could not update settings."));
         return result;
     }
+    const resourceForm = $('resource-form');
+    const resourceStatus = $('resource-status');
+    const removeResources = button('resource-remove');
+    const installResources = button('resource-install');
+    function showResources(state) {
+        resourceForm.hidden = state.manual;
+        removeResources.hidden = !state.installed;
+        i18nText($('resource-state'), () => {
+            if (state.manual)
+                return t('This folder contains manual files. Choose an empty folder to install resources.');
+            if (!state.installed)
+                return t('Original resources are not installed.');
+            const label = state.verified ? t('Verified resources installed.') : t('Unverified resources installed.');
+            return !state.counts ? label : label + ' ' + t('Version {version} · {date} · {animations} animation files · {sounds} sound files', {
+                version: state.version ?? '—', date: new Date(state.date).toLocaleDateString(),
+                animations: state.counts.animations, sounds: state.counts.wem_files
+            });
+        });
+    }
+    function uploadResources() {
+        return new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open('POST', '/api/resources/install' + (input('resource-unverified').checked ? '?unverified=1' : ''));
+            request.responseType = 'json';
+            request.upload.onprogress = event => {
+                if (event.lengthComputable)
+                    i18nText(resourceStatus, () => t('Uploading… {percent}%', { percent: Math.floor(100 * event.loaded / event.total) }));
+            };
+            request.upload.onload = () => i18nText(resourceStatus, () => t('Checking and preparing resources…'));
+            request.onerror = request.onabort = () => reject(new Error(t('Resource upload interrupted.')));
+            request.onload = () => request.status === 200 && request.response
+                ? resolve(request.response) : reject(new Error(request.response?.error || t('Resource upload interrupted.')));
+            request.send(new FormData(resourceForm));
+        });
+    }
+    async function changeResources(remove) {
+        if (remove && !confirm(t('Delete the installed original resources from this computer?')))
+            return;
+        if (!remove && !removeResources.hidden && !confirm(t('Replace all files in the installed resources folder?')))
+            return;
+        installResources.disabled = removeResources.disabled = true;
+        i18nText(resourceStatus, () => remove ? t('Removing resources…') : t('Uploading resources…'));
+        try {
+            showResources(await (remove ? api('/api/resources/remove', {}) : uploadResources()));
+            resourceForm.reset();
+            i18nText(resourceStatus, () => remove ? t('Resources removed.') : t('Resources ready.'));
+            await loadCatalog();
+        }
+        catch (error) {
+            i18nText(resourceStatus, () => error.message);
+        }
+        finally {
+            if (!remove)
+                input('resource-unverified').checked = false;
+            installResources.disabled = removeResources.disabled = false;
+        }
+    }
+    resourceForm.onsubmit = event => { event.preventDefault(); return changeResources(false); };
+    removeResources.onclick = () => changeResources(true);
+    api('/api/resources').then(showResources).catch(error => { resourceStatus.textContent = error.message; });
     function controls() {
         const busy = saving || saved?.wifi.state === 'connecting';
         button('connection-save').disabled = !saved || busy;

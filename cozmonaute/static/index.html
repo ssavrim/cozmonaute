@@ -492,6 +492,21 @@
           <button id="export-diagnostics" class="btn" data-i18n="Export diagnostics">Export diagnostics</button>
         </div></details>
       </section>
+        <section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="resource-title">
+          <h2 id="resource-title" data-i18n="Original Anki resources">Original Anki resources</h2>
+          <p id="resource-state" class="description" role="status"></p>
+          <form id="resource-form" method="post" enctype="multipart/form-data" hidden>
+            <p class="note" data-i18n="Use your own Cozmo 3.4.0 files. Animations may play without sound.">Use your own Cozmo 3.4.0 files. Animations may play without sound.</p>
+            <label class="field" for="resource-apk"><span data-i18n="Android application (.apk)">Android application (.apk)</span><input id="resource-apk" name="apk" type="file" accept=".apk" required></label>
+            <label class="field" for="resource-obb"><span data-i18n="Expansion file (.obb)">Expansion file (.obb)</span><input id="resource-obb" name="obb" type="file" accept=".obb" required></label>
+            <label class="media-toggle"><input id="resource-unverified" type="checkbox" class="checkbox checkbox-sm"> <span data-i18n="Install unverified files anyway. This skips version, certificate and checksum checks. Only use files you trust.">Install unverified files anyway. This skips version, certificate and checksum checks. Only use files you trust.</span></label>
+            <div class="feature-actions flex flex-wrap gap-2">
+              <button id="resource-install" class="btn btn-primary" type="submit" data-i18n="Install resources">Install resources</button>
+              <button id="resource-remove" class="btn" type="button" hidden data-i18n="Remove resources">Remove resources</button>
+            </div>
+          </form>
+          <p id="resource-status" class="inline-status" role="status"></p>
+        </section>
         <section id="access-section" class="panel inner-panel settings-section card bg-base-100" aria-labelledby="settings-access-title" hidden>
           <h2 id="settings-access-title" data-i18n="Phone and tablet">Phone and tablet</h2>
           <p class="description" data-i18n="Open one of these links once on the other device. Anyone who has it can use this console.">Open one of these links once on the other device. Anyone who has it can use this console.</p>

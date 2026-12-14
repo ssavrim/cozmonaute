@@ -1,12 +1,16 @@
 """Built-in media plus explicitly selected local resources."""
 import csv
+from functools import wraps
 import json
 import os
 import shutil
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import wave
+
+from .resource_install import assets_root, data_dir, managed
 from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
 from . import i18n
 from .i18n import _
@@ -21,6 +25,14 @@ def creation_group():
     return _('My creations')
 
 
+def catalog_read(method):
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self.catalog_lock:
+            return method(self, *args, **kwargs)
+    return locked
+
+
 class MediaLibrary:
     def __init__(self, root=None, creations_root=None):
         from .creations import CreationStore, VariantPicker
@@ -30,22 +42,26 @@ class MediaLibrary:
         from .studio_creations import StudioCreationStore
         self.studio_creations = StudioCreationStore(self.creations.root / 'studio')
         self.picker = VariantPicker()
-        self._creation_info = {}
         default = Path(__file__).resolve().parents[1] / 'resources'
         selected = root if root is not None else os.environ.get('COZMO_RESOURCES')
-        self.external_enabled = selected is not None and str(selected) != ''
-        self.root = Path(selected or default).resolve()
-        self.media = {}
-        self.animations = None
-        self.lifecycle_clips = {}
-        self._originals = None
-        index = self.root / 'audio-index.csv'
-        if self.external_enabled and index.exists():
+        self.catalog_lock = threading.RLock()
+        target = Path(selected or data_dir()).absolute()
+        self.install_root = target.parent.resolve() / target.name
+        enabled = bool(selected) or managed(self.install_root)
+        self.reload_resources(self.install_root.resolve() if enabled else default, enabled)
+
+    def reload_resources(self, root, enabled, animations=None):
+        """Publish new caches only after reading the complete index."""
+        media = {}
+        index = root / 'audio-index.csv'
+        if enabled and index.exists():
             with index.open(encoding='utf-8', newline='') as f:
                 for row in csv.DictReader(f):
-                    target = (self.root / row['fichier_wem']).resolve()
-                    if row['fichier_wem'] and target.is_relative_to(self.root) and target.is_file():
-                        self.media[row['media_id']] = (row['nom_source'], target)
+                    target = (root / row['fichier_wem']).resolve()
+                    if row['fichier_wem'] and target.is_relative_to(root) and target.is_file():
+                        media[row['media_id']] = (row['nom_source'], target)
+        self.__dict__.update(root=root, external_enabled=enabled, media=media, animations=animations,
+                             lifecycle_clips={}, _creation_info={}, _originals=None, _details=None, _cube_symbols={})
 
     def voices(self):
         from .catalog_labels import sound_group, sound_label
@@ -58,23 +74,26 @@ class MediaLibrary:
                 for doc in self._stored('sound')]
         return own + sorted(local, key=lambda v: (v['group'], v['name'].lower())) + mine
 
+    @catalog_read
     def animation_names(self):
         from .sequences import ANIMATIONS
         if self.animations is None:
             self.animations = {}
             if self.external_enabled:
                 from pycozmo.anim_encoder import get_clip_metadata
-                path = self.root / 'obb/assets/cozmo_resources/assets/animations'
+                path = assets_root(self.root) / 'assets/animations'
                 self.animations = get_clip_metadata(str(path)) if path.is_dir() else {}
         mine = {CREATION_PREFIX + doc['name'] for doc in self._stored('animation')}
         return sorted(set(ANIMATIONS) | self.animations.keys() | mine)
 
+    @catalog_read
     def configure_animations(self, client):
         from .face_compat import install
         install()
         self.animation_names()
         client._clip_metadata = self.animations
 
+    @catalog_read
     def animation_details(self):
         """Per clip: duration, sound, tread motion and head/lift motion (raw FlatBuffers, ~0.1 s)."""
         if getattr(self, '_details', None) is None:
@@ -107,10 +126,13 @@ class MediaLibrary:
             self._details = details
         return self._details
 
+    @catalog_read
     def animation_catalog(self):
         from .catalog_labels import animation_group, animation_label
         from .sequences import ANIMATIONS, EXPRESSIVE, expressive_ms
         details = self.animation_details() if self.external_enabled else {}
+        # Raw audio keyframes alone cannot produce sound without an event index.
+        mapped = self.external_enabled and (self.root / 'wwiser-candidate-media.json').is_file()
         entries = []
         for name in self.animation_names():
             if name.startswith(CREATION_PREFIX):
@@ -121,6 +143,8 @@ class MediaLibrary:
                 label = i18n._(ANIMATIONS[name])
             else:
                 info = details.get(name, {'duration_ms': None, 'sound': False, 'motion': False, 'moves_head': False})
+                if not mapped:
+                    info = {**info, 'sound': False}
                 label = animation_label(name)
             entries.append({'id': name, 'name': label, 'group': animation_group(name), **info})
         for doc in self._stored('animation'):
@@ -145,6 +169,7 @@ class MediaLibrary:
         except OSError:
             return []
 
+    @catalog_read
     def parse_creation(self, document):
         """Validate a creation document against the local catalog."""
         from .creations import CreationError, parse_animation, parse_sound
@@ -183,6 +208,7 @@ class MediaLibrary:
         catalog = self.originals()
         return catalog is not None and (name in catalog.event_ids() or name in catalog.media())
 
+    @catalog_read
     def _timeline_sound(self, name):
         """Resolve stored/original sounds to mono PCM at ROBOT_SAMPLE_RATE."""
         from .sequences import SOUNDS, sound
@@ -307,6 +333,7 @@ class MediaLibrary:
             pcm = catalog.event_pcm(variant.event_id)
         return np.clip(np.round(np.asarray(pcm, dtype=np.float64) * variant.volume), -32768, 32767).astype(np.int16)
 
+    @catalog_read
     def export_creation(self, kind, name, fmt):
         """(bytes, filename, content type) of a stored creation as .bin or .wav."""
         from .creations import SOUND_ID_BASE, CreationError
@@ -369,6 +396,7 @@ class MediaLibrary:
         clip.keyframes = kept
         return clip_to_bin(clip), filename, 'application/octet-stream'
 
+    @catalog_read
     def originals(self):
         """Local Anki clips with their sounds, only when a catalog was selected."""
         if not self.external_enabled:
@@ -391,6 +419,7 @@ class MediaLibrary:
     # The birth and the slow wake of a reunion are always ours: no original clip plays them.
     LIFECYCLE_NAMES = SEQUENCE_LIFECYCLE_NAMES
 
+    @catalog_read
     def lifecycle_clip(self, kind):
         """Our own wake/sleep clip; the original ones only when explicitly requested and a
         local catalog is selected. Birth and reunion are always ours."""
@@ -421,6 +450,7 @@ class MediaLibrary:
             return []   # The clip carries its own sounds.
         return sound(names[kind])
 
+    @catalog_read
     def build_animation(self, name, motion=False, still=False, *, initial_head_deg=0, initial_lift_mm=32):
         """Playable clip for ``name``; tread keyframes only when ``motion`` is True.
         ``still`` also leaves out head and lift moves (face, lights and sound only).
@@ -457,6 +487,7 @@ class MediaLibrary:
                 raise ValueError(_('Animation with wheels: a motion controller is required.'))
         return gate.play_clip(origin, client, clip)
 
+    @catalog_read
     def cube_symbol(self, cube):
         """
         PNG mask of a light cube's symbol (cached): from the marker library that PyCozmo prepares from the application,
@@ -477,15 +508,17 @@ class MediaLibrary:
             cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
         return cache[cube]
 
-    @staticmethod
-    def _marker_library():
+    def _marker_library(self):
         """The marker library of the prepared resources of PyCozmo, or None when it was not prepared."""
         try:
             from pycozmo import markers, util
+            if self.external_enabled and (self.root / markers.LIBRARY_FILENAME).is_file():
+                return markers.load_marker_library(str(self.root))
             return markers.load_marker_library(str(util.get_cozmo_asset_dir()))
         except (FileNotFoundError, ValueError, OSError):
             return None
 
+    @catalog_read
     def decode_voice(self, ident):
         from .sequences import SOUNDS, sound
         if isinstance(ident, str) and ident in SOUNDS:

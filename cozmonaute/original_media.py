@@ -1,7 +1,7 @@
 """Optional playback of the user's local Anki animations, with their sounds.
 
-Only used when a resource catalog is explicitly selected (COZMO_RESOURCES or
-``--resources``). Nothing here is distributed with the console: the clips,
+Only used for resources installed in Settings or selected with COZMO_RESOURCES
+or ``--resources``. Nothing here is distributed with the console: the clips,
 WEM files and the event→media index are prepared locally from the user's own
 copy of the original resources.
 
@@ -22,6 +22,7 @@ import random
 import re
 import wave
 from pathlib import Path
+from .resource_install import assets_root
 from .i18n import _
 
 CREATION_SOUND_BASE = 1 << 40  # audio ids from this value on name a user creation sound
@@ -122,7 +123,7 @@ class OriginalCatalog:
 
     @property
     def animations_dir(self):
-        return self.root / 'obb/assets/cozmo_resources/assets/animations'
+        return assets_root(self.root) / 'assets/animations'
 
     def metadata(self):
         if self._metadata is None:
@@ -183,7 +184,7 @@ class OriginalCatalog:
     def event_ids(self):
         """Sound event names -> ids, from the local soundbanks info (cached)."""
         if self._event_ids is None:
-            path = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml'
+            path = assets_root(self.root) / 'sound/AudioAssets/SoundbanksInfo.xml'
             self._event_ids = {}
             if path.is_file():
                 text = path.read_text(encoding='utf-8', errors='replace')
