@@ -1,0 +1,49 @@
+responsibility,file,inclusive_ranges,physical_lines,associated_non_exclusive_suites,suite_test_definitions
+Foundation and initialization,cozmonaute/robot.py,1-576,576,tests/test_robot.py,52
+Body learning and stacking,cozmonaute/robot.py,577-1148,572,tests/test_apprentissage.py;tests/test_corps_session.py,81
+Tracking and gaze,cozmonaute/robot.py,1149-1260;5469-5714,358,tests/test_regard.py;tests/test_regard_session.py,85
+Session protection and edges,cozmonaute/robot.py,1261-1366;2004-2016;6884-7074,310,tests/test_protection_session.py;tests/test_edges.py,51
+"Connection, state, monitoring and shutdown",cozmonaute/robot.py,1367-1520;2017-2094;9997-10312,548,tests/test_connection.py;tests/test_robot.py,60
+"Life, memory, people, speech and events",cozmonaute/robot.py,1521-1935;2209-2481;2683-2876,882,tests/test_vie_session.py;tests/test_memoire_session.py;tests/test_voix_session.py,62
+"Cube storage, carried charger and world",cozmonaute/robot.py,1936-2003;2877-3008,200,tests/test_nv_storage.py;tests/test_monde.py,29
+Battery and charging duration,cozmonaute/robot.py,2095-2208,114,tests/test_robot.py,52
+Meeting,cozmonaute/robot.py,2482-2682,201,tests/test_rencontre_session.py,7
+Session navigation,cozmonaute/robot.py,3009-3154,146,tests/test_navigation_session.py,11
+Waking and sleeping,cozmonaute/robot.py,3155-3301,147,tests/test_lifecycle.py,11
+"Raw edge data, departure, search and return to charger",cozmonaute/robot.py,3302-3468;3654-4344,858,tests/test_edge_raw.py;tests/test_charger_exit.py;tests/test_docking.py;tests/test_companion_always.py,73
+Session self-righting,cozmonaute/robot.py,3469-3653,185,tests/test_self_righting.py,29
+"Cube radio, test bench, perception and physical play",cozmonaute/robot.py,4345-4721;5416-5468;7075-7572;8931-9083,1081,tests/test_cubes_session.py;tests/test_cube_play.py,55
+Games and temporary lights,cozmonaute/robot.py,4722-5242,521,tests/test_game_session.py;tests/test_jeux_session.py,63
+Session programs,cozmonaute/robot.py,5243-5415,173,tests/test_program_session.py;tests/test_program_flow.py,30
+"Hands, signs, colors and camera policy",cozmonaute/robot.py,5715-6601,887,tests/test_mains_session.py,57
+"Images, diagnostics, UI state and faces",cozmonaute/robot.py,6602-6883,282,tests/test_camera_effects.py;tests/test_robot.py,71
+Session firmware docking,cozmonaute/robot.py,7573-7866,294,tests/test_firmware_dock.py;tests/test_protection_session.py,49
+"Companion, brain, search and exploration",cozmonaute/robot.py,7867-8480;9084-9202,733,tests/test_companion_always.py;tests/test_brain.py;tests/test_explore.py,125
+Cached expressions and reactions,cozmonaute/robot.py,8481-8930,450,tests/test_expression_session.py;tests/test_secousses.py,54
+Commands and numeric validation,cozmonaute/robot.py,9203-9846;9991-9996,650,tests/test_robot.py;tests/test_http.py,99
+Face enrollment and voice selection,cozmonaute/robot.py,9847-9990,144,tests/test_personnes.py;tests/test_voice.py,46
+protection,cozmonaute/protection.py,1-904,904,tests/test_protection.py;tests/test_protection_session.py,87
+protocol_client,cozmonaute/protocol_client.py,1-95,95,tests/test_protocol_client.py,6
+edge_sensor,cozmonaute/edge_sensor.py,1-46,46,tests/test_edge_raw.py,11
+self_righting,cozmonaute/self_righting.py,1-105,105,tests/test_self_righting.py,29
+media,cozmonaute/media.py,1-572,572,tests/test_media.py,14
+original_media,cozmonaute/original_media.py,1-286,286,tests/test_original_media.py,19
+sequences,cozmonaute/sequences.py,1-207,207,tests/test_sequence_catalog.py,10
+firmware_dock,cozmonaute/firmware_dock.py,1-83,83,tests/test_firmware_dock.py,5
+edges,cozmonaute/edges.py,1-180,180,tests/test_edges.py,7
+audio,cozmonaute/audio.py,1-158,158,tests/test_audio.py,4
+regard,cozmonaute/regard.py,1-443,443,tests/test_regard.py,46
+sequence_render,cozmonaute/sequence_render.py,1-81,81,tests/test_visage_reactif.py,19
+navigation,cozmonaute/navigation.py,1-505,505,tests/test_navigation.py;tests/test_navigation_session.py,25
+cube_slots,cozmonaute/cube_slots.py,1-116,116,tests/test_cube_slots.py,11
+face_compat,cozmonaute/face_compat.py,1-44,44,tests/test_face_compat.py,3
+localization,cozmonaute/localization.py,1-251,251,tests/test_localization.py,15
+perception,cozmonaute/perception.py,1-173,173,tests/test_perception.py,6
+markers,cozmonaute/markers.py,1-453,453,tests/test_markers.py,18
+simulateur/__init__.py,cozmonaute/simulateur/__init__.py,1-11,11,,0
+simulateur/__main__.py,cozmonaute/simulateur/__main__.py,1-84,84,tests/test_simulateur_monde.py,24
+simulateur/monde.py,cozmonaute/simulateur/monde.py,1-442,442,tests/test_simulateur_monde.py,24
+simulateur/rendu.py,cozmonaute/simulateur/rendu.py,1-326,326,tests/test_simulateur_monde.py,24
+simulateur/scenario.py,cozmonaute/simulateur/scenario.py,1-191,191,tests/test_simulateur.py,19
+simulateur/simulateur.py,cozmonaute/simulateur/simulateur.py,1-799,799,tests/test_simulateur.py,19
+simulateur/transport.py,cozmonaute/simulateur/transport.py,1-301,301,tests/test_simulateur.py,19

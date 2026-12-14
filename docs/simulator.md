@@ -1,0 +1,227 @@
+# Cozmo simulator
+
+The `cozmonaute/simulateur/` package (`simulateur` = simulator) provides a simulated Cozmo that Cozmonaute connects to **exactly as it would to a real
+robot**: same PyCozmo client, same UDP, same port 5551, same messages. It is used to validate the behaviour of the console
+and of companion mode without the robot: automated tests, manual trials, reproducing a problem.
+
+It does not replace validation on the robot. The physical values are approximations chosen to resemble what Cozmonaute
+reads on the real Cozmo (see "What is simulated" and "Known gaps"); they say nothing about the real
+mechanics.
+
+## Starting the simulator and connecting the console to it
+
+```bash
+# 1. The simulated robot (leave it running; Ctrl-C to stop it)
+.venv/bin/python -m cozmonaute.simulateur --host 127.0.0.2
+
+# 2. The console, in another terminal
+.venv/bin/cozmonaute --host 127.0.0.1 --robot-ip 127.0.0.2
+```
+
+Then open `http://127.0.0.1:8766` and click "Connect". Without `--robot-ip`, enter `127.0.0.2` in the robot address
+field (or in Settings) before connecting. The console's `--host` remains the listening address of the web page;
+the simulator's is the robot's address.
+
+Any loopback address works (`127.0.0.1` too). Using a dedicated address, `127.0.0.2` for example,
+avoids any conflict with another program that might already occupy port 5551 on `127.0.0.1`.
+
+The simulator prints its state every 5 s (`--quiet` to turn that off). Options:
+
+| Option | Effect |
+| --- | --- |
+| `--host ADDRESS` | listening address (default `127.0.0.1`) |
+| `--serial N` | serial number of the body (default `0x51c0de00`, specific to the simulator) |
+| `--battery 0..1` | battery charge at the start (default 0.8) |
+| `--charge-duration S` | duration of the "charging" flag once placed on the charger (default 1800 s) |
+| `--off-charger` | start on the table, in front of the charger, rather than on it |
+| `--cubes 0..3` | number of cubes (default 3) |
+| `--cube-slots 1..3` | simultaneous capacity (default 3; reduce it to simulate a fault) |
+| `--markers FILE` | marker library used to draw the symbols of the cubes and the charger |
+
+**Robot memory.** The console keeps one memory per serial number (birth, people, cubes seen...). The simulator's default
+number is that of no real robot: trying the simulator writes nothing into the memory of your own
+Cozmo. `--serial 0x00c0ffee` (for example) impersonates a specific robot, **memory included**.
+
+## What is simulated
+
+### Link
+
+- PyCozmo's reliable transport on the robot side (`transport.py`): `Connect` reply to the reset frame, sequence numbers,
+  acknowledgements, resending of unacknowledged packets after 0.1 s, replies to pings, clean disconnection
+  (`Disconnect`, end frame) or by client silence for 5 s. The packets are those of
+  `pycozmo.protocol_encoder` and the frames those of `pycozmo.frame`: the bytes are exactly those that PyCozmo
+  decodes.
+- Robot introduction: `HardwareInfo`, `FirmwareSignature` version 2381 (build `SIMULATOR`), `BodyInfo` with the
+  chosen serial number in reply to `Enable`.
+- NV reads: camera calibration (the intrinsics that Cozmonaute assumes), identifiers of the registered cubes
+  (entry `OMZC`, configurable with `saved_cubes=`), "not found" for everything else. Each read receives the requested
+  length, as on the robot.
+- After `SyncTime`: `RobotState` about every 33 ms, `AnimationState` with it once the animation state has been
+  requested, `ObjectAvailable` announcements of the unconnected cubes every second, `ObjectPowerLevel` of the connected cubes
+  every 10 s.
+
+### Physical world (`monde.py`)
+
+World frame in millimetres, angles in radians (counter-clockwise). The charger is described by the pose of the robot
+when it sits on it (it reverses onto it and faces outwards); by default at the centre of a 600 × 400 mm table,
+robot placed on it, cubes in front of him.
+
+- **Wheels**: `DriveWheels` (with acceleration if given), `TurnInPlace`, `TurnInPlaceAtSpeed`,
+  `TurnInPlaceAtAngularSpeed`, `StopAllMotors`. The robot keeps the last wheel setpoint **with no time limit**:
+  the 0.6 s lease belongs to the client (Cozmonaute stops the wheels if it is not renewed), and that is what the
+  tests verify.
+- **Head and lift**: `SetHeadAngle`, `MoveHead`, `SetLiftHeight`, `MoveLift`, bounded speed (10 rad/s at most, or the
+  requested speed and duration), real end stops (−25° to 44.5°, 32 to 92 mm). `HEAD_IN_POS` and `LIFT_IN_POS` flags.
+- **Battery**: voltage drawn from Cozmonaute's curve (`reactions.BATTERY_CURVE`, inverted). Off the charger it
+  discharges (about 90 min at rest, three times faster with the wheels at full speed) and drops a little under the wheel load. On the
+  charger it reads 4.6 V with `IS_ON_CHARGER` (0x1000), and `IS_CHARGING` (0x2000) for the adjustable charge duration.
+- **Charger**: contacts as long as the robot is within 15 mm of its charging pose, roughly aligned. The front edge of
+  the platform reads as a void to the cliff sensor (like the 22 mm observed on the robot on 2026-11-12):
+  this is why Cozmonaute's descent from the charger suspends the cliff protection, and the simulator reproduces it.
+- **Table and edge**: void sensor 20 mm in front of the robot's origin; `CLIFF_DETECTED` (0x4000) when it goes past the
+  table. With `EnableStopOnCliff`, the robot stops as soon as the sensor sees the void while moving forward, sends `CliffEvent`
+  then `RobotStopped`; reversing remains possible. Without protection, the robot falls when its centre of gravity goes past the
+  edge (`fell_off`, it no longer moves).
+- **Body**: lifted (`IS_PICKED_UP`, and the cliff sensor then sees air), fall (`IS_FALLING`, `FallingStarted`
+  and `FallingStopped`), orientation (`upright`, `upside_down`, `on_back`, `on_face`, `on_left`, `on_right`) rendered
+  by the accelerometer and the pitch as `reactions.orientation()` interprets them, taps on the body (a brief shake of
+  the IMU, above the detection thresholds of PyCozmo and of Cozmonaute), `RobotPoked`.
+- **Odometry**: the pose sent follows `SetOrigin`; when set down elsewhere, PyCozmo changes frame as it does with the robot.
+
+### Cubes
+
+Up to three cubes (`Block_LIGHTCUBE1` to `3`, factory identifiers configurable) announced as long as they are not
+connected. Packet `0x05` is decoded as `SetPropSlot`: a four-byte little-endian identity,
+then a slot `0..2` on one byte, preserved without conversion to a boolean. An identity connects into the
+requested slot, replacing only its occupant; a null identity frees it. The reports
+carry `object_id = slot`. The three slots work simultaneously by default, as confirmed
+by the probe of 3 December 2026. The old byte `1` always targets the same slot `1`.
+Reducing `cube_slots` limits the capacity to test a refusal, without remapping the slots.
+The companion keeps a single cube; the explicit diagnostic opens all three connections and allows Memory.
+Injectable events: tap (`ObjectTapped`), movement
+(`ObjectMoved` then `ObjectStoppedMoving`), face change (`ObjectUpAxisChanged`), `ObjectAccel` stream every
+30 ms when `StreamObjectAccel` asks for it. The lights (`CubeId`, `CubeLights`, `SetCubeGamma`) are accepted and
+kept per cube.
+
+### Camera (`rendu.py`)
+
+After `EnableCamera`, 15 frames per second in `ImageChunk` of 1000 bytes, 320 × 240, in `JPEGMinimizedGray` like the
+robot (JPEG quality 50 without its headers, which PyCozmo puts back). Synthetic view: wall, table, darker floor beyond the
+edges, cubes as light boxes with their marker on each face, the charger marker. Perspective from the pose of the
+robot and the head angle, with the intrinsics that Cozmonaute assumes (no distortion).
+
+The marker symbols are not shipped with Cozmonaute: they come from a local library, searched for in
+this order: the `markers=` option (or `--markers`), the `COZMONAUTE_SIM_MARKERS` variable, then the library of
+PyCozmo's prepared resources (`markers.npz`). Cozmonaute's JSON catalog (`marker-catalog-local.json`) and `markers.npz`
+are accepted. Without a library, the cubes are drawn without a symbol and `sim.markers_available` is `False`: the tests
+that need it are then skipped.
+
+Faces are not drawn: `inject_faces(session, [(x, y, w, h)])` hands a detection directly back to the session.
+
+### Animations and sound
+
+The animation stream (`OutputAudio`, `OutputSilence`, `DisplayImage`, `AnimHead`, `AnimLift`, `AnimBody`, lights,
+`StartAnimation`, `EndAnimation`, `AnimEvent`) is accepted, counted and logged, without rendering. Each packet is
+timestamped on receipt (monotonic time and world time). Large audio and image arrays are represented by
+their length in the log, whose size stays bounded by `log_size` (20,000 entries by default). The simulated robot "plays" one animation
+frame every 1/30 s: `AnimationState` reports the bytes and frames played (PyCozmo's animation controller
+adjusts to it), `AnimationStarted`, `AnimationEnded` and `AnimationEvent` are sent at the right time,
+`IS_ANIMATING` is raised between the start and the end of an animation, and `AnimHead` and `AnimLift` move the head and the
+lift. The last face image is kept (`sim.face()` renders it as a 128 × 32 image).
+
+## Scenario API (tests)
+
+```python
+from cozmonaute.simulateur import connected_session, simulated_robot, wait_until
+
+with simulated_robot(markers=False) as sim, connected_session(sim) as session:
+    sim.place_robot(-150, 0, math.pi)               # off the charger, in millimetres
+    session.command('drive', {'left': 50, 'right': 50})
+    sim.wait_for(lambda s: s.world.robot.x < -160)
+    stop = sim.wait_for_command('StopAllMotors', timeout=2)   # the 0.6 s lease
+```
+
+- Starting: `simulated_robot(host=None, **options)` (context), `start_simulator(...)`, or
+  `SimulatedCozmo(host).start()` / `.stop()`. Without an address, a free `127.0.0.x` address is taken: several
+  simulators run at the same time, one per address (PyCozmo always targets port 5551).
+- Session: `connected_session(sim, wake=False)` (context), `connect_session(session, sim)`, `close_session(session)`.
+  `wake=False` skips the wake-up animation played on connection; `close_session` disconnects without the
+  going-to-sleep animation.
+- Time: by default the world advances with the clock. `SimulatedCozmo(realtime=False)` freezes it; `sim.advance(seconds)`
+  advances it in one go (in both modes). Telemetry continues to be sent in real time.
+- Staging: `place_robot`, `place_robot_on_charger`, `place_charger`, `set_table`, `place_cube`,
+  `set_cube_available`, `set_battery(charge=… or voltage=…)`, `set_charge_duration`, `pick_up`, `put_down`,
+  `set_falling`, `set_orientation`, `tap_robot`, `poke`, `tap_cube`, `move_cube`, `flip_cube`, `disconnect_client`.
+- Playback: `commands(name=None, since=None)` (timestamped log of everything the client sent, including the animation,
+  audio and face stream; `since` uses the monotonic time), `wait_for(predicate)`, `wait_for_command(name, where=…)`, `snapshot()`, `face()`,
+  `status_flags()`, `odometry_pose()`, and the world itself in `sim.world`.
+- Environment checks: `loopback_available()` says whether UDP on the loopback is allowed (the tests are
+  skipped otherwise, with the reason).
+
+Tests: `tests/test_simulateur_monde.py` (world, rendering, encoding, no network) and `tests/test_simulateur.py` (real
+session against the simulator), about 40 s in all:
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_simulateur*.py' -v
+# With the markers (local catalog, not shipped):
+COZMONAUTE_SIM_MARKERS=path/to/marker-catalog-local.json .venv/bin/python -m unittest discover -s tests -p 'test_simulateur*.py'
+```
+
+`tests/test_scenarios_vie.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
+three simulated minutes of activity, evening then night sleep on the charger, reunion after three days,
+ten days of holiday with age and needs preserved, and Stop taking priority during a tantrum. Each scenario uses
+a dedicated loopback address and a temporary memory folder. The civil clock injected into `Memoire` (`Memoire` = memory)
+allows jumps of days; the explicit needs ticks allow the minutes of activity without speeding up
+the transport delays. The wait before sleep is shortened on the brain of this test session.
+The other transitions are played over the real link, with bounded waits on the states and the commands.
+An additional test, with no network, checks the timestamps, the compact fields, the counters and the log bound.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_scenarios_vie.py' -v
+```
+
+If the sandbox forbids local UDP, the five scenarios are explicitly skipped; the log test still runs.
+
+## Known gaps
+
+- `AnimBody` (the treads of an animation) is counted and logged but does not move the robot.
+- Robot path following (`AppendPathSeg…`, `ExecutePath`) is not simulated; `DockWithObject` always replies with a
+  failure (`PickAndPlaceResult`).
+- No collisions: the robot passes through the cubes and the body of the charger; a lifted cube disappears from the image, a cube
+  turned over stays drawn upright.
+- Colour images are sent as full JPEG (`JPEGColor`, which PyCozmo also reads) and not as `JPEGMinimizedColor`;
+  Cozmonaute only uses grey.
+- Noise-free sensors: perfect IMU at rest, `cliff_data_raw` with two values (void or table); cube accelerometer
+  units assumed to be mm/s².
+- No faces drawn, no voice recognition or back-touch (`backpack_touch` at 0, as on the
+  robot tested).
+- Tread slip is not modelled: the robot turns exactly by (right − left) / 47.7 mm.
+
+## Hooks to add
+
+The simulator has not modified any existing module. These small hooks would make the tests simpler or more
+complete:
+
+1. **Robot port.** `RobotSession._connect` creates the client with `robot_addr=(ip, 5551)`. A port parameter
+   would allow several simulators on `127.0.0.1`; today each simulator takes its own
+   `127.0.0.x` address, which works on Linux but not everywhere (macOS only answers on `127.0.0.1` by default).
+2. **Face injection.** `RobotSession._on_detection` is private and ignores detections when `vision` is
+   `None`. `inject_faces` therefore installs a replacement vision and then calls this method. A public method (or
+   a vision factory passed to the constructor) would be safer.
+3. **Immediate disconnection and skipped wake-up.** `disconnect()` plays the going-to-sleep animation and the connection plays the
+   wake-up one (several seconds each). The test helpers call `_disconnect_now()` and replace
+   `_start_lifecycle` on the instance. An `animate=False` parameter (or equivalent) would avoid using the internals
+   of the session.
+4. **NV read of the registered cubes.** Right after the camera calibration reply, PyCozmo itself requests
+   the entry of the registered cubes (28 bytes), just when `_read_saved_cubes` reads the same entry (1024 bytes). The
+   replies carry no transaction number: Cozmonaute may take the 28-byte reply and note "Registered cubes
+   unreadable". The simulator replies like the robot (the requested length), so the problem appears there;
+   it is probably present on the robot too (to be checked). Possible fix: keep only the replies whose
+   length matches the request in `nv_storage.read_nv_records`, or do not let PyCozmo read this entry.
+5. **Marker catalog.** The session only loads its catalog from the folder of the original resources
+   (`_marker_catalog_loaded`). To test the charger search or the camera's monitoring of the cubes against
+   the simulator, it would need to be given the catalog path; the current tests pass the received images
+   straight to Cozmonaute's detector.
+6. **Clock.** The session reads `time.monotonic()` directly: the simulator's manual time (`realtime=False`) cannot
+   speed up its delays (lease, telemetry, sleep). An injectable clock would allow long scenarios
+   (discharge, nap on the charger) in a few seconds.
