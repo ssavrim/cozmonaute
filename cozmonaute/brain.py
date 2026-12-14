@@ -39,6 +39,7 @@ With every mood at 0 (or none given), every factor is exactly 1 and the decision
 """
 from cozmonaute.i18n import _, N_
 from cozmonaute import i18n
+from cozmonaute.besoins import MOOD_AGITATED_THRESHOLD
 from dataclasses import dataclass, field
 import math
 import random
@@ -292,7 +293,9 @@ class CompanionBrain:
     KNOWN_HOLD = 30.0
     STRANGER_CLOSE = {'scared': 1.5, 'annoyed': .5}
 
-    def __init__(self, rng=None, battery_low=None, battery_critical=None):
+    def __init__(self, rng=None, battery_low=None, battery_critical=None, *, bandit=None):
+        self.bandit = bandit
+        self.goal_choice = None
         self.rng = rng or random.Random()
         # Adjustable per robot (companion_settings); kept across start/stop.
         self.battery_low = self.BATTERY_LOW if battery_low is None else battery_low
@@ -332,7 +335,7 @@ class CompanionBrain:
         self.gift_previous_at = None
 
     def start(self, now):
-        self.__init__(self.rng, self.battery_low, self.battery_critical)
+        self.__init__(self.rng, self.battery_low, self.battery_critical, bandit=self.bandit)
         self.enabled = True
         self.started_at = now
         self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
@@ -351,10 +354,11 @@ class CompanionBrain:
         self.enabled = False
         self.state, self.reason = 'off', reason if reason is not None else _('Companion mode stopped')
 
-    def _ready(self, key, now, cooldown):
+    def _ready(self, key, now, cooldown, *, commit=True):
         last = self.memory.last.get(key)
         if last is None or now - last >= cooldown:
-            self.memory.last[key] = now
+            if commit:
+                self.memory.last[key] = now
             return True
         return False
 
@@ -798,6 +802,7 @@ class CompanionBrain:
                                          'face_play', 'face_known_play', 'face_known_replay'})
 
     def step(self, obs: Observation):
+        self.goal_choice = None
         actions = self._step(obs)
         if self.tiredness(obs.now):
             kept = [a for a in actions if not (a[0] in self.TIRED_SKIPS
@@ -940,6 +945,44 @@ class CompanionBrain:
             return []
         mem.shake_phase = ''
         return None
+
+    def _roaming_goal(self, obs, social, calm, low):
+        """Keep legacy priority unless the optional policy can rank eligible goals."""
+        now = obs.now
+        if self.bandit is not None:
+            voltage = obs.battery_voltage if obs.battery_filtered is None else obs.battery_filtered
+            if (low or voltage is None or not math.isfinite(voltage) or voltage < self.battery_low
+                    or calm < MOOD_AGITATED_THRESHOLD or obs.quiet or obs.sleepy or obs.rest_requested
+                    or obs.frame_lost or obs.cliff or obs.searching or obs.docking):
+                return None
+
+        # Test eligibility without spending cooldowns on unselected alternatives.
+        candidates = []
+        if (obs.connected_cube and not obs.cube_recently_seen and obs.camera_ok and obs.wheels_allowed
+                and not obs.on_charger and not obs.face and not obs.searching and not obs.sleepy
+                and not obs.quiet and not self.agitated and obs.unlocked_games != ()
+                and now - self.started_at >= self.CUBE_SEEK_COOLDOWN
+                and self._ready('seek_cube', now, self.CUBE_SEEK_COOLDOWN, commit=False)):
+            candidates.append('look_for_cube')
+        if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at
+                and not self.agitated and obs.needs.get('repos', 1.0) >= .3):
+            candidates.append('explore')
+        if (not obs.searching and not self.was_searching and obs.camera_ok and obs.wheels_allowed
+                and not obs.on_charger and not self.agitated and (self.bandit is not None or not candidates)):
+            last_seen = self.last_face_at if self.last_face_at is not None else self.started_at
+            lost = self.FACE_LOST_DELAY * (self.SOCIAL_FACE_LOST_FACTOR if social else 1.0)
+            if (now - last_seen >= lost and self.search_attempts < self.MAX_SEARCH_ATTEMPTS
+                    and (self.last_search_at is None or now - self.last_search_at >=
+                         self.SEARCH_COOLDOWN / (1 + obs.preferences.get('search', 0.0)))):
+                candidates.append('search')
+
+        if self.bandit is None:
+            return candidates[0] if candidates else None
+        candidates = [arm for arm in candidates if not obs.whims.get(arm, {}).get('refused')]
+        if not candidates:
+            return None
+        self.goal_choice = self.bandit.choose(obs, calm, candidates)
+        return self.goal_choice.goal if self.goal_choice else None
 
     def _step(self, obs: Observation):
         if not self.enabled:
@@ -1173,15 +1216,12 @@ class CompanionBrain:
         if obs.exploring:
             self._set('exploring', 'Exploration')
             return []
-        if (obs.connected_cube and not obs.cube_recently_seen and obs.camera_ok and obs.wheels_allowed
-                and not obs.on_charger and not obs.face and not obs.searching and not obs.sleepy
-                and not obs.quiet and not self.agitated and obs.unlocked_games != ()
-                and now - self.started_at >= self.CUBE_SEEK_COOLDOWN
-                and self._ready('seek_cube', now, self.CUBE_SEEK_COOLDOWN)):
+        goal = self._roaming_goal(obs, social, calm, low)
+        if goal == 'look_for_cube':
+            mem.last['seek_cube'] = now
             self._set('searching', _("I'm going to look for my cube"))
             return [('look_for_cube',)]
-        if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and now >= self.next_explore_at
-                and not self.agitated and obs.needs.get('repos', 1.0) >= .3):
+        if goal == 'explore':
             rest = min(max(1 - self.EXPLORE_REST_MOOD * self._mood(obs, 'confiance'), self.EXPLORE_REST_FACTOR_MIN),
                        self.EXPLORE_REST_FACTOR_MAX)
             pace = max(.1, min(2.0, obs.activity_level * obs.day_energy * obs.traits.get('curieux', 1.0)
@@ -1199,16 +1239,11 @@ class CompanionBrain:
         if self.was_searching:
             self.was_searching = False
             self.last_search_at = now
-        if obs.camera_ok and obs.wheels_allowed and not obs.on_charger and not self.agitated:
-            last_seen = self.last_face_at if self.last_face_at is not None else self.started_at
-            lost = self.FACE_LOST_DELAY * (self.SOCIAL_FACE_LOST_FACTOR if social else 1.0)
-            if (now - last_seen >= lost and self.search_attempts < self.MAX_SEARCH_ATTEMPTS
-                    and (self.last_search_at is None or now - self.last_search_at >=
-                         self.SEARCH_COOLDOWN / (1 + obs.preferences.get('search', 0.0)))):
-                self.search_attempts += 1
-                self.last_search_at = now
-                self._set('searching', _('Looking for someone'))
-                return self._hesitant(obs, [], ('search',), lambda: None) if obs.whims.get('search') else [('search',)]
+        if goal == 'search':
+            self.search_attempts += 1
+            self.last_search_at = now
+            self._set('searching', _('Looking for someone'))
+            return self._hesitant(obs, [], ('search',), lambda: None) if obs.whims.get('search') else [('search',)]
 
         # Maintenance is a gentle, infrequent suggestion, never an activity gate.
         if obs.needs.get('entretien', 1.0) < .3 and self._ready('maintenance', now, 3600.0):
@@ -1218,7 +1253,7 @@ class CompanionBrain:
         # 5. Idle life.
         if now >= self.next_idle_at:
             self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
-            if (obs.can_explore and obs.wheels_allowed and not obs.on_charger and not self.agitated
+            if (self.bandit is None and obs.can_explore and obs.wheels_allowed and not obs.on_charger and not self.agitated
                     and obs.needs.get('repos', 1.0) >= .3 and self.rng.random() < self.IDLE_WANDER_CHANCE):
                 # Rather than one more animation in place: go for a stroll.
                 self.next_explore_at = now + self.rng.uniform(self.EXPLORE_REST_MIN, self.EXPLORE_REST_MAX)

@@ -225,3 +225,55 @@ complete:
 6. **Clock.** The session reads `time.monotonic()` directly: the simulator's manual time (`realtime=False`) cannot
    speed up its delays (lease, telemetry, sleep). An injectable clock would allow long scenarios
    (discharge, nap on the charger) in a few seconds.
+
+## Companion goal bandit (experimental, #60)
+
+Set `COZMONAUTE_GOAL_BANDIT=1` before starting the console to opt in.
+Unset it and restart to restore the original priorities and idle wandering.
+The brain can rank three eligible activities after higher-priority decisions
+have run — looking for a cube, exploring and searching for a person. It
+keeps the existing controllers and cooldowns. In this mode all spontaneous
+wandering goes through the scheduled exploration decision. A quiet, tired
+or agitated companion can decline all candidates.
+
+The policy uses the same symbolic observations as the world brief. It
+groups outcomes by day phase, charger location known, rest and calm bands,
+visible people (without identities), and cube visibility and connection.
+Compared with [the proposed context in §4.5](specs/natural-behavior.md#45-curiosity-and-learning-by-trying-l4),
+this trial uses a rest band and tracks charger knowledge and cube connection.
+Battery and cliff checks restrict eligibility without splitting the counts
+by battery band or edge proximity. The trial has no zone feature.
+
+For each context UCB tries unseen goals first, then scores mean reward plus
+`sqrt(2 * log(context trials) / goal trials)`. A separate generator seeded
+with 0 at session start breaks ties reproducibly. The console goal journal
+shows candidate scores rounded to three decimals or marked as untried.
+It omits the context key.
+
+A face found earns 1 as an opportunity for interaction. A finished route
+or found cube earns 0.75. Only cliff, pickup, obstacles and search
+timeout earn −1. Other causes, including user Stop, disconnection and
+controller errors, leave both counts and repetition history unchanged.
+Each consecutive identical goal, status and cause costs another 0.125,
+with a floor of −1. After three identical outcomes the goal is excluded
+until a different arm records a scored outcome. With no alternative the
+robot can stay idle.
+
+Inspect `session.brain.bandit.snapshot()` under the session lock. It returns
+detached counts and cumulative rewards by context and arm, the last outcome
+and its run length. The policy consumes the terminal outcome before the
+existing memory write. It survives companion restarts within a session.
+Erasing all memory interrupts active goals and resets the counts, repetition
+history, pending choice and tie breaker. Closing the session discards the
+policy. No learned state is loaded from the journal or written to the
+database (#62).
+
+Run `uv run python -m unittest discover -s tests -p 'test_goal_bandit.py'`.
+The A/B test scripts 16 days with two independent awake windows per day.
+A person appears during morning searches and picks up the exploring robot
+while a wheel command is active so the motion gate records the pickup.
+Evening searches time out and exploration can finish. Both runs use the
+same script and fake transport. The test compares goal counts and gate
+revocations excluding normal finishes. A separate simulated cliff trial
+checks that revocation overrides subsequent cleanup exactly once.
+These accelerated controller tests do not measure physical route quality.

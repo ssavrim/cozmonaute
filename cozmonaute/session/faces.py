@@ -66,6 +66,8 @@ class FacesMixin:
                     self._event(_('Visible movement'))
                 self.motion_at = detected_at
             if faces and self.searching and c:
+                # Detection can stop the search before _search_tick sees the face.
+                self._end_goal('searching', 'completed', 'face_detected')
                 self._stop_search(_('Face found'))
             if ((not self.brain.enabled and self.autonomy or self.brain.enabled and detected_at < self.face_follow_until)
                     and self.lifecycle == 'awake' and faces and c and c.conn.state == c.conn.CONNECTED and self.state_at is not None
