@@ -128,7 +128,7 @@ class MemoryViewsMixin:
             if scope == 'tout':
                 self._interrupt_goals('erased')
                 if self.brain.bandit is not None:
-                    self.brain.bandit.reset()
+                    self.brain.bandit.reset(erased=True)
                     self.brain.goal_choice = None
                 self._voice_erased = True
                 self.life = None

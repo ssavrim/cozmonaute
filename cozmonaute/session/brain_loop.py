@@ -59,6 +59,9 @@ class BrainLoopMixin:
         choice = self.brain.goal_choice
         if choice and choice.goal == kind:
             data['_choice'] = choice
+        bandit = self.brain.bandit
+        if bandit and bandit.curiosity and (data.get('_choice') or kind in ('look_for_cube', 'play_cube')):
+            data['curiosity'] = bandit.curiosity.predict(obs, kind, data.get('_choice'))
         if kind == 'react':
             data['reaction'] = action[1]  # never the words, which may contain names
         if suppressed:
@@ -87,6 +90,8 @@ class BrainLoopMixin:
         choice = data.pop('_choice', None)
         if choice and self.brain.bandit is not None:
             self.brain.bandit.observe(choice, status, cause)
+        if 'curiosity' in data and self.brain.bandit and self.brain.bandit.curiosity:
+            self.brain.bandit.curiosity.observe(data)
         try:
             self._remember('objectif_termine', data=data)
         except Exception:
@@ -206,7 +211,8 @@ class BrainLoopMixin:
             world_change=self.world_changes[0] if self.world_changes else '',
             frame_lost=self.world.relocalisation(now)['etat'] == 'perdu',
             frame_loss_id=self.world.frame_loss_id,
-            connected_cube=bool(self.cube_connections),
+            connected_cube=bool(self.cube_connections), connected_cube_count=len(self.cube_connections),
+            curiosity_blocked=(self.motion.stop_latched or self.cliff_retreat is not None or self.life_paused),
             face=face,
             face_close=bool(self.face_close_at and now - self.face_close_at < 1.0),
             # Kept 8 s: a reaction playing when the cube shows up must not make it forgotten.

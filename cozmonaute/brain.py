@@ -132,6 +132,8 @@ class Observation:
     signing_candidate: bool = False   # pause driving before collecting still-camera evidence
     body_discovery_ready: bool = False  # Session owns the gate, evidence and budget.
     colour_found: str | None = None
+    connected_cube_count: int = 0
+    curiosity_blocked: bool = False
 
 
 @dataclass

@@ -277,3 +277,53 @@ same script and fake transport. The test compares goal counts and gate
 revocations excluding normal finishes. A separate simulated cliff trial
 checks that revocation overrides subsequent cleanup exactly once.
 These accelerated controller tests do not measure physical route quality.
+
+## Cube curiosity (experimental, #61)
+
+Set `COZMONAUTE_CURIOSITY=1` **together with** `COZMONAUTE_GOAL_BANDIT=1` to opt in. Curiosity is a term of
+the bandit's shared scoring, not a second policy: without the bandit the variable is ignored, and with it
+unset (the default) scores, tie-breaking and records are exactly those of the bandit alone (which, with or without curiosity,
+counts a completed `look_for_cube` scan that found nothing as a zero-reward trial, so the arm does not
+stay untried forever). It stays
+opt-in because the bandit is opt-in and no physical trial has validated it.
+
+**What it does.** When the eligible goals have all been tried in a context, a bounded bonus (at most 0.5,
+against rewards of 0.75–1) is added to the cube skills among them (`look_for_cube`; `play_cube` is
+scored and recorded but is a reaction, not a selectable goal). It never adds a candidate, starts or
+stops a controller, or touches needs and moods, so it can only choose among goals the brain already
+found eligible. Untried goals still come first.
+
+**Signals** (symbolic only, never pixels, so a television or a passer-by cannot attract it):
+
+- *Novelty*: the coarse state `day phase / cube (seen, recent, connected, none) / person` has a visit count
+  that decays by 5 % at each recorded goal. Bonus `0.4 / sqrt(1 + visits)`.
+- *Prediction error*: for each state and cube skill, the success rate predicted from earlier outcomes
+  (`cube_found`, `cube_not_found`, or the status of a finished game) is scored before it is learned. The
+  first outcome only seeds it. After three, the mean squared error earns up to 0.3: a skill that is
+  *inconsistent* here is worth practising, one that always succeeds or always fails earns nothing. A
+  cliff, pickup or obstacle stop marks the skill unreliable in that state and removes its bonus. Stop,
+  disconnection, erasure and revocation teach nothing.
+
+**Limits.** Curiosity stays silent on any sign of discomfort: calm below 0, rest need below 0.6, upkeep (`entretien`) need below 0.3, quiet,
+sleepy, rest requested, cliff, pickup, falling, charger, wheels not allowed, a Stop gesture. These come
+on top of the bandit's own vetoes (agitation, battery, search, docking), which return before
+the bandit is consulted. A bonus only counts when it changes the winning set; it is then charged, when the goal is
+actually dispatched, to a
+budget of 6 per session and 12 per UTC day, with 300 s between two and never twice in a row in the same
+state (habituation). A running goal or a playing animation is never interrupted: the brain returns
+before choosing a goal while one is active, so long animations are never truncated.
+
+**Records.** With curiosity on, each goal outcome carries `curiosity: {state, curious}` next to the
+existing fields. The scores and the day budget are rebuilt from the last 100 outcome records the first
+time they are needed, so a restart keeps habituation and the day budget; a full erasure resets them and
+does not rebuild them. A partial erasure (person, people, before) rebuilds the budget and the recent outcomes
+from memory, but keeps the in-memory visit counts and skills, which are symbolic and hold no personal data;
+only a full erasure clears those (the bandit behaves the same way). The console goal journal appends the bonus split (`novelty+surprise`) and whether
+it changed the choice. `session.brain.bandit.snapshot()['curiosity']` shows visits, skills and budgets.
+
+Run `uv run python -m unittest discover -s tests -p 'test_curiosity.py'`. The scripted scenario plays 14 days
+of four windows with a connected, out-of-sight cube (found two times in three, one pickup while
+turning) in real controllers and a simulated table, with and without curiosity. It checks that curious
+picks happen in several cube contexts within the budgets, that no goal repeats beyond the bandit's run
+limit, and that gate revocations equal the bandit-only run. These accelerated tests do not measure
+cube interaction in the room; the physical trial protocol still applies.

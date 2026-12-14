@@ -127,8 +127,9 @@ class GoalJournal:
 
     def offer(self, goal, rows, reaction, cube_taken, choice=None):
         try:
-            scores = choice.scores.copy() if choice and choice.goal == goal else None
-            self.pending.put_nowait((goal, rows, reaction, cube_taken, scores))
+            own = choice if choice and choice.goal == goal else None
+            self.pending.put_nowait((goal, rows, reaction, cube_taken, own and own.scores.copy(),
+                                     own and own.bonus.copy(), own and own.curious))
         except Exception:
             # Drop annotations on overload or queue failure.
             pass
@@ -140,13 +141,19 @@ class GoalJournal:
             try:
                 if item is None:
                     return
-                goal, rows, reaction, taken, scores = item
+                goal, rows, reaction, taken, scores, bonus, curious = item
                 line = goal_journal_line(goal, rows, reaction, taken)
                 if scores:
                     summary = ', '.join(
                         f"{arm}={_('untried') if score == 'new' else format(score, '.3f')}"
                         for arm, score in sorted(scores.items()))
                     line = _('{line} | UCB scores: {scores}', line=line, scores=summary)
+                if bonus:
+                    detail = ', '.join(f'{arm}=+{total:.3f} ({novelty:.2f}+{surprise:.2f})'
+                                       for arm, (total, novelty, surprise) in sorted(bonus.items()))
+                    line = _('{line} | curiosity (novelty+surprise): {detail}', line=line, detail=detail)
+                    if curious:
+                        line = _('{line} | curiosity changed the choice', line=line)
                 journal.emit('console', Level.EVENT, line)
             except Exception:
                 # A malformed record or closed sink must not disable later annotations.
