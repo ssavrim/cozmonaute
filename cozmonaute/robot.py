@@ -254,6 +254,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.closed = threading.Event()
 
     def _motion_event(self, entry):
+        self._goal_motion_event(entry)
         if (entry['stopped_by'] == 'stop_not_confirmed'
                 or entry.get('revoked') and entry['stopped_by'] not in
                 ('finished', 'lease_expired', 'stop_latched', 'preempted')):
@@ -541,6 +542,8 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 self.motion.state_updated()
                 pose = self._navigation_pose()
                 unsafe_pose = bool(client.robot_status & (0x8 | 0x20))
+                if unsafe_pose:
+                    self._interrupt_goals('picked_up' if client.robot_status & 0x8 else 'falling')
                 if ((pose and self._last_pose_origin is not None and pose.origin_id != self._last_pose_origin)
                         or unsafe_pose and not self._pose_was_unsafe):
                     self.pose_reference = secrets.token_hex(16)
@@ -795,6 +798,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 self._dispatch_game_actions(now)
                 return
             if action == 'stop':
+                self._interrupt_goals('stop')
                 self.cube_connect_pending = None
                 self._finish_cubes_diagnostic(_('Three-cube check stopped.'))
                 self._release_cube_reservations()
@@ -876,6 +880,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
 
     def _drive_deadline_tick(self, now):
         if self.drive_deadline and now >= self.drive_deadline:
+            self._end_goal('drive_deadline', 'completed', 'movement_window_elapsed')
             self._stop_navigation('command_lease_expired', failed=True)
             self.drive_deadline = 0
             if self.client:
@@ -911,6 +916,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                         pass
                 self._voice_tick(time.monotonic())
                 self._drive_deadline_tick(time.monotonic())
+                self._goal_tick(time.monotonic())
                 if self.phase == 'connected':
                     self._save_moods()
                     self._save_world()
@@ -954,6 +960,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                     else:
                         self.companion_healthy_since = None
                 except Exception:
+                    self._interrupt_goals('controller_error')
                     self.companion_errors = min(self.companion_errors + 1, 6)
                     self.companion_healthy_since = None
                     retry = min(60.0, 2.0 ** self.companion_errors)
@@ -1044,6 +1051,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             self._save_voice()
             self._save_moods(force=True)
             self.life_generation += 1
+            self._interrupt_goals('disconnected')
             self.life_paused = True
             self.home_purpose = None
             self.rest_return_error = None

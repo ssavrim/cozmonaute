@@ -48,6 +48,8 @@ class EdgeSafetyMixin:
                 and self.fw_dock is None and not self.program.active and not self.game.active)
 
     def _halt_companion_motion(self, reason):
+        self._end_goal('face_follow_until', 'stopped', 'motion_halted')
+        self._end_goal('drive_deadline', 'stopped', 'motion_halted')
         self.face_follow_until = 0.0
         self._stop_explore(reason)
         self._stop_cube_search()
@@ -186,6 +188,7 @@ class EdgeSafetyMixin:
         self.motion.wheels('compagnon', c, -40.0, -40.0, deadline=self.motion.clock() + room / 40.0)
         self.search_wheels_active = True
         self.drive_deadline = now + room / 40.0
+        return True
 
     FACE_TURN_MMPS = 22.0
     FACE_TURN_DEADBAND = .12           # fraction of the image width off-center

@@ -337,6 +337,7 @@ class ChargerMixin:
         run = self.charger_exit
         if run is None:
             return
+        self._end_goal('charger_exit', state, 'exit_' + state)
         self.charger_exit = None
         self.drive_deadline = 0
         c = run['client']

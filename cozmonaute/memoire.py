@@ -27,6 +27,7 @@ MAX_EVENTS = 50000
 
 # Closed list of the events worth remembering, with their importance (0 to 1).
 EVENT_TYPES = {
+    'objectif_termine': .3,
     'objet_deplace_hors_vue': .5, 'cube_retrouve': .4, 'cube_perdu': .5, 'jeu_fini': .6, 'jeu_solo': .4,
     'visage_vu': .3, 'personne_partie': .2, 'touche': .2, 'souleve': .3, 'retourne': .4,
     'retour_chargeur': .3, 'humeur': .2, 'naissance': 1., 'anniversaire': .9, 'stade': .9,
@@ -34,6 +35,7 @@ EVENT_TYPES = {
 }
 # How each event reads, for the interface and the assistant.
 EVENT_LABELS = {
+    'objectif_termine': N_('goal outcome'),
     'objet_deplace_hors_vue': N_('cube moved out of my sight'), 'cube_retrouve': N_('cube found'),
     'cube_perdu': N_('cube not found'), 'jeu_fini': N_('game finished'), 'jeu_solo': N_('solo game finished'), 'visage_vu': N_('face seen'),
     'personne_partie': N_('person left'), 'touche': N_('touched'), 'souleve': N_('picked up'), 'retourne': N_('turned over'),

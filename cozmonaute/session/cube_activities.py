@@ -240,6 +240,7 @@ class CubeActivitiesMixin:
         if self.cube_search is None:
             return
         self.intentions.discard('chercher_cube')
+        self._end_goal('cube_search', 'stopped', 'search_stopped')
         self.cube_search = None
         self.cube_glance_until = 0.0
         self.drive_deadline = 0
@@ -374,6 +375,7 @@ class CubeActivitiesMixin:
     def _stop_cube_play(self, reason):
         if self.cube_play is None:
             return
+        self._end_goal('cube_play', 'stopped', 'game_stopped')
         self.cube_play = None
         self.cube_play_pickup_at = None
         self._stop_put_down()
@@ -517,6 +519,8 @@ class CubeActivitiesMixin:
                 # These compare the 'done' reasons cube_play.py emits: keep them in step with that module.
                 completed = (command[1] in (_('Cube play finished'), _("The cube isn't moving"))
                              or command[1] == _('Cube pickup took too long') and self.cube_play_pickup_attempted)
+                self._end_goal('cube_play', 'completed' if completed and self.cube_play_success else 'failed',
+                               'game_finished' if completed else 'game_aborted')
                 if completed:
                     self.besoins.apply('partie_jouee' if self.cube_play_success else 'jeu_perdu')
                     self.besoins.record_activity('play_cube', now=now)
