@@ -19,7 +19,7 @@ Companion decision changed by a memory (see [`continuity-loop.md`](continuity-lo
 
 ## Principles
 
-- **Local and per robot**: one SQLite file per robot, `~/.local/share/cozmo-console/memoire/<serial-number>.sqlite`
+- **Local and per robot**: one SQLite file per robot, `~/.local/share/cozmonaute/memoire/<serial-number>.sqlite`
   (serial number received on connection through PyCozmo, in hexadecimal), in a user-only directory (0700) that
   also protects SQLite's auxiliary files, and with file permissions 0600. Dates are UTC, fixed-width ISO 8601
   (text order is chronological order). Changing robots changes memory; a robot without a file experiences his birth. Nothing leaves the machine except

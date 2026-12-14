@@ -4,12 +4,14 @@ from pathlib import Path
 import threading
 import uuid
 from .i18n import _
+from .paths import app_data_path
 
 
 class FaceRegistry:
     def __init__(self, cv2):
         self.cv2 = cv2
-        self.root = Path(os.environ.get('COZMO_FACE_DIR', Path.home() / '.local/share/cozmo-console/faces'))
+        override = os.environ.get('COZMO_FACE_DIR')
+        self.root = Path(override) if override else app_data_path('faces', historical_first=True)
         self.lock = threading.Lock()
         self.labels = {}
         self.model = None

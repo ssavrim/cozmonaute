@@ -295,8 +295,9 @@ class MemoireTests(unittest.TestCase):
         self.addCleanup(lambda: [os.environ.__setitem__(k, v) if v is not None else os.environ.pop(k, None)
                                  for k, v in old.items()])
         os.environ.pop('COZMO_MEMORY_DIR', None)
-        os.environ['XDG_DATA_HOME'] = '/data'
-        self.assertEqual(default_root(), Path('/data/cozmo-console/memoire'))
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, 'home', return_value=Path(home)):
+            os.environ['XDG_DATA_HOME'] = str(Path(home) / 'data')
+            self.assertEqual(default_root(), Path(home) / 'data' / 'cozmonaute' / 'memoire')
         os.environ['COZMO_MEMORY_DIR'] = '/elsewhere'
         self.assertEqual(default_root(), Path('/elsewhere'))
 

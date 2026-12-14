@@ -126,8 +126,9 @@ class ModelTests(unittest.TestCase):
     def test_directory_environment_and_default(self):
         with patch.dict(os.environ, {'COZMONAUTE_MODELES': '/some/local/models'}):
             self.assertEqual(model_directory(), Path('/some/local/models/mains'))
-        with patch.dict(os.environ, {}, clear=True), patch('pathlib.Path.home', return_value=Path('/user')):
-            self.assertEqual(model_directory(), Path('/user/.local/share/cozmo-console/modeles/mains'))
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {}, clear=True), \
+                patch('pathlib.Path.home', return_value=Path(home)):
+            self.assertEqual(model_directory(), Path(home) / '.local/share/cozmonaute/modeles/mains')
 
     def test_missing_models_are_unavailable_without_network_or_directory_creation(self):
         with tempfile.TemporaryDirectory() as temporary:

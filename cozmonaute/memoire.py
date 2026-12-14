@@ -6,6 +6,7 @@ reads are short and take the memory's own lock. Without a root directory the
 memory lives in RAM only (tests, or a session that was not given a folder).
 """
 from cozmonaute.i18n import _, N_
+from cozmonaute.paths import app_data_path
 from datetime import datetime, timezone
 import json
 import os
@@ -94,8 +95,7 @@ def default_root():
     override = os.environ.get('COZMO_MEMORY_DIR')
     if override:
         return Path(override)
-    data_home = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
-    return data_home / 'cozmo-console' / 'memoire'
+    return app_data_path('memoire')
 
 
 SHARING_FILE = 'partage.json'

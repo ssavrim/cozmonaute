@@ -231,7 +231,7 @@ Once robot access is restored and clear floor is confirmed:
 .venv/bin/python scripts/valider_vague7_robot.py --robot-ip 172.31.1.1 --report /tmp/vague7-robot.json
 ```
 
-Robot mode first checks network access, then suspends the `cozmo-console.service` user service
+Robot mode first checks network access, then suspends the user service running cozmonaute (`cozmo-console.service` on the reference machine)
 to use code from the current checkout and isolated data. During trials, the usual console
 exposes status and Stop; other commands are refused. The service is restored at session end,
 with Stop requested to prevent spontaneous Companion resumption. SIGINT/SIGTERM also cancel the series.
@@ -341,7 +341,7 @@ cube radio diagnostics, memory and Stop/console restoration. Every verdict is `r
 detections are recorded without waiting for a face or hand; an absent gaze latency
 remains explicitly unverifiable. Images are not saved.
 
-Default real memory is `~/.local/share/cozmo-console/memoire/<serial>.sqlite`; `--memory`
+Default real memory is `~/.local/share/cozmonaute/memoire/<serial>.sqlite`; `--memory`
 allows a file or directory to be chosen. The original is opened read-only and copied, including the SQLite
 journal, into the report's private directory; only these isolated files receive session writes.
 Simulation prepares a synthetic history. Recall concerns every known person in the copy;

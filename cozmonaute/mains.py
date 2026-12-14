@@ -11,6 +11,7 @@ No image is retained, saved or sent. Only previous landmarks remain in memory.
 """
 
 from cozmonaute.i18n import _
+from cozmonaute.paths import app_data_path
 from dataclasses import dataclass
 import hashlib
 import math
@@ -65,10 +66,14 @@ MODEL_CATALOGUE = (
 
 
 def model_directory() -> Path:
-    """Return the model location without creating it or accessing the network."""
+    """Return the model location without accessing the network.
+
+    Without ``COZMONAUTE_MODELES``, a model folder from a previous version
+    (``cozmo-console``) is moved to the new location on the first call.
+    """
     root = os.environ.get('COZMONAUTE_MODELES')
     return (Path(root).expanduser() / 'mains' if root else
-            Path.home() / '.local/share/cozmo-console/modeles/mains')
+            app_data_path('modeles', 'mains', historical_first=True))
 
 
 def verify_model(path: Path, spec: ModelSpec) -> None:

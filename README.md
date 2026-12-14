@@ -287,10 +287,15 @@ erasing a model or a colour; erasing a person or the whole
 memory also deletes their learnings. The models can be erased individually.
 
 The recorded faces and the game progress stay on the computer,
-in `~/.local/share/cozmo-console/`. Each robot's memory (what he has lived through,
+in `~/.local/share/cozmonaute/`. Each robot's memory (what he has lived through,
 his moods, his life) is a SQLite file per serial number, in
-`~/.local/share/cozmo-console/memoire/` (or under `XDG_DATA_HOME`, or
-`COZMO_MEMORY_DIR`), readable only by the user account. Cozmo notes there
+`~/.local/share/cozmonaute/memoire/` (or under `XDG_DATA_HOME`, or
+`COZMO_MEMORY_DIR`), readable only by the user account. Data from older versions
+(`~/.local/share/cozmo-console/`) is moved automatically, item by item, the first time
+each item is used (do not delete the old folder before the items you need have been
+moved); if both the old and the new folder exist, the old one is left
+untouched with a log warning and you merge them by hand
+(see [settings and memory](docs/guide/06-settings-and-memory.md)). Cozmo notes there
 what matters: contacts, lifts, turn-overs, returns to the charger,
 visits (a face, then the departure after a minute without a face), games
 (with the recognised person who played, where applicable) and cubes taken out of his
@@ -387,7 +392,7 @@ version 1, known operations and fields only, 128 steps after repetition,
 60 seconds, file of 64 KiB at most. The cubes follow the same rules on
 import. The atomic storage accepts 100 creations at most, with unique names
 (80 characters at most) and file identifiers independent of the titles.
-Folder: `~/.local/share/cozmo-console/creations/studio/`, under `XDG_DATA_HOME`
+Folder: `~/.local/share/cozmonaute/creations/studio/`, under `XDG_DATA_HOME`
 or `COZMO_CREATIONS` if these paths are customised. The old recipes
 stay in `sounds/` and `animations/`, without appearing in the new list.
 
@@ -413,7 +418,7 @@ Preview and save expect `{ "document": … }`, loading
 a WAV generated from `emotion`, `intensity` and `pitch_hz`; the values are
 validated and bounded by the same timeline parser.
 
-Storage folder: `~/.local/share/cozmo-console/creations` (`sounds/` and
+Storage folder: `~/.local/share/cozmonaute/creations` (`sounds/` and
 `animations/`), changeable with `COZMO_CREATIONS`. Names are in lowercase,
 digits and underscores (40 characters at most).
 

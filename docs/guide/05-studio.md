@@ -89,7 +89,7 @@ The list only holds the assistant sequences you saved or imported. Each card giv
 
 *Deleting asks for a confirmation.*
 
-Studio keeps **100 creations at most**, each file being **64 KiB at most**. A name already used gets a suffix; an import never replaces an existing creation. The files stay in the local data folder `~/.local/share/cozmo-console/creations/studio/` (or under `XDG_DATA_HOME` or `COZMO_CREATIONS` if you customised them).
+Studio keeps **100 creations at most**, each file being **64 KiB at most**. A name already used gets a suffix; an import never replaces an existing creation. The files stay in the local data folder `~/.local/share/cozmonaute/creations/studio/` (or under `XDG_DATA_HOME` or `COZMO_CREATIONS` if you customised them).
 
 Old hand-composed animations stay on disk in their historical folders. They no longer appear in this list. Studio has no editor and no spoken-text panel any more.
 

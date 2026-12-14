@@ -126,7 +126,7 @@ Verified in the code on 24 November 2026:
   `ObjectUpAxisChanged` and `ObjectAccel` exist in PyCozmo's protocol but are not used; what the
   robot actually sends, and at what rate, is not measured.
 - **Local data**: event journal bounded in memory (40 entries), faces recorded locally
-  (`~/.local/share/cozmo-console/faces`), game progress (`progress.json`).
+  (`~/.local/share/cozmonaute/faces`), game progress (`progress.json`).
 - **Movements**: animations are played without wheel movement (`motion=False` by default); each wheel
   command has a 0.6 s lease renewed by the loop that drives.
 - **PyCozmo** provides `pycozmo.emotions` (emotions, decay, repetition penalty), `pycozmo.needs`,
