@@ -187,7 +187,22 @@ let heroRun = connectRobot;
 $('hero-action').onclick = () => { if (!connectionPending && heroRun)
     return heroRun(); };
 $('disconnect').onclick = () => { stop(); report(post('/api/disconnect').then(() => window.sequenceStudio?.cancelPending())); };
-$('stop').onclick = () => stop(true);
+// One button, two states: Stop while running, Play (resume) while Stop is latched.
+// Resume uses the same request as the former hero Resume action.
+let resumeMode = false;
+$('stop').onclick = () => { if (resumeMode)
+    report(post('/api/command/resume').then(poll));
+else
+    stop(true); };
+function renderStopButton(s) {
+    const button = $button('stop');
+    resumeMode = !!s && s.phase === 'connected' && !!s.companion?.stopped;
+    button.disabled = resumeMode ? false : !canStop;
+    button.classList.toggle('is-resume', resumeMode);
+    button.dataset.state = resumeMode ? 'stopped' : 'running';
+    i18nAttribute(button, 'aria-label', () => resumeMode ? t("Resume") : t("Stop"));
+    i18nAttribute(button, 'title', () => resumeMode ? t("Resume") : t("Stop"));
+}
 $('charger-exit').onclick = () => { $('error').hidden = true; report(post('/api/command/drive_off_charger')); };
 $('charger-return').onclick = () => { $('error').hidden = true; report(post('/api/command/return_to_charger')); };
 function renderCharger(s, enabled) {
@@ -523,7 +538,7 @@ $button('mood-repos').onclick = async () => {
         return;
     }
     if (lastStatus.companion?.stopped) {
-        restMessage(() => t("He's stopped. Touch Resume before sending him home."));
+        restMessage(() => t("He's stopped. Touch Play before sending him home."));
         return;
     }
     restPending = true;
@@ -853,7 +868,7 @@ function renderGame(game, cubes, status) {
     const flags = status.telemetry?.status || 0;
     const who = cozmoName(status);
     const prerequisite = !connected ? t("Connect {who} to play.", { who: who })
-        : status.companion?.stopped ? t("Touch Resume to play after Stop.")
+        : status.companion?.stopped ? t("Touch Play to play after Stop.")
             : multi?.diagnostic_running ? t("Connection diagnostics in progress…")
                 : !status.telemetry ? t("Wait for the robot's information.")
                     : status.lifecycle !== 'awake' ? t("Wait until {who} is awake.", { who: who })
@@ -1151,7 +1166,7 @@ function renderCameraFeed(live) {
     $('camera-dot').classList.toggle('on', live);
     const returning = restPending || lastStatus.companion?.rest_return?.active;
     const status = !connected ? (rest || t("Offline"))
-        : lastStatus.companion?.stopped ? (activeView === 'companion' && rest.includes(t("Resume")) ? rest : t("Stopped"))
+        : lastStatus.companion?.stopped ? (activeView === 'companion' && rest === t("He's stopped. Touch Play before sending him home.") ? rest : t("Stopped"))
             : state?.priority === 'back' ? t("On his back")
                 : state?.priority === 'shaken' ? t("Dizzy")
                     : returning && activeView === 'companion' ? t("He's going home to rest")
@@ -1275,7 +1290,7 @@ function heroState(s) {
             label: s.phase === 'error' ? t("Try again") : t("Connect {who}", { who: who }), run: connectRobot };
     }
     if (c.stopped)
-        return { title: t("{who} is stopped", { who: who }), sub: t("He stays still until you resume."), label: t("Resume"), run: () => report(post('/api/command/resume').then(poll)) };
+        return { title: t("{who} is stopped", { who: who }), sub: t("He stays still until you touch Play."), label: '' };
     if (s.error && s.error !== dismissedRobotError)
         return { title: s.error, sub: '', label: t("Close"), run: () => { dismissedRobotError = s.error || ''; $('error').hidden = true; renderHero(s); } };
     if (s.lifecycle === 'waking' && s.lifecycle_variant === 'birth')
@@ -1412,7 +1427,7 @@ async function renderStatus(pushed) {
         $input('ip').disabled = connected || s.phase === 'connecting' || s.phase === 'disconnecting';
         document.querySelectorAll('[data-command], [data-drive], [data-color]').forEach(el => el.disabled = !connected || gameActive || programActive);
         window.mediaBrowser?.setEnabled(connected && !gameActive && !programActive);
-        $button('stop').disabled = !canStop;
+        renderStopButton(s);
         renderCharger(s, connected && !gameActive && !programActive);
         if (s.error && s.error !== dismissedRobotError) {
             errorSource = 'status';
@@ -1537,6 +1552,7 @@ async function renderStatus(pushed) {
         i18nText($('status'), () => t("Console unreachable"));
         connected = false;
         canStop = false;
+        renderStopButton(null);
         clearInterval(driveTimer ?? undefined);
         active = null;
         document.querySelectorAll('[data-command], [data-drive], [data-color], #game-start, [data-game], #charger-exit, #charger-return, #life-maintenance').forEach(el => el.disabled = true);

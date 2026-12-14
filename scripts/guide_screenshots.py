@@ -219,7 +219,7 @@ SHOTS = [
     Shot('02-teach-phone', PHONE, view='teach', scenario='needs-ok', camera=False, prepare='teach-open',
          crop=('#view-teach',)),
     Shot('02-stop-phone', PHONE, scenario='pause',
-         badges=(Badge(1, '#stop', 'tl', 2, -2), Badge(2, '#hero-action', 'tr', -4, -4))),
+         badges=(Badge(1, '#stop', 'tl', 2, -2),)),
     Shot('02-held-phone', PHONE, scenario='lifted'),
     Shot('02-charger-phone', PHONE, scenario='charging'),
     # --- 03 Games
@@ -298,7 +298,7 @@ SHOTS = [
          badges=(Badge(1, '#mood-repos-info', 'b', 0, 8), Badge(2, '#mood-jeu', 'b', 0, 8), Badge(3, '#life-maintenance', 'b', 0, 8))),
     # --- 07 Safety
     Shot('07-stop-desktop', DESKTOP, scenario='pause', crop=('.topbar', '#robot-hero'),
-         badges=(Badge(1, '#stop', 'bl', 4, 4), Badge(2, '#hero-action', 'tr', -4, -4))),
+         badges=(Badge(1, '#stop', 'bl', 4, 4),)),
     Shot('07-charger-phone', PHONE, scenario='charging', crop=(CAMERA, '#robot-hero')),
     # --- 08 Troubleshooting
     Shot('08-connection-error-phone', PHONE, scenario='error', camera=False,

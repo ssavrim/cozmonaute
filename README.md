@@ -64,7 +64,7 @@ live in companion mode, play with his cubes and create sequences.
 - **Companion**: always active after connection and wake-up, with no activation button
   or move checkbox. Games, Studio, learning, recording and diagnostics
   pause it; it then resumes on its own, after two seconds of calm in
-  manual driving. **Stop** suspends it until **Resume**, on the home card,
+  manual driving. **Stop** suspends it until **Play** (the Stop button turns into Play, icon only, labelled "Resume" for assistive technology),
   including after an automatic reconnection. Cozmo reacts when he is touched, lifted or turned over,
   detects and recognises faces, explores around the charger and returns to it
   on his own when his battery runs low. On the charger, he comes down from it once charged,

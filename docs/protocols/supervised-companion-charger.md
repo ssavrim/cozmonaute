@@ -16,7 +16,7 @@ permanent access to Stop. The battery thresholds remain provisional.
    platform exception stays bounded: 30 mm/s, 90 mm and 6 seconds at most.
    Stop at the start, in the middle and at the end must immobilise him and
    interrupt the exit. Wait, touch a cube, send an ordinary command, then
-   reconnect automatically: no resumption before "Resume". Then check a normal
+   reconnect automatically: no resumption before the Play button (Resume). Then check a normal
    resumption. A failed restoration forbids a new trip. Repeat the manual
    "Get off the charger" command, once succeeding and once failing: after the
    restoration is acknowledged and a new state arrives, the companion resumes
@@ -36,7 +36,7 @@ permanent access to Stop. The battery thresholds remain provisional.
    edge slowly, under manual restraint ready to intervene. The sensor and the
    floor memory must stop him or allow only the existing protected reverse.
    Repeat Stop before detection, during the reverse and during the U-turn: no
-   later movement without "Resume". Repeat lifted then put back down; the
+   later movement without the Play button (Resume). Repeat lifted then put back down; the
    charger marker must not wrongly survive being carried.
 4. **Return.** Check in the protocol log that `EnableStopOnCliff(False)` is
    never sent, including during reverse, push, stabilisation, loss of contacts
@@ -57,12 +57,12 @@ permanent access to Stop. The battery thresholds remain provisional.
    and the post-contact grace limited to 2 s and 100 mm, the cliff flag stays
    immediately protective.
    After a manual return, successful or failed, check the automatic
-   resumption; after Stop, no resumption before "Resume".
+   resumption; after Stop, no resumption before the Play button (Resume).
 5. **Other activities.** Start and finish Green Light, Memory, a sequence, a
    learning session, a consented recording and a cube diagnostic. The
    companion resumes on its own at each end. Drive then release: the wheels
    stop immediately, resumption after two seconds of calm. Stop in each
-   activity requires "Resume". An automatic reconnection keeps this lock.
+   activity requires the Play button (Resume). An automatic reconnection keeps this lock.
    Repeat reaching the charger while driving, finishing a manual visual
    return and putting Cozmo on the charger during an activity: resumption,
    sleep while charging, wake-up then exit must remain possible.
@@ -71,7 +71,7 @@ permanent access to Stop. The battery thresholds remain provisional.
    Re-enable each control or reconnect explicitly to get the automatic
    behaviour back. After Stop, disable the camera, erase faces, gestures,
    signs and colours, change a cube's lights and request speech: the lock
-   stays on, with no movement. Also check that "Resume" keeps the preferences
+   stays on, with no movement. Also check that the Play button (Resume) keeps the preferences
    that are still disabled.
 7. **Rolling over onto his back.** Do this trial on the floor, on a clear
    surface, with the companion active and the battery sufficiently charged.

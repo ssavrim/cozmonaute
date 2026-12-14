@@ -237,7 +237,7 @@ class ProgramRecoveryTests(unittest.TestCase):
             self.start([{'op': 'drive', 'left': 20, 'right': 20, 'ms': 100}])
         self.s.command('stop', {})
         blockers = self.s.status()['companion']['resume_blockers']
-        self.assertIn('Reprendre', next(item['reason'] for item in blockers if item['code'] == 'stop'))
+        self.assertIn('Lecture', next(item['reason'] for item in blockers if item['code'] == 'stop'))
 
 
 if __name__ == '__main__':

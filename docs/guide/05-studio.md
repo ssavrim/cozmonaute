@@ -28,7 +28,7 @@
 
 *The suggestion in the dark theme.*
 
-**Stop**, always visible, cancels the sequence, the preparation of the cubes and the analysis in progress. A late answer never starts anything. The Companion pauses during a sequence and resumes by itself afterwards; after Stop, use **Resume** on the Companion page to let him move again.
+**Stop**, always visible, cancels the sequence, the preparation of the cubes and the analysis in progress. A late answer never starts anything. The Companion pauses during a sequence and resumes by itself afterwards; after Stop, touch **Play** (the Stop button, which turns into Play) to let him move again.
 
 Only known steps are executed: wheels, head, arm, speech, face search, waits, lights, expressions and sounds. Limits: **128 steps and 60 seconds**. Speech uses [the voice chosen in Settings](06-settings-and-memory.md#voice).
 
