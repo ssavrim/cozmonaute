@@ -1,0 +1,531 @@
+"""Cube activities: watching cubes, cube search and cube play.
+
+Part of RobotSession; conventions in cozmonaute/session/__init__.py.
+"""
+
+from dataclasses import replace
+import math
+import os
+import threading
+import time
+from ..protection import OBSERVATION_MAX_AGE_S
+from ..jeux import CacheCacheGame
+from .. import regard
+from ..i18n import _
+from ..monde import CUBES
+from ..navigation import angle
+from .common import RobotError
+
+
+class CubeActivitiesMixin:
+    """Cube activities: watching cubes, cube search and cube play."""
+
+    # --- Cubes seen by the camera, and playing with them -------------------
+    CUBE_WATCH_PERIOD = 1.5
+    CUBE_GLANCE_PERIOD = 12.0
+    CUBE_SIDE_FACES = ('_FRONT', '_BACK', '_LEFT', '_RIGHT')
+    CUBE_HALF_MM = 22.0
+
+    def _init_cube_activities_state(self):
+        self.cube_seen = None              # {'at', 'xy', 'name', 'distance'}: latest cube from the camera
+        self.cube_look_at = 0.0            # when the latest cube look finished (seen or not)
+        self.cube_watch_worker = None
+        self.cube_watch_next = 0.0
+        self.cube_look_wanted = False      # the cube game asks for a look now
+        self.cube_play = None
+        self.cube_play_last_game = None
+        self.cube_play_nav = None          # navigation run id started by the cube game
+        self.cube_play_tap_seen = 0.0
+        self.cube_play_pickup_at = None
+        self.cube_glance_until = 0.0       # head lowered to look at the table for cubes
+        self.cube_glance_next = 0.0
+        self.cube_glance_from = None       # head angle (rad) before it was lowered for cubes
+        self.cube_looks = 0
+        self.cube_search = None            # turning in place looking for a cube
+        self.cube_look_error = None
+
+    def _cube_watch_tick(self, now):
+        c = self.client
+        if (c is None or not (self.learning_mode or self.brain.enabled or self.game.active and self.game_name == 'cache_cache')
+                or self.lifecycle != 'awake' or not self.camera_enabled
+                or self.enrolling or self._hand_owns_motion()
+                or self.docking is not None or self.charger_search is not None or self.charger_exit is not None
+                or self.fw_dock is not None
+                or (self.cube_watch_worker is not None and self.cube_watch_worker.is_alive())
+                or (now < self.cube_watch_next and not self.cube_look_wanted)):
+            return
+        if self._marker_catalog_loaded() is None or self.raw_image is None:
+            return
+        pose = self._navigation_pose()
+        if pose is None or (self.raw_image_reference is not None and self.raw_image_reference != self.pose_reference):
+            return
+        # Head raised (following a face): cubes on the table are out of view. Glance down now and then.
+        head_deg = math.degrees(c.head_angle.radians)
+        if (self.learning_mode is None and head_deg > 8 and now >= self.cube_glance_next and self.cube_play is None and self.explore is None
+                and now >= self.object_follow_until
+                and (self.cube_seen is None or now - self.cube_seen['at'] > 12)):
+            self.cube_glance_next = now + (self.CUBE_TIGHT_PERIOD if now < self.cube_tight_until
+                                           else self.CUBE_GLANCE_PERIOD)
+            self.cube_glance_until = now + 2.5
+            self.cube_glance_from = c.head_angle.radians
+            self.motion.head('compagnon', c, math.radians(-5))
+            self.cube_watch_next = now + 1.0         # look once the head is down
+            return
+        self.cube_watch_next = now + (self.LEARNING_CUBE_LOOK_PERIOD_S if self.learning_mode else self.CUBE_WATCH_PERIOD)
+        wanted, self.cube_look_wanted = self.cube_look_wanted, False
+        if self.raw_image_pose is not None and self.raw_image_pose.origin_id == pose.origin_id:
+            pose = self.raw_image_pose
+        image, head = self.raw_image, math.degrees(self.raw_image_head if self.raw_image_head is not None else c.head_angle.radians)
+        still = not self.drive_deadline and abs(pose.left_mmps) < 1 and abs(pose.right_mmps) < 1
+        worker = threading.Thread(target=self._watch_cubes, daemon=True,
+                                  args=(image, (pose.x_mm, pose.y_mm, pose.heading_rad), head, wanted),
+                                  kwargs={'origin': pose.origin_id, 'still': still,
+                                          'observed_at': self.raw_image_at,
+                                          'generation': self.connection_generation, 'client': c,
+                                          'reference': self.pose_reference})
+        self.cube_watch_worker = worker
+        worker.start()
+
+    def _watch_cubes(self, image, pose, head, wanted, origin=None, still=False, generation=None, client=None,
+                     observed_at=None, reference=None):
+        from ..perception import detect_markers, sightings
+        try:
+            detection = detect_markers(self._marker_catalog, image)
+            markers = [s for s in sightings(detection, pose, head, time.monotonic())
+                       if s.kind == 'cube']
+            found = [s for s in markers if s.name.endswith(self.CUBE_SIDE_FACES) and s.normals]
+            error = None
+        except Exception as exc:
+            markers, found, error = [], [], type(exc).__name__ + ': ' + str(exc)[:80]
+        debug = os.environ.get('COZMO_SEARCH_DEBUG')
+        if debug:
+            try:
+                image.save(os.path.join(debug, f'cube-{time.time():.2f}-h{head:.0f}.png'))
+            except (OSError, AttributeError):
+                pass
+        with self.lock:
+            if generation is not None and (generation != self.connection_generation or client is not self.client):
+                return
+            if reference is not None and reference != self.pose_reference:
+                return
+            now = time.monotonic()
+            self.cube_look_at = now
+            self.cube_looks += 1
+            self.cube_look_error = error
+            self.gaze_cube = None
+            if error is None and observed_at is not None and now - observed_at < self.GAZE_FRAME_MAX_AGE_S:
+                rows = [row for row in detection.get('observations', ())
+                        if (row.get('match') or {}).get('accepted')
+                        and 'LIGHTCUBE' in row['match'].get('name', '')]
+                if rows:
+                    row = rows[0]
+                    corners = row['corners_xy']
+                    point = (sum(p[0] for p in corners) / len(corners) / image.width,
+                             sum(p[1] for p in corners) / len(corners) / image.height)
+                    self.gaze_cube = (regard.Target('cube:' + row['match']['name'], 'cube', point), observed_at)
+            if error is None and origin is not None:
+                self._world_look(markers, found, pose, origin, head, still, now,
+                                 observed_at=observed_at)
+                self._world_geometry(detection, pose, origin, head, observed_at, now)
+            if not found:
+                return
+            nearest = min(found, key=lambda s: s.distance_mm)
+            # The cube centre sits behind its face marker, along the marker normal.
+            n = nearest.normals[0]
+            xy = (nearest.x_mm - self.CUBE_HALF_MM * math.cos(n), nearest.y_mm - self.CUBE_HALF_MM * math.sin(n))
+            first = self.cube_seen is None or now - self.cube_seen['at'] > 10
+            self.cube_seen = {'at': observed_at if observed_at is not None else now, 'xy': xy, 'name': nearest.name, 'distance': nearest.distance_mm,
+                              'normals': tuple(nearest.normals)}
+            if first:
+                self._event(_('Cube seen at {distance} cm', distance='%.0f' % (nearest.distance_mm / 10)))
+                self._remember('cube_retrouve')
+                self._life_tick(force=True)
+
+    def _world_geometry(self, detection, pose, origin, head, observed_at, now):
+        from ..piles import positions_from_detection
+        if observed_at is None or not 0 <= now - observed_at <= OBSERVATION_MAX_AGE_S:
+            return
+        mapping = {row['match']['name']: self._marker_cube(row['match']['name'])
+                   for row in detection.get('observations', ()) if (row.get('match') or {}).get('name')}
+        try:
+            positions = positions_from_detection(detection, head, observed_at, mapping,
+                                                frame_id=(self.pose_reference, origin))
+        except (ValueError, KeyError):
+            return
+        c, sn = math.cos(pose[2]), math.sin(pose[2])
+        self.world.seen_3d([replace(p, center_mm=(pose[0] + p.center_mm[0] * c - p.center_mm[1] * sn,
+            pose[1] + p.center_mm[0] * sn + p.center_mm[1] * c, p.center_mm[2])) for p in positions], now)
+
+    def _world_look(self, markers, found, pose, origin, head, still, now, observed_at=None):
+        """Tell the world model what a camera look saw, and what it should have seen."""
+        current = self._navigation_pose()
+        if current is None or current.origin_id != origin:
+            return
+        home = self._valid_home()
+        for name in CUBES:
+            sides = [s for s in found if self._marker_cube(s.name) == name]
+            if sides:
+                s = min(sides, key=lambda s: s.distance_mm)
+                n = s.normals[0]
+                xy = (s.x_mm - self.CUBE_HALF_MM * math.cos(n), s.y_mm - self.CUBE_HALF_MM * math.sin(n))
+                self.world.seen(name, xy, origin, s.distance_mm, now, home=home)
+                self._discover_cube(name)
+                if (self.game.active and isinstance(self.game, CacheCacheGame)
+                        and (observed_at is None or self.game.search_started is not None
+                             and observed_at >= self.game.search_started)):
+                    ident = next((i for i, cube in self.cube_connections.items()
+                                  if self._cube_name(cube['type']) == name), None)
+                    self._game_input('cube_seen', ident, now, s.distance_mm)
+        if still and self.cube_play is None and self.fw_dock is None and self.put_down_run is None:
+            seen = {self._marker_cube(s.name) for s in markers}
+            for name in self.world.looked(seen, pose, origin, head, now):
+                self._event(_('Cube missing: {where}', where=self.world.where(name, now)['phrase']))
+        if not self.brain.enabled or self.lifecycle != 'awake':
+            self._world_changes_tick()
+
+    CUBE_SEARCH_STEP_RAD = math.radians(45)
+    CUBE_SEARCH_STEPS = 8
+
+    def _start_cube_search(self, c, now, game=False):
+        flags = self._edge_flags(c)
+        pose = self._navigation_pose()
+        look_only = game and (self.game.stage == 'bebe' or not self.companion_wheels or bool(flags & (0x1000 | 0x2000)))
+        if (pose is None or not game and not self.companion_wheels or flags & (0x8 | 0x20 | 0x4000)
+                or not game and flags & (0x1000 | 0x2000)
+                or self.cube_play is not None or self.cube_search is not None):
+            if game and self.cube_search is None:
+                self._stop_game(_('I cannot look for the cube in this position.'))
+            return
+        unsafe_turn = self.cliff_retreat is not None or not self._turn_safe(now)
+        if unsafe_turn and not look_only:
+            self._edge_note(_('No cube search: edge too close to turn'), now)
+            if not game:
+                return
+            look_only = True
+            self.game.phrase = _('The edge is too close: I look for the cube with my eyes, without turning.')
+        self._stop_search(_('Looking for the cube'))
+        if not game:
+            self._announce_intention('chercher_cube', c, now)
+        head = getattr(c, 'head_angle', None)
+        self.cube_glance_from = head.radians if head is not None else None
+        self.motion.head(('sequence' if self.game.active else 'compagnon'), c, math.radians(-5))
+        self.cube_glance_until = now + 60.0          # keep the head down: no face following meanwhile
+        self.cube_search = {'step': 0, 'phase': 'settle', 'until': now + 1.2, 'from': pose.heading_rad,
+                            'looked': self.cube_looks, 'started': now, 'game': game, 'look_only': look_only}
+        aim = None if look_only else self._cube_search_aim(pose)
+        if game and not look_only:
+            name = self._cube_name(self.cube_connections[self.game.object_id]['type'])
+            cube = self.world.cubes.get(name)
+            if cube and cube.xy and cube.valid and cube.origin == pose.origin_id:
+                aim = math.atan2(cube.xy[1] - pose.y_mm, cube.xy[0] - pose.x_mm)
+        if aim is not None:
+            self.cube_search.update(phase='aim', heading=aim, until=now + 6.0)
+            self._event(_('I am looking for the cube, first where I saw it'))
+        else:
+            self._event(_('I am looking for the cube'))
+
+    CUBE_AIM_TOLERANCE_RAD = math.radians(15)
+
+    def _cube_search_aim(self, pose):
+        """The heading toward the last known place of the cube that moved last, if it is worth turning there."""
+        moved = [c for c in self.world.cubes.values()
+                 if c.displaced and c.valid and c.origin == pose.origin_id and c.moved_at is not None]
+        if not moved:
+            return None
+        cube = max(moved, key=lambda c: c.moved_at)
+        heading = math.atan2(cube.xy[1] - pose.y_mm, cube.xy[0] - pose.x_mm)
+        return heading if abs(angle(heading - pose.heading_rad)) > self.CUBE_AIM_TOLERANCE_RAD else None
+
+    def _stop_cube_search(self, reason=None):
+        if self.cube_search is None:
+            return
+        self.intentions.discard('chercher_cube')
+        self.cube_search = None
+        self.cube_glance_until = 0.0
+        self.drive_deadline = 0
+        if self.client:
+            try:
+                self.motion.wheels('compagnon', self.client, 0, 0)
+            except Exception:
+                pass
+        if reason:
+            self._event(reason)
+
+    def _cube_search_tick(self, now):
+        run, c = self.cube_search, self.client
+        if run is None:
+            return
+        flags = c.robot_status if c is not None and type(c.robot_status) is int else 0
+        game = run.get('game', False)
+        if (c is None or not (self.game.active if game else self.brain.enabled) or self.lifecycle != 'awake'
+                or flags & (0x8 | 0x20 | 0x4000) or not game and flags & 0x1000
+                or not run.get('look_only') and not self.companion_wheels
+                or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT
+                or not game and now - run['started'] > 60):
+            self._stop_cube_search(_('Cube search interrupted'))
+            return
+        if not game and self.cube_seen and now - self.cube_seen['at'] < 2:
+            self._finish_intention('chercher_cube', 'completed', c)
+            self._stop_cube_search(_('Cube found'))
+            return
+        pose = self._navigation_pose()
+        if pose is None:
+            return
+        if game and not run.get('look_only') and (self.cliff_retreat is not None or not self._turn_safe(now)):
+            self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, 0, 0)
+            self.drive_deadline = 0
+            run.update(look_only=True, phase='settle', until=now + .8)
+            self.game.phrase = _('The edge is too close: I look for the cube with my eyes, without turning.')
+            self._event(self.game.phrase)
+        if run['phase'] == 'aim':
+            left = angle(run['heading'] - pose.heading_rad)
+            if flags & 0x4000 or not self._turn_safe(now):
+                self._stop_cube_search(_('Cube search stopped: edge too close to turn'))
+            elif abs(left) <= self.CUBE_AIM_TOLERANCE_RAD or now >= run['until']:
+                self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, 0, 0)
+                self.drive_deadline = 0
+                run.update(phase='settle', until=now + 0.8)
+            else:
+                speed = math.copysign(22.0, left)
+                self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, -speed, speed)
+                self.drive_deadline = now + 0.6
+        elif run['phase'] == 'settle' and now >= run['until']:
+            run.update(phase='look', looked=self.cube_looks, until=now + 2.5)
+            self.cube_look_wanted = True
+        elif run['phase'] == 'look' and (self.cube_looks > run['looked'] or now >= run['until']):
+            if game:
+                self.game.search_step_done(now)
+                self._dispatch_game_actions(now)
+                if self.cube_search is None:
+                    return
+            if run.get('look_only'):
+                run.update(phase='settle', until=now + .8)
+                return
+            if run['step'] + 1 >= self.CUBE_SEARCH_STEPS:
+                if game:
+                    self.game.timeout(now)
+                    self._dispatch_game_actions(now)
+                    return
+                self._finish_intention('chercher_cube', 'failed', c)
+                self._world_record('cube_perdu')
+                self._stop_cube_search(_('Cube not found'))
+                return
+            run.update(phase='turn', step=run['step'] + 1, from_heading=pose.heading_rad, until=now + 4.0)
+        elif run['phase'] == 'turn':
+            turned = abs(angle(pose.heading_rad - run['from_heading']))
+            if flags & 0x4000 or not self._turn_safe(now):
+                self._stop_cube_search(_('Cube search stopped: edge too close to turn'))
+                return
+            if turned >= self.CUBE_SEARCH_STEP_RAD or now >= run['until']:
+                self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, 0, 0)
+                self.drive_deadline = 0
+                run.update(phase='settle', until=now + 0.8)
+            else:
+                self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, -22.0, 22.0)
+                self.drive_deadline = now + 0.6
+
+    def _start_cube_play(self, c, now, game=None, autonomous=False):
+        """Start a game, or return its refusal reason for an explicit command."""
+        from ..cube_play import CubePlay, CubeSnapshot
+        if not self.brain.enabled:
+            return _('Wait for the companion to resume to play with a cube.')
+        if self.lifecycle != 'awake':
+            return _('Wake Cozmo to play with a cube.')
+        if self.cube_play is not None:
+            return _('A cube game is already running.')
+        if self.cube_seen is None or now - self.cube_seen['at'] > 8:
+            return _('Show Cozmo a cube first.')
+        if not self.companion_wheels:
+            return _("Allow companion mode's wheels to play with a cube.")
+        flags = self._edge_flags(c)
+        if flags & (0x8 | 0x20):
+            return _('Put Cozmo down to play with a cube.')
+        if flags & (0x1000 | 0x2000):
+            return _('Take Cozmo off the charger to play with a cube.')
+        if flags & 0x4000 or self.cliff_retreat is not None:
+            return _('Move Cozmo away from the edge to play with a cube.')
+        pose = self._navigation_pose()
+        if pose is None:
+            return _("Cozmo's position is unavailable to play with a cube.")
+        if autonomous and self.stage_behavior is not None and game is None:
+            unlocked = tuple(g for g in ('inspect', 'tap', 'pounce', 'push', 'carry', 'roll')
+                             if g in self.stage_behavior.unlocked_games)
+            candidates = [g for g in unlocked if g != self.cube_play_last_game] or list(unlocked)
+            if not candidates:
+                return _('No cube game available for now.')
+            weights = {g: 1.0 for g in candidates}
+            game = self.variant_chooser.choose('cube_game', weights, self.humeurs.values(), self.stage_behavior.stage)
+        play = CubePlay(CubeSnapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad),
+                        self.cube_seen['xy'], last_game=self.cube_play_last_game, game=game)
+        self._stop_search(_('Cube game'))
+        self._stop_cube_search()
+        self.cube_play = play
+        self.cube_play_shared = bool(self._people_present(now) or self.faces and now - self.face_time < 2)
+        self.cube_play_success = False
+        self.cube_play_pickup_attempted = False
+        self.cube_play_last_game = self.cube_play.game
+        self.cube_play_nav = None
+        self.cube_play_tap_seen = self.cube_signal_at
+        self.cube_play_pickup_at = None
+        self._event(_('Cube game: {game}', game={'pounce': _('lift swipe'), 'push': _('push'), 'tap': _('tap the cube'),
+                                                 'inspect': _('inspection'), 'carry': _('carry'),
+                                                 'roll': _('roll')}[self.cube_play.game]))
+
+    def _stop_cube_play(self, reason):
+        if self.cube_play is None:
+            return
+        self.cube_play = None
+        self.cube_play_pickup_at = None
+        self._stop_put_down()
+        self._stop_fw_dock(_('game interrupted'))
+        if self.cube_play_nav is not None and self.navigation.active and self.navigation.run_id == self.cube_play_nav:
+            self._stop_navigation('requested_stop')
+        self.cube_play_nav = None
+        self.drive_deadline = 0
+        if self.client:
+            try:
+                self.motion.wheels('compagnon', self.client, 0, 0)
+                self._cube_play_light('off')
+            except Exception:
+                pass
+        self._event(reason)
+
+    CUBE_DOCK_MMPS = 30.0
+
+    # Marker families I, J, K are cubes 1, 2, 3 (paperclip, lamp or heart, "ab" over "T").
+    CUBE_FAMILY_TYPES = {'I': 'LIGHTCUBE1', 'J': 'LIGHTCUBE2', 'K': 'LIGHTCUBE3'}
+
+    def _target_cube_id(self):
+        """Match the visible marker family to a connected cube."""
+        name = (self.cube_seen or {}).get('name', '')
+        prefix = 'MARKER_LIGHTCUBE'
+        family = name[len(prefix):len(prefix) + 1] if name.startswith(prefix) else None
+        wanted = self.CUBE_FAMILY_TYPES.get(family)
+        for object_id, cube in sorted(self.cube_connections.items()):
+            if wanted and str(cube.get('type', '')).endswith(wanted):
+                return object_id
+        return None
+
+    def _cube_play_light(self, color):
+        """Light the cube being played with, only if it is connected by radio."""
+        object_id = self._target_cube_id()
+        if object_id is not None:
+            self._cube_light(object_id, color)
+
+    def _cube_play_tick(self, now):
+        from ..cube_play import CubeSnapshot
+        play, c = self.cube_play, self.client
+        if play is None:
+            return
+        if (c is None or self.phase != 'connected' or not self.brain.enabled or self.lifecycle != 'awake'
+                or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT):
+            self._stop_cube_play(_('Cube game interrupted'))
+            return
+        self.cube_play_shared |= bool(self._people_present(now) or self.faces and now - self.face_time < 2)
+        flags = self._edge_flags(c)
+        if flags & (0x8 | 0x20 | 0x1000):
+            self._stop_cube_play(_('Cube game interrupted: picked up'))
+            return
+        pose = self._navigation_pose()
+        if pose is None:
+            return
+        nav = 'idle'
+        if self.cube_play_nav is not None:
+            if self.navigation.run_id == self.cube_play_nav:
+                nav = 'active' if self.navigation.active else (
+                    'completed' if self.navigation.state == 'completed' else 'failed')
+            else:
+                nav = 'failed'
+        tapped = self.cube_signal_at > self.cube_play_tap_seen
+        self.cube_play_tap_seen = max(self.cube_play_tap_seen, self.cube_signal_at)
+        fresh = self.cube_seen and self.cube_seen['at'] >= self.cube_look_at - .01
+        cube = self.cube_seen['xy'] if fresh else None
+        normals = self.cube_seen.get('normals', ()) if fresh else ()
+        pickup = None
+        if self.cube_play_pickup_at is not None:
+            result = self.fw_dock_result
+            if self.fw_dock is not None:
+                pickup = 'active'
+            elif result is not None and result['at'] >= self.cube_play_pickup_at:
+                pickup = self._pickup_verdict(result, now)
+            elif now - self.cube_play_pickup_at > 2.0:
+                pickup = 'failed'
+        commands = play.step(CubeSnapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad, nav=nav, cube=cube,
+                                          looked_at=self.cube_look_at, tapped=tapped,
+                                          busy=now < self.companion_busy_until, cliff=bool(flags & 0x4000),
+                                          pickup=pickup, putting_down=self.put_down_run is not None,
+                                          cube_normals=normals))
+        for command in commands:
+            kind = command[0]
+            if kind == 'navigate':
+                x, y, heading = command[1:]
+                xs, ys = (pose.x_mm, x), (pose.y_mm, y)
+                request = {'origin_id': pose.origin_id, 'session_reference': self.pose_reference,
+                           'goal': {'x_mm': x, 'y_mm': y, 'heading_rad': angle(heading)},
+                           'map': {'bounds_mm': [min(xs) - 150, min(ys) - 150, max(xs) + 150, max(ys) + 150],
+                                   'obstacles_mm': [], 'clearance_mm': 40}}
+                try:
+                    self._start_navigation(request, keep_companion=True)
+                    self.cube_play_nav = self.navigation.run_id
+                except (ValueError, RobotError):
+                    self.cube_play_nav = -1
+            elif kind == 'look':
+                self.cube_look_wanted = True
+                self.cube_play_nav = None
+            elif kind == 'wheels':
+                self.cube_play_nav = None
+                self.motion.wheels('compagnon', c, command[1], command[2])
+                self.drive_deadline = now + 0.6
+            elif kind == 'stop':
+                self.motion.wheels('compagnon', c, 0, 0)
+                self.drive_deadline = 0
+            elif kind == 'lift':
+                self.motion.lift('compagnon', c, command[1])
+            elif kind == 'light':
+                try:
+                    self._cube_play_light(command[1])
+                except Exception:
+                    pass
+            elif kind == 'react':
+                if command[1] == 'cube_win':
+                    self.cube_play_success = True
+                    if self.cube_play_shared:
+                        self._positive_social(now)
+                self._companion_react(command[1], c, now)
+            elif kind in ('pickup', 'roll'):
+                self.cube_play_nav = None
+                self.cube_play_pickup_at = now
+                self.cube_play_dock_kind = kind
+                try:
+                    # Pickups use hybrid docking, rolls blind docking, as the app does. Slower than
+                    # the robot's default so the marker stays trackable from one image to the next.
+                    self._start_fw_dock(c, {'action': 'pickup_low' if kind == 'pickup' else 'roll_low',
+                                            'method': 2 if kind == 'pickup' else 0,
+                                            'speed': self.CUBE_DOCK_MMPS}, keep_companion=True)
+                    self.cube_play_pickup_attempted = True
+                except (ValueError, RobotError) as exc:
+                    self._event(_('Cannot pick up the cube: {error}', error=str(exc)))
+                    self._stop_cube_play(_('Cube game interrupted before the pickup'))
+                    return
+            elif kind == 'put_down':
+                self._start_put_down(c, origin='compagnon')
+            elif kind == 'note':
+                self._event(command[1])
+            elif kind == 'done':
+                # A real attempt satisfies play even when the cube resists or pickup times out.
+                # Only shared games count toward growth; aborted approaches and safety stops never count.
+                # These compare the 'done' reasons cube_play.py emits: keep them in step with that module.
+                completed = (command[1] in (_('Cube play finished'), _("The cube isn't moving"))
+                             or command[1] == _('Cube pickup took too long') and self.cube_play_pickup_attempted)
+                if completed:
+                    self.besoins.apply('partie_jouee' if self.cube_play_success else 'jeu_perdu')
+                    self.besoins.record_activity('play_cube', now=now)
+                    self._remember('jeu_fini' if self.cube_play_shared else 'jeu_solo',
+                                   data={'jeu': play.game, 'gagne': bool(self.cube_play_success)})
+                if command[1] == _('Cube pickup took too long'):
+                    self._stop_fw_dock(_('Cube pickup took too long'))
+                self.cube_play_pickup_at = None
+                self.cube_play = None
+                self.cube_play_nav = None
+                self.drive_deadline = 0
+                self._event(command[1])
