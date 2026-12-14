@@ -728,6 +728,9 @@ setImmediate(async () => {
   let meetingError = false;
   const meetingCalls = [];
   context.fetch = async (url, options) => {
+    if (url === '/api/resources') return {ok:true,json:async()=>({installed:false,manual:false})};
+    if (url === '/api/resources/remove') assert.fail('cancel must preserve installed resources');
+    if (url === '/api/catalog') return {ok:true,json:async()=>({voices:[],animations:[]})};
     if (url.startsWith('/api/meeting/')) {
       meetingCalls.push([url, JSON.parse(options.body)]);
       if (meetingError) return {ok:false,json:async()=>({error:'Les codes ne correspondent pas.'})};
@@ -740,6 +743,44 @@ setImmediate(async () => {
   element('connection-config-form').setAttribute = () => {};
   vm.runInContext(fs.readFileSync('cozmonaute/static/settings.js', 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('resource-remove').hidden, true);
+  const uploads = [];
+  let failUpload = false;
+  context.FormData = class { constructor(form) { assert.equal(form, element('resource-form')); } };
+  context.XMLHttpRequest = class {
+    upload = {};
+    open(method, url) { uploads.push([method, url]); }
+    send() {
+      this.upload.onprogress({lengthComputable:true,loaded:1,total:2});
+      assert.match(element('resource-status').textContent, /50/);
+      this.upload.onload();
+      if (failUpload) return this.onerror();
+      this.status = 200;
+      this.response = {installed:true,manual:false,verified:false};
+      this.onload();
+    }
+  };
+  element('resource-form').reset = () => { element('resource-unverified').checked = false; };
+  for (const checked of [false, true]) {
+    if (checked) {
+      await element('resource-form').onsubmit({preventDefault(){}});
+      assert.equal(uploads.length, 1, 'cancelled replacement');
+      context.confirm = () => true;
+    }
+    element('resource-unverified').checked = checked;
+    await element('resource-form').onsubmit({preventDefault(){}});
+    assert.equal(element('resource-remove').hidden, false);
+    assert.equal(element('resource-unverified').checked, false);
+  }
+  assert.deepEqual(uploads, [['POST','/api/resources/install'], ['POST','/api/resources/install?unverified=1']]);
+  failUpload = true;
+  element('resource-unverified').checked = true;
+  await element('resource-form').onsubmit({preventDefault(){}});
+  assert.equal(uploads.length, 3);
+  assert.equal(element('resource-unverified').checked, false);
+  context.confirm = () => false;
+  await element('resource-remove').onclick();
+  assert.equal(element('resource-remove').hidden, false);
   const meetingStatus = phase => context.window.connectionSettings.renderStatus({phase,rencontre:meeting});
   meetingStatus('connected');
   assert.equal(meetingCalls.length, 0);

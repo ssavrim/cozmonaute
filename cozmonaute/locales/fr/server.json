@@ -1,3 +1,16 @@
 {
-  "Unsupported language.": "Langue non prise en charge."
+  "APK or OBB checksum mismatch. Use your original Cozmo 3.4.0 files.": "La somme de contrôle de l’APK ou de l’OBB ne correspond pas. Utilisez vos fichiers Cozmo 3.4.0 d’origine.",
+  "Another resource operation is in progress.": "Une autre opération sur les ressources est en cours.",
+  "Choose one APK and one OBB ZIP archive.": "Choisissez deux archives ZIP, un APK et un OBB.",
+  "Could not update resources. Check disk space and permissions.": "Impossible de mettre à jour les ressources. Vérifiez l’espace disque et les autorisations.",
+  "Invalid upload length.": "Taille d’envoi invalide.",
+  "Invalid, incomplete or unsafe Cozmo archives.": "Archives Cozmo invalides, incomplètes ou dangereuses.",
+  "Multipart upload required.": "Envoi multipart requis.",
+  "Only resources installed in Settings can be replaced or removed.": "Seules les ressources installées dans les réglages peuvent être remplacées ou supprimées.",
+  "Not enough free disk space to install resources.": "Espace disque insuffisant pour installer les ressources.",
+  "Resource upload exceeded 30 minutes.": "Le transfert des ressources a dépassé 30 minutes.",
+  "Resource upload interrupted.": "Transfert des ressources interrompu.",
+  "Resource upload too large.": "Fichiers de ressources trop volumineux.",
+  "Unsupported language.": "Langue non prise en charge.",
+  "Verification failed. Check the APK, OBB and original OBB filename against Cozmo 3.4.0.": "Échec de la vérification. Vérifiez que l’APK, l’OBB et le nom d’origine de l’OBB correspondent à Cozmo 3.4.0."
 }

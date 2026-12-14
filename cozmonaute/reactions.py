@@ -12,6 +12,7 @@ import math
 import random
 from dataclasses import dataclass
 from pathlib import Path
+from .resource_install import assets_root
 
 
 @dataclass(frozen=True)
@@ -179,7 +180,7 @@ class TriggerLibrary:
         self._groups = None
 
     def _load(self):
-        assets = self.root / 'obb/assets/cozmo_resources/assets'
+        assets = assets_root(self.root) / 'assets'
         groups = {}
         try:
             pairs = json.loads((assets / 'animationGroupMaps/AnimationTriggerMap.json').read_text(encoding='utf-8'))

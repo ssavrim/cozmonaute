@@ -468,14 +468,40 @@ and work without the original resources.
 
 ## Original resources (optional)
 
-The app works on its own, with its own expressions, lights and sounds. If
-you own the original Cozmo application (Android version 3.4.0, APK and OBB),
-Cozmonaute can also play its animations with their sounds. These files are
-never distributed: they are prepared on your machine, in the
-`resources/` folder (ignored by Git), then used with `--resources`.
+Cozmonaute works with its own expressions, lights and sounds. To add original
+animations, open **Settings → Information → Original Anki resources**. Select
+the APK and `main.1204.com.anki.cozmo.obb` from your own copy of the Cozmo
+3.4.0 Android application, then choose **Install resources**. Use the computer
+running the console or a trusted network. The upload goes to that computer
+over the console's unencrypted HTTP connection.
 
-An automatic preparation command is being written. In the meantime,
-the folder must contain:
+Cozmonaute never downloads or distributes these files. Only use files you
+have the right to use and keep the extracted assets private. See [NOTICE](NOTICE).
+PyCozmo extracts data without running the application. By default it checks
+the version, the presence of Anki's certificate and both reference SHA-256
+hashes. The unverified option relaxes all three checks. Leave it off unless
+you trust the files and understand the risk of malformed or incompatible data.
+
+The upload limits are 256 MiB for the APK and 768 MiB for the OBB. Allow
+several GiB of free disk space for staging. On success the catalog updates
+immediately and loads again at startup. **Remove resources** deletes the
+web installation after confirmation. The default location is
+`$XDG_DATA_HOME/cozmonaute/resources` (usually `~/.local/share/cozmonaute/resources`).
+An explicit `--resources` or `COZMO_RESOURCES` selects the target instead.
+Use a dedicated empty directory. Settings refuses to replace or delete a
+manual catalog. Replacing or removing a web installation deletes the entire managed directory,
+including any files added by hand.
+
+The installer indexes individual WEM files when `SoundbanksInfo.xml` identifies
+them. It cannot generate the wwiser event mappings or Wwise parameters.
+Animations without mappings play silently. Decoding original audio still
+requires `vgmstream-cli` (see below).
+
+### Manual catalog
+
+Use `--resources FOLDER` or `COZMO_RESOURCES` for an existing local catalog.
+Bare `--resources` selects the project's ignored `resources/` directory.
+Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
 
 - `obb/assets/cozmo_resources/…`: the contents extracted from the OBB (animations, sounds);
 - `audio-index.csv`, `wwiser-candidate-media.json` and `wwise-media-params.json`:
