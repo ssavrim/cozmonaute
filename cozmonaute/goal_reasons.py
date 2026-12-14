@@ -125,9 +125,10 @@ class GoalJournal:
         # The worker owns neither the session nor this wrapper.
         self._stop = weakref.finalize(self, self._shutdown, self.pending)
 
-    def offer(self, goal, rows, reaction, cube_taken):
+    def offer(self, goal, rows, reaction, cube_taken, choice=None):
         try:
-            self.pending.put_nowait((goal, rows, reaction, cube_taken))
+            scores = choice.scores.copy() if choice and choice.goal == goal else None
+            self.pending.put_nowait((goal, rows, reaction, cube_taken, scores))
         except Exception:
             # Drop annotations on overload or queue failure.
             pass
@@ -139,7 +140,14 @@ class GoalJournal:
             try:
                 if item is None:
                     return
-                journal.emit('console', Level.EVENT, goal_journal_line(*item))
+                goal, rows, reaction, taken, scores = item
+                line = goal_journal_line(goal, rows, reaction, taken)
+                if scores:
+                    summary = ', '.join(
+                        f"{arm}={_('untried') if score == 'new' else format(score, '.3f')}"
+                        for arm, score in sorted(scores.items()))
+                    line = _('{line} | UCB scores: {scores}', line=line, scores=summary)
+                journal.emit('console', Level.EVENT, line)
             except Exception:
                 # A malformed record or closed sink must not disable later annotations.
                 pass

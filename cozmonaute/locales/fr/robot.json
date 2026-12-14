@@ -521,6 +521,8 @@
   "outcome history unavailable": "historique des résultats indisponible",
   "no match among the last {limit} outcomes": "aucune correspondance parmi les {limit} derniers résultats",
   "Goal {goal}: cube taken {count} times this week. {history}": "Objectif {goal} : cube pris {count} fois cette semaine. {history}",
+  "untried": "non essayé",
+  "{line} | UCB scores: {scores}": "{line} | Scores UCB : {scores}",
   "Goal {goal}: {history}": "Objectif {goal} : {history}",
   "no earlier outcome recorded": "aucun résultat antérieur enregistré",
   "related outcomes: {success} succeeded, {failed} failed, {interrupted} interrupted; latest {status} ({cause}); records {records}": "résultats associés : {success} réussis, {failed} échoués, {interrupted} interrompus ; dernier résultat : {status} ({cause}) ; enregistrements {records}",

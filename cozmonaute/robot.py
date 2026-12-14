@@ -7,6 +7,7 @@ import threading
 import time
 from collections import deque
 from .brain import CompanionBrain
+from .goal_bandit import GoalBandit
 from .protection import (Motion, MotionGate, Refusal, PROVISIONAL_FLOOR_STEP_MM, PROVISIONAL_FLOOR_STEP_DEG,
                          PROVISIONAL_TRACK_WIDTH_MM, BODY_PACKETS, WHEEL_PACKETS)
 from .cube_game import CubeReactionGame
@@ -193,7 +194,8 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.speech_stage = parole.SPEECH_BABILLAGE
         self.speech_rng = random.Random()
         self.carried_home = self._load_carried_home()   # charger relative to the robot when the link dropped
-        self.brain = CompanionBrain()
+        bandit = GoalBandit() if os.getenv('COZMONAUTE_GOAL_BANDIT') == '1' else None
+        self.brain = CompanionBrain(bandit=bandit)
         self.event_journal = EventJournal(events=self.events)
         self.game = CubeReactionGame()
         self.gesture_thresholds = os.environ.get('COZMONAUTE_CUBE_THRESHOLDS') or None

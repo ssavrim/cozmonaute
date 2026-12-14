@@ -56,6 +56,9 @@ class BrainLoopMixin:
                 'context': {'face': obs.face, 'cube_seen_recently': obs.cube_seen,
                             'cube_taken': obs.cube_taken, 'cliff': obs.cliff,
                             'on_charger': obs.on_charger, 'charger_known': obs.charger_known}}
+        choice = self.brain.goal_choice
+        if choice and choice.goal == kind:
+            data['_choice'] = choice
         if kind == 'react':
             data['reaction'] = action[1]  # never the words, which may contain names
         if suppressed:
@@ -81,6 +84,9 @@ class BrainLoopMixin:
         data['duration_s'] = time.monotonic() - data.pop('started_at')
         status = {'completed': 'success', 'failed': 'failed', 'stopped': 'interrupted'}[state]
         data.update(status=status, cause=cause, observed=cause if state == 'completed' else state)
+        choice = data.pop('_choice', None)
+        if choice and self.brain.bandit is not None:
+            self.brain.bandit.observe(choice, status, cause)
         try:
             self._remember('objectif_termine', data=data)
         except Exception:
@@ -315,7 +321,7 @@ class BrainLoopMixin:
                 continue
             if slot is not None:
                 self.goal_journal.offer(kind, history, action[1] if kind == 'react' else None,
-                                        observation.cube_taken)
+                                        observation.cube_taken, self.brain.goal_choice)
             if kind == 'discover_body':
                 self._start_body_trial(now)
             elif kind == 'hand_stop':

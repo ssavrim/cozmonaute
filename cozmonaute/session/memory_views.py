@@ -127,6 +127,9 @@ class MemoryViewsMixin:
                 self.meeting = Meeting()
             if scope == 'tout':
                 self._interrupt_goals('erased')
+                if self.brain.bandit is not None:
+                    self.brain.bandit.reset()
+                    self.brain.goal_choice = None
                 self._voice_erased = True
                 self.life = None
                 self.life_info = self.stage_behavior = self.day_phase = None
