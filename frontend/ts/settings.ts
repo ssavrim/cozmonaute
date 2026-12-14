@@ -73,6 +73,7 @@
   const installResources = button('resource-install');
   function showResources(state: Resources) {
     resourceForm.hidden = state.manual;
+    $('resource-help').hidden = state.manual;
     removeResources.hidden = !state.installed;
     i18nText($('resource-state'), () => {
       if (state.manual) return t('This folder contains manual files. Choose an empty folder to install resources.');
