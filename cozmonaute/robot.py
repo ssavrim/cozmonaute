@@ -19,6 +19,7 @@ from . import expression, parole, vocalises
 from .memoire import Memoire
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
+from .goal_reasons import GoalJournal
 from . import couleurs
 from .i18n import _
 from .navigation import angle
@@ -228,6 +229,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.motion = SessionMotionGate(lambda: self.client, state=self._motion_state,
                                  journal=self._motion_event, migration=True,
                                  migration_state=self._migration_motion_state)
+        self.goal_journal = GoalJournal(self.event_journal)
         self.motion.start_monitor(stop_event=self.closed)
         self.watchdog = threading.Thread(target=self._watchdog, daemon=True)
         self.watchdog.start()
@@ -1192,4 +1194,5 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         worker = self.navigation_worker
         if worker and worker is not threading.current_thread() and worker.is_alive():
             worker.join(timeout=1)
+        self.goal_journal.close()
         self.event_journal.close()

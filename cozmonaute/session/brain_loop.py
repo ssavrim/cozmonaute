@@ -81,7 +81,11 @@ class BrainLoopMixin:
         data['duration_s'] = time.monotonic() - data.pop('started_at')
         status = {'completed': 'success', 'failed': 'failed', 'stopped': 'interrupted'}[state]
         data.update(status=status, cause=cause, observed=cause if state == 'completed' else state)
-        self._remember('objectif_termine', data=data)
+        try:
+            self._remember('objectif_termine', data=data)
+        except Exception:
+            # An unavailable outcome store cannot prevent controller cleanup.
+            pass
 
     def _interrupt_goals(self, cause):
         for slot in list(self._goals):
@@ -278,6 +282,11 @@ class BrainLoopMixin:
             self._interrupt_goals('link_lost')
         elif observation.picked_up or observation.falling:
             self._interrupt_goals('picked_up' if observation.picked_up else 'falling')
+        # One committed snapshot for all actions, even if a goal ends during step.
+        try:
+            history = self.memoire.recent_outcomes
+        except Exception:
+            history = None
         actions = self.brain.step(observation)
         if recovering and self.self_righting.phase == 'help' and self.brain.enabled:
             self.brain.reason = _('Turn me over please!')
@@ -304,6 +313,9 @@ class BrainLoopMixin:
             slot = self._begin_goal(action, observation, suppressed=suppressed)
             if suppressed:
                 continue
+            if slot is not None:
+                self.goal_journal.offer(kind, history, action[1] if kind == 'react' else None,
+                                        observation.cube_taken)
             if kind == 'discover_body':
                 self._start_body_trial(now)
             elif kind == 'hand_stop':
