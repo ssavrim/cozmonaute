@@ -244,6 +244,11 @@ class BrainLoopMixin:
     def _face_in_view(self, now):
         return bool(self.last_face_seen_at and now - self.last_face_seen_at < 1.2)
 
+    def _arm_game_invitation(self, game, now):
+        if game in self.PLAYABLE_GAMES:
+            self.game_invitation = (game, now + self.GAME_INVITATION_TAP_S)
+            self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[game])))
+
     def _brain_tick(self, now):
         c = self.client
         if not self.brain.enabled or c is None or self.lifecycle != 'awake':
@@ -337,8 +342,7 @@ class BrainLoopMixin:
                 self._start_cube_play(c, now, autonomous=True)
             elif kind == 'invite_game':
                 self._companion_react('game_invite', c, now, {'jeu': self.GAME_LABELS[action[1]]})
-                self.game_invitation = (action[1], now + self.GAME_INVITATION_TAP_S)
-                self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[action[1]])))
+                self._arm_game_invitation(action[1], now)
             elif kind == 'stop_relocalise':
                 self._finish_charger_search('stopped', _('I am staying with you; I will find my bearings later'))
             elif kind == 'relocalise':
@@ -406,7 +410,11 @@ class BrainLoopMixin:
                     self._event(_('Cannot return to the charger: {error}', error=str(exc)))
             elif kind == 'react':
                 self._companion_react(action[1], c, now, *action[2:])
-                if action[1] == 'cube_discovery' and self.cube_discoveries:
+                if action[1] == 'face_known_replay' and len(action) > 2:
+                    label = action[2].get('jeu')
+                    game = next((key for key in self.PLAYABLE_GAMES if self.GAME_LABELS[key] == label), None)
+                    self._arm_game_invitation(game, now)
+                elif action[1] == 'cube_discovery' and self.cube_discoveries:
                     name = self.cube_discoveries.popleft()
                     if (self.companion_wheels and self.cube_seen and self._turn_safe(now)
                             and self._marker_cube(self.cube_seen['name']) == name):

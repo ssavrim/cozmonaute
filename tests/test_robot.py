@@ -127,6 +127,32 @@ class SessionTests(unittest.TestCase):
             s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
         prepare.assert_not_called()
 
+    def test_tap_after_replay_greeting_prepares_the_named_game(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+        s = self.prepare_cube()
+        s.cube_seen = None
+        now = time.monotonic()
+        words = {'nom': 'Alice', 'jeu': 'Feu vert'}
+        with patch.object(s.brain, 'step', return_value=[('react', 'face_known_replay', words)]), \
+                patch.object(s, '_companion_react') as react:
+            s._brain_tick(now)
+        react.assert_called_once_with('face_known_replay', self.client, now, words)
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=now + 1):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+        prepare.assert_called_once_with('feu_vert', now + 1)
+        self.assertIsNone(s.game_invitation)
+
+    def test_refused_tap_reports_reason_and_allows_retry_until_original_deadline(self):
+        s = self.prepare_cube()
+        s.game_invitation = ('feu_vert', 20.0)
+        with patch.object(s, '_prepare_game', side_effect=[RobotError('busy'), None]), \
+                patch.object(s, '_event') as event:
+            s._accept_game_invitation(15)
+            self.assertIn('busy', event.call_args.args[0])
+            self.assertEqual(s.game_invitation, ('feu_vert', 20.0))
+            s._accept_game_invitation(16)
+            self.assertIsNone(s.game_invitation)
+
     def test_pickup_requires_target_motion_or_lift_load(self):
         from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
         s = self.prepare_cube()
