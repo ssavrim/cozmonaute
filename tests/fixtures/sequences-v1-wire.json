@@ -1,0 +1,43 @@
+{
+  "clips": {
+    "rea:bonjour": "dd6b6700664b6738bcb269b10c4c86cd5d6854ea9b928c8b595056730490bb33",
+    "rea:curieux": "e1a2ad5096ea13b2cf94fd4b86531e597e1f8fd8ccb8e9fc94c0dbe66f32f40d",
+    "rea:reveil": "4513fd7e8456cfdd500774a0e0f8ba43ad79d91fd2dc55b9b64e6771e444f1e0",
+    "rea:sommeil": "337392a007f6f9106713946496e09910ae3f8691eb195990b87c0a25ab07d3d5",
+    "rea:sursaut": "a24d5c96c51035e8298f362a565ad15860a4a0bc9c6ffb7f10ee4435d163d70b",
+    "rea:joie": "ea049569a717647f54285a5418dd8eb6c91322fc3077ab59bd997fad37c7cbd7",
+    "rea:joie_forte": "1bf87a6d554cbb4043114e664d9d118be8dea3591c171c1fef70d61435605994",
+    "rea:ravi": "d8d45012d23180ef401bf586f7ff45f4ab24aa86100b5826a0c67f2bb5226aec",
+    "rea:timide": "e25d9bd61472e7ac076999ea1a70086a08c07bcda9cb1bdb9c492cf031aeeb94",
+    "rea:etude": "8e48278a50d5031ccad5711104ac92cb59b92707833567212262ba7fb9d4dd29",
+    "rea:naissance": "8f5397681c53d1881a670d19a8fb3a5aee46b95c31ea890513bd081ab263082f",
+    "rea:reveil_lent": "e586df8edf794599d819fa2d3472daad8f34feea4728a5418fbde0a4ad73c904",
+    "rea:naissance_yeux": "8f5397681c53d1881a670d19a8fb3a5aee46b95c31ea890513bd081ab263082f",
+    "rea:naissance_etincelle": "77461dc8bcb8ffbf2a2ac19ee7a2732dd7f2053aad3fcd6557ab319d6a605f8d",
+    "rea:naissance_voix": "ea8c0da246c37cb340cf819ace5eaffe9024774dfabea3e662ed6b575a9b14e1",
+    "rea:naissance_explorateur": "4f3b0bd19555bd7030e9ccd7037bd84c7941e7f6597f22e39b47566754db030f"
+  },
+  "still": {
+    "rea:bonjour": "dd6b6700664b6738bcb269b10c4c86cd5d6854ea9b928c8b595056730490bb33",
+    "rea:curieux": "e1a2ad5096ea13b2cf94fd4b86531e597e1f8fd8ccb8e9fc94c0dbe66f32f40d",
+    "rea:reveil": "0ba67e1a85a231eca5f22d61bff24f0af3e81e8f4293a4b7c926e3268eaf726e",
+    "rea:sommeil": "6f47837061beab7663af2c1489377ea5ca5ddc0db5579e9a64e7e4c6d28a060e",
+    "rea:sursaut": "69bc5a84fb3694d3e57bc7b68fdea3eae611e00d2bcad2ba5dc51ed0d28c119f",
+    "rea:joie": "7a168c8f5ad98619f7eaed4e3bc936889b00f2248d62c166e43457f3e278b50c",
+    "rea:joie_forte": "19c9d5b08acaeb85d503e801c587d578ed14beee842cd42a468a9b47503a09ca",
+    "rea:ravi": "201ceb5d59db30e9880e01634ba26e8e9c887511df5413195251c5035a78c3bd",
+    "rea:timide": "e25d9bd61472e7ac076999ea1a70086a08c07bcda9cb1bdb9c492cf031aeeb94",
+    "rea:etude": "8e48278a50d5031ccad5711104ac92cb59b92707833567212262ba7fb9d4dd29",
+    "rea:naissance": "fdfec268bb59cdf89a54b6435531d9a887fbda754c61a0aafc143b53b503204a",
+    "rea:reveil_lent": "94670b984efe5947d132eb1ea1e4f9f9d90e0383a824bc1ac63055158d4a6366",
+    "rea:naissance_yeux": "fdfec268bb59cdf89a54b6435531d9a887fbda754c61a0aafc143b53b503204a",
+    "rea:naissance_etincelle": "c88359d021b99eec5397c19dbbb038d9d818e199daa57f78cd96a933f9cb0097",
+    "rea:naissance_voix": "449f4a5911db34e17e3ab352b89ecf111f56de23b9595a5e43481663e41dfef3",
+    "rea:naissance_explorateur": "10232390cb2edadaca9763fa0b3943441305f4596742e0b14e8e0a70b02c64f7"
+  },
+  "sounds": {
+    "rea:bonjour": "0daf830167b52d2de99d4fe5d8b809b9255b37c709b24c467cf6fcb977e9f972",
+    "rea:reveil": "564e93db30dbbab833db26829db6ec44ae16d26a3e6c079efd8f6b16fcdf66ee",
+    "rea:sommeil": "57a52a4465df042eb4d38fd108dbdb4f56d7337c3470f112863e535253f292e4"
+  }
+}
