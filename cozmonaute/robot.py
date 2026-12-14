@@ -389,6 +389,9 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             self.connection_generation += 1
             # A new explicit connection restores the automatic defaults.
             self.companion_disabled_controls.clear()
+            self.camera_continuous = False
+            self.camera_idle_since = self.camera_paused_until = None
+            self.camera_viewed_at = -math.inf
             self.shake_detector.reset()
             self.robot_shaken_at = None
             self.robot_shake_times.clear()
@@ -545,6 +548,8 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                     self.charger_home = self.charger_home_source = None
                     self.carried_home = None
                 self._last_pose_origin = pose.origin_id if pose else self._last_pose_origin
+                if unsafe_pose != self._pose_was_unsafe:
+                    self._camera_activity()
                 self._pose_was_unsafe = unsafe_pose
                 if pose and not unsafe_pose:
                     previous = self.world_last_pose
@@ -620,6 +625,8 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         if _user and action not in ('stop', 'creation_preview', 'creation_save', 'creation_load'):
             with self.lock:
                 self._end_shake_reaction()
+                if action != 'camera':
+                    self._camera_activity()
         if action == 'rencontre' or action.startswith('rencontre_'):
             with self.lock:
                 return self._meeting_command(action, data, user=_user)
@@ -938,6 +945,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                     self._meeting_tick(time.monotonic())
                     if not (self.companion_errors and time.monotonic() < self.companion_resume_after):
                         self._brain_tick(time.monotonic())
+                    self._camera_duty_tick(time.monotonic())
                     if self.brain.enabled:
                         if self.companion_healthy_since is None:
                             self.companion_healthy_since = time.monotonic()
@@ -1081,6 +1089,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             self.drive_deadline = 0
             self.state_at = None
             self.image = None
+            self.camera_idle_since = self.camera_paused_until = None
             self.camera_enabled = self.camera_colour = False
             self.camera_frames.clear()
             self.volume_percent = None

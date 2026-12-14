@@ -73,9 +73,10 @@ live in companion mode, play with his cubes and create sequences.
   on the charger (he then says he still has to charge); put the charger
   on the floor, the cliff protection being briefly suspended during the bounded descent.
   Before any charger manoeuvre, the protection must be acknowledged and a recent
-  telemetry must confirm his posture. The camera stays on while awake and turns off during sleep,
-  unless explicitly disabled. Disabling camera, detection, tracking or search suspends
-  the automatic resumption until each command is re-enabled or a new explicit
+  telemetry must confirm his posture. The camera turns off during sleep. While awake, an unwatched,
+  idle companion [samples the scene in bursts](docs/specs/realtime-channel.md#idle-camera)
+  unless you explicitly enable continuous capture or turn the camera off.
+  Disabling camera, detection, tracking or search suspends the automatic resumption until each command is re-enabled or a new explicit
   connection. After Stop, disabling and erasing stay available without
   restarting the motors.
   The [supervised protocol](docs/protocols/supervised-companion-charger.md) remains to be run on the robot. He judges his
@@ -220,7 +221,7 @@ Useful options:
 |---|---|
 | `--auto-connect` | Connects as soon as the robot responds, and after a loss of link. |
 | `--companion` | Legacy option, ignored: the companion always starts on its own. |
-| `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). The computer itself needs nothing; another device opens once a link carrying the access key, shown in Settings → Information and at startup. The connection is not encrypted: use a network you trust, and never expose it to the Internet. Delete `~/.config/cozmonaute/access-key` and restart to replace the key. |
+| `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). The computer itself needs nothing; another device opens once a link carrying the access key, shown in Settings → Information and at startup. The connection is not encrypted: use a network you trust, and never expose it to the Internet. Delete `~/.config/cozmonaute/access-key` and restart to replace the key. The page also uses a WebSocket (`/api/live`) with the same key and an Origin check, and polls the HTTP API if it drops; see the [realtime channel](docs/specs/realtime-channel.md). |
 | `--no-access-key` | With `--host`, asks no key: anyone on the network can drive the robot, see its camera, read and erase its memory, and change settings and API keys. |
 | `--allow-host NAME` | Adds an accepted host name (repeatable). |
 | `--resources [FOLDER]` | Uses the original resources prepared locally (see below). |

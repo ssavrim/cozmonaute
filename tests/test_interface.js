@@ -37,10 +37,10 @@ const views = ['companion', 'explore', 'jeux', 'studio'].map(view => ({
 }));
 const panels = [...views.map((view, index) => ({dataset:{viewPanel:view.dataset.view}, hidden:index !== 0})), ...['journal', 'teach'].map(view => ({dataset:{viewPanel:view}, hidden:true}))];
 function element(id) {
-  if (!elements.has(id)) elements.set(id, {id, focus(){this.focused = true}, children:[], style:{setProperty(name, value){this[name] = value}}, getAttribute(name){return this[name] ?? null}, setAttribute(name, value){this[name] = value}, value: '', dataset: {}, classList: {remove(){}, toggle(){}}, replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}, setPointerCapture(){}, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
+  if (!elements.has(id)) elements.set(id, {id, focus(){this.focused = true}, children:[], style:{setProperty(name, value){this[name] = value}}, getAttribute(name){return this[name] ?? null}, setAttribute(name, value){this[name] = value}, value: '', dataset: {}, classList: {remove(){}, toggle(){}}, replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}, setPointerCapture(){}, width:320, height:240, drawn:0, getContext(){ const el=this; return {drawImage(){ el.drawn++; }}; }, addEventListener(name, fn){if (name === 'click') this.click = fn;}});
   return elements.get(id);
 }
-const context = {console, clearTimeout(){}, setTimeout(){return 1}, setInterval(){return 1}, clearInterval(){}, URL, confirm(){return false},
+const context = {console, createImageBitmap: async () => ({width:320, height:240, close(){}}), clearTimeout(){}, setTimeout(){return 1}, setInterval(){return 1}, clearInterval(){}, URL, confirm(){return false},
  document: {documentElement:{}, getElementById: element,
    querySelector(selector){
      if (selector === '[data-drive="forward"]') {
@@ -1040,11 +1040,11 @@ setImmediate(async () => {
   hungTick();
   await hungTick();
   assert.equal(hungFetches, 1);
-  const beforeHang = element('image').src;
+  const beforeHang = element('image').drawn;
   watchdog();
-  await hungTick();
+  await hungTick(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(hungFetches, 2, 'the watchdog frees the camera feed');
-  assert.notEqual(element('image').src, beforeHang);
+  assert.ok(element('image').drawn > beforeHang, 'a new frame is drawn after the watchdog');
   context.setInterval = hungInterval; context.setTimeout = hungTimeout;
   context.fetch = normalEffectFetch;
   // A slow frame survives later timer ticks; generations can fetch independently.
@@ -1067,24 +1067,24 @@ setImmediate(async () => {
   await cameraTick();
   await cameraTick();
   assert.equal(frameFetches, 1, 'timer ticks do not overlap an in-flight frame');
-  const beforeSlow = element('image').src;
+  const beforeSlow = element('image').drawn;
   releaseSlow({ok:true,blob:async()=>new Blob(['slow frame'])});
   await slowFrame;
-  assert.notEqual(element('image').src, beforeSlow, 'a frame slower than 300 ms still updates');
+  await new Promise(resolve => setImmediate(resolve)); assert.ok(element('image').drawn > beforeSlow, 'a frame slower than 300 ms still updates');
   frameFetches = 0;
   const staleFrame = cameraTick();
   vm.runInContext('renderCamera()', context);
   const newFrame = cameraTick();
   assert.equal(frameFetches, 2, 'an old generation does not block the new one');
-  const beforeStale = element('image').src;
+  const beforeStale = element('image').drawn;
   releaseSlow({ok:true,blob:async()=>new Blob(['stale frame'])});
   await staleFrame;
-  assert.equal(element('image').src, beforeStale, 'an obsolete frame is discarded');
+  await new Promise(resolve => setImmediate(resolve)); assert.equal(element('image').drawn, beforeStale, 'an obsolete frame is discarded');
   await cameraTick();
   assert.equal(frameFetches, 2, 'old completion does not unlock the new in-flight frame');
   releaseNew({ok:true,blob:async()=>new Blob(['new frame'])});
   await newFrame;
-  assert.notEqual(element('image').src, beforeStale);
+  await new Promise(resolve => setImmediate(resolve)); assert.ok(element('image').drawn > beforeStale);
   context.fetch = normalEffectFetch;
   context.setInterval = originalSetInterval;
   vm.runInContext("restFeedback = ''; companionFeedback = ''", context);
@@ -1160,12 +1160,24 @@ setImmediate(async () => {
     if (url === '/api/command/stop') return new Promise(resolve => { releaseStop = resolve; });
     return inFlightFetch(url, opts);
   };
-  const oldImage = element('image').src;
+  const oldImage = element('image').drawn;
   const frameRequest = vm.runInContext('loadImage()', context);
   element('stop').onclick();
   releaseFrame({ok:true,blob:async()=>new Blob(['late frame'])});
   await frameRequest;
-  assert.equal(element('image').src, oldImage);
+  await new Promise(resolve => setImmediate(resolve)); assert.equal(element('image').drawn, oldImage, 'a frame released after Stop is not drawn');
+  // Stop pressed while a frame is still decoding: the decoded frame is discarded, not drawn.
+  let releaseBitmap;
+  const realBitmap = context.createImageBitmap;
+  context.createImageBitmap = () => new Promise(resolve => { releaseBitmap = () => resolve({width:320, height:240, close(){}}); });
+  const drawnBeforeDecode = element('image').drawn;
+  const decoding = vm.runInContext("camera = true; cameraStopPending = false; showCameraBlob(new Blob(['decoding']))", context);
+  vm.runInContext('cameraStopPending = true', context);
+  releaseBitmap();
+  await decoding;
+  assert.equal(element('image').drawn, drawnBeforeDecode, 'a frame decoded after Stop is not drawn');
+  context.createImageBitmap = realBitmap;
+  vm.runInContext('cameraStopPending = false', context);
   snapshot.companion.stopped = true;
   releaseStop({ok:true,json:async()=>({})});
   await new Promise(resolve => setImmediate(resolve));
@@ -1312,4 +1324,155 @@ setImmediate(async () => {
     assert.equal(text.textContent, 'Settings');
   }
   console.log('Language: English startup, persisted switching, French text and attributes, input preservation, English restoration, missing keys and catalog failures verified.');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+
+// Realtime channel: pushed status and drive over the socket, Stop on two paths, polling as the fallback.
+(async () => {
+  class FakeSocket {
+    static all = [];
+    constructor(url) { this.url = url; this.readyState = 0; this.sent = []; FakeSocket.all.push(this); }
+    send(data) { if (this.readyState !== 1) throw new Error('not open'); this.sent.push(JSON.parse(data)); }
+    open() { this.readyState = 1; this.onopen?.(); }
+    push(message) { return this.onmessage({data: JSON.stringify(message)}); }
+    drop() { this.readyState = 3; this.onclose?.(); }
+  }
+  const requests = [], timers = [], liveElements = new Map();
+  // Own elements: the other interface tests run concurrently on the shared ones.
+  const liveElement = id => {
+    if (!liveElements.has(id)) liveElements.set(id, {...element(id), children: [], dataset: {}, value: '', style: {setProperty(name, value) { this[name] = value; }}});
+    return liveElements.get(id);
+  };
+  let tick, now = 1000000, fullExtra = {}, failStatus = false;
+  const liveContext = vm.createContext({...context, WebSocket: FakeSocket,
+    document: {...context.document, getElementById: liveElement, querySelectorAll() { return []; }, querySelector() { return null; }},
+    window: {addEventListener(){}, location: {protocol: 'http:', host: '127.0.0.1:8766'}},
+    setTimeout: (fn, delay) => { timers.push({fn, delay}); return timers.length; },
+    setInterval: (fn, delay) => { if (delay === 800) tick = fn; return 1; },
+    Date: class extends Date { static now() { return now; } },
+    fetch: async (url, options) => {
+      requests.push([url, options]);
+      if (failStatus && url === '/api/status') throw new Error('slow refresh failed');
+      return {ok: true, json: async () => url === '/api/status' ? {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'polled', ...fullExtra} : {ok: true}};
+    }});
+  vm.runInContext(fs.readFileSync('cozmonaute/static/i18n.js', 'utf8'), liveContext);
+  vm.runInContext(fs.readFileSync('cozmonaute/static/app.js', 'utf8'), liveContext);
+  const statuses = () => requests.filter(([url]) => url === '/api/status').length;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.equal(FakeSocket.all.length, 1);
+  assert.equal(FakeSocket.all[0].url, 'ws://127.0.0.1:8766/api/live');
+  // Not open yet: the page polls.
+  const before = statuses();
+  tick(); await settle();
+  assert.equal(statuses(), before + 1, 'polling while the channel is not open');
+  const first = FakeSocket.all[0];
+  first.open();
+  assert.deepEqual(first.sent, [{type: 'camera', enabled: true}], 'the subscription follows the camera state on open');
+  await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'pushed'}});
+  assert.equal(vm.runInContext('lastStatus.marker', liveContext), 'pushed');
+  const polled = statuses();
+  tick(); await settle();
+  assert.equal(statuses(), polled, 'no polling while pushed status is fresh');
+  // A light pushed status is merged over the last known full one; a slow full refresh runs while the channel is fresh.
+  fullExtra = {memory: {facts: ['a']}, world: {cube1: 1}, saved_cubes: {count: 2}, cube_diagnostics: [{id: 1}], events: new Array(40).fill({message: 'old'})};
+  await vm.runInContext('poll()', liveContext);
+  assert.deepEqual(vm.runInContext('lastStatus.memory', liveContext).facts, ['a'], 'a full status keeps its heavy fields');
+  now += 100;
+  await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'light', events: [{message: 'new'}]}});
+  assert.equal(vm.runInContext('lastStatus.marker', liveContext), 'light');
+  assert.equal(vm.runInContext('lastStatus.memory.facts[0]', liveContext), 'a', 'memory survives a light push');
+  assert.equal(vm.runInContext('lastStatus.world.cube1', liveContext), 1);
+  assert.equal(vm.runInContext('lastStatus.saved_cubes.count', liveContext), 2);
+  assert.equal(vm.runInContext('lastStatus.cube_diagnostics.length', liveContext), 1);
+  assert.equal(vm.runInContext('lastStatus.events.length', liveContext), 1, 'pushed events replace the list');
+  const beforeSlow = statuses();
+  now += 10000; await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true}});
+  tick(); await settle();
+  assert.equal(statuses(), beforeSlow, 'no full refresh before 30 s');
+  fullExtra = {memory: {facts: ['b']}, world: {cube1: 2}, saved_cubes: {count: 3}, marker: 'old-answer'};
+  now += 21000; await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'light2'}});
+  tick(); now += 1; await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'light3'}}); await settle();
+  assert.equal(statuses(), beforeSlow + 1, 'one slow full refresh while the channel is fresh');
+  assert.equal(vm.runInContext('lastStatus.memory.facts[0]', liveContext), 'b', 'the slow refresh renews the heavy fields');
+  assert.equal(vm.runInContext('lastStatus.marker', liveContext), 'light3', 'but never overwrites a newer pushed status');
+  now += 1000;
+  await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'newer'}});
+  assert.equal(vm.runInContext('lastStatus.memory.facts[0]', liveContext), 'b');
+  fullExtra = {};
+  // A late answer to an older poll does not overwrite a newer pushed status.
+  now += 1000;
+  vm.runInContext("renderStatus(null)", liveContext);
+  now += 10;
+  await first.push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true, marker: 'newer'}});
+  await settle();
+  assert.equal(vm.runInContext('lastStatus.marker', liveContext), 'newer');
+  // A failed background full refresh while the channel is fresh neither marks the console unreachable nor disables Stop.
+  failStatus = true;
+  await vm.runInContext('poll()', liveContext); await settle();
+  assert.equal(vm.runInContext('canStop', liveContext), true, 'Stop stays enabled when a slow refresh fails on a healthy channel');
+  assert.equal(vm.runInContext('connected', liveContext), true);
+  assert.notEqual(liveElement('status').textContent, 'Console unreachable');
+  failStatus = false;
+  // Drive goes over the socket, not over HTTP.
+  liveElement('speed').value = '40';
+  vm.runInContext("startDrive('forward')", liveContext);
+  assert.deepEqual(first.sent.at(-1), {type: 'drive', left: 40, right: 40});
+  assert.equal(requests.filter(([url]) => url === '/api/command/drive').length, 0);
+  // Stop leaves by the socket and, independently, by HTTP.
+  vm.runInContext('stop(true)', liveContext);
+  assert.deepEqual(first.sent.at(-1), {type: 'stop'});
+  assert.equal(requests.filter(([url]) => url === '/api/command/stop').length, 1);
+  // Server-side refusals are shown like HTTP ones.
+  await first.push({type: 'error', for: 'drive', message: 'Drop ahead: reverse first.'});
+  assert.equal(liveElement('error').textContent, 'Drop ahead: reverse first.');
+  // Camera frames pushed as binary messages replace the fetched image; the subscription follows the camera switch.
+  vm.runInContext('camera = true; renderCamera()', liveContext);
+  assert.deepEqual(first.sent.at(-1), {type: 'camera', enabled: true});
+  await settle();
+  await first.onmessage({data: new Blob(['frame'])}); await settle();
+  assert.ok(liveElement('image').drawn > 0, 'pushed frame is drawn to the canvas, no blob URL');
+  const fetchedBefore = requests.filter(([url]) => url === '/api/camera').length;
+  await vm.runInContext('loadImage()', liveContext);
+  assert.equal(requests.filter(([url]) => url === '/api/camera').length, fetchedBefore, 'no camera fetch while frames are pushed');
+  // Silence from the channel: polling resumes by itself, camera included.
+  now += 4000;
+  const stale = statuses();
+  tick(); await settle();
+  assert.equal(statuses(), stale + 1, 'polling resumes when pushes stop');
+  await vm.runInContext('loadImage()', liveContext);
+  assert.equal(requests.filter(([url]) => url === '/api/camera').length, fetchedBefore + 1);
+  // A half-open socket stays OPEN but silent: drive goes over HTTP, not into the dead socket.
+  const sentBefore = first.sent.length, drivesBefore = requests.filter(([url]) => url === '/api/command/drive').length;
+  vm.runInContext('active = null', liveContext);
+  vm.runInContext("startDrive('forward')", liveContext); await settle();
+  assert.equal(first.sent.length, sentBefore, 'no drive message into a silent socket');
+  assert.equal(requests.filter(([url]) => url === '/api/command/drive').length, drivesBefore + 1, 'drive falls back to HTTP when the pushed status is stale');
+  // Dropping the socket: immediate poll, reconnect scheduled with backoff, drive and Stop over HTTP.
+  const beforeDrop = statuses();
+  first.drop(); await settle();
+  assert.equal(statuses(), beforeDrop + 1);
+  const retry = timers.at(-1);
+  assert.ok(retry.delay >= 500 && retry.delay <= 1000, 'first retry after about a second: ' + retry.delay);
+  vm.runInContext('active = null', liveContext);
+  vm.runInContext("startDrive('forward')", liveContext);
+  await settle();
+  assert.deepEqual(JSON.parse(requests.filter(([url]) => url === '/api/command/drive').at(-1)[1].body), {left: 40, right: 40});
+  vm.runInContext('stop(true)', liveContext); await settle();
+  assert.equal(requests.filter(([url]) => url === '/api/command/stop').length, 2);
+  retry.fn();
+  assert.equal(FakeSocket.all.length, 2, 'reconnects');
+  FakeSocket.all[1].open();
+  await FakeSocket.all[1].push({type: 'status', data: {phase: 'connected', lifecycle: 'awake', camera: true}});
+  assert.equal(vm.runInContext('liveFailures', liveContext), 0, 'a delivered status resets the backoff');
+  // Backoff grows, is jittered and is capped.
+  const backoff = (failures, random) => vm.runInContext(`liveBackoff(${failures}, () => ${random})`, liveContext);
+  assert.deepEqual([0, 1, 2, 3].map(n => backoff(n, 1)), [1000, 2000, 4000, 8000]);
+  assert.equal(backoff(0, 0), 500);
+  assert.equal(backoff(12, 1), 30000);
+  // A browser without WebSocket stays on polling.
+  const plain = vm.createContext({...liveContext, WebSocket: undefined});
+  vm.runInContext(fs.readFileSync('cozmonaute/static/i18n.js', 'utf8'), plain);
+  vm.runInContext(fs.readFileSync('cozmonaute/static/app.js', 'utf8'), plain);
+  assert.equal(vm.runInContext('liveSocket', plain), null);
+  console.log('Realtime channel: pushed status and camera, drive over the socket, Stop on both paths, polling fallback and backoff verified.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -486,5 +486,10 @@
   "This console is protected": "Cette console est protégée",
   "On the computer that runs it, open Settings, then Information, and open the link shown there on this device.": "Sur l’ordinateur qui la fait tourner, ouvre les Réglages, puis Informations, et ouvre sur cet appareil le lien qui s’y trouve.",
   "Or paste the link here:": "Ou colle le lien ici :",
-  "Open": "Ouvrir"
+  "Open": "Ouvrir",
+  "WebSocket upgrade required.": "Mise à niveau WebSocket requise.",
+  "WebSocket version 13 required.": "WebSocket version 13 requise.",
+  "Too many live connections.": "Trop de connexions en direct.",
+  "Invalid live message.": "Message en direct invalide.",
+  "Unknown live message.": "Message en direct inconnu."
 }

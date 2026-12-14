@@ -41,8 +41,6 @@ class LifecycleMixin:
     def _start_lifecycle(self, kind, client, disconnect_after=False):
         if self.motion.stop_latched:
             return
-        if kind == 'sleep' and self.camera_enabled:
-            self._set_camera(client, False)
         self._clear_gaze()
         self._clear_hand_activity()
         self._restore_gift_lights()
@@ -57,11 +55,19 @@ class LifecycleMixin:
         self.lifecycle_generation += 1
         generation = self.lifecycle_generation
         self.lifecycle = 'waking' if kind == 'wake' else 'sleeping'
+        if kind == 'wake' and not self.camera_enabled:
+            self._wake_camera(client)
         self._event(_('Cozmo is waking up') if kind == 'wake' else _('Cozmo is falling asleep'))
         worker = threading.Thread(target=self._run_lifecycle,
                                   args=(kind, client, generation, disconnect_after), daemon=True)
         self.lifecycle_worker = worker
         worker.start()
+
+    def _enter_sleep(self, client):
+        self.lifecycle = 'asleep'
+        if self.camera_enabled or self.camera_paused_until is not None:
+            self._set_camera(client, False)
+        self.image = self.raw_image = self.gaze_previous = None
 
     def _run_lifecycle(self, kind, client, generation, disconnect_after):
         variant = clip_kind = kind
@@ -146,7 +152,7 @@ class LifecycleMixin:
                         self._event(_('Cozmo is awake'))
                     self._wake_camera(client)
                 else:
-                    self.lifecycle = 'asleep'
+                    self._enter_sleep(client)
                     self._event(_('Cozmo is asleep'))
         except Exception as exc:
             with self.lock:
@@ -161,7 +167,7 @@ class LifecycleMixin:
                     self.lifecycle = 'awake'
                     self._wake_camera(client)
                 else:
-                    self.lifecycle = 'asleep'
+                    self._enter_sleep(client)
         finally:
             if disconnect_after:
                 with self.lock:

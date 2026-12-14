@@ -22,6 +22,9 @@ class StatusMixin:
         self.camera_reward = None
         self.camera_reward_serial = 0
         self.raw_image_ts = None           # robot timestamp of raw_image
+        self.camera_continuous = False
+        self.camera_paused_until = None
+        self.camera_idle_since = None
         self.camera_viewed_at = -math.inf   # last time a browser fetched the camera image
 
     def _on_image(self, client, image):
@@ -37,7 +40,7 @@ class StatusMixin:
         self._gaze_image(client, image, captured_at)
         self._hands_image(client, image, captured_at)
         out = io.BytesIO()
-        image.save(out, format='JPEG', quality=75)
+        image.save(out, format='JPEG', quality=88)
         with self.lock:
             # Frames still in flight when the camera is switched off must not
             # resurrect a stale image (hardware 2026-11-12: 2 of 3 off cycles).
@@ -220,7 +223,9 @@ class StatusMixin:
                         'pitch_rad': getattr(getattr(c, 'pose_pitch', None), 'radians', None),
                     }
                 result['firmware'] = result['firmware_details']['version']
-                result['camera'] = self.camera_enabled
+                # Keep browser subscriptions alive through a temporary wire pause.
+                result['camera'] = self.camera_enabled or self.camera_paused_until is not None
+                result['camera_paused'] = self.camera_paused_until is not None
                 result['vision'] = {'enabled': self.vision is not None,
                                     'boxes': self._face_boxes_status(now),
                                     'faces': len(self.faces) if time.monotonic() - self.face_time < 2 else 0,

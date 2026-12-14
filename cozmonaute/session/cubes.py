@@ -262,6 +262,8 @@ class CubesMixin:
             ident = int(packet.object_id)
             self._feed_cube_gestures(packet, now)
             from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
+            if isinstance(packet, (ObjectTapped, ObjectMoved)):
+                self._camera_activity()
             game_input = self.game.active and self._game_owns_cube(ident)
             if isinstance(packet, (ObjectTapped, ObjectMoved)) and not game_input:
                 if now - self.cube_signal_at > 2:
@@ -335,6 +337,7 @@ class CubesMixin:
                 self.cube_pending_moves.pop(ident, None)
                 if self.cube_search is not None and not self.cube_search.get('game'):
                     self._stop_cube_search(_('The cube was shaken'))
+                self._camera_activity()
                 self.cube_shaken_at = now
             elif gesture not in ('tape',):
                 # Additional labels are emitted only by a validated thresholds report.
@@ -353,6 +356,7 @@ class CubesMixin:
             if int(packet.object_id) not in self.cube_connections:
                 return
             now = time.monotonic()
+            self._camera_activity()
             self._feed_cube_gestures(packet, now)
             name = self._cube_name(self.cube_connections.get(int(packet.object_id), {}).get('type'))
             if name is None:

@@ -23,6 +23,8 @@ from .limits import (PROVISIONAL_HAND_FPS, PROVISIONAL_HAND_ENROLL_FPS, PROVISIO
 class HandsMixin:
     """Hand perception: camera frames, hand models, gestures, signs and colours."""
 
+    CAMERA_BURST_S = 4.0
+    CAMERA_PAUSE_S = 12.0
     CAMERA_VIEW_COLOUR_S = 4.0          # keep the colour stream while someone is watching the image
 
     def _init_hands(self):
@@ -147,17 +149,78 @@ class HandsMixin:
         cv2.setNumThreads(1)
         return HandDetector(tracking=True, min_interval=0.0)
 
+    def _camera_activity(self):
+        """Under the session lock, only undo a pause we initiated."""
+        self.camera_idle_since = None
+        if (self.camera_paused_until is not None and self.lifecycle == 'awake'
+                and self.phase == 'connected' and self.client is not None
+                and 'camera' not in self.companion_disabled_controls):
+            # Restore the pre-pause stream independently of companion or motion permission.
+            self._restore_camera(self.client)
+
+    def _camera_can_rest(self, now):
+        # Reuse the companion's ownership, playback, link and transition checks.
+        return (self.companion_wanted and not self.motion.stop_latched
+                and self.brain.enabled and self.brain.state in ('observing', 'idle')
+                and not self.camera_continuous and not self.life_paused
+                and now - self.camera_viewed_at >= self.CAMERA_VIEW_COLOUR_S
+                and not self.camera_colour and not self._hand_owns_motion()
+                and now >= self.hand_active_until and not self.hand_seen
+                and not self.hand_worker_lock.locked()
+                and not self._face_in_view(now) and not self._current_gaze_follower(now)
+                and self.sign_pending is None and self.sign_question is None
+                and now >= max(self.name_look_until, self.name_focus_until, self._companion_body_until)
+                and self.follow_lease is None and now >= self.object_follow_until
+                and now - self.motion_at >= self.CAMERA_BURST_S
+                and not (self.gaze_motion and now - self.gaze_motion[1] < self.CAMERA_BURST_S)
+                and not (self.gaze_cube and now - self.gaze_cube[1] < self.CAMERA_BURST_S)
+                and not (self.cube_seen and now - self.cube_seen['at'] < self.CAMERA_BURST_S)
+                and self.explore is None and self.cube_search is None and self.cube_play is None
+                and not self.cube_look_wanted and now >= self.cube_glance_until
+                and self.meeting_channel is None and self.motion.active is None
+                and not self.client.robot_status & (0x8 | 0x20)
+                and not self._companion_resume_blockers(now, include_running=True))
+
+    def _camera_duty_tick(self, now):
+        if (self.phase != 'connected' or self.client is None or self.lifecycle != 'awake'
+                or 'camera' in self.companion_disabled_controls
+                or (not self.camera_enabled and self.camera_paused_until is None)):
+            self.camera_idle_since = None
+            return
+        if not self._camera_can_rest(now):
+            self._camera_activity()
+        elif self.camera_paused_until is not None:
+            if now >= self.camera_paused_until:
+                self._camera_activity()
+                if self.camera_enabled:
+                    self.camera_idle_since = now
+        elif self.camera_idle_since is None:
+            self.camera_idle_since = now
+        elif now - self.camera_idle_since >= self.CAMERA_BURST_S:
+            try:
+                self._set_camera(self.client, False)
+            except Exception:
+                # A failed power saving attempt must not cancel companion activity.
+                self.camera_idle_since = now
+                return
+            self.camera_paused_until = now + self.CAMERA_PAUSE_S
+            self.image = self.raw_image = self.gaze_previous = None
+
     def _wake_camera(self, client):
         if (self.companion_wanted and not self.motion.stop_latched
                 and 'camera' not in self.companion_disabled_controls):
-            try:
-                self._set_camera(client, True)
-            except Exception:
-                self._event(_('Camera unavailable after waking'), level=Level.WARN)
+            self._restore_camera(client)
+
+    def _restore_camera(self, client):
+        self.camera_paused_until = None
+        try:
+            self._set_camera(client, True)
+        except Exception:
+            self._event(_('Camera unavailable after waking'), level=Level.WARN)
 
     def _set_camera(self, c, enabled, *, color=False):
         """Keep the requested wire mode and its measurement window in one place."""
-        enabled = bool(enabled and self.lifecycle != 'asleep')
+        enabled = bool(enabled and self.lifecycle != 'asleep' and 'camera' not in self.companion_disabled_controls)
         colour = bool(enabled and color)
         changed = self.camera_enabled != enabled or self.camera_colour != colour
         if colour:
@@ -165,6 +228,7 @@ class HandsMixin:
         else:
             c.enable_camera(enabled)
         self.camera_enabled, self.camera_colour = enabled, colour
+        self.camera_idle_since = self.camera_paused_until = None
         if changed:
             self.camera_colour_since = time.monotonic()
             self.camera_frames.clear()
