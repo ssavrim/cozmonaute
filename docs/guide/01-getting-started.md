@@ -10,7 +10,7 @@ This chapter takes you from a box on the shelf to a Cozmo that is awake, has a n
 - A **computer** that can join the robot's Wi-Fi. The automatic Wi-Fi button relies on NetworkManager (Linux); on other systems you join the network yourself from the system settings.
 - **uv**, the tool that installs Python and the dependencies ([how to install uv](https://docs.astral.sh/uv/getting-started/installation/)).
 - A recent web browser.
-- To hear him speak: a **Piper** voice (downloaded once, 60 to 80 MB) or **eSpeak NG** (`sudo apt install espeak-ng` on Debian and Ubuntu).
+- To hear him speak: **eSpeak NG** (`sudo apt install espeak-ng` on Debian and Ubuntu), or optionally a **Piper** voice (`uv sync --extra piper`, GPL-3.0-or-later package; voice downloaded once, 60 to 80 MB).
 - Optional: his **three cubes**, for the games.
 
 > **Tip.** For the first session, put Cozmo on a clear table, away from the edges and close to his charger.

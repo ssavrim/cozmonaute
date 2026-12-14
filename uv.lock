@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -139,7 +139,6 @@ source = { editable = "." }
 dependencies = [
     { name = "numpy" },
     { name = "pillow" },
-    { name = "piper-tts" },
     { name = "pycozmo" },
 ]
 
@@ -147,16 +146,19 @@ dependencies = [
 mcp = [
     { name = "mcp" },
 ]
+piper = [
+    { name = "piper-tts" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2,<3" },
     { name = "numpy" },
     { name = "pillow" },
-    { name = "piper-tts" },
+    { name = "piper-tts", marker = "extra == 'piper'" },
     { name = "pycozmo", editable = "third_party/pycozmo" },
 ]
-provides-extras = ["mcp"]
+provides-extras = ["mcp", "piper"]
 
 [[package]]
 name = "cryptography"

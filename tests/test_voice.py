@@ -199,6 +199,39 @@ class VoiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Voix inconnue'):
                 voice.Voices.parse('nope')
 
+    def test_piper_absent_degrades_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}), \
+                mock.patch.dict('sys.modules', {'piper': None, 'piper.config': None}):
+            self.assertFalse(voice.piper_available())
+            voices = voice.Voices()
+            self.assertFalse(voices.snapshot(True)['engines']['piper']['available'])
+            name = next(iter(voice.CATALOG))
+            self.assertFalse(voices.usable('piper:' + name + ':naturelle'))
+            self.assertTrue(voices.usable('espeak:fr'))
+            with self.assertRaisesRegex(ValueError, 'Piper is not installed'):
+                voices.synthesize('bonjour', 'piper:' + name + ':naturelle')
+
+    def test_saved_piper_choice_falls_back_without_overwriting_file(self):
+        from cozmonaute.robot import RobotSession
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp, 'XDG_CONFIG_HOME': tmp}), \
+                mock.patch.dict('sys.modules', {'piper': None, 'piper.config': None}):
+            name = next(iter(voice.CATALOG))
+            saved = 'piper:' + name + ':naturelle'
+            voice.save_choice(saved)
+            path = voice._choice_path()
+            before = path.read_text()
+            session = RobotSession()
+            self.addCleanup(session.close)
+            self.assertEqual(session.voice_variant, 'espeak:fr')
+            self.assertEqual(path.read_text(), before)
+            self.assertEqual(voice.load_choice(), saved)
+            for attempt in (lambda: session.select_voice(saved),
+                            lambda: session._cmd_voice_variant('voice_variant', None, {'voice': saved}, None)):
+                with self.assertRaisesRegex(ValueError, r'uv sync --extra piper'):
+                    attempt()
+            self.assertEqual(path.read_text(), before)
+
 
 if __name__ == '__main__':
     unittest.main()
