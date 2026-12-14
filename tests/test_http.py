@@ -310,13 +310,13 @@ class HttpTests(unittest.TestCase):
 
     def test_network_access_accepts_only_declared_machine_names(self):
         from cozmonaute.__main__ import LOOPBACK_NAMES, host_name, host_port
-        self.server.RequestHandlerClass = make_handler(self.robot, LOOPBACK_NAMES | {'192.168.1.41', 'elfe'})
-        for host in (f'192.168.1.41:{self.port}', f'ELFE:{self.port}', f'localhost:{self.port}'):
+        self.server.RequestHandlerClass = make_handler(self.robot, LOOPBACK_NAMES | {'192.0.2.10', 'demo-host'})
+        for host in (f'192.0.2.10:{self.port}', f'DEMO-HOST:{self.port}', f'localhost:{self.port}'):
             self.assertEqual(self.request(host, 'http://' + host), 200, host)
-        for host in (f'evil.example:{self.port}', '192.168.1.41:1', '192.168.1.41'):
+        for host in (f'evil.example:{self.port}', '192.0.2.10:1', '192.0.2.10'):
             self.assertEqual(self.request(host), 403, host)
         # Same-origin rule still applies with a network address.
-        self.assertEqual(self.request(f'192.168.1.41:{self.port}', 'http://evil.example'), 403)
+        self.assertEqual(self.request(f'192.0.2.10:{self.port}', 'http://evil.example'), 403)
         self.assertEqual((host_name('[::1]:8766'), host_port('[::1]:8766')), ('::1', '8766'))
 
     def test_same_origin_allowed(self):

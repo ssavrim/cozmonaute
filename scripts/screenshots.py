@@ -147,8 +147,8 @@ def status():
     result = {
         'phase': 'connected', 'error': None, 'lifecycle': 'awake', 'firmware': 2381,
         'rencontre': {'enabled': True, 'paired': False, 'state': 'pairing', 'code': '123456',
-                      'local_confirmed': False, 'interface': '192.168.1.10', 'port': 41010,
-                      'peer': '192.168.1.11', 'peer_port': 41011, 'meetings': 2,
+                      'local_confirmed': False, 'interface': '192.0.2.10', 'port': 41010,
+                      'peer': '192.0.2.11', 'peer_port': 41011, 'meetings': 2,
                       'familiar': False, 'error': None, 'visual_detection': False},
         'voix': {'vocalisations': True, 'stade': 'prenoms', 'vocabulaire': 3,
                  'mots': [{'texte': 'bonjour', 'depuis': '2026-11-22T10:00:00Z'},

@@ -24,7 +24,7 @@ The handshake is an ordinary `GET` and passes the same gates as the rest of the 
 2. Access key: this computer, or a device carrying the access cookie. The key in the address is **not**
    accepted on `/api/live`. Without it: `401`, nothing is upgraded.
 3. `Origin`: if present, it must be `http://<Host>`, the `Host` compared in lower case (a name typed as
-   `ELFE.local:8765` matches the lower-case origin a browser sends). A browser always sends it, so a page of another site
+   `DEMO-HOST.local:8765` matches the lower-case origin a browser sends). A browser always sends it, so a page of another site
    cannot drive the robot through a visitor's browser (`403`). A client without `Origin` is not a browser
    page and has passed step 2.
 4. WebSocket version 13 and a valid key (`400` / `426`), then at most 8 live connections (`503`).

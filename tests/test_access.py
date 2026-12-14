@@ -13,7 +13,7 @@ from cozmonaute.llm import SequencePlanner
 from cozmonaute.settings import ConnectionSettings
 
 PORT = 41000
-PHONE = '192.168.1.50'
+PHONE = '192.0.2.20'
 
 
 class Robot:
@@ -47,13 +47,13 @@ class AccessKeyTests(unittest.TestCase):
         self.robot = Robot()
 
     def handler(self, access):
-        return make_handler(self.robot, {'127.0.0.1', 'localhost', '192.168.1.41', 'elfe.local'},
+        return make_handler(self.robot, {'127.0.0.1', 'localhost', '192.0.2.10', 'demo-host.local'},
                             planner=SequencePlanner(self.directory / 'llm.json'),
                             settings=ConnectionSettings(self.directory / 'connection.json'), access=access)
 
     def request(self, path, method='GET', client=PHONE, cookie=None, access='key'):
         body = b'{}' if method == 'POST' else b''
-        host = f'192.168.1.41:{PORT}'
+        host = f'192.0.2.10:{PORT}'
         lines = [f'{method} {path} HTTP/1.0', f'Host: {host}', 'Content-Type: application/json',
                  f'Content-Length: {len(body)}']
         if cookie:
@@ -103,7 +103,7 @@ class AccessKeyTests(unittest.TestCase):
 
     def test_a_pasted_link_works_like_the_key(self):
         from urllib.parse import quote
-        pasted = quote(self.key.link('192.168.1.41', PORT), safe='')
+        pasted = quote(self.key.link('192.0.2.10', PORT), safe='')
         self.assertEqual(self.request('/?access=' + pasted)[0], 303)
 
     def test_a_wrong_key_or_cookie_is_refused(self):
@@ -119,7 +119,7 @@ class AccessKeyTests(unittest.TestCase):
         self.assertEqual(self.request('/api/status', client='127.0.0.1')[0], 200)
         code, _, data = self.request('/api/access', client='127.0.0.1')
         links = json.loads(data)['links']
-        self.assertEqual(links[0], f'http://192.168.1.41:{PORT}/?access={self.key.value}')
+        self.assertEqual(links[0], f'http://192.0.2.10:{PORT}/?access={self.key.value}')
         self.assertEqual(len(links), 2)
         # A device that has the key does not receive the list again.
         self.assertEqual(json.loads(self.request('/api/access', cookie=self.cookie())[2]), {'links': []})
@@ -134,7 +134,7 @@ class AccessKeyTests(unittest.TestCase):
     def test_loopback_addresses(self):
         for address in ('127.0.0.1', '127.0.1.1', '::1', '::ffff:127.0.0.1'):
             self.assertTrue(is_this_computer(address), address)
-        for address in ('192.168.1.50', '::ffff:192.168.1.50', 'fe80::1%eth0', '0.0.0.0', 'localhost', ''):
+        for address in ('192.0.2.20', '::ffff:192.0.2.20', 'fe80::1%eth0', '0.0.0.0', 'localhost', ''):
             self.assertFalse(is_this_computer(address), address)
 
 

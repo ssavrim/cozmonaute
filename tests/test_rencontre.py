@@ -537,7 +537,7 @@ class UDPTests(unittest.TestCase):
 
     def test_invalid_interfaces_and_no_socket_until_explicit_start(self):
         for address in ('0.0.0.0', '255.255.255.255', '224.0.0.1', '8.8.8.8', 'localhost', '::',
-                        '192.168.1.255', '172.31.1.1', '172.31.1.42', '172.31.1.254'):
+                        '192.0.2.255', '172.31.1.1', '172.31.1.42', '172.31.1.254'):
             for bind, peer in ((address, '127.0.0.1'), ('127.0.0.1', address)):
                 with self.subTest(bind=bind, peer=peer), self.assertRaises(r.ProtocolError) as caught:
                     r.UDPTransport(bind, 41020, (peer, 41021))

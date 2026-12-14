@@ -10,7 +10,7 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
       "size": 11358,
       "retrieved_on": "2026-11-10",
-      "redistribution_approved": false
+      "scope": "upstream_license_text_only"
     },
     {
       "file": "cozmo-sdk.LICENSE",
@@ -21,8 +21,8 @@
       "sha256": "4c73ded768b0e3277c99bc239a1c2c1a20ac982d900e8a499c63526d287d8647",
       "size": 10356,
       "retrieved_on": "2026-11-10",
-      "redistribution_approved": false
+      "scope": "upstream_license_text_only"
     }
   ],
-  "limits": "Copies of upstream license texts, not a complete attribution or licensing conclusion."
+  "limits": "These records document license texts only. They do not establish redistribution rights for binaries, inherited code or robot resources. See NOTICE and third_party/pycozmo/NOTICE for attribution."
 }

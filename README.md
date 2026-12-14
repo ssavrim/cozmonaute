@@ -11,6 +11,8 @@ live in companion mode, play with his cubes and create sequences.
 > "Cozmo" is a trademark of its owner. No file from the original application
 > is included in this repository.
 
+The screenshots use simulated data, fictional names and an illustrated camera view.
+
 ![Cozmonaute: the Companion space, light theme](assets/screenshots/readme-companion.png)
 
 <p align="center">
@@ -522,8 +524,12 @@ The visual charter and the interface rules are in [DESIGN.md](DESIGN.md).
 
 Cozmonaute is released under the [MIT licence](LICENSE); see also the
 [NOTICE](NOTICE) file. Third-party components keep their own licences,
-listed in [`third_party/`](third_party). Animations, sounds and other robot
-resources originating from Anki / Digital Dream Labs are not covered by the
-MIT licence: any rights in them belong to their respective rights holders,
+including those listed in [`third_party/`](third_party). The bundled fonts use
+the SIL Open Font License 1.1 ([Inter](cozmonaute/static/fonts/OFL-Inter.txt),
+[Nunito](cozmonaute/static/fonts/OFL-Nunito.txt)). See the
+[font provenance and checksums](cozmonaute/static/fonts/README.md).
+
+Animations, sounds and other robot resources originating from Anki / Digital Dream Labs
+are not covered by the MIT licence. Any rights in them belong to their respective rights holders,
 and this project does not grant, and cannot grant, any right to
 redistribute them.

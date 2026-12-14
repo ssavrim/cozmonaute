@@ -498,7 +498,7 @@ class LiveAccessTests(unittest.TestCase):
     """The handshake asks for the access key like the rest of the API, before anything is upgraded."""
 
     PORT = 41000
-    PHONE = '192.168.1.50'
+    PHONE = '192.0.2.20'
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -508,7 +508,7 @@ class LiveAccessTests(unittest.TestCase):
         self.robot = Robot()
 
     def handshake(self, cookie=None, origin=None, client=None):
-        host = f'192.168.1.41:{self.PORT}'
+        host = f'192.0.2.10:{self.PORT}'
         lines = ['GET /api/live HTTP/1.1', f'Host: {host}', 'Upgrade: websocket', 'Connection: Upgrade',
                  f'Sec-WebSocket-Key: {KEY}', 'Sec-WebSocket-Version: 13']
         if cookie:
@@ -516,7 +516,7 @@ class LiveAccessTests(unittest.TestCase):
         if origin:
             lines.append(f'Origin: {origin}')
         wire = Wire(('\r\n'.join(lines) + '\r\n\r\n').encode())
-        handler = make_handler(self.robot, {'127.0.0.1', 'localhost', '192.168.1.41'},
+        handler = make_handler(self.robot, {'127.0.0.1', 'localhost', '192.0.2.10'},
                                planner=SequencePlanner(self.directory / 'llm.json'),
                                settings=ConnectionSettings(self.directory / 'connection.json'), access=self.key)
         with patch('cozmonaute.__main__.LiveChannel') as channel:
@@ -534,10 +534,10 @@ class LiveAccessTests(unittest.TestCase):
         channel.assert_not_called()
 
     def test_the_key_in_the_address_is_not_a_credential_for_the_socket(self):
-        host = f'192.168.1.41:{self.PORT}'
+        host = f'192.0.2.10:{self.PORT}'
         wire = Wire((f'GET /api/live?access={self.key.value} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n'
                      f'Connection: Upgrade\r\nSec-WebSocket-Key: {KEY}\r\nSec-WebSocket-Version: 13\r\n\r\n').encode())
-        handler = make_handler(self.robot, {'192.168.1.41'}, planner=SequencePlanner(self.directory / 'llm.json'),
+        handler = make_handler(self.robot, {'192.0.2.10'}, planner=SequencePlanner(self.directory / 'llm.json'),
                                settings=ConnectionSettings(self.directory / 'connection.json'), access=self.key)
         handler(wire, (self.PHONE, 50000), SimpleNamespace(server_address=('0.0.0.0', self.PORT)))
         self.assertEqual(int(bytes(wire.output).split()[1]), 401)
@@ -550,7 +550,7 @@ class LiveAccessTests(unittest.TestCase):
 
     def test_the_key_and_the_page_origin_open_the_channel(self):
         cookie = self.key.cookie(self.PORT).split(';')[0]
-        code, channel = self.handshake(cookie=cookie, origin=f'http://192.168.1.41:{self.PORT}')
+        code, channel = self.handshake(cookie=cookie, origin=f'http://192.0.2.10:{self.PORT}')
         self.assertEqual(code, 101)
         channel.assert_called_once()
         channel.return_value.run.assert_called_once()
