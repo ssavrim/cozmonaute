@@ -52,6 +52,7 @@
     const installResources = button('resource-install');
     function showResources(state) {
         resourceForm.hidden = state.manual;
+        $('resource-help').hidden = state.manual;
         removeResources.hidden = !state.installed;
         i18nText($('resource-state'), () => {
             if (state.manual)

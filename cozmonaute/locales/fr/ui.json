@@ -832,5 +832,12 @@
   "{who} won": "{who} a gagné",
   "{who}'s memories stay on this computer.": "Les souvenirs de {who} restent sur cet ordinateur.",
   "‹ Companion": "‹ Compagnon",
-  "‹ Games": "‹ Jeux"
+  "‹ Games": "‹ Jeux",
+  "How do I get these two files?": "Comment obtenir ces deux fichiers ?",
+  "The application file (.apk) takes a few more steps, with USB debugging turned on. The README has them in plain steps.": "Le fichier de l’application (.apk) demande quelques étapes de plus, avec le débogage USB activé. Le README les détaille pas à pas.",
+  "Then choose both files below.": "Choisissez ensuite les deux fichiers ci-dessous.",
+  "They come from version 3.4.0 of the Cozmo app on your own Android phone or tablet. Nothing is downloaded for you.": "Ils viennent de la version 3.4.0 de l’application Cozmo installée sur votre propre téléphone ou tablette Android. Rien n’est téléchargé pour vous.",
+  "Connect the Android device to the computer with a USB cable.": "Branchez l’appareil Android à l’ordinateur avec un câble USB.",
+  "Copy main.1204.com.anki.cozmo.obb from the folder Android/obb/com.anki.cozmo/ on the device.": "Copiez main.1204.com.anki.cozmo.obb depuis le dossier Android/obb/com.anki.cozmo/ de l’appareil.",
+  "On recent Android versions the phone's own file manager often cannot open that folder. Use the computer instead.": "Sur les versions récentes d’Android, le gestionnaire de fichiers du téléphone ne peut souvent pas ouvrir ce dossier. Utilisez plutôt l’ordinateur."
 }

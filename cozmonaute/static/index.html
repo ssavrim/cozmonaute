@@ -495,6 +495,12 @@
         <section class="panel inner-panel settings-section card bg-base-100" aria-labelledby="resource-title">
           <h2 id="resource-title" data-i18n="Original Anki resources">Original Anki resources</h2>
           <p id="resource-state" class="description" role="status"></p>
+          <details id="resource-help" class="disclosure collapse collapse-arrow"><summary class="collapse-title" data-i18n="How do I get these two files?">How do I get these two files?</summary><div class="collapse-content">
+            <p class="description" data-i18n="They come from version 3.4.0 of the Cozmo app on your own Android phone or tablet. Nothing is downloaded for you.">They come from version 3.4.0 of the Cozmo app on your own Android phone or tablet. Nothing is downloaded for you.</p>
+            <ol class="description"><li data-i18n="Connect the Android device to the computer with a USB cable.">Connect the Android device to the computer with a USB cable.</li><li data-i18n="Copy main.1204.com.anki.cozmo.obb from the folder Android/obb/com.anki.cozmo/ on the device.">Copy main.1204.com.anki.cozmo.obb from the folder Android/obb/com.anki.cozmo/ on the device.</li><li data-i18n="The application file (.apk) takes a few more steps, with USB debugging turned on. The README has them in plain steps.">The application file (.apk) takes a few more steps, with USB debugging turned on. The README has them in plain steps.</li></ol>
+            <p class="note" data-i18n="On recent Android versions the phone&#x27;s own file manager often cannot open that folder. Use the computer instead.">On recent Android versions the phone&#x27;s own file manager often cannot open that folder. Use the computer instead.</p>
+            <p class="description" data-i18n="Then choose both files below.">Then choose both files below.</p>
+          </div></details>
           <form id="resource-form" method="post" enctype="multipart/form-data" hidden>
             <p class="note" data-i18n="Use your own Cozmo 3.4.0 files. Animations may play without sound.">Use your own Cozmo 3.4.0 files. Animations may play without sound.</p>
             <label class="field" for="resource-apk"><span data-i18n="Android application (.apk)">Android application (.apk)</span><input id="resource-apk" name="apk" type="file" accept=".apk" required></label>

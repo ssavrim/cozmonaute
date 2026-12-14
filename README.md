@@ -497,6 +497,67 @@ them. It cannot generate the wwiser event mappings or Wwise parameters.
 Animations without mappings play silently. Decoding original audio still
 requires `vgmstream-cli` (see below).
 
+### Getting the files from your Android device
+
+You need version **3.4.0** of the Cozmo app installed on your own Android
+phone or tablet. This guide does not link to any download. You copy two
+files from your device to your computer, then select them in Settings.
+
+Some other Cozmo projects make this a one-command download from a third-party
+archive. That is simpler, but it redistributes Anki's files, so Cozmonaute
+does not do it. Copying from your own device takes a few minutes once, and
+keeps the files yours.
+
+**Step 1: prepare the computer.** Install `adb`, Google's free tool for
+talking to an Android device. Download the Android SDK Platform-Tools from
+developer.android.com, unzip them, and open a terminal in the
+`platform-tools` folder, so `adb` is found. On Linux your package manager
+may provide it instead.
+
+**Step 2: prepare the device.** In its Settings, search for **Build
+number** and tap it seven times to unlock Developer options. Then search
+for **Developer options** and turn on **USB debugging**. Menu names vary by
+brand, the Settings search finds them everywhere.
+
+**Step 3: copy both files.** Connect the device with a USB cable that
+carries data, unlock it, and run in the terminal:
+
+```sh
+adb shell pm path com.anki.cozmo
+```
+
+Accept the "Allow USB debugging?" prompt on the device when it appears, then
+run the command again if needed. It prints a line such as
+`package:/data/app/~~abc==/com.anki.cozmo-xyz==/base.apk`. Copy the path
+without `package:` and run, with your own path exactly as printed:
+
+```sh
+adb pull /data/app/~~abc==/com.anki.cozmo-xyz==/base.apk cozmo.apk
+adb pull /sdcard/Android/obb/com.anki.cozmo/main.1204.com.anki.cozmo.obb
+```
+
+You now have both files. Turn USB debugging off again when you are done.
+
+**Step 4: install in Cozmonaute.** Open **Settings → Information → Original
+Anki resources**, choose `cozmo.apk` and `main.1204.com.anki.cozmo.obb`,
+then select **Install resources**. The checks and limits are described
+above.
+
+**Good to know**
+
+- On Windows and Linux, the OBB can also be copied by USB file transfer:
+  Internal storage, then `Android/obb/com.anki.cozmo/`. On macOS and on
+  recent Android versions that folder often looks empty or locked, the
+  `adb pull` above always works.
+- Android 11 and later stops most file-manager apps on the device from
+  opening `Android/obb`. That is normal, use the computer.
+- If `pm path` prints several lines (`split_config...apk` besides
+  `base.apk`), pull only `base.apk`. The installer expects the plain Cozmo
+  3.4.0 package and rejects anything else.
+- If `adb` says `no devices` or `unauthorized`, check that the cable
+  carries data, the device is unlocked, and the debugging prompt was
+  accepted.
+
 ### Manual catalog
 
 Use `--resources FOLDER` or `COZMO_RESOURCES` for an existing local catalog.
