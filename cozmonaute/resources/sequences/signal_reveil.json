@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "rea:reveil",
+  "label": "Signal · Wake",
+  "kind": "sound",
+  "frequencies": [
+    440,
+    660
+  ],
+  "tone_samples": 3347,
+  "silence_samples": 1116,
+  "level": 2400,
+  "attack_samples": 220,
+  "release_samples": 440
+}

@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "id": "rea:sursaut",
+  "label": "Startle then curious look · face, arm and sound",
+  "kind": "animation",
+  "face_renderer": "procedural",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {}
+      },
+      {
+        "at_ms": 100,
+        "params": {
+          "height": 1.35,
+          "width": 1.05
+        }
+      },
+      {
+        "at_ms": 700,
+        "params": {
+          "height": 1.2
+        }
+      },
+      {
+        "at_ms": 1300,
+        "params": {
+          "height": 1.2,
+          "look": 0.15
+        }
+      },
+      {
+        "at_ms": 1900,
+        "params": {
+          "height": 1.2,
+          "look": -0.15
+        }
+      },
+      {
+        "at_ms": 2500,
+        "params": {
+          "height": 1.2
+        }
+      },
+      {
+        "at_ms": 2900,
+        "params": {
+          "lid": 0.9,
+          "height": 1.1
+        }
+      },
+      {
+        "at_ms": 3050,
+        "params": {
+          "height": 1.2
+        }
+      },
+      {
+        "at_ms": 3400,
+        "params": {
+          "height": 1.15,
+          "droop": 8
+        }
+      },
+      {
+        "at_ms": 4300,
+        "params": {
+          "height": 1.1
+        }
+      },
+      {
+        "at_ms": 4700,
+        "params": {}
+      }
+    ],
+    "head": [],
+    "lift": [
+      {
+        "at_ms": 100,
+        "duration_ms": 120,
+        "height_mm": 44
+      },
+      {
+        "at_ms": 400,
+        "duration_ms": 350,
+        "height_mm": 32
+      }
+    ],
+    "sound": [
+      {
+        "at_ms": 100,
+        "tone": {
+          "start_hz": 900,
+          "end_hz": 1350,
+          "ms": 120,
+          "seed": 13
+        }
+      },
+      {
+        "at_ms": 3400,
+        "tone": {
+          "start_hz": 480,
+          "end_hz": 760,
+          "ms": 320,
+          "level": 2200,
+          "seed": 14
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 3
+      },
+      {
+        "at_ms": 700,
+        "level": 1
+      },
+      {
+        "at_ms": 4700,
+        "level": 0
+      }
+    ]
+  }
+}

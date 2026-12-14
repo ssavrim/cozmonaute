@@ -1,0 +1,379 @@
+{
+  "version": 1,
+  "id": "rea:naissance_etincelle",
+  "label": "The little spark",
+  "kind": "lifecycle",
+  "face_renderer": "procedural",
+  "lifecycle": "birth:etincelle",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "dark": true
+        }
+      },
+      {
+        "at_ms": 650,
+        "params": {
+          "sparks": [
+            [
+              60,
+              18,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 1000,
+        "params": {
+          "dark": true
+        }
+      },
+      {
+        "at_ms": 1500,
+        "params": {
+          "sparks": [
+            [
+              60,
+              18,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 2100,
+        "params": {
+          "sparks": [
+            [
+              48,
+              12,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 2650,
+        "params": {
+          "sparks": [
+            [
+              77,
+              20,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 3200,
+        "params": {
+          "sparks": [
+            [
+              92,
+              10,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 3800,
+        "params": {
+          "sparks": [
+            [
+              68,
+              16,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 4300,
+        "params": {
+          "sparks": [
+            [
+              64,
+              16,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 4900,
+        "params": {
+          "sparks": [
+            [
+              57,
+              16,
+              1
+            ],
+            [
+              71,
+              16,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 5500,
+        "params": {
+          "sparks": [
+            [
+              43,
+              16,
+              1
+            ],
+            [
+              85,
+              16,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 6100,
+        "params": {
+          "sparks": [
+            [
+              43,
+              16,
+              2
+            ],
+            [
+              85,
+              16,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 6700,
+        "params": {
+          "sparks": [
+            [
+              43,
+              16,
+              3
+            ],
+            [
+              85,
+              16,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "at_ms": 7300,
+        "params": {
+          "height": 0.2,
+          "width": 0.3
+        }
+      },
+      {
+        "at_ms": 8000,
+        "params": {
+          "height": 0.45,
+          "width": 0.6
+        }
+      },
+      {
+        "at_ms": 8800,
+        "params": {
+          "height": 0.8,
+          "width": 0.85
+        }
+      },
+      {
+        "at_ms": 9600,
+        "params": {}
+      },
+      {
+        "at_ms": 10600,
+        "params": {
+          "height": 1.2
+        }
+      },
+      {
+        "at_ms": 11700,
+        "params": {
+          "look": -0.7
+        }
+      },
+      {
+        "at_ms": 12500,
+        "params": {
+          "look": 0.7
+        }
+      },
+      {
+        "at_ms": 13300,
+        "params": {}
+      },
+      {
+        "at_ms": 14100,
+        "params": {
+          "height": 0.9
+        }
+      },
+      {
+        "at_ms": 15100,
+        "params": {
+          "height": 1.2
+        }
+      },
+      {
+        "at_ms": 16600,
+        "params": {}
+      },
+      {
+        "at_ms": 17800,
+        "params": {
+          "lower": 0.4
+        }
+      },
+      {
+        "at_ms": 18800,
+        "params": {
+          "lid": 0.9
+        }
+      },
+      {
+        "at_ms": 19000,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 20500,
+        "params": {}
+      }
+    ],
+    "head": [
+      {
+        "at_ms": 9800,
+        "duration_ms": 1200,
+        "angle_deg": 15
+      },
+      {
+        "at_ms": 11700,
+        "duration_ms": 650,
+        "angle_deg": 10
+      },
+      {
+        "at_ms": 14100,
+        "duration_ms": 900,
+        "angle_deg": -10
+      },
+      {
+        "at_ms": 16600,
+        "duration_ms": 1100,
+        "angle_deg": 8
+      }
+    ],
+    "lift": [
+      {
+        "at_ms": 14300,
+        "duration_ms": 1000,
+        "height_mm": 46
+      },
+      {
+        "at_ms": 15700,
+        "duration_ms": 900,
+        "height_mm": 32
+      }
+    ],
+    "sound": [
+      {
+        "at_ms": 1500,
+        "tone": {
+          "start_hz": 680,
+          "end_hz": 700,
+          "ms": 100,
+          "level": 1100,
+          "seed": 41
+        }
+      },
+      {
+        "at_ms": 3200,
+        "tone": {
+          "start_hz": 820,
+          "end_hz": 760,
+          "ms": 140,
+          "level": 1300,
+          "seed": 42
+        }
+      },
+      {
+        "at_ms": 5500,
+        "tone": {
+          "start_hz": 400,
+          "end_hz": 620,
+          "ms": 350,
+          "level": 1800,
+          "seed": 43
+        }
+      },
+      {
+        "at_ms": 8000,
+        "tone": {
+          "start_hz": 380,
+          "end_hz": 750,
+          "ms": 600,
+          "level": 2000,
+          "vibrato": 0.025,
+          "seed": 44
+        }
+      },
+      {
+        "at_ms": 15100,
+        "tone": {
+          "start_hz": 520,
+          "end_hz": 760,
+          "ms": 260,
+          "seed": 45
+        }
+      },
+      {
+        "at_ms": 19000,
+        "tone": {
+          "start_hz": 780,
+          "end_hz": 1040,
+          "ms": 250,
+          "vibrato": 0.025,
+          "seed": 46
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 0
+      },
+      {
+        "at_ms": 5500,
+        "level": 1
+      },
+      {
+        "at_ms": 9600,
+        "level": 2
+      },
+      {
+        "at_ms": 19000,
+        "level": 3
+      },
+      {
+        "at_ms": 20500,
+        "level": 0
+      }
+    ]
+  }
+}

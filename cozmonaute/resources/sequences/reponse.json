@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "rea:reponse",
+  "label": "Response to my name · face and sound",
+  "kind": "companion",
+  "face_renderer": "procedural",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {}
+      },
+      {
+        "at_ms": 150,
+        "params": {
+          "height": 1.15
+        }
+      },
+      {
+        "at_ms": 500,
+        "params": {}
+      }
+    ],
+    "head": [],
+    "lift": [],
+    "sound": [
+      {
+        "at_ms": 0,
+        "tone": {
+          "start_hz": 520,
+          "end_hz": 700,
+          "ms": 220,
+          "level": 1600,
+          "seed": 43
+        }
+      }
+    ],
+    "lights": []
+  }
+}

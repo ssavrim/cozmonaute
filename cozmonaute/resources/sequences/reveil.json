@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "id": "rea:reveil",
+  "label": "Wake · face, head and sound",
+  "kind": "animation",
+  "face_renderer": "procedural",
+  "lifecycle": "wake",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8
+        }
+      },
+      {
+        "at_ms": 300,
+        "params": {
+          "lid": 0.6
+        }
+      },
+      {
+        "at_ms": 420,
+        "params": {
+          "lid": 0.97,
+          "lower": 0.05,
+          "height": 0.8
+        }
+      },
+      {
+        "at_ms": 900,
+        "params": {
+          "lid": 0.3
+        }
+      },
+      {
+        "at_ms": 1100,
+        "params": {
+          "height": 1.15
+        }
+      },
+      {
+        "at_ms": 1300,
+        "params": {}
+      },
+      {
+        "at_ms": 1700,
+        "params": {
+          "look": -0.7
+        }
+      },
+      {
+        "at_ms": 2100,
+        "params": {
+          "look": 0.7
+        }
+      },
+      {
+        "at_ms": 2500,
+        "params": {}
+      },
+      {
+        "at_ms": 2900,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 3300,
+        "params": {
+          "lower": 0.45
+        }
+      },
+      {
+        "at_ms": 3600,
+        "params": {}
+      }
+    ],
+    "head": [
+      {
+        "at_ms": 900,
+        "duration_ms": 255,
+        "angle_deg": -8
+      },
+      {
+        "at_ms": 1150,
+        "duration_ms": 255,
+        "angle_deg": 4
+      },
+      {
+        "at_ms": 1400,
+        "duration_ms": 255,
+        "angle_deg": 10
+      },
+      {
+        "at_ms": 2500,
+        "duration_ms": 200,
+        "angle_deg": 6
+      }
+    ],
+    "lift": [
+      {
+        "at_ms": 2600,
+        "duration_ms": 200,
+        "height_mm": 42
+      },
+      {
+        "at_ms": 2900,
+        "duration_ms": 250,
+        "height_mm": 32
+      }
+    ],
+    "sound": [
+      {
+        "at_ms": 900,
+        "tone": {
+          "start_hz": 260,
+          "end_hz": 620,
+          "ms": 420,
+          "vibrato": 0.03,
+          "seed": 4
+        }
+      },
+      {
+        "at_ms": 2900,
+        "tone": {
+          "start_hz": 700,
+          "end_hz": 900,
+          "ms": 130,
+          "seed": 5
+        }
+      },
+      {
+        "at_ms": 3100,
+        "tone": {
+          "start_hz": 800,
+          "end_hz": 1050,
+          "ms": 150,
+          "seed": 6
+        }
+      }
+    ],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 1
+      },
+      {
+        "at_ms": 1100,
+        "level": 3
+      },
+      {
+        "at_ms": 3600,
+        "level": 0
+      }
+    ]
+  }
+}

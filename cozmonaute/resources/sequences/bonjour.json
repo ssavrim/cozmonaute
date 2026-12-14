@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "id": "rea:bonjour",
+  "label": "Hello · eyes and lights",
+  "kind": "animation",
+  "face_renderer": "rectangles",
+  "tracks": {
+    "face": [
+      {
+        "at_ms": 0,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 200,
+        "params": {
+          "openness": 0.05,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 320,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 540,
+        "params": {
+          "openness": 0.05,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 660,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      },
+      {
+        "at_ms": 1000,
+        "params": {
+          "openness": 1,
+          "offset": 0
+        }
+      }
+    ],
+    "head": [],
+    "lift": [],
+    "sound": [],
+    "lights": [
+      {
+        "at_ms": 0,
+        "level": 3
+      },
+      {
+        "at_ms": 1000,
+        "level": 0
+      }
+    ]
+  }
+}
