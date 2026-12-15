@@ -307,6 +307,7 @@ class CubesMixin:
         invitation = self.game_invitation
         if not invitation or now > invitation[1]:
             self.game_invitation = None
+            self._start_feu_vert_from_tap(now)
             return
         if not self.client or self.lifecycle != 'awake':
             reason = _('Cozmo is disconnected.') if not self.client else _('Cozmo is not awake.')
@@ -318,6 +319,19 @@ class CubesMixin:
             self._event(_('Cannot start the game: {error}', error=str(exc)))
             return
         self.game_invitation = None
+        self._event(_('Game started by a tap on the cube'))
+
+    def _start_feu_vert_from_tap(self, now):
+        """A tap on a connected cube with no open invitation starts Feu vert when Cozmo is idle."""
+        if (not self.client or self.lifecycle != 'awake' or self.motion.stop_latched
+                or self.game.active or self._preparing_game() or self.cube_play is not None):
+            return
+        self._stop_cube_search()
+        try:
+            self._prepare_game('feu_vert', now)
+        except (ValueError, RobotError) as exc:
+            self._event(_('Cannot start the game: {error}', error=str(exc)))
+            return
         self._event(_('Game started by a tap on the cube'))
 
     def _make_cube_gestures(self):
