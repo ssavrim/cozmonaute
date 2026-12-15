@@ -1,4 +1,5 @@
 """Regression coverage for migration of the existing session controllers."""
+import os
 import threading
 import time
 import unittest
@@ -9,6 +10,34 @@ from cozmonaute.protection import Motion, MotionGate, Refusal, REASONS
 from test_robot import FakeRobot, place
 from test_program_session import ProgramClient
 from test_programs import document
+
+
+class CompanionStartupTests(unittest.TestCase):
+    def test_startup_wheel_permissions(self):
+        from cozmonaute import __main__ as console
+
+        for args, env, allowed in [([], None, True), ([], '0', True), ([], '1', False),
+                                   (['--no-companion-wheels', '--companion'], '0', False)]:
+            with self.subTest(args=args, env=env), patch.dict(os.environ), \
+                    patch('sys.argv', ['cozmonaute', *args]), \
+                    patch.object(console, 'RobotSession', side_effect=StopIteration) as factory, \
+                    patch('cozmonaute.memoire.Memoire'), patch('cozmonaute.progress.LocalProgress'):
+                key = 'COZMONAUTE_NO_COMPANION_WHEELS'
+                if env is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = env
+                with self.assertRaises(StopIteration):
+                    console.main()
+                session = RobotSession(companion_wheels=factory.call_args.kwargs['companion_wheels'])
+                self.addCleanup(session.close)
+                status = session.status()['companion']
+                self.assertIs(status['wheels'], allowed)
+                self.assertIs(status['explore'], allowed)
+                self.assertTrue(session.companion_wanted)
+                observation = session._brain_observation(ProgramClient(), time.monotonic())
+                self.assertIs(observation.wheels_allowed, allowed)
+                self.assertIs(observation.can_explore, allowed)
 
 
 class ProtectionSessionTests(unittest.TestCase):
@@ -726,7 +755,7 @@ class ProtectionSessionTests(unittest.TestCase):
             self.s.closed.set()
             self.s.lifecycle_worker.join(2)
 
-    def test_lost_link_auto_reconnect_wakes_fully_and_companion_can_move(self):
+    def reconnect_and_resume(self):
         from pycozmo import event
         from cozmonaute.autoconnect import AutoConnector
         class ReadyClient(ProgramClient):
@@ -785,11 +814,21 @@ class ProtectionSessionTests(unittest.TestCase):
         with patch('cozmonaute.vision.FaceVision', return_value=Mock()):
             self.s._companion_resume_tick(self.now)
         self.assertTrue(self.s.brain.enabled)
+        self.s.vision = None
+
+    def test_disabled_companion_wheels_survive_reconnect(self):
+        self.s.companion_wheels = self.s.companion_explore = False
+        self.reconnect_and_resume()
+        self.s.command('companion_settings', {'wheels': True, 'explore': True})
+        self.assertFalse(self.s.companion_wheels)
+        self.assertFalse(self.s.companion_explore)
+
+    def test_lost_link_auto_reconnect_wakes_fully_and_companion_can_move(self):
+        self.reconnect_and_resume()
         self.s.face_follow_until = self.now + 2
         self.s._follow_face_with_body(self.s.client, .3, self.now)
         self.assertIn(('drive', 22.0, -22.0), self.s.client.calls)
         self.assertEqual(self.s.motion.origin, 'compagnon')
-        self.s.vision = None
 
     def test_autonomous_search_does_not_release_stop_latch(self):
         self.s.command('stop', {})
@@ -831,6 +870,26 @@ class ProtectionSessionTests(unittest.TestCase):
             gate.wheels('interface', self.c, 0, 0)
         self.assertIsNone(gate.origin)
         self.assertEqual(gate.history[-1]['stopped_by'], 'stop_not_confirmed')
+
+    def test_disabled_companion_wheels_leave_other_actions_available(self):
+        from pycozmo.anim import PreprocessedClip
+        from pycozmo.protocol_encoder import AnimBody
+
+        self.s.lifecycle = 'awake'
+        self.s.companion_wheels = False
+        gate = self.s.motion
+        clip = PreprocessedClip({0: [AnimBody(speed=20)]})
+        for origin in ('compagnon', 'apprentissage'):
+            self.assertEqual(gate.wheels(origin, self.c, 20, 20).code, 'wheels_disabled')
+            self.assertEqual(gate.request(origin, Motion('animation', value=clip)).code, 'wheels_disabled')
+        self.assertTrue(gate.head('compagnon', self.c, .1))
+        self.assertTrue(gate.lift('compagnon', self.c, 40))
+        self.c.anim_controller.play_audio = Mock()
+        with patch.object(self.s.media, 'synthesize', return_value=[b'audio']):
+            self.s.command('speech', {'text': 'Hello'})
+        self.c.anim_controller.play_audio.assert_called_once()
+        self.drive(20, 20)
+        self.assertIn(('drive', 20, 20), self.c.calls)
 
     def test_media_wheel_animation_lease_covers_clip_duration(self):
         from pycozmo.anim import PreprocessedClip

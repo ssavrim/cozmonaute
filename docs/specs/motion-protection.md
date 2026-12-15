@@ -331,7 +331,13 @@ origins. The following deviations preserve their previous behavior; they do not 
   another command. Setting the latch on every link loss prevented this historical resumption.
   A new request during disconnection sleep stops only motors and any active lease;
   it does not empty the current clip's queue.
-- **Permanent Companion.** Wheels and exploration are always permitted while he is active.
+- **Permanent Companion.** Wheels and exploration are enabled by default. Starting with
+  `--no-companion-wheels` or `COZMONAUTE_NO_COMPANION_WHEELS=1` disables both across
+  reconnects until the console restarts without the option. The gate refuses wheel motion
+  and wheel animations from `compagnon` and `apprentissage`, including autonomous charger
+  departures and returns. Head, lift, camera, speech, reactions and journal remain available.
+  Manual driving still follows the usual protections. Status reports `companion.wheels`
+  and `companion.explore` as false. There is no runtime toggle.
   `companion_settings.wheels` and `.explore` accept booleans from old clients but
   ignore their value; battery thresholds and vocalizations retain their validation.
   Sequences and games are `sequence`; requested driving, manual search and navigation

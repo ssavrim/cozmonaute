@@ -157,7 +157,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
     # Wi-Fi gaps of up to a second happen; the wheel commands' own 0.6 s lease still bounds motion.
     MOTION_TELEMETRY_MAX_AGE = 1.5
 
-    def __init__(self, client_factory=None, progress=None, memoire=None):
+    def __init__(self, client_factory=None, progress=None, memoire=None, *, companion_wheels=True):
         self.lock = threading.RLock()
         self.connection_lock = threading.RLock()
         # Inert state first: one _init_*_state() per domain (docs/plans/robot-split.md). Then every
@@ -186,6 +186,8 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self._init_righting_state()
         self._init_clips_state()
         self.client_factory = client_factory
+        self.companion_wheels = companion_wheels
+        self.companion_explore = companion_wheels  # wander when nothing else happens (needs wheels)
         from .media import MediaLibrary
         self.media = MediaLibrary()
         from .voice import load_choice

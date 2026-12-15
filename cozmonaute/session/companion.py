@@ -39,8 +39,6 @@ class CompanionMixin:
         # Companion reactions: animation in progress, orientation memory, triggers.
         self.companion_busy_until = 0.0
         self.companion_orientation = 'upright'
-        self.companion_wheels = True
-        self.companion_explore = True      # wander when nothing else happens (needs wheels)
         self.companion_sleep_full_since = None
         self.companion_slept_at = None
         self.companion_off_charger_since = None
