@@ -372,3 +372,11 @@ except straight reversing; leaving, climbing onto and searching for the charger 
 rules. During manual driving or a sequence, an encountered cliff remains remembered until straight
 reversing or until the person picks Cozmo up. **Limit:** the sensor is underneath the front;
 it protects neither reversing nor the side during rotation.
+
+### Handling amendment (15 December 2026)
+
+Pickup and calm held reactions may reuse the prepared startle and recovery
+tracks under the strict `secousse` origin while the pickup bit is set.
+This makes the gesture visible in hand without changing any packet, speed,
+duration or revocation limit. Catalog clips never receive this allowance.
+Ground grogginess uses ordinary `compagnon` playback after release.

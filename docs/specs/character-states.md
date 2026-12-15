@@ -224,3 +224,14 @@ the temperament does not change. In holiday mode, everything is frozen until the
 - Needs: perceptible rates and signs of the `besoins.py` model to be measured on the robot (PERS-04).
 - Temperament: perceived effect to be evaluated with the person after a few weeks (study
   [`personnage.md`](../feasibility/character.md)).
+
+## Optional freeplay (15 December 2026)
+
+With `COZMONAUTE_ALIVE_FREEPLAY=1`, session-only boredom increases over
+180 seconds. Interaction and successful activities lower it. At 0.3, 0.6
+and 0.85, the in-place chooser can add bored looks, attention requests and
+a protest respectively. A protest reduces boredom and has a ten-minute
+cooldown. Two and four recent failures or confidence below −0.3 and −0.6
+select frustration levels after a failed activity. Praise and success remove
+one failure. No additional personal observations are stored.
+See [implementation status](alive-behavior.md#implementation-status).

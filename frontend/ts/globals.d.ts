@@ -209,6 +209,7 @@ interface Status {
   firmware_details?: FirmwareDetails;
   voice_variant?: string;
   volume_percent?: number | null;
+  cube_states?: Record<string, string>;
   objects?: RobotObject[];
   cubes?: CubeLink[];
   events?: {message: string}[];

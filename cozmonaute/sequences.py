@@ -175,7 +175,9 @@ def _prepared_shake_reaction(kind, motors=True):
     from pycozmo.image_encoder import ImageEncoder
     from pycozmo.protocol_encoder import DisplayImage, AnimHead, AnimLift
     frames = {}
-    times = range(0, 801, 100)
+    end = {'groggy': 1500, 'groggy_strong': 3000}.get(kind, 800)
+    # Leave three transport frames for the controller to drain before recovery.
+    times = range(0, end if kind.startswith('groggy') else end + 1, 100)
     for at in times:
         if kind in ('dizzy', 'stunned', 'groggy', 'groggy_strong'):
             params = {'look': math.sin(at / 90), 'left': {'lid': .3},
@@ -201,8 +203,13 @@ def _prepared_shake_reaction(kind, motors=True):
         'groggy': ((0, 350, 14, 34), (350, 300, 23, 36), (650, 300, 16, 34)),
         'groggy_strong': ((0, 350, 12, 34), (350, 300, 26, 38), (650, 300, 14, 34)),
     }
+    if kind.startswith('groggy'):
+        peak = 34 if kind == 'groggy_strong' else 25
+        tracks[kind] = tuple((at, 375, peak if i % 2 else 3, 37 if i % 2 else 32)
+                             for i, at in enumerate(range(0, end, 375)))
     for at, duration, head, lift in tracks[kind]:
         frames.setdefault(at, []).extend((AnimHead(duration_ms=duration, angle_deg=head),
                                          AnimLift(duration_ms=duration, height_mm=lift)))
-        frames.setdefault(at + duration, [])
+        if not kind.startswith('groggy'):
+            frames.setdefault(at + duration, [])
     return PreprocessedClip(frames)

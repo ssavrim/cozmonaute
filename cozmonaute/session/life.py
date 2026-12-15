@@ -340,6 +340,8 @@ class LifeMixin:
                 raise ValueError(_('Connect Cozmo to praise him.'))
             self.besoins.tick(time.monotonic())
             boost = self.besoins.praise(activity)
+            if self.brain.alive:
+                self.brain.freeplay.outcome(time.monotonic(), 'praise', True)
             self._mood_event('felicitation', apply_needs=False)
             self._positive_social(time.monotonic())
             self._save_moods(force=True)

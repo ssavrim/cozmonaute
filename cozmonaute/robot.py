@@ -206,7 +206,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 self.memoire.curiosity_limit = CubeCuriosity.DAY_BUDGET
                 curiosity = CubeCuriosity(source=self.memoire.curiosity_history)
             bandit = GoalBandit(curiosity=curiosity)
-        self.brain = CompanionBrain(bandit=bandit)
+        self.brain = CompanionBrain(bandit=bandit, alive=os.getenv('COZMONAUTE_ALIVE_FREEPLAY') == '1')
         self.event_journal = EventJournal(events=self.events)
         self.game = CubeReactionGame()
         self.gesture_thresholds = os.environ.get('COZMONAUTE_CUBE_THRESHOLDS') or None
@@ -782,6 +782,9 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 # Silence anything queued by the previous lock owner after the
                 # early lock-free stop, even when disconnecting or already lost.
                 stop_confirmed = self.motion.stop(c) if _repeat_stop else early_stop_confirmed
+                while self.reactions.pending:
+                    self._reaction_result(self.reactions.pending.popleft().situation, 'refused:stop')
+                self.game_invitation = None
                 self._disable_meeting()
             if action == 'navigation_stop':
                 self._stop_navigation('requested_stop')
@@ -941,6 +944,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                         self._life_tick()
                         self._intention_tick(time.monotonic())
                     self._edge_tick(time.monotonic())
+                    self._escape_tick(time.monotonic())
                     self._navigation_tick(time.monotonic())
                     self._program_tick(time.monotonic())
                     self._game_tick(time.monotonic())

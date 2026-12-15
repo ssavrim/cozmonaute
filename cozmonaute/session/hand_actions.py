@@ -184,7 +184,7 @@ class HandActionsMixin:
             self._start_lifecycle('sleep', c)
         elif action == 'ENCORE':
             if self.hand_last_reaction:
-                self._companion_react(self.hand_last_reaction, c, now)
+                self._social_reaction(self.hand_last_reaction, c, now)
         elif action in ('OUI', 'NON'):
             if self.sign_question is not None:
                 self.sign_question = None
@@ -193,7 +193,7 @@ class HandActionsMixin:
             reaction = {'BONJOUR': 'sign_greet', 'JOUER': 'sign_play', 'BRAVO': 'sign_praise'}.get(action)
             if reaction:
                 self.hand_last_reaction = reaction
-                self._companion_react(reaction, c, now)
+                self._social_reaction(reaction, c, now)
                 if action == 'JOUER':
                     self.sign_question = 'jouer'
             else:

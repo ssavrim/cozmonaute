@@ -307,7 +307,7 @@ class PeopleSessionTests(unittest.TestCase):
         s._companion_react('face_known_replay', self.client, time.monotonic(), {'nom': 'Léa', 'jeu': 'Feu vert'})
         self.assertIn(self.played[-1], [('face_known_replay', 'Léa, on rejoue au Feu vert ?'),
                                          ('face_known_replay', 'On rejoue au Feu vert, Léa ?')])
-        s._companion_react('face_known', self.client, time.monotonic())
+        s._companion_react('face_known', self.client, time.monotonic() + 2)
         self.assertEqual(self.played[-1], ('face_known', 'Coucou !'), 'no name: the plain phrase')
 
     def test_making_acquaintance_is_staged_in_companion_mode(self):

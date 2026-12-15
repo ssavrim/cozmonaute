@@ -19,6 +19,8 @@ class BrainLoopMixin:
     """The companion brain loop: observations, brain tick and intentions."""
 
     def _init_brain_loop_state(self):
+        self.cube_missing_since = None
+        self.cube_missing_call = -math.inf
         self.name_called_at = None
         self.positive_social = {}          # person label -> last praise/shared-game time
         self.intentions = set()
@@ -96,6 +98,9 @@ class BrainLoopMixin:
             # An erasure that ran since this goal began has already emptied the policy and its memory: what this
             # goal learned belongs to the erased life and must neither repopulate nor be written back.
             if generation == self.learning_generation:
+                if (self.brain.alive and data['goal'] in ('look_for_cube', 'play_cube', 'explore')
+                        and status in ('success', 'failed') and cause != 'suppressed'):
+                    self.brain.freeplay.outcome(time.monotonic(), data['goal'], status == 'success')
                 if choice and self.brain.bandit is not None:
                     self.brain.bandit.observe(choice, status, cause)
                 if 'curiosity' in data and self.brain.bandit and self.brain.bandit.curiosity:
@@ -232,7 +237,7 @@ class BrainLoopMixin:
             robot_still_shaking=self.shake_detector.still_shaking,
             robot_shaking_now=self.shake_detector.shaking_now,
             robot_shake_ended=self.shake_detector.ended,
-            robot_shake_strength=self.shake_detector.rms / 5000.0,
+            robot_shake_strength=self.shake_detector.score,
             free_fall=(body_accel is not None and sum(a * a for a in body_accel) < 4000.0 ** 2),
             shake_count=sum(now - at <= 20 for at in self.robot_shake_times),
             picked_up=bool(flags & 0x8), falling=bool(flags & 0x20), cliff=bool(flags & 0x4000),
@@ -261,11 +266,12 @@ class BrainLoopMixin:
             cube_recently_seen=bool(self.cube_seen and now - self.cube_seen['at'] < 10),
             motion=bool(self.motion_at and now - self.motion_at < 1.0),
             searching=self.searching, search_reason=self.search_reason, exploring=self.explore is not None,
-            busy=(self.learning_trial is not None or now < self.companion_busy_until
+            busy=(self.escape_lease is not None or self.learning_trial is not None
+                  or bool(self.reactions.building[self.brain_generation]) or now < self.companion_busy_until
                   or now < self.object_follow_until), charger_known=charger_known,
             relocalising=bool(self.charger_search and self.charger_search.get('relocalise')),
             docking=self.docking is not None or self.charger_search is not None or self.pending_home is not None,
-            charging=bool(flags & 0x2000), wheels_allowed=self.companion_wheels,
+            charging=bool(flags & 0x2000), wheels_allowed=self.companion_wheels and not self.escape.blocked and self.escape_lease is None,
             rest_requested=now < self.rest_requested_until and self.besoins.values()['repos'] < self.REST_RECOVERED,
             charger_for=now - self.charger_since if self.charger_since is not None else None,
             charge_seen=self.charge_seen and self.charger_since is not None,
@@ -299,12 +305,28 @@ class BrainLoopMixin:
         return bool(self.last_face_seen_at and now - self.last_face_seen_at < 1.2)
 
     def _arm_game_invitation(self, game, now):
-        if game in self.PLAYABLE_GAMES:
+        if game in self.PLAYABLE_GAMES and not self.motion.stop_latched:
             self.game_invitation = (game, now + self.GAME_INVITATION_TAP_S)
             self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[game])))
 
+    INVITATIONS = frozenset(('face_play', 'face_known_play', 'face_known_replay', 'sign_play',
+                             'game_invite', 'invite_game', 'reunion', 'reunion_known'))
+
+    def _social_reaction(self, situation, client, now, *args):
+        self._companion_react(situation, client, now, *args)
+        if situation in self.INVITATIONS:
+            label = args[0].get('jeu') if args else None
+            game = next((key for key in self.PLAYABLE_GAMES
+                         if label in (self.GAME_LABELS[key], self.GAME_NAMES[key], key)), 'feu_vert')
+            self._arm_game_invitation(game, now)
+
     def _brain_tick(self, now):
+        self._retry_reactions(now)
         c = self.client
+        if not self.brain.enabled or self.lifecycle != 'awake' or self.cube_connections:
+            self.cube_missing_since = None
+        elif self.cube_missing_since is None:
+            self.cube_missing_since = now
         if not self.brain.enabled or c is None or self.lifecycle != 'awake':
             self._world_changes_tick()
             return
@@ -314,6 +336,10 @@ class BrainLoopMixin:
         # The visit first: the people met are then known to the brain with their past visits.
         self._memory_presence(self._face_in_view(now), now)
         observation = self._brain_observation(c, now)
+        if observation.picked_up:
+            self.escape.blocked = False
+        if observation.picked_up or observation.falling or observation.robot_shaken:
+            self._cancel_escape()
         self._mood_presence(observation.face, now)
         if ((self.enrolling or self.hand_enrollment or self.colour_pending) and observation.link_ok and observation.orientation == 'upright'
                 and not observation.picked_up and not observation.falling and not observation.robot_shaken):
@@ -337,7 +363,17 @@ class BrainLoopMixin:
             history = self.memoire.recent_outcomes
         except Exception:
             history = None
+        if self.brain.memory.picked_up and not observation.picked_up and not observation.falling:
+            if self.motion.origin == 'secousse':
+                self._end_shake_reaction()
+            if self.brain.memory.shake_phase:
+                self._reaction_result('put_down', 'merged')
         actions = self.brain.step(observation)
+        if observation.robot_shaken and ('react', 'robot_shaken') not in actions:
+            reason = 'stop' if ('hand_stop',) in actions else 'stale_telemetry' if not observation.link_ok else 'superseded'
+            self._reaction_result('robot_shaken', 'refused:' + reason)
+        if self.brain.alive and self.brain.freeplay.top:
+            self._event(str(self.brain.freeplay.top), category='robot.freeplay')
         if recovering and self.self_righting.phase == 'help' and self.brain.enabled:
             self.brain.reason = _('Turn me over please!')
         if not self._shake_priority(now) or ('react', 'falling') in actions or not self.brain.enabled:
@@ -348,6 +384,13 @@ class BrainLoopMixin:
         if self.brain.enabled and observation.link_ok and observation.orientation == 'upright' \
                 and not observation.picked_up:
             self._connect_available_cube(c, now)
+            if (self.cube_missing_since is not None and now - self.cube_missing_since >= 120
+                    and now - self.cube_missing_call >= 600 and self.saved_cubes and not actions
+                    and not (observation.busy or observation.sleepy or observation.quiet or observation.docking
+                             or observation.falling or observation.cliff or self._shake_priority(now)
+                             or self.game.active or self._preparing_game() or self.cube_slots.reserved)):
+                self.cube_missing_call = now
+                self._companion_react('cube_lost', c, now)
         if self.brain.state != self.last_brain_state:
             self.last_brain_state = self.brain.state
             self._event(self.brain.reason)
@@ -362,6 +405,8 @@ class BrainLoopMixin:
                 suppressed = True
             slot = self._begin_goal(action, observation, suppressed=suppressed)
             if suppressed:
+                if kind in ('react', 'invite_game'):
+                    self._reaction_result(action[1] if kind == 'react' else kind, 'refused:superseded')
                 continue
             if slot is not None:
                 self.goal_journal.offer(kind, history, action[1] if kind == 'react' else None,
@@ -403,8 +448,7 @@ class BrainLoopMixin:
             elif kind == 'play_cube':
                 self._start_cube_play(c, now, autonomous=True)
             elif kind == 'invite_game':
-                self._companion_react('game_invite', c, now, {'jeu': self.GAME_LABELS[action[1]]})
-                self._arm_game_invitation(action[1], now)
+                self._social_reaction('game_invite', c, now, {'jeu': self.GAME_LABELS[action[1]]})
             elif kind == 'stop_relocalise':
                 self._finish_charger_search('stopped', _('I am staying with you; I will find my bearings later'))
             elif kind == 'relocalise':
@@ -471,12 +515,8 @@ class BrainLoopMixin:
                 except (ValueError, RobotError) as exc:
                     self._event(_('Cannot return to the charger: {error}', error=str(exc)))
             elif kind == 'react':
-                self._companion_react(action[1], c, now, *action[2:])
-                if action[1] == 'face_known_replay' and len(action) > 2:
-                    label = action[2].get('jeu')
-                    game = next((key for key in self.PLAYABLE_GAMES if self.GAME_LABELS[key] == label), None)
-                    self._arm_game_invitation(game, now)
-                elif action[1] == 'cube_discovery' and self.cube_discoveries:
+                self._social_reaction(action[1], c, now, *action[2:])
+                if action[1] == 'cube_discovery' and self.cube_discoveries:
                     name = self.cube_discoveries.popleft()
                     if (self.companion_wheels and self.cube_seen and self._turn_safe(now)
                             and self._marker_cube(self.cube_seen['name']) == name):

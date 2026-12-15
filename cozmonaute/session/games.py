@@ -198,8 +198,8 @@ class GamesMixin:
             if memory:
                 self.cubes_multi_confirmed = True
             chosen = sorted(self.cube_connections) if memory else [min(self.cube_connections)]
-            preparation['cubes'] = {radio_slot: self.cube_connections[radio_slot]['factory_id'] for radio_slot in chosen}
-            preparation['lights'] = [(radio_slot, self.cube_connections[radio_slot]['factory_id'],
+            preparation['cubes'] = {radio_slot: self.cube_connections[radio_slot].get('factory_id') for radio_slot in chosen}
+            preparation['lights'] = [(radio_slot, self.cube_connections[radio_slot].get('factory_id'),
                                       self.cube_connections[radio_slot].get('color', 'off')) for radio_slot in chosen]
             preparation.update(state='blinking', message=_('Use the blinking cubes.') if memory
                                else _('Use the blinking cube.'), blink_until=now + self.CUBE_BLINK_S)
@@ -331,6 +331,8 @@ class GamesMixin:
         self.game_recorded = True
         snapshot = self.game.snapshot()
         score = snapshot['score']
+        if self.brain.alive:
+            self.brain.freeplay.outcome(now, 'game', score > 0)
         people = self.game_people | self._people_present(now)
         data = {'jeu': self.game_name, 'score': score, 'manches': len(self.game.results),
                 'niveau': snapshot['level'], 'gagne': score > 0}

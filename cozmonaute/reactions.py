@@ -10,6 +10,7 @@ console: only the user's local files are read.
 import json
 import math
 import random
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from .resource_install import assets_root
@@ -27,42 +28,47 @@ class Reaction:
 
 # spoken (French voice)
 REACTIONS = {
-    'startle': Reaction((), 'rea:sursaut', None),
-    'robot_shaken': Reaction((), 'rea:sursaut', 'Oh !'),
-    'robot_dizzy': Reaction((), 'rea:curieux', 'Ça tourne…'),
-    'robot_stunned': Reaction((), 'rea:curieux', None),
-    'robot_groggy': Reaction((), 'rea:curieux', None),
-    'robot_groggy_strong': Reaction((), 'rea:timide', None),
-    'robot_recovery': Reaction((), 'rea:bonjour', None),
-    'robot_annoyed': Reaction((), 'rea:timide', 'Doucement…'),
-    'robot_greeting': Reaction((), 'rea:bonjour', 'Salut, l’autre Cozmo !'),
-    'hand_curious': Reaction((), 'rea:curieux', 'Bonjour petite main !'),
-    'hand_wary': Reaction((), 'rea:timide', 'Doucement…'),
-    'high_five_happy': Reaction((), 'rea:joie', 'Tape-m’en cinq !'),
-    'high_five_timeout': Reaction((), 'rea:bonjour', 'Une autre fois !'),
-    'sign_greet': Reaction((), 'rea:bonjour', 'Bonjour !'),
-    'sign_play': Reaction((), 'rea:ravi', 'On joue ?'),
-    'sign_praise': Reaction((), 'rea:joie', 'Bravo !'),
-    'sign_yes': Reaction((), 'rea:bonjour', 'Oui !'),
-    'sign_no': Reaction((), 'rea:curieux', 'D’accord.'),
-    'colour_found': Reaction((), 'rea:ravi', 'Je reconnais le {couleur} !'),
+    'bored_protest': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', vary=True),
+    'frustrated': Reaction(('Shiver',), 'rea:timide'),
+    'frustrated_strong': Reaction(('FrustratedByFailure',), 'rea:sursaut'),
+    'escape_help': Reaction(('FrustratedByFailure', 'ReactToObstacle'), 'rea:sursaut'),
+    'social_glance': Reaction(('LookInPlaceForFacesHeadMovePause',), 'rea:bonjour'),
+    'startle': Reaction(('Surprise',), 'rea:sursaut', None),
+    'robot_shaken': Reaction(('Surprise',), 'rea:sursaut', 'Oh !'),
+    'robot_dizzy': Reaction(('DizzyReactionMedium', 'DizzyReactionSoft'), 'rea:curieux', 'Ça tourne…'),
+    'robot_stunned': Reaction(('DizzyReactionSoft',), 'rea:curieux', None),
+    'robot_groggy': Reaction(('DizzyReactionMedium', 'DizzyReactionSoft'), 'rea:curieux', None),
+    'robot_groggy_strong': Reaction(('DizzyReactionHard', 'DizzyReactionMedium', 'DizzyReactionSoft'), 'rea:timide', None),
+    'robot_recovery': Reaction(('DizzyReactionSoft',), 'rea:bonjour', None),
+    'robot_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', 'Doucement…'),
+    'robot_greeting': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Salut, l’autre Cozmo !'),
+    'hand_curious': Reaction(('CodeLabCurious',), 'rea:curieux', 'Bonjour petite main !'),
+    'hand_wary': Reaction(('Shiver',), 'rea:timide', 'Doucement…'),
+    'high_five_happy': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Tape-m’en cinq !'),
+    'high_five_timeout': Reaction(('Shiver',), 'rea:bonjour', 'Une autre fois !'),
+    'sign_greet': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Bonjour !'),
+    'sign_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?'),
+    'sign_praise': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Bravo !'),
+    'sign_yes': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Oui !'),
+    'sign_no': Reaction(('AcknowledgeFaceUnnamed',), 'rea:curieux', 'D’accord.'),
+    'colour_found': Reaction(('CodeLabCurious',), 'rea:ravi', 'Je reconnais le {couleur} !'),
     'gift_show': Reaction((), 'rea:joie', 'Un petit spectacle pour toi !', sequence='rea:cadeau'),
     'called_by_name': Reaction((), 'rea:bonjour', 'Oui ?', sequence='rea:reponse'),
-    'touch_happy': Reaction((), 'rea:ravi', 'Hihi !'),
-    'touch_annoyed': Reaction((), 'rea:timide', 'Doucement, s’il te plaît.'),
-    'cube_discovery': Reaction((), 'rea:curieux', 'Tiens, je découvre ce cube !'),
-    'cube_colour': Reaction((), 'rea:ravi', None),
-    'cube_startle': Reaction((), 'rea:sursaut', 'Oh !'),
-    'notice': Reaction((), 'rea:curieux', None),
-    'game_invite': Reaction((), 'rea:bonjour', 'On joue à {jeu} ?'),
-    'game_sleep': Reaction((), 'rea:sommeil', None),
-    'game_wake': Reaction((), 'rea:sursaut', None),
-    'game_body_wake': Reaction((), 'rea:sursaut', None),
-    'game_look': Reaction((), 'rea:curieux', None),
-    'game_reset': Reaction((), 'rea:bonjour', None),
-    'game_win': Reaction((), 'rea:joie', 'Bravo !'),
-    'game_encourage': Reaction((), 'rea:bonjour', 'Bien essayé !'),
-    'game_grumble': Reaction((), 'rea:curieux', 'Encore réveillé !'),
+    'touch_happy': Reaction(('OnWiggle',), 'rea:ravi', 'Hihi !'),
+    'touch_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', 'Doucement, s’il te plaît.'),
+    'cube_discovery': Reaction(('ReactToNewBlockSmall',), 'rea:curieux', 'Tiens, je découvre ce cube !'),
+    'cube_colour': Reaction(('CodeLabCurious',), 'rea:ravi', None),
+    'cube_startle': Reaction(('Surprise',), 'rea:sursaut', 'Oh !'),
+    'notice': Reaction(('ReactToNewBlockSmall',), 'rea:curieux', None),
+    'game_invite': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue à {jeu} ?'),
+    'game_sleep': Reaction(('IdleOnCharger',), 'rea:sommeil', None),
+    'game_wake': Reaction(('Surprise',), 'rea:sursaut', None),
+    'game_body_wake': Reaction(('Surprise',), 'rea:sursaut', None),
+    'game_look': Reaction(('CodeLabCurious',), 'rea:curieux', None),
+    'game_reset': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', None),
+    'game_win': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Bravo !'),
+    'game_encourage': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Bien essayé !'),
+    'game_grumble': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:curieux', 'Encore réveillé !'),
     'falling': Reaction(('ReactToFalling',), 'rea:curieux', 'Aaah !'),
     'picked_up': Reaction(('ReactToPickup',), 'rea:curieux', 'Hé ! Repose-moi !'),
     'held': Reaction(('ReactToPickup',), 'rea:curieux', 'On va où ?'),
@@ -136,7 +142,7 @@ REACTIONS = {
     'explore_look': Reaction(('LookInPlaceForFacesBodyPause', 'LookInPlaceForFacesHeadMovePause', 'AcknowledgeObject',
                               'HikingLookAround', 'CozmoSaysIdle', 'CodeLabCurious', 'PetDetectionSneeze'),
                              'rea:curieux', None, vary=True),
-    'maintenance': Reaction((), 'rea:curieux', 'Un petit nettoyage me ferait du bien, quand tu voudras.'),
+    'maintenance': Reaction(('CodeLabCurious',), 'rea:curieux', 'Un petit nettoyage me ferait du bien, quand tu voudras.'),
     # Cube play (cube_play.py).
     'cube_seen': Reaction(('ReactToNewBlockSmall', 'ReactToNewBlockBig', 'OnboardingReactToCube'), 'rea:curieux',
                           'Oh, un cube !', vary=True),
@@ -178,6 +184,11 @@ class TriggerLibrary:
         self.available = set(available)
         self.rng = rng or random.Random()
         self._groups = None
+        self.mood = 'default'
+        self.cooldowns = {}
+        self._durations = {}
+        self.last_clip = None
+        self.alive = False
 
     def _load(self):
         assets = assets_root(self.root) / 'assets'
@@ -201,19 +212,17 @@ class TriggerLibrary:
         return bool(self._groups.get(trigger))
 
     def pick(self, trigger, head_deg=None):
-        """A clip for ``trigger`` (weighted; head-angle variants matched when known), or None."""
-        if self._groups is None:
-            self._load()
-        entries = self._groups.get(trigger) or []
-        if head_deg is not None:
-            fitting = [e for e in entries if not e.get('UseHeadAngle')
-                       or e.get('HeadAngleMin_Deg', -90) <= head_deg <= e.get('HeadAngleMax_Deg', 90)]
-            entries = fitting or entries
-        default = [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries
-        if not default:
+        weights = self.variants(trigger, head_deg)
+        if not weights:
             return None
-        weights = [max(float(e.get('Weight', 1.0)), 0.0) or 1.0 for e in default]
-        return self.rng.choices(default, weights)[0]['Name']
+        name = self.rng.choices(list(weights), list(weights.values()))[0]
+        self.remember(name)
+        return name
+
+    def remember(self, name):
+        if self.alive:
+            self.last_clip = name
+            self.cooldowns[name] = time.monotonic() + self._durations.get(name, 60.)
 
     def variants(self, trigger, head_deg=None):
         """Playable clip weights, so the session can avoid repeats across trigger groups."""
@@ -224,7 +233,16 @@ class TriggerLibrary:
             fitting = [e for e in entries if not e.get('UseHeadAngle')
                        or e.get('HeadAngleMin_Deg', -90) <= head_deg <= e.get('HeadAngleMax_Deg', 90)]
             entries = fitting or entries
-        entries = [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries
+        entries = ([e for e in entries if e.get('Mood', 'Default').lower() == self.mood]
+                   or [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries)
+        if self.alive:
+            for entry in entries:
+                seconds = entry.get('CooldownTime_Sec', entry.get('Cooldown_s', 60))
+                if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
+                    self._durations[entry['Name']] = seconds
+            entries = [e for e in entries if e['Name'] != self.last_clip] or entries
+            now = time.monotonic()
+            entries = [e for e in entries if self.cooldowns.get(e['Name'], 0) <= now] or entries
         return {e['Name']: max(float(e.get('Weight', 1.0)), .001) for e in entries}
 
 
@@ -249,7 +267,14 @@ def choose(situation, library=None, head_deg=None, *, chooser=None, moods=None, 
                              else 'affectueux' if any(word in lower for word in ('greet', 'face', 'bonjour'))
                              else 'curieux')
                     variants[name] *= (traits or {}).get(trait, 1.0)
-                return chooser.choose(situation + ':clip', variants, moods, stage), reaction.fallback, spoken
+                if isinstance(library, TriggerLibrary) and library.alive:
+                    now = time.monotonic()
+                    variants = {k: v for k, v in variants.items() if k != library.last_clip} or variants
+                    variants = {k: v for k, v in variants.items() if library.cooldowns.get(k, 0) <= now} or variants
+                name = chooser.choose(situation + ':clip', variants, moods, stage)
+                if isinstance(library, TriggerLibrary):
+                    library.remember(name)
+                return name, reaction.fallback, spoken
         triggers = list(reaction.triggers)
         if reaction.vary:
             rng.shuffle(triggers)

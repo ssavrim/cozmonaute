@@ -216,8 +216,10 @@ is `WAKE_DELAY_SECONDS = 0.25 s` with the neutral strength used by the session. 
 retains eyes and vocalization, without a motor track.
 
 The pure `cozmonaute/secousses.py` detector follows gravity during calm and computes a vector RMS
-(acceleration minus gravity) and a peak gyro magnitude over 0.5 s. **Provisional** thresholds are 5,000 mm/s²
-and 2 rad/s, exceeded for three consecutive samples. The refractory period is 1.5 s; the latch
+(acceleration minus gravity) and a peak gyro magnitude over 0.5 s. **Provisional** thresholds are 3,500 mm/s²
+or 1.5 rad/s. Three consecutive moving samples must meet the window score
+threshold. The maximum of the two normalized measures gives soft at 1,
+medium at 1.8 and hard at 3. The refractory period is 1.5 s; the latch
 releases after a 0.5 s calm window (RMS < 1,900 mm/s² and gyro peak < 0.72 rad/s), or at the confirmed end
 of the episode even if calm remains imperfect. A gap longer
 than 0.25 s, an invalid sample or self-motion clears the window. Being held alone does not inhibit it.
@@ -236,7 +238,7 @@ are not enough to exclude samples.
 
 The pure brain decides a shaking story shared between hand and surface:
 
-1. Startle at onset, then dizziness and annoyance no more often than every 1.5 s,
+1. Startle, dizziness or annoyance by onset grade, then dizziness and annoyance no more often than every 1.5 s,
    with at most six renewals. Only recent strong IMU evidence permits these restarts.
 2. After 0.45 s without this evidence, a brief dazed look replaces escalation, only once in the hand.
    A pause followed by resumption retains escalation within the same episode.
@@ -245,11 +247,10 @@ The pure brain decides a shaking story shared between hand and surface:
    a single aftereffect. A set-down begun within this window remains eligible if stability
    or the IMU end is confirmed only after expiry; the story keeps priority while waiting.
    Without set-down within this window, Cozmo regains his senses in the hand.
-4. Brief, light gesture: silent blink and relief. Otherwise: swaying head, mismatched eyes,
-   small wordless grunt, then a gesture to pull himself together. Dizziness lasts 1.5 s or 3 s;
-   the strong case keeps grumpy eyes. Each clip's motor targets finish before 1 s,
-   in accordance with existing protection. The controller holds the clip's last image
-   throughout the window, then the recovery image until priority ends.
+4. On the ground, use the local dizziness trigger if available. A whole
+   catalog clip can extend the recovery deadline. The prepared fallback
+   wobbles the head and lift with mismatched eyes for 1.5 s or 3 s under
+   the ordinary Companion origin. In-hand motion keeps the strict limits.
    Procedural and reactive eyes, gaze and face tracking (head and wheels) yield throughout
    this priority. Stop, an explicit command and real falling release the hold; a new
    shake immediately replaces the previous image and clip.
@@ -257,15 +258,13 @@ The pure brain decides a shaking story shared between hand and surface:
    is discarded; no set-down or tap replays escalation. Without shaking, the usual "set down"
    reaction is retained.
 
-**Provisional** intensity accumulates time with recent evidence weighted by RMS divided by 5,000,
-with a step capped at 0.1 s to avoid integrating stream gaps. Load < 0.6 and peak < 1.8: light;
-load ≥ 10, or load ≥ 6 with peak ≥ 4.5: strong; otherwise medium. A brief peak is therefore no longer enough to
-classify the gesture as strong. These limits are adjusted to the distribution of the three recordings:
-for example load 4.10 / peak 2.17 and load 5.53 / peak 4.80 produce a medium aftereffect;
-the long shake in the live recording around 88 s (load 6.61 / peak capped at 5) remains strong.
-The RMS strength and peak used are capped at 5. The medium aftereffect adds −0.1 to calm, the strong one −0.3,
+**Provisional** intensity accumulates time with recent evidence weighted
+by the onset score capped at 5. Integration steps are capped at 0.1 s.
+Load ≥ 10 or load ≥ 6 with peak ≥ 4.5 gives the stronger aftermath.
+The new thresholds need recalibration against recordings.
+The medium aftereffect adds −0.1 to calm, the strong one −0.3,
 in addition to the initial event (−0.2). Ordinary calm decay applies: hold for 60 s,
-return toward neutral at 600 s. Onset thresholds for gentle shakes remain unchanged.
+return toward neutral at 600 s.
 
 During the story and the 2 s after recovery, set-down, boredom, an overly close hand, taps,
 turnovers, pickups, tiredness and rest intentions yield. Taps do not count and
@@ -278,8 +277,8 @@ Shared protection, its limits and its bounded exception remain unchanged; no tra
 
 The detector excludes the falling signal and the following 0.35 s of settling. Onset requires
 a current sample still moving (gyro magnitude ≥ 0.72 rad/s or acceleration magnitude change
-≥ 1,900 mm/s²); during a reaction, gyro > 2 rad/s must be no more than 0.12 s old. This removes
-onsets caused by the window tail after set-down, without lowering onset RMS/gyro thresholds.
+≥ 1,900 mm/s²); during a reaction, gyro > 1.5 rad/s must be no more than 0.12 s old. This removes
+onsets caused by the window tail after set-down.
 These filters are **provisional**, based on the instrumented recording of 4 December.
 See the [protocol of 3 December](evaluation-protocols.md#cozmos-body-shaking--3-december-2026).
 

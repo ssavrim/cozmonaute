@@ -144,3 +144,13 @@ class Humeurs:
             emotion.value, emotion.age = value, age
             emotion.last_update = self.clock() - away         # the next update decays over the time away
         self.mood.values()
+
+
+def simple_mood(values, previous='default'):
+    """Three catalog moods with a small dead band on the way back to neutral."""
+    mean = sum(values.get(key, 0.) for key in ('confiance', 'envie_de_jouer', 'calme')) / 3
+    if mean > (.25 if previous == 'happy' else .35):
+        return 'happy'
+    if mean < (-.25 if previous == 'sad' else -.35):
+        return 'sad'
+    return 'default'

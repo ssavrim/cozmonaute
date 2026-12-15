@@ -41,6 +41,7 @@ from cozmonaute.i18n import _, N_
 from cozmonaute import i18n
 from cozmonaute.besoins import MOOD_AGITATED_THRESHOLD
 from dataclasses import dataclass, field
+from .freeplay import Freeplay
 import math
 import random
 
@@ -55,7 +56,7 @@ class Observation:
     robot_still_shaking: bool = False  # episode, including brief pauses and calm confirmation
     robot_shaking_now: bool = False    # recent strong IMU evidence, required for renewals
     robot_shake_ended: bool = False
-    robot_shake_strength: float = 1.0  # RMS / onset threshold; used only with fresh evidence
+    robot_shake_strength: float = 1.0  # normalized onset score with fresh evidence
     free_fall: bool = False           # low-g IMU evidence, expression priority without delay
     shake_count: int = 0
     falling: bool = False
@@ -171,7 +172,7 @@ class CompanionBrain:
     GREETING_COOLDOWN = 45.0
     SEARCH_COOLDOWN = 90.0
     MAX_SEARCH_ATTEMPTS = 3
-    HELD_REPEAT = 10.0
+    HELD_REPEAT = 8.0
     POST_SHAKE_SECONDS_PROVISIONAL = 2.0
     SHAKE_PAUSE_SECONDS_PROVISIONAL = .45
     SHAKE_GROUND_SECONDS_PROVISIONAL = .35
@@ -295,7 +296,9 @@ class CompanionBrain:
     KNOWN_HOLD = 30.0
     STRANGER_CLOSE = {'scared': 1.5, 'annoyed': .5}
 
-    def __init__(self, rng=None, battery_low=None, battery_critical=None, *, bandit=None):
+    def __init__(self, rng=None, battery_low=None, battery_critical=None, *, bandit=None, alive=False):
+        self.alive = alive
+        self.freeplay = Freeplay(0)
         self.bandit = bandit
         self.goal_choice = None
         self.rng = rng or random.Random()
@@ -337,10 +340,14 @@ class CompanionBrain:
         self.gift_previous_at = None
 
     def start(self, now):
-        self.__init__(self.rng, self.battery_low, self.battery_critical, bandit=self.bandit)
+        self.__init__(self.rng, self.battery_low, self.battery_critical, bandit=self.bandit, alive=self.alive)
         self.enabled = True
         self.started_at = now
-        self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
+        if self.alive:
+            self.freeplay = Freeplay(now, social_at=now + self.rng.uniform(10, 20))
+            self.next_idle_at = now + self.rng.uniform(15, 30)
+        else:
+            self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
         self.next_explore_at = now + self.rng.uniform(5.0, 15.0)
         self.state, self.reason = 'observing', _('Watching the surroundings')
 
@@ -680,6 +687,9 @@ class CompanionBrain:
             self._set('interacting', _('Face detected'))
             if self._ready('greet', now, self.GREETING_COOLDOWN):
                 mode = self._face_mode(obs)
+                if self.alive:
+                    self.freeplay.social_at = now + self.rng.uniform(10, 20)
+                    self.freeplay.history = ['face_' + mode]
                 if mode == 'track':
                     if obs.faces >= 2 and obs.people:
                         self._set('interacting', _('Watching everyone, with more time for {name}', name=obs.people[0][0]))
@@ -691,10 +701,10 @@ class CompanionBrain:
             # Already greeted: a cube in view can still be played with.
         cooldown = min(max(self.CUBE_PLAY_COOLDOWN / self._play_factor(obs) * (1 - self.MOOD_WEIGHT * self._mood(obs, 'envie_de_jouer')),
                            self.CUBE_PLAY_COOLDOWN_MIN), self.CUBE_PLAY_COOLDOWN_MAX)
-        if (obs.connected_cube and obs.face and obs.needs.get('jeu', 1) < .3 and not obs.sleepy
+        if (obs.connected_cube and obs.face and obs.needs.get('jeu', 1) < .6 and not obs.sleepy
                 and not obs.cube_playing and obs.unlocked_games is not None):
             games = tuple(g for g in ('feu_vert', 'memoire_cubes') if g in obs.unlocked_games)
-            if games and self._ready('invite_game', now, self.CUBE_PLAY_COOLDOWN):
+            if games and self._ready('invite_game', now, 300 if self.alive else self.CUBE_PLAY_COOLDOWN):
                 game = self.rng.choice(games)
                 self._set('playing', _('Wanting to play together'))
                 return stop_wheels + [('invite_game', game)]
@@ -707,7 +717,9 @@ class CompanionBrain:
                 return self._hesitant(obs, stop_wheels + [('react', 'cube_seen')], ('play_cube',), postpone)
             return [('react', 'cube_seen')]
         if obs.face:
-            return []
+            if self.alive and obs.needs.get('entretien', 1.) < .3 and self._ready('maintenance', now, 3600):
+                return [('react', 'maintenance')]
+            return self._micro_activity(obs) if self.alive else []
         if obs.motion and not obs.searching and self._ready('motion', now, self.MOTION_COOLDOWN):
             self._set('reacting', _('Visible movement'))
             return [('react', 'motion')]
@@ -805,6 +817,9 @@ class CompanionBrain:
 
     def step(self, obs: Observation):
         self.goal_choice = None
+        if self.alive:
+            self.freeplay.top = []
+            self.freeplay.update(obs)
         actions = self._step(obs)
         if self.tiredness(obs.now):
             kept = [a for a in actions if not (a[0] in self.TIRED_SKIPS
@@ -923,11 +938,10 @@ class CompanionBrain:
                 # Calibrated against the three December recordings: a short peak
                 # alone cannot make the aftermath hard; sustained load also matters.
                 hard = mem.shake_load >= 10 or (mem.shake_load >= 6 and mem.shake_peak >= 4.5)
-                light = mem.shake_load < .6 and mem.shake_peak < 1.8
                 mem.shake_phase = 'groggy'
                 mem.shake_finish_at = now + (3.0 if hard else 1.5)
                 mem.shake_until = mem.shake_finish_at + self.POST_SHAKE_SECONDS_PROVISIONAL
-                if light or not settled:
+                if not settled:
                     mem.shake_phase = 'done'
                     mem.shake_until = now + self.POST_SHAKE_SECONDS_PROVISIONAL
                     self._set('reacting', _("I'm coming to my senses"))
@@ -948,10 +962,42 @@ class CompanionBrain:
         mem.shake_phase = ''
         return None
 
+    def _micro_activity(self, obs):
+        play, now = self.freeplay, obs.now
+        if (now < (play.social_at if obs.face else self.next_idle_at) or obs.cliff or obs.docking
+                or obs.rest_requested or obs.needs.get('repos', 1.) < .3 or obs.battery_voltage < self.battery_low):
+            return []
+        if obs.face:
+            play.social_at = now + self.rng.uniform(10, 20)
+        self.next_idle_at = now + self.rng.uniform(15, 30)
+        quiet = self.agitated or obs.quiet or obs.sleepy or obs.day_phase == 'nuit'
+        options = {'face_track': 1., 'social_glance': .9} if obs.face else {'bored': 1., 'explore_look': .9}
+        if not quiet:
+            options['fun'] = .6 + .2 * self._mood(obs, 'envie_de_jouer')
+            if play.boredom >= .3:
+                options['bored'] = 1.4
+            if play.boredom >= .6:
+                options['attention'] = 1.3
+            if play.boredom >= .85 and now - play.last_outburst >= 600:
+                options['bored_protest'] = 5.
+            if (obs.connected_cube and obs.unlocked_games and 'feu_vert' in obs.unlocked_games
+                    and (play.boredom >= .6 or obs.needs.get('jeu', 1) < .3)
+                    and self._ready('invite_game', now, 300, commit=False)):
+                options['face_play'] = 2.
+        if play.history:
+            options.pop(play.history[-1], None)
+        selected = play.rank(options, self.rng)
+        if selected == 'bored_protest':
+            play.last_outburst = now
+            play.boredom = .25
+        elif selected == 'face_play':
+            self.memory.last['invite_game'] = now
+        return [('react', selected)]
+
     def _roaming_goal(self, obs, social, calm, low):
         """Keep legacy priority unless the optional policy can rank eligible goals."""
         now = obs.now
-        if self.bandit is not None:
+        if self.alive or self.bandit is not None:
             voltage = obs.battery_voltage if obs.battery_filtered is None else obs.battery_filtered
             if (low or voltage is None or not math.isfinite(voltage) or voltage < self.battery_low
                     or calm < MOOD_AGITATED_THRESHOLD or obs.quiet or obs.sleepy or obs.rest_requested
@@ -978,6 +1024,24 @@ class CompanionBrain:
                          self.SEARCH_COOLDOWN / (1 + obs.preferences.get('search', 0.0)))):
                 candidates.append('search')
 
+        if self.alive and candidates:
+            candidates = [arm for arm in candidates if not obs.whims.get(arm, {}).get('refused')]
+            if not candidates:
+                return None
+            # Keep the UCB winner and its attribution intact. Compare that proposal with idle.
+            if self.bandit:
+                self.goal_choice = self.bandit.choose(obs, calm, candidates)
+                if not self.goal_choice:
+                    return None
+                candidates = [self.goal_choice.goal]
+            bases = dict.fromkeys(candidates, 1.)
+            if now >= self.next_idle_at:
+                bases['idle'] = 1.
+            goal = self.freeplay.rank(bases, self.rng, choice=self.goal_choice)
+            if goal == 'idle':
+                self.goal_choice = None
+                return None
+            return goal
         if self.bandit is None:
             return candidates[0] if candidates else None
         candidates = [arm for arm in candidates if not obs.whims.get(arm, {}).get('refused')]
@@ -1157,6 +1221,12 @@ class CompanionBrain:
         if obs.busy:
             return actions
         # 3. Interactions.
+        if self.alive and self.freeplay.feedback and not (obs.poked or obs.cube_tapped or obs.cube_shaken
+                or obs.called_by_name or obs.face_close or obs.quiet or obs.sleepy or obs.cliff or actions):
+            self.freeplay.feedback = False
+            level = self.freeplay.frustration(self._mood(obs, 'confiance'))
+            if level:
+                return [('react', 'frustrated' if level == 1 else 'frustrated_strong')]
         interaction = self._interactions(obs, now, stop_wheels)
         if interaction is not None and refused:
             self.reason += ' ; ' + refused[0].lower() + refused[1:]
@@ -1253,6 +1323,9 @@ class CompanionBrain:
             return [('react', 'maintenance')]
 
         # 5. Idle life.
+        if self.alive and now >= self.next_idle_at:
+            self._set('idle', _('Quiet life at rest'))
+            return self._micro_activity(obs)
         if now >= self.next_idle_at:
             self.next_idle_at = now + self.rng.uniform(self.IDLE_MIN, self.IDLE_MAX)
             if (self.bandit is None and obs.can_explore and obs.wheels_allowed and not obs.on_charger and not self.agitated

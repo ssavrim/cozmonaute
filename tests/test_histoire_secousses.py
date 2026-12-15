@@ -56,13 +56,13 @@ class StoryBrainTests(unittest.TestCase):
         self.assertEqual(self.react(7), ['robot_recovery'])
         self.assertEqual(self.react(7.1), [])
 
-    def test_light_brief_shake_only_blinks_with_relief(self):
+    def test_light_brief_shake_has_short_ground_grogginess(self):
         self.react(1, robot_shaken=True, picked_up=True)
         self.react(1.1, robot_still_shaking=True, robot_shaking_now=True, picked_up=True,
                    robot_shake_strength=1.1)
         self.assertEqual(self.react(1.7, picked_up=True), ['robot_stunned'])
         self.assertEqual(self.react(1.8), [])
-        self.assertEqual(self.react(2.2), ['robot_recovery'])
+        self.assertEqual(self.react(2.2), ['robot_groggy'])
         self.assertEqual(self.react(2.3), [])
 
     def test_medium_shake_has_a_shorter_groggy_aftermath_even_with_a_short_hard_peak(self):
@@ -220,7 +220,7 @@ class StorySessionTests(recorded.SessionFixture, unittest.TestCase):
                         s=0x300 | (8 if 10 <= i < 50 else 0)) for i in range(100)]
         result = self.replay(samples=samples)
         self.assertEqual(result['onsets'], [])
-        self.assertEqual(result['reactions'], [])
+        self.assertEqual(result['reactions'], [(10.3, 'picked_up')])
         self.assertEqual([kind for _, kind in result['decisions']], ['picked_up', 'put_down'])
 
     def test_session_put_down_then_new_shake_interrupts_grogginess(self):

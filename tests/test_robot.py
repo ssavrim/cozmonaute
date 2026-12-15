@@ -124,8 +124,59 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(s.game_invitation)
         s.game_invitation = ('feu_vert', 20.0)
         with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=25):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=25))
+        # The invitation expired: the tap falls back to a plain Feu vert start.
+        prepare.assert_called_once_with('feu_vert', 25)
+
+    def test_tap_without_invitation_starts_feu_vert_when_idle(self):
+        from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
+        s = self.prepare_cube()
+        s.lifecycle = 'awake'
+        self.assertIsNone(s.game_invitation)
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=15):
             s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+        prepare.assert_called_once_with('feu_vert', 15)
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=16):
+            s._on_cube_signal(self.client.conn, ObjectMoved(object_id=7))
         prepare.assert_not_called()
+        s.game_invitation = ('memoire_cubes', 10.0)   # expired invitation: falls back to Feu vert
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=17):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=17))
+        prepare.assert_called_once_with('feu_vert', 17)
+        s.game_invitation = ('memoire_cubes', 20.0)   # a live invitation keeps priority
+        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=18):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=18))
+        prepare.assert_called_once_with('memoire_cubes', 18)
+
+    def test_tap_without_invitation_cancels_cube_search_first(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+        s = self.prepare_cube()
+        s.lifecycle = 'awake'
+        s.cube_search = {'step': 0, 'phase': 'settle', 'until': 99, 'started': 0, 'game': False}
+        with patch('cozmonaute.robot.time.monotonic', return_value=15):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+        self.assertIsNone(s.cube_search)
+        self.assertTrue(s._preparing_game())
+        self.assertEqual(s.game_preparation['name'], 'feu_vert')
+
+    def test_tap_without_invitation_is_ignored_when_not_idle(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+        cases = [
+            ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep')),
+            ('stop', lambda s: s.motion.stop(self.client)),
+            ('cube_play', lambda s: setattr(s, 'cube_play', SimpleNamespace())),
+            ('preparing', lambda s: setattr(s, 'game_preparation', {'name': 'feu_vert', 'state': 'searching'})),
+        ]
+        for name, change in cases:
+            with self.subTest(name=name):
+                s = self.prepare_cube()
+                s.lifecycle = 'awake'
+                change(s)
+                self.assertTrue(name != 'stop' or s.motion.stop_latched)
+                with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=15):
+                    s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+                prepare.assert_not_called()
+                s.cube_play = None
 
     def test_tap_after_replay_greeting_prepares_the_named_game(self):
         from pycozmo.protocol_encoder import ObjectTapped
@@ -802,7 +853,7 @@ class SessionTests(unittest.TestCase):
             s._companion_react('fun', c, now)
             self.assertFalse(thread.call_args.kwargs['args'][-1])
             s.table.note_edge(0, 0, 0, 1, now)
-            s._companion_react('fun', c, now)
+            s._companion_react('fun', c, now + 2)
             self.assertTrue(thread.call_args.kwargs['args'][-1])
 
     def test_charger_platform_edge_is_not_remembered(self):
@@ -935,7 +986,8 @@ class SessionTests(unittest.TestCase):
             self.session._connect_available_cube(self.client, time.monotonic())
             self.assertEqual(len(self.client.conn.sent), 1)
             self.session._on_cube_connection(self.client.conn, ObjectConnectionState(object_id=7, factory_id=123, object_type=1, connected=True))
-            self.session._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+            with patch.object(self.session, '_prepare_game'):   # this test covers lights, not the tap-to-play fallback
+                self.session._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
             self.assertGreater(self.session.cube_signal_at, 0)
             self.session.command('cube_lights', {'object_id': 7, 'color': 'blue'})
             self.assertEqual(len(self.client.conn.sent), 5)   # connect, slot colour (2), chosen colour (2); companion off
