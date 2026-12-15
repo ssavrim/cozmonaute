@@ -117,12 +117,22 @@ class BlockedSenderTests(unittest.TestCase):
         gone.disconnected = True
         self.assertLess(self.calls_in(gone), 60)
 
+    def test_blocked_sender_does_not_delay_due_resends(self):
+        import time
+        full = self.sender()
+        for value in range(4):
+            full.window.put(value)
+        start = time.monotonic()
+        for _ in range(20):
+            self.assertEqual(full._collect_messages(wait=False)[0], [])
+        self.assertLess(time.monotonic() - start, full.COLLECT_INTERVAL)
+
     def test_free_window_still_collects_queued_packets(self):
         from pycozmo.protocol_encoder import OutputSilence
         sender = self.sender()
         packet = OutputSilence()
         sender.send(packet)
-        self.assertEqual([p for _, p in sender._collect_messages()[0]], [packet])
+        self.assertEqual([p for _, p in sender._collect_messages(wait=False)[0]], [packet])
 
 if __name__ == '__main__':
     unittest.main()
