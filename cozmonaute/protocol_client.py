@@ -41,14 +41,16 @@ def pace_blocked_sender(sender):
     """
     collect = sender._collect_messages
 
-    def collect_or_wait():
+    def collect_or_wait(*, wait=True):
         with sender.lock:
             blocked = sender.disconnected or sender.window.is_full()
             last_ack = sender.last_ack
         if blocked:
-            time.sleep(sender.COLLECT_INTERVAL)
+            # wait=False means resends are due: never delay them behind the pacing sleep.
+            if wait:
+                time.sleep(sender.COLLECT_INTERVAL)
             return [], last_ack
-        return collect()
+        return collect(wait=wait)
 
     sender._collect_messages = collect_or_wait
 
