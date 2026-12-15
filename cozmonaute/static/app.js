@@ -1470,12 +1470,20 @@ async function renderStatus(pushed) {
             i18nText($('listen-status'), () => t("Speech recognition unavailable in this browser."));
         renderGaze(s);
         renderSkills(s);
-        $('companion-state').hidden = !!s.companion?.stopped || !s.companion?.pause_reason;
-        i18nText($('companion-state'), () => s.companion?.stopped ? t("Companion paused after Stop")
-            : !connected ? t("Companion starts as soon as he connects")
+        const wheelsDisabled = s.companion?.wheels === false;
+        $('companion-state').hidden = !!s.companion?.stopped || (!wheelsDisabled && !s.companion?.pause_reason);
+        i18nText($('companion-state'), () => {
+            if (s.companion?.stopped)
+                return t("Companion paused after Stop");
+            const notice = wheelsDisabled ? t("Companion wheels disabled.") : '';
+            if (!s.companion?.pause_reason && notice)
+                return notice;
+            const state = !connected ? t("Companion starts as soon as he connects")
                 : s.lifecycle === 'asleep' ? t("Companion resting")
                     : s.companion?.pause_reason ? t("Companion paused: {p0}", { p0: s.companion.pause_reason })
-                        : companion && !s.companion?.paused ? t("Companion active") : t("Companion paused during the activity"));
+                        : companion && !s.companion?.paused ? t("Companion active") : t("Companion paused during the activity");
+            return notice ? `${notice} ${state}` : state;
+        });
         renderSenses(s);
         renderLife(s);
         document.querySelectorAll('[data-robot-name]').forEach(el => { el.textContent = currentName; });

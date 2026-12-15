@@ -769,7 +769,7 @@ summary { cursor: pointer; }
 .need-symbols { position: absolute; pointer-events: none; }
 .companion-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 800px; margin-inline: auto; }
 .companion-layout .hero { display: flex; flex-direction: column; gap: 12px; padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.companion-layout .hero-face, .companion-layout #welcome-message, .companion-layout #hero-context, .companion-layout #companion-state { display: none; }
+.companion-layout .hero-face, .companion-layout #welcome-message, .companion-layout #hero-context { display: none; }
 .companion-layout .hero-title { margin: 0; font-family: var(--font-body); text-align: center; font-size: 15px; line-height: 1.45; font-weight: 400; color: var(--muted); }
 .companion-layout .hero-copy, .companion-layout .hero-actions, .companion-layout .hero-action { width: 100%; }
 .companion-layout .hero-actions:has(.hero-action[hidden]) { display: none; }

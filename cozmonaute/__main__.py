@@ -2,6 +2,7 @@ import argparse
 import html
 import json
 import mimetypes
+import os
 import re
 import signal
 import threading
@@ -657,6 +658,10 @@ def main():
                         help='Connect to the robot as soon as it answers on its network, and after a lost link. '
                              '"Disconnect" suspends this behaviour until the next manual connection.')
     parser.add_argument('--robot-ip', help='Robot address (takes precedence over the address saved in Settings).')
+    parser.add_argument('--no-companion-wheels', action='store_true',
+                        default=os.getenv('COZMONAUTE_NO_COMPANION_WHEELS') == '1',
+                        help='Disable Companion wheels and exploration while keeping manual driving available. '
+                             'Same as COZMONAUTE_NO_COMPANION_WHEELS=1.')
     parser.add_argument('--companion', action='store_true',
                         help='Legacy option, ignored: the companion always starts automatically.')
     parser.add_argument('--allow-host', action='append', default=[], metavar='NOM',
@@ -667,7 +672,6 @@ def main():
                              'Same as COZMO_RESOURCES; waking and sleeping then use the original animations.')
     args = parser.parse_args()
     if args.resources:
-        import os
         os.environ['COZMO_RESOURCES'] = args.resources
     # Initialize PyCozmo before concurrent HTTP requests can import different
     # parts of its circular module graph at the same time.
@@ -675,9 +679,9 @@ def main():
     from .memoire import Memoire, default_root
     from .progress import LocalProgress, default_path
     from .paths import app_cache_path
-    import os
     RobotSession.CARRIED_HOME_FILE = str(app_cache_path('carried-home.json', historical_first=True))
-    robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()))
+    robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()),
+                         companion_wheels=not args.no_companion_wheels)
     loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
     allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
     access = None if loopback or args.no_access_key else AccessKey()

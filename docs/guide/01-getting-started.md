@@ -44,6 +44,7 @@ Useful options (add them after `uv run cozmonaute`):
 | Option | Effect |
 | --- | --- |
 | `--auto-connect` | Connects as soon as the robot answers, and again after a lost link. |
+| `--no-companion-wheels` | Keeps Companion active but disables autonomous driving and exploration across reconnects. Manual driving remains available. Equivalent to `COZMONAUTE_NO_COMPANION_WHEELS=1`. |
 | `--port`, `--robot-ip` | Port of the console (8766) and address of the robot (172.31.1.1). |
 | `--host 0.0.0.0` | Opens the console to your local network. **There is no authentication**: anyone on the network could drive the robot. Never expose it to the Internet. |
 

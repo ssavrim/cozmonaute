@@ -333,7 +333,7 @@ setImmediate(async () => {
   assert.equal(element('hero-action').textContent, '');
   assert.equal(element('hero-action').hidden, true);
   assert.equal(element('hero-eyes').dataset.state, 'happy');
-  statusExtra = {companion:{enabled:false, stopped:true}};
+  statusExtra = {companion:{enabled:false, stopped:true, wheels:false}};
   await vm.runInContext('poll()', context);
   assert.equal(element('hero-action').hidden, true, 'no separate Resume action: the Stop button becomes Play');
   assert.equal(element('hero-action').textContent, '');
@@ -381,6 +381,14 @@ setImmediate(async () => {
   statusExtra = {companion:{enabled:true, stopped:false}};
   await vm.runInContext('poll()', context);
   assert.equal(element('companion-state').textContent, 'Companion active');
+  assert.equal(element('companion-state').hidden, true);
+  statusExtra = {companion:{enabled:true, wheels:false}};
+  await vm.runInContext('poll()', context);
+  assert.equal(element('companion-state').hidden, false);
+  assert.equal(element('companion-state').textContent, 'Companion wheels disabled.');
+  statusExtra = {companion:{wheels:false, pause_reason:'camera off'}};
+  await vm.runInContext('poll()', context);
+  assert.equal(element('companion-state').textContent, 'Companion wheels disabled. Companion paused: camera off');
   statusExtra = {companion:{enabled:false, stopped:false, pause_reason:'caméra désactivée'}};
   await vm.runInContext('poll()', context);
   assert.equal(element('companion-state').textContent, 'Companion paused: caméra désactivée');
