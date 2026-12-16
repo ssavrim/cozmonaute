@@ -109,11 +109,13 @@ class Scenarios(unittest.TestCase):
 
     def test_tap_refused_when_companion_off(self):
         s = self.s
-        with s.lock:
+        with s.lock, patch.object(s, '_event') as event:
             s.brain.stop()
-            s.cube_connections = {7: {'type': 'Block_LIGHTCUBE2', 'factory_id': 123}}
-            s._accept_game_invitation(self.now, 7)
+            s.game_invitation = ('feu_vert', self.now + 30)
+            s._accept_game_invitation(self.now)
             self.assertFalse(s.game.active)
+            self.assertIsNone(s.game_preparation)
+            event.assert_any_call('cube_tap refused:companion_off', category='robot.reaction')
             self.assertEqual(s.reactions.snapshot()['cube_tap']['refused'], 1)
 
     def test_escape_requires_wheels_and_safe_floor(self):
@@ -132,6 +134,7 @@ class Scenarios(unittest.TestCase):
         s, now = self.s, self.now
         with s.lock:
             s.cube_connections = {7: {'type': 'Block_LIGHTCUBE2', 'factory_id': 123}}
+            s.game_invitation = ('feu_vert', now + 30)
             packet = ObjectTapped(object_id=7, timestamp=123)
             s._on_cube_signal(self.c.conn, packet)
             self.assertLess(time.monotonic() - now, 2)
@@ -156,12 +159,14 @@ class Scenarios(unittest.TestCase):
 
     def test_offer_memory_and_refuse_stale_tap(self):
         s = self.s
-        with s.lock, patch.object(s, '_companion_react'), patch.object(s, '_prepare_game') as prepare:
+        with s.lock, patch.object(s, '_companion_react'), patch.object(s, '_prepare_game') as prepare, \
+                patch.object(s, '_event') as event:
             s._social_reaction('face_known_replay', self.c, self.now, {'jeu': 'Mémoire'})
             self.assertEqual(s.game_invitation[0], 'memoire_cubes')
             s.state_at = None
             s._accept_game_invitation(self.now)
             prepare.assert_not_called()
+            event.assert_any_call('cube_tap refused:stale_telemetry', category='robot.reaction')
             self.assertEqual(s.reactions.snapshot()['cube_tap']['refused'], 1)
 
     def test_escape_cancelled_by_stop(self):

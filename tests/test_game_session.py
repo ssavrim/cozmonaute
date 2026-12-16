@@ -121,7 +121,8 @@ class GameSessionTests(unittest.TestCase):
 
     def test_duplicate_old_and_half_range_timestamps_do_not_start_new_rounds(self):
         self.session.brain.start(self.now)
-        self.tap(timestamp=100)  # Baseline tap starts preparation.
+        self.session.game_invitation = ('feu_vert', self.now + 30)
+        self.tap(timestamp=100)
         self.finish_tap_preparation()
         for timestamp in (100, 99, 100 + 2**31):
             self.tap(timestamp=timestamp)
@@ -131,6 +132,7 @@ class GameSessionTests(unittest.TestCase):
 
     def test_uint32_counter_wrap_is_accepted(self):
         self.session.brain.start(self.now)
+        self.session.game_invitation = ('feu_vert', self.now + 30)
         self.tap(timestamp=2**32 - 1)
         self.finish_tap_preparation()
         self.tap(timestamp=0)

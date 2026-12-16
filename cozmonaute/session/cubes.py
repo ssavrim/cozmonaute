@@ -296,7 +296,7 @@ class CubesMixin:
                     # Wake Me Up (`reveille_moi`) uses the recognizer, not the unmeasured fallback.
             if isinstance(packet, ObjectTapped):
                 if not game_input:
-                    self._accept_game_invitation(now, ident)
+                    self._accept_game_invitation(now)
                 else:
                     self._game_input('tap', ident, now)
                 if self.program.active:
@@ -310,13 +310,13 @@ class CubesMixin:
 
     GAME_INVITATION_TAP_S = 30.0   # a tap on a cube this soon after "shall we play?" means yes
 
-    def _accept_game_invitation(self, now, ident=None):
+    def _accept_game_invitation(self, now):
         invitation = self.game_invitation
         if invitation and now > invitation[1]:
             self.game_invitation = invitation = None
-        if not invitation and self._cube_name(self.cube_connections.get(ident, {}).get('type')) != 'LIGHTCUBE2':
-            return self._reaction_result('cube_tap', 'refused:not_lamp_cube')
-        game_key = invitation[0] if invitation else 'feu_vert'
+        if not invitation:
+            return self._reaction_result('cube_tap', 'refused:no_invitation')
+        game_key = invitation[0]
         reason = ('stop' if self.motion.stop_latched else 'companion_off' if not self.brain.enabled else
                   'game_locked' if self.stage_behavior is not None and game_key not in self.stage_behavior.unlocked_games else
                   'disconnected' if not self.client else
