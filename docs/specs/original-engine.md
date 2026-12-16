@@ -6,19 +6,238 @@ existing Companion policy. Both modes share the session, telemetry, Stop and
 Resume, and the transport. The original policy works with procedural expressions
 and can read locally installed animation groups when available.
 
+## Ownership boundary
+
+Arbitration between the three codebases. The rule of thumb: reusable,
+deterministic mechanism goes to PyCozmo as a pure engine; everything that
+observes the robot, decides what this product does, or can move the robot
+stays in Cozmonaute.
+
+Status labels are used throughout this section. **Current** is implemented
+today, in this repository or in the pinned `third_party/pycozmo` submodule.
+**Target** is the migration destination decided here; it is not implemented
+yet and must not be described, tested or retested as present behavior. The
+table below is the target boundary. Current state, for reference: the
+original policy in `cozmonaute/moteur/` already calls the pinned primitives
+named in the left column, while queueing, eligibility, cooldown stores and
+feature enablement still live in Cozmonaute code that has not been split
+along this boundary yet.
+
+"Flagship freeplay" means the original-engine companion experience —
+interruptive reactions plus the freeplay activity families — as the intended
+primary companion mode. Current: it exists only behind
+`COZMONAUTE_MOTEUR=original`, and the existing Companion policy is the
+default. Target: flagship freeplay becomes the default only after hardware
+validation promotes it; that promotion is a Cozmonaute decision, never a
+side effect of an engine or submodule upgrade.
+
+### What "pure" means
+
+Target definition. A pure engine is a deterministic decision function over
+explicit inputs and explicit state:
+
+- Inputs are values: observations, configuration, the current time as
+  monotonic seconds, and random draws (see parity below). No hidden wall
+  clock, no platform RNG, no reading of files, environment or sockets.
+- State is an explicit object owned by the caller. The caller creates it,
+  passes it in, and controls its lifetime; the engine keeps no global or
+  module-level mutable state and persists nothing. Each engine documents
+  its state lifecycle: creation, reset, and whether state survives Stop,
+  Resume and reconnect. The default target is fresh state per
+  RobotSession, with no hidden carry-over between sessions; any deviation
+  is documented per engine, not assumed.
+- The engine performs no I/O, owns no transport, threads or session, and
+  never issues a robot command. It returns a decision; the session admits
+  or refuses it through the existing gate. Safety authority never moves
+  into an engine.
+
+Current state differs: the pinned primitives take injected `clock`/`rng`
+callables and hold mutable state internally (chooser repetition history,
+needs levels, mood), constructed once per original-policy instance. That is
+deterministic given the same clock and RNG sequence, but it is not yet the
+explicit-input, explicit-state form above; converting it is migration work,
+not a property to claim today.
+
+| Area | PyCozmo: reusable pure engine (target) | Cozmonaute: product policy |
+| --- | --- | --- |
+| Activity and behavior | `FreeplayActivity` face/cube routes; `BehaviorChooser` scoring, repetition penalties, running bonuses, strict priority for critical needs | Which activity families exist here, their eligibility, minimum/maximum duration, cooldowns and silence thresholds |
+| Needs | `NeedsModel` mechanics: brackets, decay and feed actions | The synthetic rate and threshold values, and which observed events feed or drain a need |
+| Emotions | Decay graph and `Mood.simple_mood` classification | Mapping session observations (playfulness, confidence, praise, handling) onto emotion events |
+| Animation selection | Strict `select_member`: mood match, Default fallback, head-angle and weighted choice | The catalog adapter over the locally installed layout, local clip cooldowns, media loading and playback |
+| Event scheduling | `ReactionTriggerManager` probability draws and trigger/cooldown mechanics | Queue identity, rank, timing, merge/expiry, the single cooldown ledger, and admission to playback |
+| Freeplay primitives | Route and scoring primitives the chooser composes | Flagship freeplay enablement: which families and features are on, and under which selector |
+
+Cozmonaute additionally owns, with no PyCozmo counterpart: session
+observations (telemetry, cube gestures, face presence), MotionGate, Stop
+and explicit Resume, session and controller ownership, the UI, games,
+studio and explorer, persistence of learnings and needs, and voice.
+
+Transport is not delegated to any engine and is outside this arbitration.
+Current and target alike: PyCozmo provides the transport implementation
+(protocol encode/decode, connection, send window and pacing) as a library,
+and the Cozmonaute session owns the connection lifecycle and decides what
+may be sent. A pure engine only receives observations and returns
+decisions; no engine migration step may require a transport change, and
+cozmo-rs parity below covers pure engines only, not transport semantics,
+which are governed separately.
+
+### Cooldowns: one ledger, committed at admission
+
+Target: there is a single cooldown ledger, owned by the Cozmonaute policy,
+and it is the only authoritative cooldown store. Engines may compute a
+proposed cooldown duration and may read a snapshot of the ledger, but they
+keep no cooldown state of their own that admission depends on. Trigger and
+clip cooldowns are written to the ledger exactly once, at admission —
+after the gate accepts playback or the exploration controller sends its
+first accepted wheel command. Reservation, selection, probability
+rejection, refusal, expiry and merge write nothing; selection runs against
+a scratch copy. Family rest periods after a family ends are recorded in
+the same ledger, not in a second store.
+
+Current state differs: trigger, family and clip cooldowns live in separate
+dictionaries in the policy, freeplay and variant code, plus session-side
+timers, and the trigger
+manager is rebuilt per probability draw so it retains nothing. Unifying
+them into the single admission-committed ledger is migration work; until
+then, do not claim a single ledger exists.
+
+### Configuration provenance: synthetic shipped values, local runtime data
+
+Two kinds of values must never be confused:
+
+- **Synthetic, shipped.** Needs rates and thresholds, family scores,
+  trigger probabilities and cooldown durations, repetition curves and
+  similar tuning constants are authored for Cozmonaute, live in
+  Cozmonaute code, and ship with it. They are not extracted from the
+  original application, and an engine must not smuggle in original values
+  as defaults: any default an engine ships is synthetic and documented as
+  such.
+- **Local runtime configuration, never shipped.** Animation groups and
+  their metadata — including clip cooldown times and mood/head-angle
+  fields — come only from the user's locally installed resources, read at
+  runtime through the catalog adapter. No original assets or extracted
+  configuration ship in any of the three repositories, and local metadata
+  is not copied into code, fixtures or test vectors. Where local metadata
+  is absent, a synthetic shipped default applies (for example the
+  60-second clip cooldown), never a recovered original value.
+
+### Product choices
+
+Fixed here, not engine defaults, so an engine upgrade cannot silently
+change them:
+
+- **Target, not yet implemented — cube taps never start a game.** Decision
+  by Sébastien: in every companion mode, default Companion and original
+  alike, a cube tap must not start any game, Feu vert included, with no
+  lamp-cube or invitation exception; games start only through the explicit
+  UI/game flow. Current code does the opposite: a lamp-cube tap starts
+  Feu vert and a tap during a game invitation accepts it, in both modes,
+  through the shared session cube handling. Removing that is a separate
+  chantier with its own change and tests; this document and the engine
+  migration do not remove it, and nothing here may be read as claiming the
+  removal has happened. This concerns game *starts* only: taps that are
+  input to a game already running — Feu vert green-light and ready taps,
+  and the equivalent inputs of other games — are unaffected.
+- **Current** — no broken parts and no illness state, whatever the needs
+  model could express; Repair is maintenance only.
+- **Current** — hiccups and fist bumps are enabled in original mode, drawn
+  through the trigger manager.
+- **Current** — flagship freeplay stays behind
+  `COZMONAUTE_MOTEUR=original` until hardware validation promotes it.
+
+### The Brain exclusion
+
+`pycozmo.brain.Brain`, the original application's session-owning brain, is
+never directly imported, instantiated or used by Cozmonaute code: only the
+pure engines are reused. That is a statement about direct use, not about
+what the process loads. Current: importing `pycozmo` or any of its
+submodules runs `pycozmo/__init__.py`, which imports the `brain` submodule,
+so `pycozmo.brain` may be loaded transitively even though nothing in
+Cozmonaute touches it; do not claim Brain is absent from the process
+today. Target: the PyCozmo migration removes `brain` from the package
+initialization exports (dropped or made lazy), after which importing
+Cozmonaute and the engine modules must leave `pycozmo.brain` unloaded,
+verified by a `sys.modules` check in tests. cozmo-rs has no Brain
+equivalent and must not grow one.
+
+### cozmo-rs parity
+
+Parity is mandatory, not a follow-up nicety, and it gates adoption: every
+pure engine added or changed in PyCozmo is ported to cozmo-rs with the same
+semantics, and vice versa, and Cozmonaute must not adopt or enable a new
+or changed engine primitive until its cozmo-rs parity port has merged. A
+behavior that exists in only one of them is a bug in the boundary, and
+Cozmonaute must not grow a private fork of engine logic to work around a
+missing port; the fix lands in the engine repositories first.
+
+Parity is defined over shared test vectors, not over similar-looking code:
+
+- Randomness enters as injected uniform draws: a sequence of values in
+  [0, 1) supplied by the caller, consumed in a documented order and count.
+  Engines never call a platform RNG. Current code injects an RNG object
+  and calls `uniform()` on it; converting to explicit uniform draws is
+  part of the migration, because draw order and count are then identical
+  across languages.
+- Time enters as explicit monotonic seconds; vectors state it per step.
+- Each vector lists the inputs, the draw sequence, and the expected
+  decision and resulting state. Discrete outputs — chosen behavior,
+  bracket, trigger fired or not, tie-breaks — must match exactly, and
+  consuming one draw more or fewer than the vector specifies is a failure.
+- Floating-point outputs match within tolerance: 1e-9 absolute for
+  unit-scale values such as scores and probabilities, 1e-6 absolute for
+  needs levels on their 0–100 scale. Threshold behavior is pinned by
+  vectors straddling each boundary, so tolerance never decides a bracket
+  or a probability outcome.
+
+### Migration sequence
+
+Each step is its own pull request, separately reviewable and revertible,
+in this order:
+
+1. PyCozmo: add or extract the pure engine, with deterministic unit tests
+   over shared vectors. No Cozmonaute policy, no direct `Brain` use, no
+   assets or extracted configuration. Removing `brain` from the package
+   initialization exports belongs to this step.
+2. cozmo-rs: the parity port, passing the same vectors within the
+   tolerances above. Adoption in Cozmonaute is gated on this step merging.
+3. Cozmonaute: bump the pinned `third_party/pycozmo` submodule, only to a
+   merged PyCozmo commit and only after step 1 has merged. The bump pull
+   request contains the pin change and its audit, nothing else: an audit
+   of the diff between the old and new pins (commits, changed modules, new
+   imports or exports including `brain`, any assets or configuration, and
+   license changes), plus regression evidence that the bump alone changes
+   no behavior — the test suite green with the selector unset, so the
+   default Companion policy, its game-start behavior and Stop/Resume are
+   unchanged, and green in original mode. If the audit finds a behavior
+   change, the bump stops and the change is split out; enablement never
+   rides along with a pin bump.
+4. Cozmonaute: adopt the engine behind the existing policy and selector,
+   wiring observations, gate admission, the single cooldown ledger and
+   feature enablement. Gated on step 2: no adoption before parity merges.
+
+Until step 3 lands, Cozmonaute depends only on the currently pinned
+submodule revision: no import or call may rely on unmerged PyCozmo work,
+and documentation describes future primitives as migration targets, not as
+available API.
+
 ## Decisions and execution
 
 The session polls the original policy in place of the existing Companion brain
 step. Transport observations, cube gesture recognition, manual controls, game
 controllers, edge protection and lifecycle playback are shared. Game controller
-cues are part of their existing explicit sequences. The lamp-cube input gate
-for Feu vert keeps its existing ownership and tap rules.
+cues are part of their existing explicit sequences. Cube-tap game starts
+are governed by the target decision in the ownership boundary above: not
+yet implemented, scoped to every companion mode, and removed by a separate
+chantier, so current lamp-cube and invitation tap starts remain current
+behavior until then. Taps that are input to a game already running are
+unaffected in both states.
 
 The policy owns queue identity, rank, timing, cooldowns and activity state.
 It uses PyCozmo's ReactionTriggerManager for the objective probability draws
 for fist bumps and hiccups. Session observations and controller state determine
-eligibility for the other triggers. The policy ledger retains each occurrence
-and commits cooldowns when playback is admitted. Legacy controller cues that
+eligibility for the other triggers. The policy journal retains each
+occurrence; cooldowns commit at admission, in the separate current stores
+described above until the single-ledger target lands. Legacy controller cues that
 enter the deferred reaction queue keep their existing retry, expiry and
 journal handling in original mode.
 
@@ -38,16 +257,18 @@ reaction cooldowns untouched.
 Animation selection uses PyCozmo's strict select_member with the current mood,
 Default fallback, measured head angle and weighted selection. It excludes the
 previous clip when another eligible clip exists. A local clip
-cooldown takes precedence over the 60-second default. The catalog adapter
-normalizes metadata from the existing local layout and uses the existing media
-loader to prepare playback. Fork AnimationLibrary's filesystem loader assumes
-a fixed layout and mandatory cooldown metadata. Catalog files stay local.
+cooldown takes precedence over the synthetic 60-second default. The catalog
+adapter normalizes metadata from the existing local layout — local runtime
+configuration, never shipped — and uses the existing media loader to prepare
+playback. Fork AnimationLibrary's filesystem loader assumes a fixed layout
+and mandatory cooldown metadata. Catalog files stay local.
 
 Mood.simple_mood supplies Happy above Happy 0.33 and Sad below Happy −0.33
 or Confidence −0.29, with Sad taking precedence and Default otherwise.
 The adapter takes its inputs from the existing playfulness and confidence
 observations. NeedsModel tracks Energy, Play and Repair with synthetic,
-repository-owned rates and Full, Normal, Warning and Critical brackets.
+repository-owned rates shipped in Cozmonaute code — not extracted original
+configuration — and Full, Normal, Warning and Critical brackets.
 Disconnected drift is limited to two hours per outage. Completed games,
 including cube play, use the model's feed action to fill Play and Energy.
 Face presence, sustained interaction and praise restore some Play. Connected
@@ -136,8 +357,10 @@ Expiry, overflow, merge, cooldown, probability rejection, wheel refusal and
 gate refusal have explicit terminal entries. Pending events wait within a
 bounded window. Higher-ranked arrivals can displace lower-ranked work when the
 queue fills. A reservation spends neither the trigger nor the animation
-cooldown. Admission happens after the gate accepts playback or the activity
-controller first has motion accepted.
+cooldown: both commit only at admission, into the single ledger once that
+target lands and into the current separate stores until then. Admission
+happens after the gate accepts playback or the activity controller first
+has motion accepted.
 
 Stop is synchronous and precedes the policy. Explicit Resume remains required.
 A reaction needs rank 65 or higher and priority over the active reaction to
@@ -191,11 +414,13 @@ and the [shared motion contract](motion-protection.md). Start on a clear,
 bounded surface with Companion wheels disabled, a supervisor within reach,
 and the console Stop control ready. Verify whole playback, pickup and ground
 recovery, Stop during playback, silence after Stop and explicit Resume.
-Compare two cubes and two face appearances against the journal. Verify that
-only the lamp cube supplies the allowed Feu vert taps. Then repeat with wheels
-enabled, checking exploration and cube play admission, carry and roll
-outcomes, loss of telemetry, edge retreat and the wheel watchdog. Check
-peekaboo on face loss, the song, and feeding with both the selected and a
-different cube. Keep a hand ready to catch the robot during fall or cliff
+Compare two cubes and two face appearances against the journal. Verify
+that tapping either cube without an active invitation never starts Feu
+vert, that a tap during an active invitation may start it, and that games
+also start through the explicit UI flow. Then repeat with wheels enabled,
+checking exploration and cube play admission, carry and roll outcomes, loss
+of telemetry, edge retreat and the wheel watchdog. Check peekaboo on face
+loss, the song, and feeding with both the selected and a different cube.
+Keep a hand ready to catch the robot during fall or cliff
 checks. Record the hardware, resource availability and journal traces with the
 trial results.
