@@ -236,6 +236,7 @@ class BrainLoopMixin:
             robot_shaken=self.robot_shaken_at is not None,
             robot_still_shaking=self.shake_detector.still_shaking,
             robot_shaking_now=self.shake_detector.shaking_now,
+            groggy_pending=self._groggy_pending(),
             robot_shake_ended=self.shake_detector.ended,
             robot_shake_strength=self.shake_detector.score,
             free_fall=(body_accel is not None and sum(a * a for a in body_accel) < 4000.0 ** 2),
@@ -366,8 +367,6 @@ class BrainLoopMixin:
         if self.brain.memory.picked_up and not observation.picked_up and not observation.falling:
             if self.motion.origin == 'secousse':
                 self._end_shake_reaction()
-            if self.brain.memory.shake_phase:
-                self._reaction_result('put_down', 'merged')
         actions = self.brain.step(observation)
         if observation.robot_shaken and ('react', 'robot_shaken') not in actions:
             reason = 'stop' if ('hand_stop',) in actions else 'stale_telemetry' if not observation.link_ok else 'superseded'

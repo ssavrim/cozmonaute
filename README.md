@@ -149,7 +149,8 @@ The screenshots use simulated data, fictional names and an illustrated camera vi
 - **Games**: tap a card to start the preparation and the game. The cubes connect automatically,
   during the companion's pause, then blink for two seconds to show which to use.
   When awake and idle, tapping a connected cube accepts a live play invitation
-  for 30 seconds or starts Green Light preparation. A tap uses a shorter
+  for 30 seconds. Outside that window, only the lamp cube (cube 2) starts
+  Green Light. A game tap uses a shorter
   one-second confirmation blink. Settings → Cubes identifies a silent saved
   cube. Tap or move it to make it advertise again.
   Two games: *Green Light* (tap on green) and *Memory* (replay the sequence on three cubes). Memory prepares and confirms the three slots

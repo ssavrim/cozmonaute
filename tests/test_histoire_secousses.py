@@ -45,7 +45,7 @@ class StoryBrainTests(unittest.TestCase):
             self.assertEqual(self.react(now, poked=True, touch_count=99, hand_approach='wary'), [])
         self.assertEqual(self.react(7.6), ['robot_recovery'])
         self.assertEqual(self.react(7.7, picked_up=True), [])
-        self.assertEqual(self.react(8), [])
+        self.assertEqual(self.react(8), ['put_down'])
         self.assertEqual(self.react(9), [])
         self.assertEqual(self.react(9.7), [])
 
@@ -55,6 +55,14 @@ class StoryBrainTests(unittest.TestCase):
         self.assertEqual(self.react(4), ['robot_groggy_strong'])
         self.assertEqual(self.react(7), ['robot_recovery'])
         self.assertEqual(self.react(7.1), [])
+
+    def test_pickup_and_landing_during_grogginess(self):
+        self.hard_shake(held=False)
+        self.react(3.6)
+        self.assertEqual(self.react(4), ['robot_groggy_strong'])
+        self.assertEqual(self.react(4.2, picked_up=True), [])
+        self.assertEqual(self.react(4.6), ['put_down'])
+        self.assertEqual(self.react(7), [])
 
     def test_light_brief_shake_has_short_ground_grogginess(self):
         self.react(1, robot_shaken=True, picked_up=True)
@@ -97,6 +105,12 @@ class StoryBrainTests(unittest.TestCase):
         self.react(3.6, picked_up=True)
         self.assertEqual(self.react(9.7), ['robot_recovery'])
         self.assertEqual(self.react(10.2), [])
+
+    def test_landing_after_in_hand_recovery_gets_a_put_down(self):
+        self.hard_shake()
+        self.react(3.6, picked_up=True)
+        self.assertEqual(self.react(9.7, picked_up=True), ['robot_recovery'])
+        self.assertEqual(self.react(10.2), ['put_down'])
 
     def test_new_shake_interrupts_grogginess_and_cancels_the_old_recovery(self):
         self.hard_shake(held=False)
@@ -203,6 +217,8 @@ class StorySessionTests(recorded.SessionFixture, unittest.TestCase):
         result = self.replay(samples=samples)
         onsets, reactions = result['onsets'], result['reactions']
         self.assertEqual(len(onsets), 3)
+        self.assertFalse(self.s.reactions.snapshot().get('put_down', {}).get('merged'))
+        self.assertGreater(self.s.reactions.snapshot()['robot_groggy_strong']['played'], 0)
         for onset, start in zip(onsets, (10, 30, 88)):
             self.assertTrue(start <= onset <= start + .3)
         self.assertFalse([at for at in onsets if 41 < at < 43 or 152 < at < 155])
@@ -241,6 +257,131 @@ class StorySessionTests(recorded.SessionFixture, unittest.TestCase):
                          ['robot_shaken'])
         self.assertFalse([kind for at, kind in result['decisions'] if at >= result['onsets'][0]
                           and kind in ('falling', 'put_down', 'robot_annoyed', 'bored', 'too_close_annoyed')])
+
+    def test_graded_held_shake_uses_full_head_and_lift_sweeps(self):
+        self.s.state_at = 10
+        self.c.robot_status = 0x300 | 8 | 0x4000
+        with patch('cozmonaute.robot.time.monotonic', return_value=10):
+            for score, end, heights in ((2, 1100, [34, 42, 34]), (4, 1300, [44, 34, 44])):
+                self.s.shake_detector.gyro_peak = score * 1.5
+                self.assertTrue(self.s._play_fast_reaction('robot_shaken', self.c, 10))
+                frames = self.played[-1].keyframes
+                self.assertEqual(max(frames), end)
+                packets = [p for at in sorted(frames) for p in frames[at]]
+                self.assertEqual([p.height_mm for p in packets if type(p).__name__ == 'AnimLift'], heights)
+                self.assertEqual({p.angle_deg for p in packets if type(p).__name__ == 'AnimHead'}, {12, 26})
+
+    def test_landing_retries_transient_flags_then_plays_once(self):
+        s, c = self.s, self.c
+        clock = [10]
+        with self.synchronous_reactions(), patch('cozmonaute.robot.time.monotonic', new=lambda: clock[0]):
+            for start, kind in ((10, 'put_down'), (15, 'robot_groggy'), (20, 'robot_groggy_strong'),
+                                (30, 'placed_on_charger')):
+                clock[0] = s.state_at = start
+                s.brain.memory.shake_finish_at = start
+                c.robot_status = 0x308
+                s._companion_react(kind, c, start)
+                before = len(self.played)
+                for offset, flags in ((.1, 32), (.2, 0x4000), (.4, 0)):
+                    clock[0] = s.state_at = start + offset
+                    c.robot_status = 0x300 | flags
+                    s._retry_reactions(clock[0])
+                    self.assertEqual(len(self.played), before + int(not flags))
+                counts = s.reactions.snapshot()[kind]
+                self.assertEqual((counts['deferred'], counts['played']), (1, 1))
+                self.assertFalse(s.reactions.pending)
+                if kind.startswith('robot_groggy'):
+                    self.assertGreaterEqual(s.brain.memory.shake_finish_at, s.companion_busy_until)
+
+    def test_slow_catalog_build_holds_recovery_until_playback_finishes(self):
+        s, c = self.s, self.c
+        clock = [10]
+        s.state_at = 10
+        c.robot_status = 0x300
+        memory = s.brain.memory
+        memory.shake_phase, memory.shake_finish_at, memory.shake_until = 'groggy', 11.5, 13.5
+        clip = s._fast_reaction_silent['groggy']
+
+        def build(name, still):
+            clock[0] = s.state_at = 11.6
+            s._brain_tick(11.6)
+            self.assertEqual(memory.shake_phase, 'groggy')
+            return clip
+
+        with self.synchronous_reactions(), patch('cozmonaute.robot.time.monotonic', new=lambda: clock[0]), \
+                patch('cozmonaute.reactions.choose', return_value=('catalog-dizzy', None, None)), \
+                patch.object(s, '_build_expression_clip', side_effect=build):
+            s._companion_react('robot_groggy', c, 10)
+            self.assertEqual(self.played, [clip])
+            self.assertGreater(memory.shake_finish_at, 13)
+            clock[0] = s.state_at = memory.shake_finish_at
+            s._brain_tick(clock[0])
+            self.assertEqual(s.reactions.snapshot()['robot_recovery']['played'], 1)
+
+    def test_falling_flicker_preserves_one_pending_landing_and_deadline(self):
+        s, c = self.s, self.c
+        clock = [10]
+        with self.synchronous_reactions(), patch('cozmonaute.robot.time.monotonic', new=lambda: clock[0]):
+            # Keep the fall expression shorter than the physical retry window.
+            with patch.object(s, '_build_expression_clip', return_value=s._fast_reaction_silent['startle']):
+                for now, flags in ((10, 8), (10.1, 32), (10.2, 0), (10.3, 32), (10.4, 0)):
+                    clock[0] = s.state_at = now
+                    c.robot_status = 0x300 | flags
+                    s._brain_tick(now)
+            self.assertEqual([item.expires for item in s.reactions.pending if item.situation == 'put_down'], [11.7])
+            for now in (11.65, 12):
+                clock[0] = s.state_at = now
+                s._brain_tick(now)
+            counts = s.reactions.snapshot()['put_down']
+            self.assertEqual(counts.get('played'), 1)
+            self.assertNotIn('expired', counts)
+
+    def test_fast_groggy_retries_flags_seen_only_at_playback(self):
+        s, c = self.s, self.c
+        c.robot_status = 0x300
+        s.state_at = 10
+        play = s._play_fast_reaction
+
+        def flicker(*args):
+            c.robot_status |= 32
+            return play(*args)
+
+        with patch('cozmonaute.robot.time.monotonic', return_value=10), \
+                patch.object(s, '_play_fast_reaction', side_effect=flicker):
+            s._companion_react('robot_groggy', c, 10)
+        self.assertTrue(s._groggy_pending())
+        self.assertEqual(s.reactions.pending[0].expires, 11.5)
+        c.robot_status = 0x300
+        with patch('cozmonaute.robot.time.monotonic', return_value=10.2):
+            s._retry_reactions(10.2)
+        self.assertFalse(s._groggy_pending())
+        self.assertEqual(s.reactions.snapshot()['robot_groggy']['played'], 1)
+
+    def test_cliff_during_catalog_build_retries_the_whole_aftermath(self):
+        s, c = self.s, self.c
+        clock = [10]
+        s.state_at = 10
+        c.robot_status = 0x300
+        clip = s._fast_reaction_silent['groggy']
+        def build(name, still):
+            self.assertEqual(name, 'catalog-dizzy')
+            if clock[0] == 10:
+                s.companion_busy_until = 11.1  # Another activity extended the reservation.
+                c.robot_status |= 0x4000
+            return clip
+        with self.synchronous_reactions(), patch('cozmonaute.robot.time.monotonic', new=lambda: clock[0]), \
+                patch('cozmonaute.reactions.choose', return_value=('catalog-dizzy', None, None)), \
+                patch.object(s, '_build_expression_clip', side_effect=build):
+            s._companion_react('robot_groggy', c, 10)
+            self.assertFalse(self.played)
+            self.assertEqual(s.companion_busy_until, 11.1)
+            self.assertEqual(s.reactions.pending[0].expires, 11.5)
+            c.robot_status = 0x300
+            clock[0] = s.state_at = 11.2
+            s._retry_reactions(11.2)
+            self.assertEqual(self.played, [clip])
+            self.assertGreater(s.brain.memory.shake_finish_at, 12.6)
+            self.assertEqual(s.reactions.snapshot()['robot_groggy']['played'], 1)
 
     def test_groggy_clips_use_unchanged_gate_have_no_treads_and_stop_cancels_them(self):
         self.s.state_at = 10

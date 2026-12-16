@@ -56,6 +56,7 @@ class Observation:
     robot_still_shaking: bool = False  # episode, including brief pauses and calm confirmation
     robot_shaking_now: bool = False    # recent strong IMU evidence, required for renewals
     robot_shake_ended: bool = False
+    groggy_pending: bool = False
     robot_shake_strength: float = 1.0  # normalized onset score with fresh evidence
     free_fall: bool = False           # low-g IMU evidence, expression priority without delay
     shake_count: int = 0
@@ -942,13 +943,20 @@ class CompanionBrain:
                 mem.shake_finish_at = now + (3.0 if hard else 1.5)
                 mem.shake_until = mem.shake_finish_at + self.POST_SHAKE_SECONDS_PROVISIONAL
                 if not settled:
+                    mem.picked_up = mem.disturbed = obs.picked_up
                     mem.shake_phase = 'done'
                     mem.shake_until = now + self.POST_SHAKE_SECONDS_PROVISIONAL
                     self._set('reacting', _("I'm coming to my senses"))
                     return [('react', 'robot_recovery')]
+                mem.picked_up = mem.disturbed = False
                 self._set('reacting', _('Still groggy after being shaken'))
                 return [('react', 'robot_groggy_strong' if hard else 'robot_groggy')]
-        if mem.shake_phase == 'groggy' and now >= mem.shake_finish_at:
+        # A new pickup and landing supersede the previous aftermath, even at recovery time.
+        if mem.shake_phase in ('groggy', 'done') and mem.picked_up and not obs.picked_up:
+            mem.shake_until = now
+        elif mem.shake_phase == 'groggy' and obs.groggy_pending:
+            mem.shake_until = max(mem.shake_until, now + self.POST_SHAKE_SECONDS_PROVISIONAL)
+        elif mem.shake_phase == 'groggy' and now >= mem.shake_finish_at:
             mem.shake_phase = 'done'
             self._set('reacting', _("I'm coming to my senses"))
             return [('react', 'robot_recovery')]

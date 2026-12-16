@@ -114,6 +114,21 @@ class SessionTests(unittest.TestCase):
             s.command('cube_play', {'game': 'unknown'})
         self.assertIsNone(s.cube_play)
 
+    def test_non_lamp_tap_is_handled_and_only_accepts_a_live_invitation(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+        s = self.prepare_cube()
+        s.cube_connections[7]['type'] = 'Block_LIGHTCUBE3'
+        with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
+                patch('cozmonaute.robot.time.monotonic', return_value=15):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=1))
+            prepare.assert_not_called()
+            self.assertEqual(s.cube_signal_at, 15)
+            event.assert_any_call('cube_tap refused:not_lamp_cube', category='robot.reaction')
+            s.game_invitation = ('memoire_cubes', 20)
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=2))
+            prepare.assert_called_once_with('memoire_cubes', 15)
+            self.assertIsNone(s.game_invitation)
+
     def test_tap_after_invitation_starts_the_game(self):
         from pycozmo.protocol_encoder import ObjectTapped
         s = self.prepare_cube()

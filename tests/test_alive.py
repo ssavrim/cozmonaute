@@ -57,6 +57,19 @@ class Scenarios(unittest.TestCase):
             self.assertFalse(s.reactions.pending)
             self.assertEqual(s.reactions.snapshot()['poked']['refused'], 1)
 
+    def test_stop_cancels_deferred_aftermath(self):
+        s, c = self.s, self.c
+        with s.lock, patch.object(s, '_play_companion_clip') as play:
+            c.robot_status = 0x4000
+            s._companion_react('robot_groggy', c, self.now)
+            self.assertEqual(len(s.reactions.pending), 1)
+            s.command('stop', {})
+            c.robot_status = 0
+            s._retry_reactions(self.now + .1)
+            self.assertFalse(s.reactions.pending)
+            play.assert_not_called()
+            self.assertEqual(s.reactions.snapshot()['robot_groggy']['refused'], 1)
+
     def test_invitations(self):
         s = self.s
         with s.lock, patch.object(s, '_companion_react'):
@@ -98,7 +111,8 @@ class Scenarios(unittest.TestCase):
         s = self.s
         with s.lock:
             s.brain.stop()
-            s._accept_game_invitation(self.now)
+            s.cube_connections = {7: {'type': 'Block_LIGHTCUBE2', 'factory_id': 123}}
+            s._accept_game_invitation(self.now, 7)
             self.assertFalse(s.game.active)
             self.assertEqual(s.reactions.snapshot()['cube_tap']['refused'], 1)
 

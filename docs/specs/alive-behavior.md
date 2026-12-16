@@ -201,12 +201,16 @@ session use, making rule 4 enforceable and testable.
   `refused:<reason>`, `expired`. Reasons are closed too: `stop`,
   `not_awake`, `disconnected`, `stale_telemetry`, `companion_off`, `game`,
   `sequence`, `enrollment`, `gate_refused`, `edge`, `quiet_night`,
-  `clip_unavailable`, `superseded`.
+  `clip_unavailable`, `superseded`, `not_lamp_cube`, `game_locked`.
 - A transiently blocked reaction (clip in progress, clip being built, shake
   priority window, gate busy) is **deferred** and retried each tick until
   `expires_at` (default 1.5 s for physical events, 3 s for social ones).
-  A deferred put-down inside a shake episode is merged into the shake story
-  (§3.2) instead.
+  A landing during a shake triggers the groggy aftermath (§3.2). Both
+  groggy and ordinary landings retry transient pickup, fall and cliff flags
+  for up to 1.5 s, including placement on the charger. Repeated detections
+  share the original deadline. Recovery waits for queued or building groggy
+  clips and their playback. A new pickup and landing during grogginess or
+  after recovery in hand gets its own landing reaction.
 - Expired and refused entries are journaled (category `robot.reaction`) and
   counted in status: per situation, played / merged / refused / expired and
   P50/P95 detection→first packet latency.
@@ -238,8 +242,9 @@ Detection (`secousses.py`):
 Reaction (`brain.py` `_shake_story`, `session/clips.py`):
 
 - Onset: the prepared fast clip within 300 ms (existing path, measured
-  3.6 ms), chosen by grade: startle (soft), dizzy (medium), dizzy plus
-  grumble (hard).
+  3.6 ms), chosen by grade: startle (soft, 0.8 s), dizzy (medium, 1.1 s),
+  annoyed (hard, 1.3 s). The medium and hard clips move the head through
+  12–26° and sweep the lift 8 and 10 mm respectively.
 - **Loop while shaken**: renewal every 1.0–1.5 s while `shaking_now`, with
   escalating variants (dizzy → annoyed → protest), capped by the existing
   `SHAKE_MAX_RENEWALS`. Each renewal is a fresh gate request, as today.
@@ -300,7 +305,7 @@ Reaction (`brain.py` `_shake_story`, `session/clips.py`):
 - **Tapped** (connected cube, no game owns it): precedence is
   1. game input (unchanged);
   2. a live invitation → start that game (unchanged);
-  3. otherwise PR #88 → start Green Light preparation, after cancelling a
+  3. otherwise only the lamp cube (LIGHTCUBE2) starts Green Light after cancelling a
      cube search; refused cases (Stop, not awake, game active or preparing,
      cube play running) are journaled as ledger refusals instead of
      returning silently;
@@ -330,8 +335,7 @@ Reaction (`brain.py` `_shake_story`, `session/clips.py`):
   present and a cube connected, an invitation is eligible on the play
   cooldown with probability rising as `jeu` falls (P1 chooser takes this
   over; P0 lowers the gate to `jeu < 0.6`).
-- PR #88 is integrated as-is (tap without invitation starts Green Light) and
-  covered by the same tests.
+- Only a lamp tap starts Green Light without an invitation.
 
 ### 3.7 Sleeping cube: wake and visible state
 
@@ -631,7 +635,7 @@ suite, interface tests and `npm run check:js` for frontend lots,
 |---|---|
 | A2 | Shake gently then hard: immediate, graded, distinguishable reaction; put-down gives a frank groggy then recovery; 10/10 trials. |
 | A3 | Pick up and put down 5 times: head, lift and sound each time, no silence; ledger shows 0 expired. |
-| A1 | Say or hear the invitation, then tap the connected cube: game starts < 2 s, 5/5; tap with no invitation starts Green Light 5/5. |
+| A1 | Say or hear the invitation, then tap the connected cube: game starts < 2 s, 5/5; without an invitation only the lamp starts Green Light 5/5. |
 | A4 | Push the robot to an edge (held ready): retreat then visible reaction; move and tap the cube: head turns toward it each time. |
 | A5 | Cube asleep: state shown; moving it reconnects within 10 s; §3.8 detection criteria met or failure mode documented. |
 | A6 | Robot against the charger or a book: escape or clear help request within 10 s, no block > 10 s without visible recovery attempt. |
@@ -651,9 +655,8 @@ battery drop over the session and the maintainer's verdict.
   tire people and the battery (3.8 → 3.6 V in 30 min with constant activity,
   2026-11-14). Mitigated by in-place activities, quiet phases, calm
   variants, wheel cooldowns unchanged; measured per session.
-- **Tap ambiguity**: with PR #88 any idle tap starts Green Light; a tap
-  meant as a poke on the cube starts a game. Accepted (the original treated
-  the tap as an entry point); revisit if the maintainer finds it intrusive.
+- **Tap ambiguity**: a tap on any cube during a live invitation accepts it.
+  Outside that window the paperclip and ab/T cubes remain ordinary inputs.
 - **Safety contract drift**: the handling-reaction whitelist widens what
   runs while carried. Mitigated by keeping the `secousse` strict profile,
   bounds and tests, and by amending the contract in the same PR.

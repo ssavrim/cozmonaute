@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import ceil
 
 REASONS = frozenset('stop not_awake disconnected stale_telemetry companion_off game sequence '
-                    'enrollment gate_refused edge quiet_night clip_unavailable superseded'.split())
+                    'enrollment gate_refused not_lamp_cube game_locked edge quiet_night clip_unavailable superseded'.split())
 
 
 OUTCOMES = {'played', 'deferred', 'merged', 'expired'} | {'refused:' + reason for reason in REASONS}
@@ -23,6 +23,7 @@ class Ledger:
     def __init__(self):
         self.pending = deque()
         self.building = Counter()
+        self.groggy_builds = set()
         self.counts = defaultdict(Counter)
         self.latency = defaultdict(lambda: deque(maxlen=128))
 

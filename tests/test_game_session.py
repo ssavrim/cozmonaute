@@ -36,7 +36,7 @@ class GameSessionTests(unittest.TestCase):
         self.session.phase = 'connected'
         self.now = time.monotonic()
         self.session.state_at = self.now
-        self.session.cube_connections[7] = {'factory_id': 123, 'type': 'Cube'}
+        self.session.cube_connections[7] = {'factory_id': 123, 'type': 'Block_LIGHTCUBE2'}
         self.session.game = CubeReactionGame(SimpleNamespace(uniform=lambda low, high: 2.0))
 
     def tearDown(self):
