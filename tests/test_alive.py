@@ -14,7 +14,7 @@ from test_robot import FakeRobot, drive_path
 class Coverage(unittest.TestCase):
     def test_p0_triggers(self):
         authored = {'first_face', 'reunion', 'reunion_known', 'stranger_shy', 'acquaintance_study',
-                    'acquainted', 'called_by_name', 'gift_show'}
+                    'acquainted', 'called_by_name', 'gift_show', 'sing'}
         self.assertEqual({key for key, reaction in REACTIONS.items() if not reaction.triggers}, authored)
 
     def test_grades_and_isolated_knock(self):

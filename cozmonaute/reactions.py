@@ -28,6 +28,11 @@ class Reaction:
 
 # spoken (French voice)
 REACTIONS = {
+    'sing': Reaction((), 'rea:chant'),
+    'peekaboo': Reaction(('PeekABooShort',), 'rea:ravi'),
+    'feed_request': Reaction(('FistBumpRequestOnce',), 'rea:curieux'),
+    'needs_energy_mild': Reaction(('NeedsMildLowEnergyRequest',), 'rea:curieux'),
+    'needs_energy_severe': Reaction(('NeedsSevereLowEnergyRequest',), 'rea:sommeil'),
     'bored_protest': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', vary=True),
     'frustrated': Reaction(('Shiver',), 'rea:timide'),
     'frustrated_strong': Reaction(('FrustratedByFailure',), 'rea:sursaut'),

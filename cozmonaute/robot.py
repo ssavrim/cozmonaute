@@ -1157,6 +1157,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             self.cube_gestures = self._make_cube_gestures()
             self.cube_accel_streams.clear()
             self.cube_pending_moves.clear()
+            self.cube_carried = self.cube_put_down_due = False
             self.cube_shake_until.clear()
             self.cube_blinks.clear()
             self.cube_slot_colors.clear()

@@ -161,7 +161,9 @@ class NavigationMixin:
             self._event(reason_message(self.navigation.reason))
             return
         try:
-            self.motion.wheels(self.navigation_motion_origin, c, *command)
+            result = self.motion.wheels(self.navigation_motion_origin, c, *command)
             self.drive_deadline = now + .35
+            if self.cube_play_nav == self.navigation.run_id and self.moteur is not None:
+                self._moteur_cube_motion(result)
         except Exception:
             self._stop_navigation('wheel_command_failed', failed=True)

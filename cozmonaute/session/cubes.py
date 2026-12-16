@@ -296,7 +296,9 @@ class CubesMixin:
                     # Wake Me Up (`reveille_moi`) uses the recognizer, not the unmeasured fallback.
             if isinstance(packet, ObjectTapped):
                 if not game_input:
-                    self._accept_game_invitation(now)
+                    # During the feed window a tap is part of shaking the cube.
+                    if self.moteur is None or self._moteur_feed is None:
+                        self._accept_game_invitation(now)
                 else:
                     self._game_input('tap', ident, now)
                 if self.program.active:

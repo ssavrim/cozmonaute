@@ -15,7 +15,8 @@
     "rea:naissance_yeux": "8f5397681c53d1881a670d19a8fb3a5aee46b95c31ea890513bd081ab263082f",
     "rea:naissance_etincelle": "77461dc8bcb8ffbf2a2ac19ee7a2732dd7f2053aad3fcd6557ab319d6a605f8d",
     "rea:naissance_voix": "ea8c0da246c37cb340cf819ace5eaffe9024774dfabea3e662ed6b575a9b14e1",
-    "rea:naissance_explorateur": "4f3b0bd19555bd7030e9ccd7037bd84c7941e7f6597f22e39b47566754db030f"
+    "rea:naissance_explorateur": "4f3b0bd19555bd7030e9ccd7037bd84c7941e7f6597f22e39b47566754db030f",
+    "rea:chant": "ace0c81eb1ff342627b2fc4fcb2cc250026697b2f862f45ae75848513d778a06"
   },
   "still": {
     "rea:bonjour": "dd6b6700664b6738bcb269b10c4c86cd5d6854ea9b928c8b595056730490bb33",
@@ -33,7 +34,8 @@
     "rea:naissance_yeux": "fdfec268bb59cdf89a54b6435531d9a887fbda754c61a0aafc143b53b503204a",
     "rea:naissance_etincelle": "c88359d021b99eec5397c19dbbb038d9d818e199daa57f78cd96a933f9cb0097",
     "rea:naissance_voix": "449f4a5911db34e17e3ab352b89ecf111f56de23b9595a5e43481663e41dfef3",
-    "rea:naissance_explorateur": "10232390cb2edadaca9763fa0b3943441305f4596742e0b14e8e0a70b02c64f7"
+    "rea:naissance_explorateur": "10232390cb2edadaca9763fa0b3943441305f4596742e0b14e8e0a70b02c64f7",
+    "rea:chant": "ace0c81eb1ff342627b2fc4fcb2cc250026697b2f862f45ae75848513d778a06"
   },
   "sounds": {
     "rea:bonjour": "0daf830167b52d2de99d4fe5d8b809b9255b37c709b24c467cf6fcb977e9f972",

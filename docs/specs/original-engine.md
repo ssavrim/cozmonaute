@@ -26,8 +26,9 @@ PyCozmo's FreeplayActivity holds the four face/cube routes. BehaviorChooser
 provides scoring, repetition penalties, running bonuses and strict priority
 for critical needs. Session rules apply family eligibility, minimum and maximum
 duration, randomized cooldown and the 60-second ceiling at clip boundaries.
-The six families use social glances, amusement, object inspection, the
-existing exploration controller, calm maintenance and game expressions.
+The seven families use social glances, amusement, object inspection, the
+existing exploration controller, calm maintenance, game expressions and
+physical cube play.
 A procedural expression becomes eligible after 20 seconds of silence with a
 face or 30 seconds alone. Safety, explicit activities and active clips can
 delay execution. After a fallback is refused, the policy waits five seconds
@@ -59,6 +60,42 @@ Two failures in five minutes produce a minor protest. Four produce a stronger
 protest and clear the count. With vocalizations enabled, the existing voice
 synthesizer adds a short sigh before the whole protest. After the protest the
 policy changes family. Game outcomes and bounded exploration supply outcomes.
+
+## Scheduled activities
+
+After 30 seconds without interaction, an admitted bored expression starts
+the boredom progression. After 60 seconds, the policy can try cube play or
+exploration if Energy and the activity gates allow it. After 120 seconds, it
+can show a stronger protest even if the activity was unavailable. Face
+arrival, taps, pokes and qualified cube movement reset the progression.
+The usual silence fallback still applies between opportunities.
+
+Peekaboo first becomes eligible after 12 seconds and can recur after 90
+seconds. It requires a visible face when reserved and when played. The
+packaged song first becomes eligible after 45 seconds and can recur after
+10 minutes. It uses procedural eyes and synthesized tones. Both wait for a
+freeplay opportunity and may be delayed by other reactions and controllers.
+
+Energy requests distinguish Warning from Critical. A low Play request needs
+a face, and low Repair can cue maintenance. Each request is offered once
+per bracket visit with a five-minute minimum between offers for the same
+need and bracket. Recovery or a bracket change invalidates the previous
+request. Low Energy or Play with a connected cube can also offer feeding
+at two-minute intervals. Admission temporarily lights one connected cube
+blue and opens a 20-second window. A qualified shake of that cube during the
+window fills the two virtual needs. Completion, timeout, interruption or
+Stop closes the window and restores the prior light if the same cube
+connection is still displaying blue. Radio loss ends the window.
+
+Autonomous carry and roll reuse the shared cube controller, choosing roll
+after carry and carry otherwise. Eligibility requires a sighting no older
+than eight seconds, available Companion wheels, sufficient battery and a
+safe body state off the charger. The controller approaches the cube and uses
+the existing firmware docking and put-down paths. The policy admits the
+activity when the motion gate accepts navigation wheels, direct wheels or a
+docking lease. Stop and urgent reactions cancel controller ownership. The
+controller reports completed attempts to the policy and keeps its own
+success and failure cues.
 
 ## Reaction table
 
@@ -99,8 +136,8 @@ Expiry, overflow, merge, cooldown, probability rejection, wheel refusal and
 gate refusal have explicit terminal entries. Pending events wait within a
 bounded window. Higher-ranked arrivals can displace lower-ranked work when the
 queue fills. A reservation spends neither the trigger nor the animation
-cooldown. Admission happens after the gate accepts playback or the exploration
-controller sends its first accepted wheel command.
+cooldown. Admission happens after the gate accepts playback or the activity
+controller first has motion accepted.
 
 Stop is synchronous and precedes the policy. Explicit Resume remains required.
 A reaction needs rank 65 or higher and priority over the active reaction to
@@ -128,10 +165,24 @@ retreat completion.
 
 ## Deferred and hardware retest
 
+Cube stacking has a pure decision controller and an explicit eligibility
+gate. It requires two distinct cube identities separated by at least 65 mm
+with current-frame visual positions no older than three seconds. It
+reacquires each intended cube before docking and requires a fresh visual
+confirmation after placement. Pickup, placement or verification failure
+requests put-down if the lift may be loaded. Cliff detection takes priority
+and requests a stop.
+
+The session refuses stack requests even with an eligible pair. The shared
+firmware docking worker can reacquire a different cube and clears carry
+state at startup. High placement needs identity-locked tracking, a
+carry-preserving setup and supervised validation of lift clearances and
+placement results before it can be enabled. Neither explicit commands nor
+freeplay can send a high-placement packet.
+
 Touch-idle behavior and help expressions for lying on the side or face are
-deferred. Phases 6–8 are outside this increment. The policy has no persisted native needs
-or scheduling state, additional original activity controllers, or hardware
-timing calibration. Autonomous charger scheduling stays with the default policy
+deferred. The policy has no persisted native needs or scheduling state or
+hardware timing calibration. Autonomous charger scheduling stays with the default policy
 in this increment. Manual charger operations still use the shared controllers. It uses no language model. No original assets or extracted
 configuration ship with the implementation.
 
@@ -142,7 +193,9 @@ and the console Stop control ready. Verify whole playback, pickup and ground
 recovery, Stop during playback, silence after Stop and explicit Resume.
 Compare two cubes and two face appearances against the journal. Verify that
 only the lamp cube supplies the allowed Feu vert taps. Then repeat with wheels
-enabled, checking exploration admission, loss of telemetry, edge retreat and
-the wheel watchdog. Keep a hand ready to catch the robot during fall or cliff
+enabled, checking exploration and cube play admission, carry and roll
+outcomes, loss of telemetry, edge retreat and the wheel watchdog. Check
+peekaboo on face loss, the song, and feeding with both the selected and a
+different cube. Keep a hand ready to catch the robot during fall or cliff
 checks. Record the hardware, resource availability and journal traces with the
 trial results.

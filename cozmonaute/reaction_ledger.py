@@ -18,6 +18,7 @@ class Pending:
     words: dict | None
     generation: int
     game_context: tuple | None = None
+    cube_game: bool = False  # issued by a cube game, which counts its own result
 
 
 class Ledger:

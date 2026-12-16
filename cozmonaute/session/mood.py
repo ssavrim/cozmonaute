@@ -31,10 +31,10 @@ class MoodMixin:
         self.mood_face_since = None         # start of the current continuous presence
         self.mood_long_done = False
 
-    def _mood_event(self, event, data=None, apply_needs=True):
+    def _mood_event(self, event, data=None, apply_needs=True, outcome=True):
         """Apply a mood event (humeurs.EVENTS) and note its effect in the journal; `data` goes with its memory."""
         if self.moteur is not None:
-            if event in ('jeu_gagne', 'jeu_perdu'):
+            if outcome and event in ('jeu_gagne', 'jeu_perdu'):
                 self.moteur.outcome(event == 'jeu_gagne')
             elif event in ('visage_vu', 'interaction_longue', 'felicitation'):
                 self.moteur.needs.replenish('social')

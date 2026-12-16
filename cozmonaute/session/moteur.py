@@ -4,11 +4,22 @@ import math
 import random
 import threading
 import time
+from dataclasses import dataclass
 
 from ..i18n import _
 from ..reactions import REACTIONS, orientation
 from .clips import GROGGY_MOODS, LANDINGS, LANDING_FLAGS, _RETRY_LANDING
 from .common import RobotError
+
+
+@dataclass
+class FeedWindow:
+    event: object
+    cube_id: int
+    cube: dict
+    color: str
+    opened: float
+    ends: float
 
 
 class MoteurMixin:
@@ -36,6 +47,10 @@ class MoteurMixin:
             self._moteur_shake_next = math.inf
             self._moteur_shake_repeats = 0
             self._moteur_exploration = None
+            self._moteur_cube = None
+            self._moteur_feed = None
+            self._moteur_interaction_at = 0.0
+            self._moteur_face_present = False
 
     def _moteur_journal(self, event, state, reason):
         detail = f' ({reason})' if reason else ''
@@ -50,6 +65,10 @@ class MoteurMixin:
         self._moteur_put_down = False
         if reason in ('stop', 'companion_unavailable'):
             self._moteur_user_audio_until = 0.0
+        self._moteur_close_feed(reason)
+        if self._moteur_cube is not None:
+            self._moteur_end_cube(reason)
+            self._stop_cube_play(_('Cube game interrupted'))
         self.moteur.cancel(reason)
         if self._moteur_build is not None:
             self.moteur.refuse(self._moteur_build, reason)
@@ -90,6 +109,93 @@ class MoteurMixin:
             self.moteur.finish(reason)
             self.moteur.freeplay.end()
 
+    def _moteur_start_cube(self, event, client, now):
+        try:
+            reason = self._start_cube_play(client, now, game=event.situation)
+        except (ValueError, RobotError) as exc:
+            reason = str(exc)
+        if reason:
+            self.moteur.refuse(event, 'cube_start:' + reason)
+        else:
+            self._moteur_cube = event
+
+    def _moteur_cube_motion(self, result):
+        event = self._moteur_cube
+        if event is None or result is None:
+            return
+        if not result:
+            self._moteur_end_cube('motion_gate:' + result.code)
+            self._stop_cube_play(_('Cube game interrupted'))
+        elif event.state == 'reserved':
+            self.moteur.admit(event, math.inf)
+
+    def _moteur_end_cube(self, reason=None, *, success=None):
+        event, self._moteur_cube = self._moteur_cube, None
+        if event is None:
+            return
+        if event.state == 'reserved':
+            self.moteur.refuse(event, reason or 'cube_motion_not_started')
+        elif self.moteur.active is event:
+            self.moteur.finish(reason)
+            self.moteur.freeplay.end()
+            if success is not None:
+                self.moteur.outcome(success)
+
+    def _moteur_open_feed(self, event, now):
+        cube_id = self._target_cube_id()
+        if cube_id not in self.cube_connections:
+            cube_id = min(self.cube_connections, default=None)
+        if cube_id is None or not self.moteur.feeding_needed():
+            self.moteur.finish('feed_unavailable')
+            return
+        cube = self.cube_connections[cube_id]
+        self._moteur_feed = FeedWindow(event, cube_id, cube, cube.get('color', 'off'), now, now + 20)
+        try:
+            self._cube_light(cube_id, 'blue', temporary=True)
+        except Exception:
+            self._moteur_close_feed('feed_light_failed')
+        else:
+            event.ends = math.inf
+
+    def _moteur_close_feed(self, reason=None):
+        window, self._moteur_feed = self._moteur_feed, None
+        if window is None:
+            return
+        if (self.client and self.cube_connections.get(window.cube_id) is window.cube
+                and window.cube.get('color') == 'blue'):
+            try:
+                self._cube_light(window.cube_id, window.color, temporary=True)
+            except Exception:
+                self._moteur_journal(window.event, 'restore_failed', 'feed_light')
+        if self.moteur.active is window.event:
+            self.moteur.finish(reason)
+
+    def _moteur_feed_tick(self, now):
+        window = self._moteur_feed
+        if window is None:
+            return
+        if self.cube_connections.get(window.cube_id) is not window.cube:
+            self._moteur_close_feed('feed_cube_lost')
+            return
+        shaken = self.cube_shake_until.get(window.cube_id, -math.inf) - self.brain.CUBE_COOLDOWN
+        if window.opened < shaken < window.ends:
+            self._moteur_close_feed()
+            self.moteur.needs.feed()
+            self.moteur.receive('feed_success', situation='cube_win')
+        elif now >= window.ends:
+            self._moteur_close_feed('feed_timeout')
+
+    def _moteur_absorb_own_cube(self):
+        """A cube moved by Cozmo's own game is not a person interacting."""
+        if not (self.cube_carried or self.fw_dock or self.put_down_run
+                or getattr(self.cube_play, 'game', None) in ('pounce', 'push', 'carry', 'roll')):
+            return
+        target = self._target_cube_id()
+        for ident in list(self.cube_pending_moves):
+            if target is None or ident == target:
+                del self.cube_pending_moves[ident]
+        self._moteur_interaction_at = max(self._moteur_interaction_at, self.cube_signal_at)
+
     def _moteur_receive(self, kind, **kwargs):
         event = self.moteur.receive(kind, **kwargs)
         mood = self.REACTION_MOODS.get(event.situation)
@@ -119,10 +225,13 @@ class MoteurMixin:
 
     def _moteur_face_missing(self, event, now):
         needs_face = event.kind in ('face', 'fist_bump') or event.situation in self.MOTEUR_LIFE_REACTIONS
+        needs_face |= event.situation in ('peekaboo', 'face_play')
         return needs_face and not self._face_in_view(now)
 
     def _moteur_playback_blocked(self, event, client, now):
         return (now >= event.expires or self._moteur_activity_busy(now) or self._moteur_face_missing(event, now)
+                or event.kind == 'needs_request' and not self.moteur.need_request_valid(event)
+                or event.kind == 'feed_request' and not (self.cube_connections and self.moteur.feeding_needed())
                 or (event.rank < 65 or self.moteur.active is None) and self._moteur_media_busy(now, client))
 
     def _moteur_body(self, c, now):
@@ -197,6 +306,12 @@ class MoteurMixin:
             return
 
         face = self._face_in_view(now)
+        self._moteur_absorb_own_cube()
+        interaction_at = max(self.cube_signal_at, self.poked_at, self.cube_shaken_at or 0)
+        if (face and not self._moteur_face_present) or interaction_at > self._moteur_interaction_at:
+            engine.interacted()
+        self._moteur_face_present = face
+        self._moteur_interaction_at = max(interaction_at, self._moteur_interaction_at)
         self._memory_presence(face, now)
         self._mood_presence(face, now)
         self._world_changes_tick()
@@ -253,16 +368,41 @@ class MoteurMixin:
         if not media_busy and not self.shake_detector.still_shaking:
             self._release_shake_face()
 
+        if self._moteur_cube is not None and now >= self._moteur_cube.expires:
+            if self._moteur_cube.state == 'reserved':
+                self._moteur_end_cube('cube_motion_not_started')
+                self._stop_cube_play(_('Cube game interrupted'))
+
         blocked = self._moteur_activity_busy(now)
         ordinary_blocked = (held or falling or cliff or self.companion_orientation != 'upright'
                             or self.shake_detector.still_shaking or self.enrolling)
         if not blocked and not ordinary_blocked and not media_busy and self._moteur_build is None:
             self._connect_available_cube(c, now)
-        exploration_blocked = (charger or self.escape.blocked or not self.companion_explore
+        exploration_blocked = (charger or self.escape.blocked or not self.companion_explore or self.cube_carried
                                or 0 < c.battery_voltage < self.low_battery_voltage)
 
+        cube_fresh = bool(self.cube_seen and 0 <= now - self.cube_seen['at'] <= 8)
+        cube_game, cube_games = None, ()
+        if (cube_fresh and self.companion_wheels and self.companion_explore and not self.cube_carried
+                and not charger and not ordinary_blocked
+                and not self.escape.blocked and not 0 < c.battery_voltage < self.low_battery_voltage):
+            cube_games = tuple(game for game in ('carry', 'roll')
+                               if self.stage_behavior is None or game in self.stage_behavior.unlocked_games)
+            preferred = 'roll' if self.cube_play_last_game == 'carry' else 'carry'
+            if cube_games:
+                cube_game = preferred if preferred in cube_games else cube_games[0]
+        ready_feed = bool(self.cube_connections)
+        urgent_pending = any(engine.can_interrupt(event) for event in engine.pending)
+        if self._moteur_feed is not None:
+            if blocked or (ordinary_blocked and not urgent_pending):
+                self._moteur_close_feed('feed_activity_interrupted')
+            elif not urgent_pending:
+                self._moteur_feed_tick(now)
+
         def ready(event):
-            if blocked or media_busy and engine.active is None or self._moteur_face_missing(event, now):
+            if blocked and not (self._moteur_cube is not None and engine.can_interrupt(event)):
+                return False
+            if media_busy and engine.active is None or self._moteur_face_missing(event, now):
                 return False
             if event.kind == 'groggy' and (held or falling or cliff or self.shake_detector.still_shaking):
                 return False
@@ -274,13 +414,20 @@ class MoteurMixin:
                 return False
             if self._moteur_build is not None and event.rank <= self._moteur_build.rank:
                 return False
-            if event.wheels and exploration_blocked:
+            if event.kind == 'needs_request' and not engine.need_request_valid(event):
+                return False
+            if event.kind == 'feed_request' and not (ready_feed and engine.feeding_needed()):
+                return False
+            if event.family == 'cube_play' and event.situation not in cube_games:
+                return False
+            if event.family == 'exploration' and exploration_blocked:
                 return False
             return event.rank >= 65 or not ordinary_blocked
 
-        busy = media_busy or self._moteur_build is not None or self._moteur_exploration is not None
+        busy = media_busy or self._moteur_build is not None or self._moteur_exploration is not None or self._moteur_cube is not None
         if not blocked and not ordinary_blocked and not busy:
-            engine.background(face, bool(self.cube_connections),
+            engine.background(face, cube_fresh or ready_feed, cube_game=cube_game,
+                              feed_cube=ready_feed, exploration_wheels=self.companion_wheels,
                               unavailable=('exploration',) if exploration_blocked and self.companion_wheels else ())
         event = engine.reserve(wheels=self.companion_wheels, busy=busy, ready=ready)
         if event is None:
@@ -292,6 +439,13 @@ class MoteurMixin:
         if self._moteur_exploration is not None:
             self._moteur_end_explore('interrupted_by_' + event.kind)
             self._stop_explore(_('Exploration interrupted'))
+        self._moteur_close_feed('interrupted_by_' + event.kind)
+        if self._moteur_cube is not None:
+            self._moteur_end_cube('interrupted_by_' + event.kind)
+            self._stop_cube_play(_('Cube game interrupted'))
+        if event.family == 'cube_play':
+            self._moteur_start_cube(event, c, now)
+            return
         if event.wheels:
             try:
                 self._start_explore(c, now)
@@ -331,6 +485,8 @@ class MoteurMixin:
                 ends = max(ends, time.monotonic() + event.hold)
             engine.admit(event, ends, member)
             self._moteur_build = None
+            if event.kind == 'feed_request':
+                self._moteur_open_feed(event, time.monotonic())
             if situation in GROGGY_MOODS:
                 self._mood_event(GROGGY_MOODS[situation], apply_needs=False)
             if situation in self.MOTEUR_LIFE_REACTIONS:
@@ -340,7 +496,8 @@ class MoteurMixin:
         try:
             reaction = REACTIONS[situation]
             name = reaction.sequence or reaction.fallback
-            if use_catalog and event.kind not in ('fallback', 'groggy', 'frustration'):
+            if use_catalog and reaction.triggers and (
+                    event.kind not in ('fallback', 'groggy', 'frustration') or situation == 'bored'):
                 triggers = {'fist_bump': ('FistBumpRequestOnce',), 'hiccup': ('Hiccup',)}.get(
                     event.kind, reaction.triggers)
                 library = self._trigger_lib()

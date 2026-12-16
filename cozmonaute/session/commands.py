@@ -143,6 +143,7 @@ class CommandsMixin:
         self._stop_companion(_('Manual driving'))
         self.companion_resume_after = time.monotonic() + 2.0
         self._require_motion(self.motion.lift('interface', c, self._number(data, 'mm', 32, 92)))
+        self.cube_carried = self.cube_put_down_due = False      # the user has taken over the lift
 
     def _cmd_camera(self, action, c, data, ctx):
         if type(data.get('enabled')) is not bool:

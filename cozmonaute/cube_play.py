@@ -8,10 +8,14 @@ executes. Games, never the same twice in a row:
 - inspect: look it over with a light show;
 - carry: the robot's own controller picks it up, Cozmo turns around with it and puts it down;
 - roll: the robot's own controller tips it onto another face.
+- stack: decision logic for picking up one cube and placing it on another.
 
 Commands: ('navigate', x, y, heading), ('look',), ('wheels', l, r), ('stop',),
 ('lift', mm), ('light', color), ('react', situation), ('pickup',), ('roll',), ('put_down',), ('note', text),
 ('done', reason).
+
+Stack decisions additionally name the target in ('pickup', cube) and ('place_high', cube).
+The live session leaves this game disabled until those commands can preserve cube identity and carry state.
 """
 from cozmonaute.i18n import _
 import math
@@ -34,10 +38,15 @@ class CubeSnapshot:
     pickup: str = None           # None, 'active', 'success' or 'failed' (robot-controlled pickup)
     cube_normals: tuple = ()     # candidate directions the seen cube face points to (odometry frame)
     putting_down: bool = False
+    stack_cubes: tuple = ()      # (identity, (x, y), observed_at), current frame only
+    placement: str = None       # None, 'active', 'success' or 'failed'
+    stack_verified: bool = False  # a new observation supports the intended pair
 
 
 class CubePlay:
     GAMES = ('pounce', 'push', 'tap', 'inspect', 'carry', 'roll')
+    STACK_FRESH_S = 3.0
+    STACK_MIN_SEPARATION_MM = 65.0
     CARRY_TURN_S = 2.5               # in-place turn with the cube held (about half a turn)
     CARRY_DRIVE_MM = 80.0            # then forward, back over floor already driven: the put-down
     CARRY_DRIVE_S = 4.0              # backs up onto floor known to be there
@@ -53,7 +62,7 @@ class CubePlay:
     STEP_TIMEOUT_S = 25.0
 
     def __init__(self, start: CubeSnapshot, cube_xy, rng=None, last_game=None, game=None):
-        if game is not None and game not in self.GAMES:
+        if game is not None and game not in (*self.GAMES, 'stack'):
             raise ValueError(_('Unknown cube game.'))
         self.rng = rng or random.Random()
         self.cube = cube_xy
@@ -64,6 +73,27 @@ class CubePlay:
         self.phase_started = start.now
         self.reference = (start.x_mm, start.y_mm)
         self.look_requested = 0.0
+        if self.game == 'stack':
+            pair = self.stack_pair(start)
+            if pair is None:
+                raise ValueError(_('Show Cozmo two separate cubes first.'))
+            self.stack_top, self.stack_base = (cube[0] for cube in pair)
+            self.cube = pair[0][1]
+
+    @classmethod
+    def _fresh_stack_cubes(cls, s, since=-math.inf):
+        return {name: xy for name, xy, at in sorted(s.stack_cubes, key=lambda cube: cube[2])
+                if since <= at <= s.now and s.now - at <= cls.STACK_FRESH_S}
+
+    @classmethod
+    def stack_pair(cls, s):
+        cubes = sorted(cls._fresh_stack_cubes(s).items(),
+                       key=lambda cube: math.dist((s.x_mm, s.y_mm), cube[1]))
+        for index, top in enumerate(cubes):
+            for base in cubes[index + 1:]:
+                if math.dist(top[1], base[1]) >= cls.STACK_MIN_SEPARATION_MM:
+                    return top, base
+        return None
 
     def _goal(self, s, distance):
         dx, dy = self.cube[0] - s.x_mm, self.cube[1] - s.y_mm
@@ -81,6 +111,8 @@ class CubePlay:
         return [('light', 'off'), ('wheels', -30.0, -30.0)]
 
     def step(self, s: CubeSnapshot):
+        if self.game == 'stack':
+            return self._stack_step(s)
         if self.phase is None:
             # Starting a navigation cancels the animation playing: let the reaction finish.
             if s.busy and s.now - self.started < 6.0:
@@ -247,6 +279,68 @@ class CubePlay:
                 self.phase = 'done'
                 return [('stop',), ('done', self.reason)]
             return [('wheels', -30.0, -30.0)]
+        return []
+
+    def _stack_failure(self, s, *, put_down):
+        self._enter('stack_cleanup', s)
+        return [('stop',), ('put_down',)] if put_down else [('stop',)]
+
+    def _stack_step(self, s):
+        if self.phase == 'done':
+            return []
+        if s.cliff:
+            self.phase = 'done'
+            return [('stop',), ('react', 'cliff'), ('done', _('Edge detected near the cube'))]
+        if self.phase == 'stack_cleanup':
+            if s.putting_down and s.now - self.phase_started < self.STEP_TIMEOUT_S:
+                return []
+            self.phase = 'done'
+            return [('react', 'cube_sad'), ('done', _('Cube stack failed'))]
+        if self.phase is None:
+            self._enter('stack_approach', s)
+            return [('navigate',) + self._goal(s, self.APPROACH_MM)]
+        elapsed = s.now - self.phase_started
+        if self.phase in ('stack_approach', 'stack_base_approach'):
+            carrying = self.phase == 'stack_base_approach'
+            if s.nav == 'failed' or elapsed > self.STEP_TIMEOUT_S:
+                return self._stack_failure(s, put_down=carrying)
+            if s.nav == 'completed':
+                self._enter('stack_base_look' if carrying else 'stack_top_look', s)
+                return [('look',)]
+        elif self.phase in ('stack_top_look', 'stack_base_look'):
+            carrying = self.phase == 'stack_base_look'
+            target = self.stack_base if carrying else self.stack_top
+            if target in self._fresh_stack_cubes(s, since=self.phase_started):
+                self._enter('stack_place' if carrying else 'stack_pickup', s)
+                return [('place_high' if carrying else 'pickup', target)]
+            if elapsed > self.LOOK_TIMEOUT_S:
+                return self._stack_failure(s, put_down=carrying)
+        elif self.phase == 'stack_pickup':
+            if s.pickup == 'success':
+                self._enter('stack_find_base', s)
+                return [('look',)]
+            if s.pickup == 'failed' or elapsed > 40:
+                return self._stack_failure(s, put_down=True)
+        elif self.phase == 'stack_find_base':
+            base = self._fresh_stack_cubes(s, since=self.phase_started).get(self.stack_base)
+            if base is not None:
+                self.cube = base
+                self._enter('stack_base_approach', s)
+                return [('navigate',) + self._goal(s, self.APPROACH_MM)]
+            if elapsed > self.LOOK_TIMEOUT_S:
+                return self._stack_failure(s, put_down=True)
+        elif self.phase == 'stack_place':
+            if s.placement == 'success':
+                self._enter('stack_verify', s)
+                return [('look',)]
+            if s.placement == 'failed' or elapsed > 40:
+                return self._stack_failure(s, put_down=True)
+        elif self.phase == 'stack_verify':
+            if s.stack_verified and s.looked_at > self.phase_started:
+                self.phase = 'done'
+                return [('react', 'cube_win'), ('done', _('Cube play finished'))]
+            if elapsed > self.LOOK_TIMEOUT_S:
+                return self._stack_failure(s, put_down=True)
         return []
 
     def _dock_command(self):

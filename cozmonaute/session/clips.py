@@ -263,7 +263,7 @@ class ClipsMixin:
             if ground and client.robot_status & LANDING_FLAGS:
                 return None  # Transient landing flags, retry with the original deadline.
             shake_motion = handling or situation in self.SHAKE_REACTIONS and not ground or situation == 'game_body_wake'
-            if shake_motion or ground and self._turn_safe(time.monotonic()):
+            if not self.cube_carried and (shake_motion or ground and self._turn_safe(time.monotonic())):
                 clip = prepared[1 if voiced else 0] if prepared else self._fast_reaction_silent[kind]
             else:
                 clip = (prepared[4 if voiced else 3] if prepared
@@ -378,6 +378,9 @@ class ClipsMixin:
     def _companion_react(self, situation, client, now, words=None, *, pending=None):
         from ..reactions import choose
         detected = pending.detected if pending else now
+        # Remembered across retries: the game may be over when the reaction finally plays.
+        from_cube = (pending.cube_game if pending else
+                     self.cube_play is not None and situation in ('cube_win', 'cube_sad'))
         if client is None or self.client is not client:
             return self._reaction_result(situation, 'refused:disconnected')
         if situation.startswith('stuck_') and pending is None:
@@ -387,6 +390,7 @@ class ClipsMixin:
         if self.motion.stop_latched:
             return self._reaction_result(situation, 'refused:stop')
         if (self.moteur is not None and pending is None and self.brain.enabled and not self.game.active
+                and not (self.cube_play is not None and situation in ('cube_win', 'cube_sad'))
                 and situation not in ('robot_greeting', 'cube_colour')):
             return self._moteur_receive(situation, words=words)
         if (self.enrolling or self.hand_enrollment) and situation not in (
@@ -424,7 +428,7 @@ class ClipsMixin:
                 game_context = ((self.game_generation, self.game.state)
                                 if self.moteur is not None and situation.startswith('game_')
                                 and self.game.active else None)
-                pending = Pending(situation, now, now + ttl, words, self.brain_generation, game_context)
+                pending = Pending(situation, now, now + ttl, words, self.brain_generation, game_context, from_cube)
                 self._reaction_result(situation, 'deferred')
             queue.append(pending)
             return
@@ -449,7 +453,7 @@ class ClipsMixin:
         # Learning belongs to external facts, never to a reaction or its retries.
         if situation in self.REACTION_MOODS:
             self._mood_event(self.REACTION_MOODS[situation],
-                             apply_needs=not (self.cube_play is not None and situation in ('cube_win', 'cube_sad')))
+                             apply_needs=not from_cube, outcome=not from_cube)
         if catalog:
             name, fallback, phrase = catalog, REACTIONS[situation].fallback, None
         else:
@@ -556,6 +560,7 @@ class ClipsMixin:
                 if played is True and on_admitted is not None:
                     on_admitted()
                 return _RETRY_LANDING if played is None and situation in GROGGY else played
+        still = still or self.cube_carried
         try:
             # Near a known edge: eyes and sound only, no head or lift swing to shift the weight.
             if situation == 'put_down' and name == REACTIONS[situation].fallback and not still:

@@ -30,6 +30,66 @@ class PolicyTests(unittest.TestCase):
     def trace(self, event):
         return [(state, reason) for ident, state, reason in self.journal if ident == event.id]
 
+    def test_boredom_escalates_and_interaction_resets_it(self):
+        p = self.policy
+        p.next_hiccup = math.inf
+        self.now = 30
+        p.background(False, False)
+        self.run_event(p.pending[0])
+        self.assertEqual(p.boredom, 1)
+        self.now = 60
+        p.background(False, True, cube_game='carry')
+        event = p.pending[0]
+        self.assertEqual((event.kind, event.family, event.situation, event.wheels),
+                         ('boredom_activity', 'cube_play', 'carry', True))
+        self.run_event(event)
+        self.assertEqual(p.boredom, 2)
+        self.now = 120
+        p.background(False, False)
+        self.assertEqual(p.pending[0].situation, 'bored_protest')
+        self.run_event(p.pending[0])
+        self.assertEqual(p.boredom, 3)
+        p.receive('cube_moved', source=5)
+        self.assertEqual(p.boredom, 0)
+        self.assertEqual(p.last_interaction, self.now)
+
+    def test_need_requests_follow_brackets_and_play_needs_face(self):
+        p = self.policy
+        levels = p.needs.model.levels
+        levels.update({NeedId.ENERGY: 35, NeedId.PLAY: 30, NeedId.REPAIR: 10})
+        p.background(False, True, feed_cube=True)
+        self.assertEqual({e.situation for e in p.pending}, {'needs_energy_mild', 'maintenance', 'feed_request'})
+        mild = next(e for e in p.pending if e.situation == 'needs_energy_mild')
+        levels[NeedId.ENERGY] = 10
+        self.now = 1
+        p.background(True, True, feed_cube=True)
+        self.assertIn(('refused', 'bracket_changed'), self.trace(mild))
+        self.assertEqual({e.situation for e in p.pending},
+                         {'needs_energy_severe', 'face_play', 'maintenance', 'feed_request'})
+        for event in p.pending[:]:
+            p.pending.remove(event)
+        p.background(True, True, feed_cube=True)
+        self.assertFalse(any(e.kind in ('needs_request', 'feed_request') for e in p.pending))
+
+    def test_idle_peekaboo_and_song_schedule_and_song_has_no_motor_tracks(self):
+        from cozmonaute.reactions import REACTIONS
+        from cozmonaute.sequence_catalog import SequenceCatalog
+
+        p = self.policy
+        p.next_hiccup = math.inf
+        self.now = 12
+        p.background(True, False)
+        self.assertEqual(p.pending[0].kind, 'peekaboo')
+        self.run_event(p.pending[0])
+        self.assertEqual(p.next_peekaboo, 102)
+        self.now = p.last_expression = 45
+        p.interacted()
+        p.background(False, False)
+        self.assertEqual(p.pending[0].kind, 'sing')
+        self.assertEqual(p.next_sing, 645)
+        song = SequenceCatalog().sequence(REACTIONS['sing'].fallback)
+        self.assertEqual(set(song['tracks']), {'face', 'sound'})
+
     def run_event(self, event, duration=1):
         p = self.policy
         self.assertIs(p.reserve(wheels=True), event)
@@ -315,6 +375,8 @@ class OriginalRegressionTests(unittest.TestCase):
         self.c = c = FakeRobot()
         c.enable_animations = Mock()
         c.play_anim_ppclip = Mock()
+        c.enable_procedural_face = Mock()
+        c.enable_camera = Mock()
         # RobotSession may start a monitor. Keep manual ticks deterministic.
         s.lock.acquire()
         self.addCleanup(s.lock.release)
@@ -328,6 +390,204 @@ class OriginalRegressionTests(unittest.TestCase):
         with patch.object(self.s, '_connect_available_cube'):
             self.s.state_at = self.now + offset
             self.s._brain_tick(self.now + offset)
+
+    def test_feed_admission_target_shake_and_stop_restore_light(self):
+        s, p = self.s, self.s.moteur
+        p.needs.model.levels.update({NeedId.PLAY: 10, NeedId.ENERGY: 10})
+        s.cube_connections.update({1: {'color': 'green'}, 2: {'color': 'red'}})
+        event = p.receive('feed_request')
+        p.reserve(wheels=True)
+        p.admit(event, self.now + 1)
+        s._moteur_open_feed(event, self.now)
+        self.assertEqual(s.cube_connections[1]['color'], 'blue')
+        cooldown = s.brain.CUBE_COOLDOWN
+        s.cube_shake_until.update({1: self.now - 1 + cooldown, 2: self.now + 1 + cooldown})
+        s._moteur_feed_tick(self.now + 2)
+        self.assertIsNotNone(s._moteur_feed)
+        self.assertEqual(p.needs.model.level(NeedId.ENERGY), 10)
+        s.cube_shake_until[1] = self.now + 3 + cooldown
+        s._moteur_feed_tick(self.now + 4)
+        self.assertIsNone(s._moteur_feed)
+        self.assertEqual(s.cube_connections[1]['color'], 'green')
+        self.assertIs(p.needs.model.bracket(NeedId.ENERGY), Bracket.FULL)
+        self.assertIs(p.needs.model.bracket(NeedId.PLAY), Bracket.FULL)
+        self.assertIn('feed_success', [e.kind for e in p.pending])
+        p.needs.model.levels[NeedId.PLAY] = 10
+        event = p.receive('feed_request', rank=25)
+        p.reserve(wheels=True)
+        p.admit(event, self.now + 5)
+        s._moteur_open_feed(event, self.now + 4)
+        s.command('stop', {})
+        self.assertIsNone(s._moteur_feed)
+        self.assertEqual(s.cube_connections[1]['color'], 'green')
+        self.assertEqual(p.needs.model.level(NeedId.PLAY), 10)
+
+    def test_peekaboo_requires_face_at_reservation_and_playback(self):
+        s, p = self.s, self.s.moteur
+        event = p.receive('peekaboo')
+        with patch.object(s, '_face_in_view', return_value=False):
+            self.tick()
+            self.assertEqual(event.state, 'pending')
+            self.assertTrue(s._moteur_playback_blocked(event, self.c, self.now))
+        with patch.object(s, '_face_in_view', return_value=True):
+            self.assertFalse(s._moteur_playback_blocked(event, self.c, self.now))
+
+    def test_feed_times_out_or_closes_when_cube_connection_is_replaced(self):
+        s, p = self.s, self.s.moteur
+        p.needs.model.levels[NeedId.PLAY] = 10
+        for replace_cube in (False, True):
+            with self.subTest(replace_cube=replace_cube):
+                s.cube_connections[1] = {'color': 'red'}
+                event = p.receive('feed_request')
+                p.reserve(wheels=True)
+                p.admit(event, self.now + 1)
+                s._moteur_open_feed(event, self.now)
+                if replace_cube:
+                    s.cube_connections[1] = {'color': 'green'}
+                s._moteur_feed_tick(self.now + (1 if replace_cube else 20))
+                self.assertIsNone(s._moteur_feed)
+                self.assertIsNone(p.active)
+                self.assertEqual(s.cube_connections[1]['color'], 'green' if replace_cube else 'red')
+                self.assertEqual(p.needs.model.level(NeedId.PLAY), 10)
+
+    def test_autonomous_cube_reservation_requires_fresh_sighting_and_gate_admission(self):
+        s, p = self.s, self.s.moteur
+        place(self.c)
+        event = p.receive('freeplay', family='cube_play', situation='carry', wheels=True)
+        self.tick()
+        self.assertEqual(event.state, 'pending')
+        s.cube_seen = {'at': self.now, 'xy': (250, 0), 'name': 'MARKER_LIGHTCUBEI_FRONT'}
+        with patch.object(s, '_navigation_pose', return_value=Mock(x_mm=0, y_mm=0, heading_rad=0)):
+            self.tick()
+        self.assertEqual(event.state, 'reserved')
+        self.assertEqual(s.cube_play.game, 'carry')
+        self.assertIsNone(p.active)
+        s._moteur_cube_motion(Refusal('edge', 'test'))
+        self.assertEqual(event.state, 'refused')
+        self.assertIsNone(s.cube_play)
+        roll = p.receive('freeplay', family='cube_play', situation='roll', wheels=True)
+        with patch.object(s, '_navigation_pose', return_value=Mock(x_mm=0, y_mm=0, heading_rad=0)):
+            self.tick()
+        s._moteur_cube_motion(Mock())
+        self.assertIs(p.active, roll)
+        s.command('stop', {})
+        self.assertIsNone(s.cube_play)
+        self.assertIsNone(p.active)
+
+    def start_carry(self, game='carry'):
+        s = self.s
+        place(self.c)
+        self.c.set_lift_height = Mock()
+        self.c.move_lift = Mock()
+        s.cube_seen = {'at': self.now, 'xy': (250, 0), 'name': 'MARKER_LIGHTCUBEI_FRONT'}
+        pose = Mock(x_mm=0, y_mm=0, heading_rad=0, origin_id=1)
+        with patch.object(s, '_navigation_pose', return_value=pose):
+            self.assertIsNone(s._start_cube_play(self.c, self.now, game=game))
+
+    def test_cube_game_result_is_counted_once_even_when_the_reaction_is_deferred(self):
+        s, p = self.s, self.s.moteur
+        self.start_carry()
+        s.companion_busy_until = self.now + 5
+        with patch.object(p, 'outcome') as outcome, patch.object(s.besoins, 'apply') as needs:
+            s._companion_react('cube_sad', self.c, self.now)
+            item = s.reactions.pending.pop()
+            self.assertTrue(item.cube_game)
+            s.cube_play, s.companion_busy_until = None, 0
+            with patch.object(s, '_play_companion_clip'), patch('threading.Thread'):
+                s._companion_react('cube_sad', self.c, self.now, pending=item)
+        outcome.assert_not_called()
+        needs.assert_not_called()
+
+    def test_autonomous_carry_respects_unlocks_and_explore_setting(self):
+        s, p = self.s, self.s.moteur
+        place(self.c)
+        s.cube_seen = {'at': self.now, 'xy': (250, 0), 'name': 'MARKER_LIGHTCUBEI_FRONT'}
+        pose = Mock(x_mm=0, y_mm=0, heading_rad=0, origin_id=1)
+        event = p.receive('freeplay', family='cube_play', situation='carry', wheels=True)
+        with patch.object(s, '_navigation_pose', return_value=pose):
+            for unlocked, explore in ((('tap',), True), (('carry',), False), (('roll',), True)):
+                s.stage_behavior, s.companion_explore = Mock(unlocked_games=unlocked), explore
+                self.tick()
+                self.assertIsNone(s.cube_play, (unlocked, explore))
+            s.stage_behavior, s.companion_explore = Mock(unlocked_games=('carry',)), True
+            self.tick()
+        self.assertEqual(event.state, 'reserved')
+        self.assertEqual(s.cube_play.game, 'carry')
+
+    def test_own_cube_movement_does_not_reset_boredom(self):
+        s, p = self.s, self.s.moteur
+        self.start_carry()
+        s.cube_connections[1] = {'type': 'LIGHTCUBE1', 'color': 'off'}
+        p.boredom, p.last_interaction = 2, self.now - 100
+        s.cube_pending_moves[1] = self.now
+        s.cube_signal_at = self.now
+        s._moteur_absorb_own_cube()
+        self.tick()
+        self.assertEqual((p.boredom, s.cube_pending_moves), (2, {}))
+        s.cube_pending_moves[1] = self.now + 5
+        s._stop_cube_play('interrupted')
+        self.assertNotIn(1, s.cube_pending_moves)
+
+    def test_tap_in_feed_window_does_not_start_a_game(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+
+        s = self.s
+        s.cube_connections[1] = {'type': 'LIGHTCUBE2', 'color': 'blue'}
+        with patch.object(s, '_accept_game_invitation') as accept:
+            s._moteur_feed = Mock()
+            s._on_cube_signal(self.c, ObjectTapped(timestamp=1, object_id=1))
+            accept.assert_not_called()
+            s._moteur_feed = None
+            s._on_cube_signal(self.c, ObjectTapped(timestamp=2, object_id=1))
+            accept.assert_called_once()
+
+    def test_interrupted_carry_puts_the_cube_down_but_not_after_stop(self):
+        s = self.s
+        for stop in (False, True):
+            with self.subTest(stop=stop):
+                self.start_carry()
+                s.cube_carried = True
+                if stop:
+                    s.command('stop', {})
+                else:
+                    s._stop_cube_play('interrupted')
+                self.assertTrue(s.cube_carried)
+                self.assertEqual(s.cube_put_down_due, not stop)
+                # A held robot waits; a grounded one lowers the lift, unless Stop intervened.
+                self.c.robot_status = 8
+                s._put_down_tick(self.now)
+                self.assertIsNone(s.put_down_run)
+                self.c.robot_status = 0
+                self.c.set_lift_height.reset_mock()
+                with patch.object(s, '_navigation_pose', return_value=None):
+                    s._put_down_tick(self.now)
+                    if stop:
+                        self.assertIsNone(s.put_down_run)
+                        self.c.set_lift_height.assert_not_called()
+                    else:
+                        self.c.set_lift_height.assert_called_once()
+                        s._put_down_tick(s.put_down_run['until'])
+                        self.assertFalse(s.cube_carried)
+
+    def test_stack_rejects_other_frame_and_keeps_firmware_disabled(self):
+        from cozmonaute.piles import CubePosition
+
+        s = self.s
+        pose = Mock(x_mm=0, y_mm=0, heading_rad=0, origin_id=1)
+        frame = (s.pose_reference, pose.origin_id)
+        first, second = 'LIGHTCUBE1', 'LIGHTCUBE2'
+        s.world.seen(first, (180, 0), 1, 180, self.now)
+        s.world.seen(second, (280, 0), 1, 280, self.now)
+        top = CubePosition(first, (180, 0, 0), 2, 0, self.now, frame)
+        base = CubePosition(second, (280, 0, 0), 2, 0, self.now, (s.pose_reference, 2))
+        s.world.camera_positions.update({first: top, second: base})
+        with patch.object(s, '_navigation_pose', return_value=pose), patch.object(s, '_start_fw_dock') as dock:
+            self.assertEqual(s._start_cube_play(self.c, self.now, game='stack'), 'Show Cozmo two separate cubes first.')
+            s.world.camera_positions[second] = CubePosition(second, (280, 0, 0), 2, 0, self.now, frame)
+            self.assertEqual(s._start_cube_play(self.c, self.now, game='stack'),
+                             'Cube stacking is unavailable until high placement is validated.')
+            dock.assert_not_called()
+        self.assertIsNone(s.cube_play)
 
     def test_battery_refusal_backs_off_after_playback_attempt(self):
         s = self.s

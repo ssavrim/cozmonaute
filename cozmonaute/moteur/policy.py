@@ -40,6 +40,7 @@ FAMILIES = {
     'exploration': ('explore_look', 1.05, 4, 12),
     'calm': ('maintenance', .8, 5, 14),
     'games': ('game_encourage', .95, 3, 8),
+    'cube_play': ('carry', 1.25, 0, 60),
 }
 
 
@@ -57,7 +58,7 @@ class Freeplay:
         self.routes = {
             'alone': {'idle', 'exploration', 'calm'},
             'face': {'idle', 'exploration', 'calm', 'social', 'games'},
-            'cube': {'idle', 'exploration', 'calm', 'objects', 'games'},
+            'cube': {'idle', 'exploration', 'calm', 'objects', 'games', 'cube_play'},
             'both': set(FAMILIES),
         }
         self.context = SelectionContext(clock=clock, rng=rng)
@@ -102,7 +103,7 @@ class Freeplay:
         brackets = {need: self.needs.model.bracket(need) for need in NeedId}
         critical = Bracket.CRITICAL in brackets.values()
         if brackets[NeedId.ENERGY] in (Bracket.WARNING, Bracket.CRITICAL):
-            eligible.discard('exploration')
+            eligible.difference_update(('exploration', 'cube_play'))
         winner = self.priority.choose(SelectionContext(
             clock=self.clock, rng=self.rng, runnable=lambda key: critical and key in eligible))
         if self.current is not None:
@@ -141,6 +142,11 @@ class Policy:
     FALLBACK_RETRY_S = 5
     PLAYBACK_RETRY_S = .5
     CLIFF_MERGE_S = 6
+    NEED_REQUEST_COOLDOWN_S = 300
+    FEED_REQUEST_COOLDOWN_S = 120
+    SING_COOLDOWN_S = 600
+    PEEKABOO_COOLDOWN_S = 90
+    LOW_BRACKETS = (Bracket.WARNING, Bracket.CRITICAL)
 
     def __init__(self, clock, rng, journal):
         self.clock, self.rng, self.journal = clock, rng, journal
@@ -162,6 +168,59 @@ class Policy:
         self.next_freeplay = clock() + 4
         self.next_fallback = -math.inf
         self.last_cliff = None
+        self.last_interaction = clock()
+        self.boredom = 0
+        self.need_brackets = {}
+        self.need_brackets_since = {}
+        self.need_requested = {}
+        self.next_feed_request = -math.inf
+        self.next_sing = clock() + 45
+        self.next_peekaboo = clock() + 12
+
+    def interacted(self):
+        self.last_interaction = self.clock()
+        self.boredom = 0
+        for event in self.pending[:]:
+            if event.kind.startswith('boredom') or event.kind == 'fallback' and event.situation == 'bored':
+                self.pending.remove(event)
+                self.refuse(event, 'interaction')
+
+    def need_request_valid(self, event):
+        need, bracket = event.key[1]
+        return self.needs.model.bracket(need) == bracket
+
+    def feeding_needed(self):
+        return any(self.needs.model.bracket(need) in self.LOW_BRACKETS
+                   for need in (NeedId.ENERGY, NeedId.PLAY))
+
+    def _request_needs(self, face, feed_cube, now):
+        for event in self.pending[:]:
+            if event.kind == 'needs_request' and not self.need_request_valid(event):
+                self.pending.remove(event)
+                self.refuse(event, 'bracket_changed')
+        for need in NeedId:
+            bracket = self.needs.model.bracket(need)
+            key = (need, bracket)
+            if self.need_brackets.get(need) != bracket:
+                self.need_brackets[need] = bracket
+                self.need_brackets_since[key] = now
+            if bracket not in self.LOW_BRACKETS:
+                continue
+            if need == NeedId.PLAY and not face:
+                continue
+            if (self.need_requested.get(key, -math.inf) >= self.need_brackets_since[key]
+                    or now < self.need_requested.get(key, -math.inf) + self.NEED_REQUEST_COOLDOWN_S):
+                continue
+            situation = {
+                NeedId.ENERGY: 'needs_energy_severe' if bracket == Bracket.CRITICAL else 'needs_energy_mild',
+                NeedId.PLAY: 'face_play',
+                NeedId.REPAIR: 'maintenance',
+            }[need]
+            self.need_requested[key] = now
+            self.receive('needs_request', source=key, situation=situation, rank=24)
+        if feed_cube and now >= self.next_feed_request and self.feeding_needed():
+            self.next_feed_request = now + self.FEED_REQUEST_COOLDOWN_S
+            self.receive('feed_request', rank=25)
 
     def transition(self, event, state, reason=None):
         event.state = state
@@ -170,6 +229,8 @@ class Policy:
     def receive(self, kind, *, source=None, grade='soft', situation=None, rank=10, wheels=False,
                 family=None, words=None):
         now = self.clock()
+        if kind in ('face', 'cube_moved', 'cube_tap', 'tap'):
+            self.interacted()
         spec = TRIGGERS.get(kind, Trigger(rank, situation or kind))
         self.serial += 1
         event = Event(self.serial, kind, situation or spec.situation, spec.rank,
@@ -312,6 +373,12 @@ class Policy:
             if event.kind == 'frustration':
                 self.freeplay.change_family()
             self.freeplay.end()
+        if event.situation == 'bored' and self.clock() - self.last_interaction >= 30:
+            self.boredom = max(1, self.boredom)
+        if event.kind == 'boredom_activity':
+            self.boredom = 2
+        if event.kind == 'boredom_protest':
+            self.boredom = 3
         self.transition(event, 'admitted')
 
     def refuse(self, event, reason):
@@ -339,16 +406,34 @@ class Policy:
         self.pending.clear()
         self.freeplay.end()
 
-    def background(self, face, cube, *, unavailable=()):
+    def background(self, face, cube, *, unavailable=(), cube_game=None, feed_cube=False,
+                   exploration_wheels=True):
         now = self.clock()
         if self.active:
+            return
+        self._request_needs(face, feed_cube, now)
+        if self.pending:
+            return
+        ignored = now - self.last_interaction
+        if self.boredom == 1 and ignored >= 60 and now >= self.next_freeplay:
+            family = 'cube_play' if cube_game else 'exploration'
+            if (family not in unavailable and (cube_game or exploration_wheels)
+                    and self.needs.model.bracket(NeedId.ENERGY) not in self.LOW_BRACKETS
+                    and now >= self.freeplay.cooldowns.get(family, -math.inf)):
+                self._schedule_family(family, cube_game, kind='boredom_activity')
+                return
+        if self.boredom in (1, 2) and ignored >= 120 and now >= self.next_fallback:
+            self.next_fallback = now + 30
+            self.receive('boredom_protest', situation='bored_protest')
+            return
+        if self.boredom == 0 and not face and ignored >= 30 and now >= self.next_fallback:
+            self.receive('fallback', situation='bored')
+            self.next_freeplay = now + 4
             return
         if now - self.last_expression >= (20 if face else 30):
             if now >= self.next_fallback and not any(event.kind == 'fallback' for event in self.pending):
                 self.receive('fallback', situation='social_glance' if face else 'bored')
                 self.next_freeplay = now + 4
-            return
-        if self.pending:
             return
         if now >= self.next_hiccup:
             self.next_hiccup = now + 15
@@ -356,7 +441,21 @@ class Policy:
                 return
         if now >= self.next_freeplay:
             self.next_freeplay = now + self.rng.uniform(3, 6)
+            if face and now >= self.next_peekaboo:
+                self.next_peekaboo = now + self.PEEKABOO_COOLDOWN_S
+                self.receive('peekaboo', family='social')
+                return
+            if now >= self.next_sing:
+                self.next_sing = now + self.SING_COOLDOWN_S
+                self.receive('sing', family='idle')
+                return
+            unavailable = set(unavailable)
+            if cube_game is None:
+                unavailable.add('cube_play')
             family = self.freeplay.choose(face, cube, unavailable=unavailable)
             if family:
-                self.receive('freeplay', situation=FAMILIES[family][0], family=family,
-                             wheels=family == 'exploration')
+                self._schedule_family(family, cube_game)
+
+    def _schedule_family(self, family, cube_game, kind='freeplay'):
+        self.receive(kind, situation=cube_game if family == 'cube_play' else FAMILIES[family][0],
+                     family=family, wheels=family in ('exploration', 'cube_play'))
