@@ -204,6 +204,8 @@ class CommandsMixin:
                 raise RobotError(_('Wait for a camera image before searching.'))
             if c.robot_status & self.SEARCH_UNSAFE_FLAGS:
                 raise RobotError(_('Put the robot on the floor, off the charger and away from edges.'))
+            if self.moteur is not None:
+                self._stop_explore(_('Exploration interrupted'))
             self.motion.halt(c)
             self.drive_deadline = 0
             self.search_wheels_active = False
@@ -292,8 +294,10 @@ class CommandsMixin:
         self.motion.audio('interface' if ctx.user else 'compagnon', c, ctx.audio)
         # Any clip started meanwhile would cut the sound (it clears the queue): the
         # companion waits for its end before its next reaction.
-        self.companion_busy_until = max(self.companion_busy_until,
-                                        time.monotonic() + len(ctx.audio) / 30 + .3)
+        audio_until = time.monotonic() + len(ctx.audio) / 30 + .3
+        self.companion_busy_until = max(self.companion_busy_until, audio_until)
+        if self.moteur is not None and ctx.user:
+            self._moteur_user_audio_until = max(self._moteur_user_audio_until, audio_until)
 
     def _cmd_volume(self, action, c, data, ctx):
         percent = data.get('percent')

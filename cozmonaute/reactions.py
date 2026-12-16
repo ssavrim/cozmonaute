@@ -206,6 +206,32 @@ class TriggerLibrary:
             groups = {}
         self._groups = groups
 
+    def members(self, triggers):
+        """Adapt prepared local metadata for the fork's pure variant selector.
+
+        The fork's file loader requires a fixed asset layout and a cooldown
+        field. Our catalog already resolves the local layout and availability.
+        """
+        from pycozmo.anim import AnimationGroupMember
+
+        if self._groups is None:
+            self._load()
+        members = {}
+        for trigger in triggers:
+            for entry in self._groups.get(trigger, ()):
+                try:
+                    member = AnimationGroupMember(
+                        entry['Name'], entry.get('Weight', 1),
+                        entry.get('CooldownTime_Sec', entry.get('Cooldown_s', 60)),
+                        str(entry.get('Mood', 'Default')).capitalize(), entry.get('UseHeadAngle'),
+                        entry.get('HeadAngleMin_Deg', -90), entry.get('HeadAngleMax_Deg', 90))
+                except (TypeError, ValueError):
+                    continue
+                if (math.isfinite(member.weight) and member.weight >= 0
+                        and math.isfinite(member.cooldown_time) and member.cooldown_time >= 0):
+                    members.setdefault((member.name, member.mood), member)
+        return tuple(members.values())
+
     def has(self, trigger):
         if self._groups is None:
             self._load()

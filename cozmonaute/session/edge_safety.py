@@ -111,7 +111,10 @@ class EdgeSafetyMixin:
             if (self.drive_deadline or now < self.face_follow_until or flags & 0x8000 or self.cube_play is not None
                     or self.cube_search is not None or self.navigation.active or self.searching):
                 self._halt_companion_motion(_('Edge detected'))
-            if flags & 0x40:
+            active = self.moteur.active if self.moteur is not None else None
+            if flags & 0x40 and (active is None or active.kind != 'cliff'):
+                if active is not None:
+                    self.moteur.finish('interrupted_by_cliff_safety')
                 c.cancel_anim()            # no lift or head swing with the front over a drop
             if pose is None or not self.companion_wheels or self.edge_stuck:
                 if not self.companion_wheels and not self.cliff_expressed:

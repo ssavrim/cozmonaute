@@ -16,7 +16,8 @@ from ..i18n import _, N_
 
 PHYSICAL_RETRY_S = 1.5
 _RETRY_LANDING = object()
-GROGGY = frozenset({'robot_groggy', 'robot_groggy_strong'})
+GROGGY_MOODS = {'robot_groggy': 'secoue_apres', 'robot_groggy_strong': 'secoue_fort'}
+GROGGY = frozenset(GROGGY_MOODS)
 LANDINGS = GROGGY | {'put_down', 'placed_on_charger'}
 LANDING_FLAGS = 8 | 32 | 0x4000
 
@@ -237,7 +238,7 @@ class ClipsMixin:
                 if self.client is client and self.connection_generation == generation:
                     self._event(_('Fast reaction preparation unavailable: {error}', error=type(exc).__name__))
 
-    def _play_fast_reaction(self, situation, client, detected_at):
+    def _play_fast_reaction(self, situation, client, detected_at, *, original_event=None):
         """Reuse a prepared clip; Stop and transport/game state are checked at execution."""
         with self.lock:
             game_reaction = situation in ('game_wake', 'game_body_wake')
@@ -267,6 +268,8 @@ class ClipsMixin:
             else:
                 clip = (prepared[4 if voiced else 3] if prepared
                         else self._fast_reaction_still_silent[kind])
+            if original_event is not None:
+                self.moteur.finish('interrupted_by_' + original_event.kind)
             # Invalidate an older, slower physical reaction worker before it can enqueue.
             self.brain_generation += 1
             client.cancel_anim()
@@ -281,7 +284,7 @@ class ClipsMixin:
             if (result is not None and not result) or self.motion.stop_latched:
                 if not held_face:
                     self._release_shake_face()
-                return False
+                return result if original_event is not None and getattr(result, 'code', None) else False
             # Send the already encoded first face now, without waiting for the animation
             # controller's next 30 Hz tick. All motor tracks passed the common gate.
             first = next((p for at in sorted(clip.keyframes) for p in clip.keyframes[at]
@@ -326,7 +329,7 @@ class ClipsMixin:
         self.reactions.record(situation, outcome, latency_ms)
         self._event(f'{situation} {outcome}', category='robot.reaction')
 
-    def _reaction_block(self, client, now):
+    def _reaction_block(self, client, now, *, allow_game=False, allow_companion_off=False):
         if self.motion.stop_latched:
             return 'stop'
         if (client is None or self.client is not client or self.phase != 'connected'
@@ -336,9 +339,9 @@ class ClipsMixin:
             return 'not_awake'
         if self.program.active or self.navigation.active:
             return 'sequence'
-        if self.game.active:
+        if self.game.active and not allow_game:
             return 'game'
-        if not self.brain.enabled:
+        if not self.brain.enabled and not allow_companion_off:
             return 'companion_off'
         if self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT:
             return 'stale_telemetry'
@@ -355,7 +358,16 @@ class ClipsMixin:
         queue = self.reactions.pending
         for _ in range(len(queue)):
             item = queue.popleft()
-            reason = self._reaction_block(self.client, now)
+            if self.moteur is None:
+                reason = self._reaction_block(self.client, now)
+            else:
+                game_cue = item.game_context is not None
+                if game_cue and item.game_context != (self.game_generation, self.game.state):
+                    self._reaction_result(item.situation, 'refused:superseded')
+                    continue
+                reason = self._reaction_block(
+                    self.client, now, allow_game=game_cue,
+                    allow_companion_off=game_cue or item.situation in ('cube_colour', 'robot_greeting'))
             if reason or item.generation != self.brain_generation:
                 self._reaction_result(item.situation, 'refused:' + (reason or 'superseded'))
             elif now >= item.expires:
@@ -374,6 +386,9 @@ class ClipsMixin:
                         category='robot.reaction')
         if self.motion.stop_latched:
             return self._reaction_result(situation, 'refused:stop')
+        if (self.moteur is not None and pending is None and self.brain.enabled and not self.game.active
+                and situation not in ('robot_greeting', 'cube_colour')):
+            return self._moteur_receive(situation, words=words)
         if (self.enrolling or self.hand_enrollment) and situation not in (
                 'acquaintance_study', 'acquainted', 'falling', 'picked_up', 'put_down', 'held'
         ) and situation not in self.SHAKE_REACTIONS:
@@ -406,7 +421,10 @@ class ClipsMixin:
                 if len(queue) >= 32:
                     return self._reaction_result(situation, 'refused:superseded')
                 ttl = 3 if situation.startswith(('face', 'sign_', 'hand_', 'robot_greeting')) else PHYSICAL_RETRY_S
-                pending = Pending(situation, now, now + ttl, words, self.brain_generation)
+                game_context = ((self.game_generation, self.game.state)
+                                if self.moteur is not None and situation.startswith('game_')
+                                and self.game.active else None)
+                pending = Pending(situation, now, now + ttl, words, self.brain_generation, game_context)
                 self._reaction_result(situation, 'deferred')
             queue.append(pending)
             return
@@ -507,8 +525,7 @@ class ClipsMixin:
                         memory = self.brain.memory
                         memory.shake_finish_at = max(memory.shake_finish_at, self.companion_busy_until)
                         memory.shake_until = max(memory.shake_until, memory.shake_finish_at + 2)
-                        mood = 'secoue_fort' if situation == 'robot_groggy_strong' else 'secoue_apres'
-                        self._mood_event(mood, apply_needs=False)
+                        self._mood_event(GROGGY_MOODS[situation], apply_needs=False)
                     self._reaction_result(situation, 'played')
                 else:
                     reason = self._reaction_block(client, time.monotonic()) or (
@@ -519,16 +536,25 @@ class ClipsMixin:
                 with self.lock:
                     self.brain.discard_gift()
 
-    def _try_play_companion_clip(self, name, phrase, generation, client, urgent, situation, still=False, game_context=None, words=None, detected_at=None):
-        if self._shake_priority(time.monotonic()) and situation != 'falling' and not situation.startswith(('robot_', 'game_')):
+    def _try_play_companion_clip(self, name, phrase, generation, client, urgent, situation, still=False, game_context=None, words=None, detected_at=None,
+                                 original_event=None, on_admitted=None):
+        if original_event is None and self._shake_priority(time.monotonic()) and situation != 'falling' and not situation.startswith(('robot_', 'game_')):
             return False
-        if situation in self.FAST_REACTIONS and name == REACTIONS[situation].fallback:
+        if (situation in self.FAST_REACTIONS and name == REACTIONS[situation].fallback
+                and (original_event is None or original_event.rank >= 65)):
             with self.lock:
-                if (self.brain_generation != generation
+                if (original_event is not None and original_event is not self._moteur_build
+                        or self.brain_generation != generation
                         or game_context is not None and game_context != (self.game_generation, self.game.state)):
                     return False
-                detected = time.monotonic() if detected_at is None else detected_at
-                played = self._play_fast_reaction(situation, client, detected)
+                now = time.monotonic()
+                if original_event is not None and self._moteur_playback_blocked(original_event, client, now):
+                    return _RETRY_LANDING
+                detected = now if detected_at is None else detected_at
+                played = (self._play_fast_reaction(situation, client, detected) if original_event is None
+                          else self._play_fast_reaction(situation, client, detected, original_event=original_event))
+                if played is True and on_admitted is not None:
+                    on_admitted()
                 return _RETRY_LANDING if played is None and situation in GROGGY else played
         try:
             # Near a known edge: eyes and sound only, no head or lift swing to shift the weight.
@@ -543,7 +569,16 @@ class ClipsMixin:
                     if client.robot_status & LANDING_FLAGS:
                         return _RETRY_LANDING
                     if situation in GROGGY:
-                        played = self._play_fast_reaction(situation, client, detected_at)
+                        if original_event is None:
+                            played = self._play_fast_reaction(situation, client, detected_at)
+                        else:
+                            if (original_event is not self._moteur_build
+                                    or self._moteur_playback_blocked(original_event, client, time.monotonic())):
+                                return _RETRY_LANDING
+                            played = self._play_fast_reaction(
+                                situation, client, time.monotonic(), original_event=original_event)
+                            if played is True:
+                                on_admitted()
                         return _RETRY_LANDING if played is None else played
                     cache = self._fast_reaction_still_silent if still else self._fast_reaction_silent
                     clip = cache['recovery']
@@ -582,6 +617,17 @@ class ClipsMixin:
         original_clip = clip
         if audio:
             clip = with_voice(clip, audio, vocal.timing if vocal else None, urgent=urgent or situation == 'cliff')
+        if original_event is not None and original_event.kind == 'frustration' and enabled and not quiet:
+            from pycozmo.anim import PreprocessedClip
+            from ..audio import pcm_to_packets
+            from ..original_media import FRAME_MS, add_audio
+            sigh = vocalises.synthesize('tristesse', intensity=.45, personality=personality,
+                                       seed=seed, stage=stage, syllables=1)
+            prefix = pcm_to_packets(sigh.samples)
+            offset = round((len(prefix) + 2) * FRAME_MS)
+            frames = {at + offset: packets for at, packets in clip.keyframes.items()}
+            add_audio(frames, 0, prefix)
+            clip = PreprocessedClip(frames)
         with self.lock:
             game_reaction = situation.startswith('game_') and situation != 'game_invite'
             if game_context is not None and game_context != (self.game_generation, self.game.state):
@@ -591,7 +637,7 @@ class ClipsMixin:
             if situation in LANDINGS:
                 if client.robot_status & LANDING_FLAGS or not still and not self._turn_safe(time.monotonic()):
                     return _RETRY_LANDING
-            if self._shake_priority(time.monotonic()) and situation != 'falling' and situation not in self.SHAKE_REACTIONS and not game_reaction:
+            if original_event is None and self._shake_priority(time.monotonic()) and situation != 'falling' and situation not in self.SHAKE_REACTIONS and not game_reaction:
                 return False
             meeting_reaction = (situation == 'robot_greeting' and self.meeting_transport is not None
                                 and self.meeting_channel is not None and self.meeting.phase == 'cooldown')
@@ -624,11 +670,20 @@ class ClipsMixin:
                         or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.quiet_reactions)
                         or moods['calme'] <= self.brain.GIFT_CALM_ABOVE):
                     return
-            if vocal and not self.vocalizations_enabled:
+            if (vocal or original_event is not None and original_event.kind == 'frustration') and not self.vocalizations_enabled:
                 clip = original_clip
                 vocal = None
                 audio = None
+            if original_event is not None:
+                if original_event is not self._moteur_build:
+                    return False
+                if self._moteur_playback_blocked(original_event, client, time.monotonic()):
+                    return _RETRY_LANDING
             if urgent:
+                if original_event is not None:
+                    self.moteur.finish('interrupted_by_' + original_event.kind)
+                    if self.motion.origin == 'secousse':
+                        self.motion.finish(self.motion.active)
                 client.cancel_anim()
             duration = (max(clip.keyframes) / 1000.0 if clip.keyframes else 1.0) + .5
             if audio:
@@ -642,7 +697,7 @@ class ClipsMixin:
             if played is not None and not played:
                 self._companion_body_until = 0.0
                 self.companion_busy_until = time.monotonic()
-                return False
+                return played if original_event is not None else False
             self._companion_vocal_audio = tuple(audio) if vocal else ()
             self.last_utterance = {'type': utterance.kind if spoken_text else
                                    ('babbling' if vocal and (utterance.text or utterance.kind == 'babbling') else
@@ -668,4 +723,6 @@ class ClipsMixin:
                 self._remember('humeur', subject=self._person(self.gift_person),
                                data={'spectacle': 'cadeau', 'sequence': 'rea:cadeau'})
             self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
+            if on_admitted is not None:
+                on_admitted()
             return True

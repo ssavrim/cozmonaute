@@ -17,6 +17,7 @@ class Pending:
     expires: float
     words: dict | None
     generation: int
+    game_context: tuple | None = None
 
 
 class Ledger:
