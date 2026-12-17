@@ -16,6 +16,7 @@ class EdgeSafetyMixin:
         self.table = TableMemory()       # known edges and floor, for blind moves
         self.cliff_retreat = None        # CliffRetreat after the sensor saw a drop
         self.edge_note_at = 0.0          # last edge-safety event (rate limit)
+        self.cliff_expressed = False
         self.edge_stuck = False          # a retreat could not clear the drop: wait for help
         self.edge_quiet_until = 0.0      # wheels still settling after a retreat
         self.edge_grace_until = 0.0      # held or just put down: the drop seen is the air, not an edge
@@ -101,6 +102,7 @@ class EdgeSafetyMixin:
             return
         if not flags & 0x4000 or flags & (0x8 | 0x20):
             self.edge_stuck = False
+            self.cliff_expressed = False
         if not self._edge_guard_applies(flags) or now < self.edge_grace_until:
             return
         if flags & 0x4000:
@@ -112,6 +114,9 @@ class EdgeSafetyMixin:
             if flags & 0x40:
                 c.cancel_anim()            # no lift or head swing with the front over a drop
             if pose is None or not self.companion_wheels or self.edge_stuck:
+                if not self.companion_wheels and not self.cliff_expressed:
+                    self.cliff_expressed = True
+                    self._companion_react('cliff', c, now)
                 self._edge_note(_('At the edge: I stop moving'), now)
                 return
             self.cliff_retreat = CliffRetreat(pose.x_mm, pose.y_mm, pose.heading_rad, now,
@@ -164,14 +169,16 @@ class EdgeSafetyMixin:
             elif kind == 'stop':
                 self.motion.wheels('securite', c, 0, 0)
                 self.drive_deadline = 0
-            elif kind == 'react':
-                self._companion_react(command[1], c, now)
+            # The planner can request expression before the pivot. Wait for done.
             elif kind == 'done':
                 self.cliff_retreat = None
                 self.drive_deadline = 0
                 self.search_wheels_active = False
                 self.edge_stuck = command[1] == 'stuck'
                 self.edge_quiet_until = now + 0.8
+                if not self.edge_stuck and not self.cliff_expressed:
+                    self.cliff_expressed = True
+                    self._companion_react('cliff', c, now)
                 self._event({'safe': _('Away from the edge'), 'backed': _('Backed away from the edge (no room to turn)'),
                              'stuck': _('Still at the edge: I stop moving')}[command[1]])
 

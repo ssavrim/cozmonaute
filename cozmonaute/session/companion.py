@@ -7,6 +7,7 @@ import datetime
 import math
 import time
 from collections import deque
+from ..escape import Escape
 from ..jeux import ReveilleMoiGame
 from .. import vie
 from ..reactions import gentle_touch
@@ -27,6 +28,9 @@ class CompanionMixin:
         self.autonomy = False
         self.searching = False
         self.explore = None              # ExploreRun while the companion wanders
+        self.escape = Escape()
+        self.escape_lease = None
+        self.escape_probe = None
         self.bumped_at = None            # last collision report from the robot
         self.search_started = 0.0
         self.search_next_wheels = 0.0
@@ -64,24 +68,94 @@ class CompanionMixin:
                 if moving:
                     # Reported while driving: a collision, handled as an obstacle, not a touch.
                     self._event(_('Bump while driving'))
+                    if self.motion.origin == 'compagnon' and self.explore is None and (
+                            self.escape_lease or self.escape.bump(now)):
+                        self._start_escape(c, now)
                 else:
                     self._note_touch(now)
+
+    def _cancel_escape(self):
+        if self.escape_lease is not None:
+            self.motion.finish(self.escape_lease)
+        self.escape_lease = self.escape_probe = None
+        self.escape.steps.clear()
+
+    def _escape_safe(self, c, now):
+        return (not self._reaction_block(c, now) and self.companion_wheels
+                and self._edge_guard_applies(self._edge_flags(c)) and not self._edge_flags(c) & 0x4000
+                and not self.cliff_retreat and not self._near_charger(now) and self._turn_safe(now)
+                and not self._hand_owns_motion() and self.learning_trial is None
+                and not self._shake_priority(now) and not self.self_righting.active
+                and self.companion_orientation == 'upright' and not self.enrolling)
+
+    def _start_escape(self, c, now):
+        if (not self.brain.enabled or self.navigation.active or self.game.active or self.program.active
+                or self.docking or self.charger_exit or self.charger_search or self.fw_dock
+                or self._hand_owns_motion() or self.learning_trial is not None):
+            return
+        self._cancel_escape()
+        self._halt_companion_motion(_('Bump while driving'))
+        if not self.escape.plan(now, self._backup_room(60), self._escape_safe(c, now)):
+            return self._companion_react('escape_help', c, now)
+        self._event(f'escape {len(self.escape.attempts)}', category='robot.reaction')
+        self._reaction_eyes('escape', c, now, 'annoyed')
+        self._escape_tick(now)
+
+    def _escape_tick(self, now):
+        c, lease = self.client, self.escape_lease
+        if not lease and not self.escape.steps:
+            return
+        pose = self._navigation_pose() if c else None
+        if (pose is None or not self._escape_safe(c, now)
+                or lease and (self.motion.active is not lease or now - lease.started_at >= .6)):
+            self._cancel_escape()
+            return self._reaction_result('escape', 'refused:gate_refused')
+        if lease:
+            if now - lease.started_at < lease.motion.duration_s:
+                return
+            if not self.motion.finish(lease):
+                self._cancel_escape()
+                return self._reaction_result('escape', 'refused:gate_refused')
+            self.escape_lease = None
+        if not self.escape.steps:
+            start, self.escape_probe = self.escape_probe, None
+            if start.origin_id == pose.origin_id and math.hypot(pose.x_mm - start.x_mm, pose.y_mm - start.y_mm) >= 8:
+                return self._companion_react('fun', c, now)
+            if self.brain.alive:
+                self.brain.freeplay.outcome(now, 'escape', False)
+            return self._start_escape(c, now)
+        move = self.escape.steps.pop(0)
+        if not self.escape.steps:
+            self.escape_probe = pose
+        result = self.motion.request('compagnon', move, client=c)
+        if not result:
+            self._cancel_escape()
+            return self._reaction_result('escape', 'refused:gate_refused')
+        self.escape_lease = result
 
     def _shake_priority(self, now):
         return self.shake_detector.still_shaking or now < self.brain.memory.shake_until
 
     def _note_touch(self, now, *, gentle=False):
         if self._shake_priority(now):
-            return
+            return self._reaction_result('poked', 'merged')
         # RobotPoked and accelerometer detection can describe the same tap.
         if self.touch_times and 0 <= now - self.touch_times[-1] < self.TOUCH_DEBOUNCE_S:
             return
+        self._cancel_escape()
+        self.escape.blocked = False
         self._camera_activity()
         self.caress_praise.touch(now, gentle=gentle)
         self.poked_at = now
         self.touch_times.append(now)
         while self.touch_times and now - self.touch_times[0] > self.brain.TOUCH_WINDOW_S:
             self.touch_times.popleft()
+        if now < self.companion_busy_until and self.brain.enabled:
+            if self.enrolling or self.hand_enrollment:
+                self._reaction_result('poked', 'refused:enrollment')
+            else:
+                self._companion_react('poked', self.client, now)
+            self.brain.memory.last['poke'] = now
         self._event(_('Contact detected'))
         self._mood_event('touche')
 
@@ -112,6 +186,8 @@ class CompanionMixin:
             self.companion_busy_until = 0.0
 
     def _stop_companion(self, reason, keep_wanted=True, *, restore_hand_lift=True, now=None):
+        self._cancel_escape()
+        self.escape.last_bump = -math.inf
         self._interrupt_goals('companion_stopped')
         self._end_shake_reaction()
         if self.self_righting.active or self.self_righting.phase == 'announcing':
@@ -320,9 +396,10 @@ class CompanionMixin:
         self._remember('humeur', data={'evenement': 'secousse_robot', **data})
         self._event(_('Cozmo shake detected'), category='robot.secousse')
         if self.motion.stop_latched or self.phase != 'connected' or self.lifecycle != 'awake':
-            return
+            return self._reaction_result('robot_shaken', 'refused:' + self._reaction_block(client, now))
         if isinstance(self.game, ReveilleMoiGame) and self.game.active:
             if self._game_problem(now):
+                self._reaction_result('robot_shaken', 'refused:game')
                 self._stop_game(self._game_problem(now))
                 return
             before = self.game.state
@@ -330,10 +407,13 @@ class CompanionMixin:
             if self.game.state != before:
                 self.game_had_input = True
                 self.game_shared |= bool(self._people_present(now) or self._face_in_view(now))
+            self._reaction_result('robot_shaken', 'merged')
             self._dispatch_game_actions(now, body_shake=True)
         elif self.brain.enabled and not self.game.active:
             self.robot_shaken_at = now
             self._brain_tick(now)
+        else:
+            self._reaction_result('robot_shaken', 'refused:game' if self.game.active else 'refused:companion_off')
 
     def _detect_tap(self, client, now):
         if self._shake_priority(now):
@@ -375,6 +455,10 @@ class CompanionMixin:
         if self._trigger_library is None:
             from ..reactions import TriggerLibrary
             self._trigger_library = TriggerLibrary(catalog.root, self.media.animation_names())
+        if self.brain.alive:
+            from ..humeurs import simple_mood
+            self._trigger_library.alive = True
+            self._trigger_library.mood = simple_mood(self.humeurs.values(), self._trigger_library.mood)
         return self._trigger_library
 
     def _stop_search(self, reason):

@@ -7,8 +7,8 @@ from collections import deque
 import math
 
 WINDOW_SECONDS_PROVISIONAL = .5
-RMS_MMPS2_PROVISIONAL = 5000.0
-GYRO_RADPS_PROVISIONAL = 2.0
+RMS_MMPS2_PROVISIONAL = 3500.0
+GYRO_RADPS_PROVISIONAL = 1.5
 CONSECUTIVE_SAMPLES_PROVISIONAL = 3
 REFRACTORY_SECONDS_PROVISIONAL = 1.5
 QUIET_REARM_SECONDS_PROVISIONAL = .5
@@ -34,6 +34,14 @@ class ShakeDetector:
 
     def __init__(self):
         self.reset()
+
+    @property
+    def score(self):
+        return max(self.rms / RMS_MMPS2_PROVISIONAL, self.gyro_peak / GYRO_RADPS_PROVISIONAL)
+
+    @property
+    def grade(self):
+        return 'hard' if self.score >= 3 else 'medium' if self.score >= 1.8 else 'soft' if self.score >= 1 else None
 
     def reset(self):
         self.last_shake = -math.inf
@@ -140,7 +148,7 @@ class ShakeDetector:
             self.samples.popleft()
         self.rms = math.sqrt(sum(s[1] for s in self.samples) / len(self.samples))
         self.gyro_peak = max(s[2] for s in self.samples)
-        high = self.rms > RMS_MMPS2_PROVISIONAL and self.gyro_peak > GYRO_RADPS_PROVISIONAL
+        high = self.score >= 1
         # Reaction tracks never blind this window. Only body energy above the
         # continuation thresholds counts as evidence, above synthetic own motion.
         quiet = (self.rms < QUIET_ACCEL_MMPS2_PROVISIONAL
@@ -175,9 +183,9 @@ class ShakeDetector:
                 self.latched = False
             return False
         self.quiet_since = None
-        self.consecutive += 1
         # A draining RMS/gyro window after a put-down is not a new gesture.
         moving_sample = spin >= QUIET_GYRO_RADPS_PROVISIONAL or norm_delta >= QUIET_ACCEL_MMPS2_PROVISIONAL
+        self.consecutive = self.consecutive + 1 if moving_sample else 0
         if (moving_sample and (not reaction_motion or now - self.last_spin_at <= REACTION_ONSET_GYRO_AGE_PROVISIONAL)
                 and self.consecutive >= CONSECUTIVE_SAMPLES_PROVISIONAL and not self.latched
                 and now - self.last_shake >= REFRACTORY_SECONDS_PROVISIONAL):

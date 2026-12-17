@@ -40,25 +40,38 @@ class CubeActivitiesMixin:
         self.cube_glance_until = 0.0       # head lowered to look at the table for cubes
         self.cube_glance_next = 0.0
         self.cube_glance_from = None       # head angle (rad) before it was lowered for cubes
+        from collections import Counter, deque
+        self.look_counts = Counter()
+        self.look_recent = deque(maxlen=20)
         self.cube_looks = 0
         self.cube_search = None            # turning in place looking for a cube
         self.cube_look_error = None
 
+    def _look_code(self, code):
+        self.look_counts[code] += 1
+        self.look_recent.append(code)
+        self._event(code, category='robot.cube_watch')
+
     def _cube_watch_tick(self, now):
         c = self.client
         if (c is None or not (self.learning_mode or self.brain.enabled or self.game.active and self.game_name == 'cache_cache')
-                or self.lifecycle != 'awake' or not self.camera_enabled
+                or self.lifecycle != 'awake'
                 or self.enrolling or self._hand_owns_motion()
                 or self.docking is not None or self.charger_search is not None or self.charger_exit is not None
                 or self.fw_dock is not None
                 or (self.cube_watch_worker is not None and self.cube_watch_worker.is_alive())
                 or (now < self.cube_watch_next and not self.cube_look_wanted)):
             return
-        if self._marker_catalog_loaded() is None or self.raw_image is None:
-            return
+        if not self.camera_enabled or self.raw_image is None or self._marker_catalog_loaded() is None:
+            self.cube_watch_next = now + self.CUBE_WATCH_PERIOD
+            self.cube_look_wanted = False
+            return self._look_code('camera_paused' if not self.camera_enabled else
+                                   'no_image' if self.raw_image is None else 'catalog_unavailable')
         pose = self._navigation_pose()
         if pose is None or (self.raw_image_reference is not None and self.raw_image_reference != self.pose_reference):
-            return
+            self.cube_watch_next = now + self.CUBE_WATCH_PERIOD
+            self.cube_look_wanted = False
+            return self._look_code('pose_mismatch')
         # Head raised (following a face): cubes on the table are out of view. Glance down now and then.
         head_deg = math.degrees(c.head_angle.radians)
         if (self.learning_mode is None and head_deg > 8 and now >= self.cube_glance_next and self.cube_play is None and self.explore is None
@@ -107,11 +120,18 @@ class CubeActivitiesMixin:
             if generation is not None and (generation != self.connection_generation or client is not self.client):
                 return
             if reference is not None and reference != self.pose_reference:
-                return
+                return self._look_code('pose_mismatch')
             now = time.monotonic()
             self.cube_look_at = now
             self.cube_looks += 1
             self.cube_look_error = error
+            rows = () if error or not isinstance(detection, dict) else detection.get('observations', ())
+            matches = [r['match']['name'] for r in rows if (r.get('match') or {}).get('accepted')]
+            stale = observed_at is not None and now - observed_at >= self.GAZE_FRAME_MAX_AGE_S
+            self._look_code('detection_error' if error else 'stale_image' if stale else
+                            'seen' if found else 'head_too_high' if head > 8 else
+                            'no_marker_candidate' if not rows else 'candidate_unmatched' if not matches else
+                            'pose_rejected' if any('LIGHTCUBE' in name for name in matches) else 'matched_not_cube')
             self.gaze_cube = None
             if error is None and observed_at is not None and now - observed_at < self.GAZE_FRAME_MAX_AGE_S:
                 rows = [row for row in detection.get('observations', ())

@@ -238,3 +238,15 @@ the synthesised sounds that the Wwise events do not represent: signature `CZTL`,
 version byte 2, total duration (`uint32 LE`), then repetitions of `(instant_ms: uint32 LE, size: uint16 LE, packet)`.
 This v2 format is specific to Cozmonaute and cannot be imported as an original Anki clip.
 The v2 editing interface is wired; importing this binary archive remains a later extension.
+
+## Reaction selection trial (15 December 2026)
+
+Physical and game situations declare local triggers. Handling uses fixed
+prepared tracks under the [motion contract](motion-protection.md).
+When the freeplay flag is on, the mean of confidence, playfulness and calm
+selects Happy above 0.35 and Sad below −0.35. A return threshold of ±0.25
+limits oscillation. Head-angle matches take precedence, then the preferred
+mood, then Default. Selection avoids the last clip and uses a 60-second
+fallback cooldown when alternatives exist. The session tracks selection
+time, so a refused clip can also cool down. See the
+[trial scope](alive-behavior.md#implementation-status).

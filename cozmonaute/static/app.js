@@ -1490,9 +1490,13 @@ async function renderStatus(pushed) {
         renderHands(s);
         renderVoice(s);
         window.animationEditor?.renderStatus(s);
+        const radioStates = Object.values(s.cube_states || {});
         const detectedCubes = (s.objects || []).filter(item => [1, 2, 3].includes(item.type_value)).length;
         i18nText($('cube-summary'), () => s.cubes?.length ? s.cubes.length === 1 ? t('1 cube connected.') : t('{count} cubes connected.', { count: s.cubes.length })
-            : detectedCubes ? t("{detectedCubes} cubes detected.", { detectedCubes: detectedCubes }) : t("Shake a cube to wake it up."));
+            : radioStates.includes("connecting") ? t("Connecting to the cube…")
+                : radioStates.includes("failed") ? t("Cube connection failed. Tap the cube to retry.")
+                    : !detectedCubes && radioStates.includes("saved_silent") ? t("Saved cube silent. Tap or move it to wake it.")
+                        : detectedCubes ? t("{detectedCubes} cubes detected.", { detectedCubes: detectedCubes }) : t("Shake a cube to wake it up."));
         renderCubes(s.objects || [], s.cubes || []);
         renderGame(s.game || {}, s.cubes || [], s);
         window.sequenceStudio?.renderStatus(s);

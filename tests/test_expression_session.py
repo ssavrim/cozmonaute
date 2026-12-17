@@ -32,10 +32,10 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
             self.assertIsNone(played[-1][1])
             self.s.memoire.set_life(stade='enfant')
             self.s._life_tick(force=True)
-            self.s._companion_react('face_known', self.s.client, time.monotonic())
+            self.s._companion_react('face_known', self.s.client, time.monotonic() + 2)
             self.assertIn('Alice', played[-1][1])
             self.s.day_phase = vie.compute_day_phase('23:00')
-            self.s._companion_react('face_known', self.s.client, time.monotonic())
+            self.s._companion_react('face_known', self.s.client, time.monotonic() + 4)
             self.assertIsNone(played[-1][1])
 
     def test_own_sequences_use_modulation_and_smooth_faces_with_bounded_motion(self):

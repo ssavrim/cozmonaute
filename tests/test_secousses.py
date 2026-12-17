@@ -35,11 +35,11 @@ def samples_for(intervals, *, start=25, end=181, pauses=()):
 
 class DetectorTests(unittest.TestCase):
 
-    def test_gyro_and_acceleration_are_both_required(self):
+    def test_gyro_or_acceleration_can_trigger(self):
         for accel, gyro in (((0, 0, 9810), (4, 0, 0)), ((20000, 0, 9810), (0, 0, 0))):
             detector = ShakeDetector()
             detector.update(0, (0, 0, 9810), (0, 0, 0))
-            self.assertFalse(any(detector.update(.03 * i, accel, gyro) for i in range(1, 25)))
+            self.assertTrue(any(detector.update(.03 * i, accel, gyro) for i in range(1, 25)))
 
     def test_three_samples_one_event_per_burst_and_quiet_rearm(self):
         detector = ShakeDetector()
@@ -74,7 +74,7 @@ class DetectorTests(unittest.TestCase):
         self.assertAlmostEqual(d.gravity_norm, 9810, delta=1)
         # A gyro pulse at rest must not combine with the initial spike.
         for i in range(50, 60):
-            self.assertFalse(d.update(i * .03, (0, 0, 9810), (3, 0, 0)))
+            self.assertFalse(d.update(i * .03, (0, 0, 9810), (1.3, 0, 0)))
         self.assertEqual(sum(d.update(i * .03, ((-1)**i * 30000, 0, 9810), (4, 0, 0))
                              for i in range(60, 85)), 1)
         for i in range(85, 165):
@@ -89,7 +89,7 @@ class DetectorTests(unittest.TestCase):
         self.assertFalse(d.update(2, (9810, 0, 0), (0, 0, 0)))
         self.assertEqual(d.gravity, (9810, 0, 0))
         for i in range(1, 30):
-            self.assertFalse(d.update(2 + .03 * i, (9810, 0, 0), (3, 0, 0)))
+            self.assertFalse(d.update(2 + .03 * i, (9810, 0, 0), (1.3, 0, 0)))
 
     def test_gaps_invalid_and_own_motion_reset_history(self):
         for reset in ('gap', 'invalid', 'own_motion'):
@@ -324,7 +324,7 @@ class ShakeSessionTests(SessionFixture, unittest.TestCase):
                                               s=0x308, lw=0, rw=0), through_state=True)
                         with patch('cozmonaute.robot.time.monotonic', return_value=now):
                             self.s._brain_tick(now)
-                self.assertEqual(reactions, ['robot_shaken', 'robot_stunned', 'robot_recovery'])
+                self.assertEqual(reactions, ['picked_up', 'robot_shaken', 'robot_stunned', 'robot_recovery'])
                 self.assertFalse(self.s.shake_detector.shaking_now)
 
     def test_moving_touch_is_cancelled_by_shake_with_normal_onset_delay(self):
@@ -400,12 +400,18 @@ class ShakeSessionTests(SessionFixture, unittest.TestCase):
                     self.assertIn(('drive', 20, 20), self.c.commands)
                 self.s.motion.halt(self.c)
 
-    def test_pickup_expression_does_not_move_its_own_head_and_mask_next_shake(self):
-        with patch.object(self.s, '_play_companion_clip') as play, \
-                patch('cozmonaute.robot.threading.Thread') as thread:
-            self.s._companion_react('picked_up', self.c, 25)
-        self.assertTrue(thread.call_args.kwargs['args'][-1])
-        play.assert_not_called()
+    def test_handling_uses_strict_prepared_tracks_only_while_held(self):
+        with patch('cozmonaute.robot.time.monotonic', return_value=25):
+            self.s.state_at = 25
+            for situation in ('picked_up', 'held'):
+                self.s._companion_react(situation, self.c, 25)
+                self.assertEqual(self.s.motion.origin, 'secousse')
+                names = {type(p).__name__ for packets in self.played[-1].keyframes.values() for p in packets}
+                self.assertTrue({'AnimHead', 'AnimLift', 'DisplayImage'} <= names)
+            self.c.robot_status = 0x300
+            self.assertFalse(self.s._play_fast_reaction('held', self.c, 25))
+            self.s.command('stop', {})
+            self.assertIsNone(self.s.motion.active)
 
     def test_own_wheels_head_lift_and_animation_inhibit_but_held_does_not(self):
         for moving in ('wheels', 'head', 'lift', 'animation'):

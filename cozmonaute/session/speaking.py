@@ -115,7 +115,9 @@ class SpeakingMixin:
         known = labels.values() if isinstance(labels, dict) else ()
         people = tuple(self._person(name) for name in known if self._person(name))
         game = None
-        if situation.startswith('game_') and (self.game.active or self.game_recorded):
+        if situation in self.INVITATIONS and self.game_invitation:
+            game = self.game_invitation[0]
+        elif situation.startswith('game_') and (self.game.active or self.game_recorded):
             game = self.game_name
         elif situation.startswith('cube_') and self.cube_play is not None:
             game = self.cube_play.game

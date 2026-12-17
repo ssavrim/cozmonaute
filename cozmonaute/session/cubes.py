@@ -85,6 +85,10 @@ class CubesMixin:
             if ident not in self.objects:
                 self._event(_('Bluetooth object detected: {kind}', kind=object_type))
             type_value = getattr(packet.object_type, 'value', None)
+            now = time.monotonic()
+            if (ident in self.saved_cubes and ident not in self.cube_slots.reserved.values()
+                    and now - self.objects.get(ident, {}).get('seen_at', -1e9) >= 30):
+                self.cube_attempts.pop(ident, None)
             self.objects[ident] = {'type': object_type, 'type_value': type_value,
                                    'rssi': int(packet.rssi), 'seen_at': time.monotonic()}
 
@@ -260,8 +264,15 @@ class CubesMixin:
                 return
             now = time.monotonic()
             ident = int(packet.object_id)
-            self._feed_cube_gestures(packet, now)
             from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
+            if isinstance(packet, ObjectTapped):
+                # Reject duplicates and older serials before any game or gesture side effects.
+                timestamp = int(packet.timestamp)
+                previous = self.cube_tap_timestamps.get(ident)
+                if previous is not None and not 0 < (timestamp - previous) % 2**32 < 2**31:
+                    return
+                self.cube_tap_timestamps[ident] = timestamp
+            self._feed_cube_gestures(packet, now)
             if isinstance(packet, (ObjectTapped, ObjectMoved)):
                 self._camera_activity()
             game_input = self.game.active and self._game_owns_cube(ident)
@@ -274,7 +285,6 @@ class CubesMixin:
                         self.cube_pending_moves.setdefault(ident, now + self.CUBE_SHAKE_GRACE_S)
                 else:
                     self.cube_signal_at = now
-                    self._accept_game_invitation(now)
             if isinstance(packet, ObjectMoved):
                 self.cube_moved_at[int(packet.object_id)] = now
                 self._world_cube_moved(int(packet.object_id), now)
@@ -285,19 +295,16 @@ class CubesMixin:
                     self._game_input('cube_moved', ident, now)
                     # Wake Me Up (`reveille_moi`) uses the recognizer, not the unmeasured fallback.
             if isinstance(packet, ObjectTapped):
-                ident, timestamp = int(packet.object_id), int(packet.timestamp)
-                previous = self.cube_tap_timestamps.get(ident)
-                # uint32 serial arithmetic: reject duplicates, older messages
-                # and the ambiguous half-range; accept normal counter wrap.
-                if previous is None or 0 < (timestamp - previous) % 2**32 < 2**31:
-                    self.cube_tap_timestamps[ident] = timestamp
+                if not game_input:
+                    self._accept_game_invitation(now)
+                else:
                     self._game_input('tap', ident, now)
-                    if self.program.active:
-                        self._program_tick(now, advance=False)
-                        if (self.program.active and self.program.current
-                                and self.program.current['op'] == 'wait_tap'
-                                and ident == self.program.cube[0]):
-                            self._complete_program_step('tap_received')
+                if self.program.active:
+                    self._program_tick(now, advance=False)
+                    if (self.program.active and self.program.current
+                            and self.program.current['op'] == 'wait_tap'
+                            and ident == self.program.cube[0]):
+                        self._complete_program_step('tap_received')
             if self.brain.enabled and self.searching and not game_input and isinstance(packet, (ObjectTapped, ObjectMoved)):
                 self._stop_search(_('Cube handled'))
 
@@ -305,19 +312,43 @@ class CubesMixin:
 
     def _accept_game_invitation(self, now):
         invitation = self.game_invitation
-        if not invitation or now > invitation[1]:
-            self.game_invitation = None
-            return
-        if not self.client or self.lifecycle != 'awake':
-            reason = _('Cozmo is disconnected.') if not self.client else _('Cozmo is not awake.')
-            self._event(_('Cannot start the game: {error}', error=reason))
-            return
+        if invitation and now > invitation[1]:
+            self.game_invitation = invitation = None
+        if not invitation:
+            return self._reaction_result('cube_tap', 'refused:no_invitation')
+        game_key = invitation[0]
+        reason = ('stop' if self.motion.stop_latched else 'companion_off' if not self.brain.enabled else
+                  'game_locked' if self.stage_behavior is not None and game_key not in self.stage_behavior.unlocked_games else
+                  'disconnected' if not self.client else
+                  'not_awake' if self.lifecycle != 'awake' else
+                  'sequence' if self.program.active or self.navigation.active else
+                  'enrollment' if self.enrolling or self.hand_enrollment else
+                  'stale_telemetry' if self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT else
+                  'edge' if self.cliff_retreat or self.client.robot_status & 0x4000 else
+                  'gate_refused' if self.client.robot_status & (8 | 32) else
+                  'game' if self.game.active or self._preparing_game() or self.cube_play is not None else None)
+        if reason:
+            if reason in ('disconnected', 'not_awake'):
+                message = _('Cozmo is disconnected.') if not self.client else _('Cozmo is not awake.')
+                self._event(_('Cannot start the game: {error}', error=message))
+            return self._reaction_result('cube_tap', 'refused:' + reason)
         try:
-            self._prepare_game(invitation[0], now)
+            self._stop_cube_search()
+            self._prepare_game(game_key, now)
         except (ValueError, RobotError) as exc:
+            self._reaction_result('cube_tap', 'refused:gate_refused')
             self._event(_('Cannot start the game: {error}', error=str(exc)))
             return
         self.game_invitation = None
+        if self.game_preparation and self.game_preparation['state'] == 'failed':
+            return self._reaction_result('cube_tap', 'refused:gate_refused')
+        if self.game_preparation and self.game_preparation['state'] == 'blinking':
+            # A radio tap identifies the player's intent. One second of confirmation suffices.
+            self.game_preparation['blink_until'] = now + 1.
+            visible = self._reaction_eyes('cube_tap', self.client, now)
+            self._reaction_result('cube_tap', 'played' if visible else 'merged')
+        else:
+            self._reaction_result('cube_tap', 'merged')
         self._event(_('Game started by a tap on the cube'))
 
     def _make_cube_gestures(self):
@@ -581,6 +612,28 @@ class CubesMixin:
                 self.cube_slots.free(slot)
             raise
         return slot
+
+    def _cube_states(self, now):
+        connected = {cube['factory_id'] for cube in self.cube_connections.values()}
+        states = {}
+        for ident in connected | set(self.saved_cubes) | set(self.objects):
+            obj = self.objects.get(ident, {})
+            if ident not in connected and ident not in self.saved_cubes and obj.get('type_value') not in (1, 2, 3):
+                continue
+            if ident in connected:
+                state = 'connected'
+            elif ident in self.cube_slots.reserved.values():
+                state = 'connecting'
+            elif now - obj.get('seen_at', -1e9) >= 30:
+                if ident not in self.saved_cubes:
+                    continue
+                state = 'saved_silent'
+            elif now - self.cube_attempts.get(ident, -1e9) < 30:
+                state = 'failed'
+            else:
+                state = 'advertising'
+            states[ident] = state
+        return states
 
     def _connect_available_cube(self, client, now):
         self._cube_connection_tick(now)

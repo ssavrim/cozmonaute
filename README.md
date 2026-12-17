@@ -148,6 +148,11 @@ The screenshots use simulated data, fictional names and an illustrated camera vi
   coming down from the charger and returning to the charger.
 - **Games**: tap a card to start the preparation and the game. The cubes connect automatically,
   during the companion's pause, then blink for two seconds to show which to use.
+  When awake and idle, tapping a connected cube within 30 seconds of a play
+  invitation accepts the offered game and uses a one-second confirmation blink.
+  Outside an invitation or an active game, a tap triggers the ordinary cube
+  reaction. Settings → Cubes identifies a silent saved
+  cube. Tap or move it to make it advertise again.
   Two games: *Green Light* (tap on green) and *Memory* (replay the sequence on three cubes). Memory prepares and confirms the three slots
   without a manual diagnostic. Wake me is removed; its pure module and its old
   memories remain readable. An absent cube receives a wake-up instruction that names it; the
@@ -224,6 +229,13 @@ The choice of engine and voice is made in **Settings → Voice** and is remember
    ```
 
 3. Open <http://127.0.0.1:8766> and click **Connect Cozmo**.
+
+Try experimental freeplay with `COZMONAUTE_ALIVE_FREEPLAY=1 uv run cozmonaute`.
+It defaults off. It adds in-place activities during quiet gaps, with a
+10–20 s social schedule and 15–30 s idle schedule. These are decision
+intervals. Playing clips, rest and higher-priority activities can delay them.
+See the [implementation notes](docs/specs/alive-behavior.md#implementation-status)
+for provisional handling, obstacle and radio behavior.
 
 Useful options:
 

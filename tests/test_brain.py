@@ -391,9 +391,10 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(self.brain.step(obs(3)), [])
         self.assertFalse(self.brain.memory.picked_up)
         self.assertFalse(self.brain.memory.disturbed)
-        self.assertEqual(self.brain.step(obs(5)), [('react', 'robot_recovery')])
-        self.assertEqual(self.brain.step(obs(8, picked_up=True)), [('react', 'picked_up')])
-        self.assertEqual(self.brain.step(obs(9)), [('react', 'put_down')])
+        self.assertEqual(self.brain.step(obs(5)), [('react', 'robot_groggy')])
+        self.assertEqual(self.brain.step(obs(6.5)), [('react', 'robot_recovery')])
+        self.assertEqual(self.brain.step(obs(10, picked_up=True)), [('react', 'picked_up')])
+        self.assertEqual(self.brain.step(obs(11)), [('react', 'put_down')])
 
     def test_late_or_flickering_pickup_flags_do_not_replace_shake(self):
         self.assertEqual(self.brain.step(obs(1, robot_shaken=True)), [('react', 'robot_shaken')])
@@ -401,7 +402,7 @@ class BrainTests(unittest.TestCase):
             self.assertEqual(self.brain.step(obs(now, picked_up=picked)), [])
             self.assertEqual(self.brain.memory.picked_up, picked)
             self.assertEqual(self.brain.memory.disturbed, picked)
-        self.assertEqual(self.brain.step(obs(4)), [('react', 'robot_recovery')])
+        self.assertEqual(self.brain.step(obs(4)), [('react', 'robot_groggy')])
 
     def test_post_shake_window_preserves_falling_and_stop_but_suppresses_orientation(self):
         for context, expected in (({'falling': True, 'free_fall': True}, 'falling'),

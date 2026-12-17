@@ -175,7 +175,9 @@ def _prepared_shake_reaction(kind, motors=True):
     from pycozmo.image_encoder import ImageEncoder
     from pycozmo.protocol_encoder import DisplayImage, AnimHead, AnimLift
     frames = {}
-    times = range(0, 801, 100)
+    end = {'dizzy': 1100, 'annoyed': 1300, 'groggy': 1500, 'groggy_strong': 3000}.get(kind, 800)
+    # Leave three transport frames for the controller to drain before recovery.
+    times = range(0, end if kind.startswith('groggy') else end + 1, 100)
     for at in times:
         if kind in ('dizzy', 'stunned', 'groggy', 'groggy_strong'):
             params = {'look': math.sin(at / 90), 'left': {'lid': .3},
@@ -184,25 +186,30 @@ def _prepared_shake_reaction(kind, motors=True):
             params = ({'lid': 1.0} if 100 <= at <= 200 else
                       {'lid': .25 * (1 - at / 800)})
         elif kind == 'annoyed':
-            params = {'lid': .5, 'droop': -.6, 'lower': .1}
+            params = {'lid': .5, 'droop': -.6, 'lower': .1, 'look': math.sin(at / 65)}
         else:
             params = {'height': 1.3 if at < 300 else 1.0, 'width': .8 if at < 300 else 1.0}
         if kind == 'groggy_strong':
             params.update(droop=-.5, lower=.1)
-        if at == 800 and kind not in ('stunned', 'groggy', 'groggy_strong'):
+        if at == end and kind not in ('stunned', 'groggy', 'groggy_strong'):
             params = {}
         frames[at] = [DisplayImage(image=bytes(ImageEncoder(procedural_image(**params)).encode()))]
     tracks = {
         'startle': ((0, 350, 26, 44), (400, 350, 12, 34)),
-        'dizzy': ((0, 350, 12, 38), (350, 300, 26, 38), (650, 300, 14, 34)),
-        'annoyed': ((0, 350, 12, 44), (400, 350, 12, 34)),
+        'dizzy': ((0, 350, 12, 34), (350, 300, 26, 42), (650, 300, 12, 34)),
+        'annoyed': ((0, 350, 26, 44), (350, 300, 12, 34), (650, 300, 26, 44)),
         'recovery': ((0, 350, 24, 34), (350, 300, 14, 34), (650, 300, 18, 34)),
         'stunned': ((0, 500, 16, 34),),
         'groggy': ((0, 350, 14, 34), (350, 300, 23, 36), (650, 300, 16, 34)),
         'groggy_strong': ((0, 350, 12, 34), (350, 300, 26, 38), (650, 300, 14, 34)),
     }
+    if kind.startswith('groggy'):
+        peak = 34 if kind == 'groggy_strong' else 25
+        tracks[kind] = tuple((at, 375, peak if i % 2 else 3, 37 if i % 2 else 32)
+                             for i, at in enumerate(range(0, end, 375)))
     for at, duration, head, lift in tracks[kind]:
         frames.setdefault(at, []).extend((AnimHead(duration_ms=duration, angle_deg=head),
                                          AnimLift(duration_ms=duration, height_mm=lift)))
-        frames.setdefault(at + duration, [])
+        if not kind.startswith('groggy'):
+            frames.setdefault(at + duration, [])
     return PreprocessedClip(frames)
