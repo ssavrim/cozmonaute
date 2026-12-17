@@ -111,7 +111,7 @@ class MoteurMixin:
             self.moteur.refuse(event, reason or 'exploration_not_started')
         else:
             self.moteur.finish(reason)
-            self.moteur.freeplay.end()
+            self.moteur.freeplay.end(clean=reason is None)
 
     def _moteur_start_cube(self, event, client, now):
         try:
@@ -133,7 +133,7 @@ class MoteurMixin:
         elif event.state == 'reserved':
             self.moteur.admit(event, math.inf)
 
-    def _moteur_end_cube(self, reason=None, *, success=None):
+    def _moteur_end_cube(self, reason=None, *, success=None, clean=False):
         event, self._moteur_cube = self._moteur_cube, None
         if event is None:
             return
@@ -141,7 +141,7 @@ class MoteurMixin:
             self.moteur.refuse(event, reason or 'cube_motion_not_started')
         elif self.moteur.active is event:
             self.moteur.finish(reason)
-            self.moteur.freeplay.end()
+            self.moteur.freeplay.end(clean=clean and reason is None)
             if success is not None:
                 self.moteur.outcome(success)
 

@@ -261,9 +261,30 @@ enter the deferred reaction queue keep their existing retry, expiry and
 journal handling in original mode.
 
 PyCozmo's FreeplayActivity holds the four face/cube routes. BehaviorChooser
-provides scoring, repetition penalties, running bonuses and strict priority
-for critical needs. Session rules apply family eligibility, minimum and maximum
-duration, randomized cooldown and the 60-second ceiling at clip boundaries.
+provides scoring and strict priority for critical needs. At clip boundaries,
+an eligible running family can continue without competing until its minimum
+can-end duration. The family ends at its configured maximum or the 60-second
+ceiling, whichever comes first, and can be interrupted sooner.
+
+The shipped numeric settings are synthetic Cozmonaute calibration. The
+chooser multiplies the flat score by the applicable temporal graph. Repetition
+recovers linearly from 0.12 at the stop to 1 at 45 seconds, and the running
+multiplier falls from 1 at start to 0.1 at the configured maximum duration.
+A clean family stop suppresses repetition penalties for the first second.
+Interruptions apply the penalty immediately. An ordinary clip completion can
+leave its family running.
+
+The scoring chooser skips nonpositive raw scores. It adds uniform noise in
+`[0, 0.1)` to a non-running candidate. For a running candidate it uses
+`max(score + bonus(running_duration) + 0.1, 0.01)`, with a linear bonus of
+0.2 at start and 0 at 12 seconds. The highest adjusted score wins. Families
+are evaluated in name order and the first wins an exact tie.
+
+Each family starts with a 3-second cooldown duration. A stop or refusal uses
+the stored duration. The first eligibility check at or after expiry releases
+the family and draws the duration for its next cooldown as
+`3 seconds + uniform[0, 6 seconds)`.
+
 The seven families use social glances, amusement, object inspection, the
 existing exploration controller, calm maintenance, game expressions and
 physical cube play.

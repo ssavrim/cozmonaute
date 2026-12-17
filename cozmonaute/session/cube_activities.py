@@ -643,6 +643,6 @@ class CubeActivitiesMixin:
                 if self.moteur is not None:
                     if completed and self._moteur_cube is None:
                         self.moteur.outcome(self.cube_play_success)
-                    self._moteur_end_cube(success=completed and self.cube_play_success)
+                    self._moteur_end_cube(success=completed and self.cube_play_success, clean=completed)
                     self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
                 self._event(command[1])

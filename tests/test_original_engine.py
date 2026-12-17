@@ -9,10 +9,11 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from pycozmo.anim import AnimationGroupMember
+from pycozmo.emotions import DecayGraph, Node
 from pycozmo.needs import Bracket, NeedId
 
 from cozmonaute.engine import original_enabled
-from cozmonaute.engine.policy import FAMILIES, Policy, TRIGGERS
+from cozmonaute.engine.policy import FAMILIES, Freeplay, Policy, TRIGGERS
 from cozmonaute.protection import Refusal
 from cozmonaute.reactions import TriggerLibrary
 from cozmonaute.reaction_ledger import Pending
@@ -186,7 +187,8 @@ class PolicyTests(unittest.TestCase):
         self.now += 1
         self.assertEqual(freeplay.choose(True, False), 'social')
         freeplay.end()
-        self.assertEqual(freeplay.scoring._score(0), FAMILIES['social'][1] * .12)
+        self.assertEqual(freeplay.scoring._score(sorted(FAMILIES).index('social')),
+                         FAMILIES['social'][1] * .12)
         self.assertNotEqual(freeplay.choose(True, False), 'social')
         self.policy.needs.model.levels[NeedId.ENERGY] = 0
         self.assertEqual(freeplay.choose(True, False), 'calm')
@@ -195,8 +197,87 @@ class PolicyTests(unittest.TestCase):
         freeplay.admitted('idle')
         self.now += 60
         with patch.dict(FAMILIES, idle=('fun', 1, 80, 120)):
-            freeplay.choose(False, False)
+            self.assertIsNone(freeplay.choose(False, False, unavailable=('calm', 'exploration')))
             self.assertIsNone(freeplay.current)
+
+    def test_freeplay_half_open_noise_and_sorted_ties(self):
+        rng = Mock(spec=random.Random)
+        rng.random.return_value = 1.0
+        with patch.dict(FAMILIES, idle=('fun', .5, 3, 8),
+                        exploration=('explore_look', .5, 4, 12),
+                        calm=('maintenance', 0, 5, 14)):
+            freeplay = Freeplay(lambda: self.now, rng, self.policy.needs)
+            self.assertEqual(freeplay.choose(False, False), 'exploration')
+        self.assertEqual(rng.random.call_count, 2)
+        self.assertEqual(freeplay.context.rng.uniform(0, .1), math.nextafter(.1, 0))
+        rng.random.return_value = 0
+        self.assertEqual(freeplay.context.rng.uniform(0, .1), 0)
+
+    def test_freeplay_running_bonus_and_floor_after_minimum(self):
+        rng = Mock(spec=random.Random)
+        rng.random.return_value = 0
+        freeplay = Freeplay(lambda: self.now, rng, self.policy.needs)
+        freeplay.admitted('idle')
+        self.now = 3
+        self.assertEqual(freeplay.choose(False, False, unavailable=('exploration',)), 'idle')
+        scores = dict(freeplay.scoring._final_scores())
+        self.assertAlmostEqual(scores['idle'], (1 - .9 * 3 / 8) + .2 * (1 - 3 / 12) + .1)
+        # The shipped graph is nonnegative, so exercise the floor with a synthetic graph.
+        freeplay.scoring.score_bonus_for_current = DecayGraph([Node(0, -2)])
+        self.assertEqual(freeplay.choose(False, False, unavailable=('exploration',)), 'calm')
+        self.assertEqual(dict(freeplay.scoring._final_scores())['idle'], .01)
+        self.assertEqual(rng.random.call_count, 4)  # Only calm draws noise.
+
+    def test_freeplay_clean_stop_suppresses_repetition_for_one_second(self):
+        for clean in (True, False):
+            with self.subTest(clean=clean):
+                self.now = 0
+                freeplay = Freeplay(lambda: self.now, random.Random(4), self.policy.needs)
+                freeplay.admitted('idle')
+                self.now = 8
+                if clean:
+                    freeplay.choose(False, False)
+                else:
+                    freeplay.end()
+                freeplay.context.runnable = lambda family: family == 'idle'
+                index = sorted(FAMILIES).index('idle')
+                self.assertAlmostEqual(freeplay.scoring._score(index), 1 if clean else .12)
+                self.now = 8.99
+                if clean:
+                    self.assertEqual(freeplay.scoring._score(index), 1)
+                self.now = 9
+                self.assertAlmostEqual(freeplay.scoring._score(index), .12 + .88 / 45)
+
+    def test_freeplay_interruption_clears_previous_clean_stop_grace(self):
+        freeplay = self.policy.freeplay
+        freeplay.admitted('idle')
+        freeplay.end(clean=True)
+        self.now = .5
+        freeplay.admitted('idle')
+        freeplay.refuse('idle')
+        self.assertAlmostEqual(freeplay.scoring._score(sorted(FAMILIES).index('idle')), .12)
+
+    def test_freeplay_cooldown_redraws_once_at_expiry_per_family(self):
+        rng = Mock(spec=random.Random)
+        rng.random.side_effect = [.5, 1]
+        freeplay = Freeplay(lambda: self.now, rng, self.policy.needs)
+        freeplay.admitted('idle')
+        freeplay.end()
+        self.now = 2.99
+        self.assertTrue(freeplay.cooling_down('idle'))
+        self.assertFalse(freeplay.cooling_down('calm'))
+        rng.random.assert_not_called()
+        self.now = 3
+        self.assertFalse(freeplay.cooling_down('idle'))
+        self.assertFalse(freeplay.cooling_down('idle'))
+        rng.random.assert_called_once_with()
+        freeplay.refuse('idle')
+        self.now = 8.99
+        self.assertTrue(freeplay.cooling_down('idle'))
+        self.now = 9
+        self.assertFalse(freeplay.cooling_down('idle'))
+        self.assertEqual(rng.random.call_count, 2)
+        self.assertEqual(freeplay.cooldowns['idle'].duration, math.nextafter(9, 3))
 
     def test_anti_silence(self):
         for face, threshold in [(True, 12), (False, 15)]:

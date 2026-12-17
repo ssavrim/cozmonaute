@@ -32,7 +32,7 @@ TRIGGERS = {
     'hiccup': Trigger(20, 'startle', 60, .15),
 }
 
-# Family -> (existing reaction, flat score, minimum, maximum).
+# Family -> (existing reaction, calibrated flat score, minimum, maximum).
 FAMILIES = {
     'social': ('social_glance', 1.2, 3, 9),
     'idle': ('fun', 1.0, 3, 8),
@@ -44,12 +44,32 @@ FAMILIES = {
 }
 
 
+class _HalfOpenRandom:
+    """Adapt Random-like draws to the chooser's half-open interval."""
+
+    def __init__(self, rng):
+        self.rng = rng
+
+    def uniform(self, low, high):
+        draw = self.rng.random()
+        return min(low + (high - low) * draw, math.nextafter(high, low))
+
+
+@dataclass
+class _ActivityCooldown:
+    duration: float
+    until: float | None = None
+
+
 class Freeplay:
     """The fork's FreeplayActivity holds context routes but has no chooser of its own.
 
     We resolve those routes and let its BehaviorChooser score each eligible family.
     Session durations, cooldowns and strict-priority needs apply at clip boundaries.
     """
+
+    COOLDOWN_BASE_S = 3
+    COOLDOWN_RANGE_S = 6
 
     def __init__(self, clock, rng, needs):
         self.clock, self.rng, self.needs = clock, rng, needs
@@ -61,13 +81,15 @@ class Freeplay:
             'cube': {'idle', 'exploration', 'calm', 'objects', 'games', 'cube_play'},
             'both': set(FAMILIES),
         }
-        self.context = SelectionContext(clock=clock, rng=rng)
+        self._half_open_rng = _HalfOpenRandom(rng)
+        self.context = SelectionContext(clock=clock, rng=self._half_open_rng)
+        # Cozmonaute-calibrated temporal multipliers and running bonus.
         repetition = {'nodes': [{'x': 0, 'y': .12}, {'x': 45, 'y': 1}]}
         self.scoring = BehaviorChooser('Scoring', [
             {'behaviorID': key, 'scoring': {'flatScore': config[1], 'repetitionPenalty': repetition,
                                            'runningPenalty': {'nodes': [
                                                {'x': 0, 'y': 1}, {'x': config[3], 'y': .1}]}}}
-            for key, config in FAMILIES.items()
+            for key, config in sorted(FAMILIES.items())
         ], score_bonus_for_current=DecayGraph([Node(0, .2), Node(12, 0)]), context=self.context)
         self.priority = BehaviorChooser('StrictPriority', ['calm'], context=self.context)
         self.current = None
@@ -75,11 +97,38 @@ class Freeplay:
         self.cooldowns = {}
         self.excluded = None
 
-    def end(self):
+    def cooling_down(self, family):
+        state = self.cooldowns.get(family)
+        if state is None or state.until is None:
+            return False
+        if self.clock() < state.until:
+            return True
+        state.duration = self._half_open_rng.uniform(
+            self.COOLDOWN_BASE_S, self.COOLDOWN_BASE_S + self.COOLDOWN_RANGE_S)
+        state.until = None
+        return False
+
+    def _start_cooldown(self, family):
+        # Refresh an expired cooldown before using its duration again.
+        self.cooling_down(family)
+        state = self.cooldowns.setdefault(family, _ActivityCooldown(self.COOLDOWN_BASE_S))
+        state.until = self.clock() + state.duration
+
+    def end(self, clean=False):
         if self.current is not None:
-            self.scoring.stopped(self.current)
-            self.cooldowns[self.current] = self.clock() + self.rng.uniform(3, 9)
+            self.scoring.stopped(self.current, immediate_penalty=not clean)
+            if not clean:
+                # A scheduled expression can restart a family during its grace period.
+                # The pinned chooser leaves that previous deadline set on immediate stops.
+                self.scoring._states[self.current].no_penalty_until = -math.inf
+            self._start_cooldown(self.current)
             self.current = None
+
+    def refuse(self, family):
+        was_current = self.current == family
+        self.end()
+        if not was_current:
+            self._start_cooldown(family)
 
     def admitted(self, family):
         if family is not None and self.current != family:
@@ -98,8 +147,8 @@ class Freeplay:
         activity = self.activity
         route = ((activity.face_and_cube_activity if cube else activity.face_only_activity) if face
                  else (activity.cube_only_activity if cube else activity.no_face_no_cube_activity))
-        eligible = {key for key in self.routes[route] if key not in unavailable and key != self.excluded
-                    and self.cooldowns.get(key, -math.inf) <= now}
+        eligible = {key for key in sorted(self.routes[route])
+                    if key not in unavailable and key != self.excluded and not self.cooling_down(key)}
         brackets = {need: self.needs.model.bracket(need) for need in NeedId}
         critical = Bracket.CRITICAL in brackets.values()
         if brackets[NeedId.ENERGY] in (Bracket.WARNING, Bracket.CRITICAL):
@@ -109,12 +158,14 @@ class Freeplay:
         if self.current is not None:
             age = now - self.started_at
             _, _, minimum, maximum = FAMILIES[self.current]
-            if (self.current not in eligible or age >= min(maximum, 60)
-                    or winner is not None and winner != self.current):
-                self.end()
+            interrupted = self.current not in eligible or (winner is not None and winner != self.current)
+            if interrupted or age >= min(maximum, 60):
+                eligible.discard(self.current)
+                self.end(clean=not interrupted)
             elif age < minimum:
+                # Before the can-end duration, keep the eligible running family.
                 return self.current
-        if winner is not None:
+        if winner in eligible:
             return winner
         self.context.runnable = eligible.__contains__
         return self.scoring.choose()
@@ -392,8 +443,7 @@ class Policy:
         if event.kind == 'fallback':
             self.next_fallback = self.clock() + self.FALLBACK_RETRY_S
         if event.family:
-            self.freeplay.end()
-            self.freeplay.cooldowns[event.family] = self.clock() + self.rng.uniform(3, 9)
+            self.freeplay.refuse(event.family)
 
     def finish(self, reason=None):
         if self.active is not None:
@@ -429,7 +479,7 @@ class Policy:
             family = 'cube_play' if cube_game else 'exploration'
             if (family not in unavailable and (cube_game or exploration_wheels)
                     and self.needs.model.bracket(NeedId.ENERGY) not in self.LOW_BRACKETS
-                    and now >= self.freeplay.cooldowns.get(family, -math.inf)):
+                    and not self.freeplay.cooling_down(family)):
                 self._schedule_family(family, cube_game, kind='boredom_activity')
                 return
         if self.boredom in (1, 2) and ignored >= 120 and now >= self.next_fallback:
