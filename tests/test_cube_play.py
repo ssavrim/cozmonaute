@@ -2,6 +2,7 @@
 import math
 import random
 import unittest
+from dataclasses import replace
 
 from cozmonaute.cube_play import CubePlay, CubeSnapshot
 
@@ -59,6 +60,56 @@ class Sim:
 
 
 class CubePlayTests(unittest.TestCase):
+    def stack_start(self):
+        return CubeSnapshot(10, 0, 0, 0, stack_cubes=(
+            ('top', (180, 0), 10), ('base', (280, 0), 10)))
+
+    def test_stack_needs_two_fresh_distinct_separated_cubes(self):
+        start = self.stack_start()
+        for cubes in (start.stack_cubes[:1], (start.stack_cubes[0], ('base', (280, 0), 6)),
+                      (start.stack_cubes[0], ('top', (280, 0), 10)),
+                      (start.stack_cubes[0], ('base', (190, 0), 10)),
+                      (start.stack_cubes[0], ('base', (280, 0), 11))):
+            self.assertIsNone(CubePlay.stack_pair(replace(start, stack_cubes=cubes)))
+        self.assertEqual(CubePlay.stack_pair(start), (('top', (180, 0)), ('base', (280, 0))))
+
+    def test_stack_tracks_both_identities_and_requires_visual_confirmation(self):
+        start = self.stack_start()
+        for placement in ('success', 'failed', 'unconfirmed', 'timeout'):
+            with self.subTest(placement=placement):
+                game = CubePlay(start, None, game='stack')
+
+                def step(now, **kwargs):
+                    return game.step(replace(start, now=now, **kwargs))
+
+                self.assertEqual(step(10)[0][0], 'navigate')
+                self.assertEqual(step(11, nav='completed'), [('look',)])
+                self.assertEqual(step(11.5, stack_cubes=(('base', (280, 0), 11.5),)), [])
+                self.assertEqual(step(12, stack_cubes=(('top', (180, 0), 12),)), [('pickup', 'top')])
+                self.assertEqual(step(13, pickup='success'), [('look',)])
+                self.assertEqual(step(14, stack_cubes=(('base', (290, 0), 14),))[0][:2], ('navigate', 170))
+                self.assertEqual(step(15, nav='completed'), [('look',)])
+                self.assertEqual(step(16, stack_cubes=(('base', (290, 0), 16),)), [('place_high', 'base')])
+                if placement in ('success', 'unconfirmed'):
+                    self.assertEqual(step(17, placement='success'), [('look',)])
+                    self.assertEqual(step(18, stack_verified=True, looked_at=16), [])
+                if placement == 'success':
+                    self.assertEqual(step(19, stack_verified=True, looked_at=19)[0], ('react', 'cube_win'))
+                else:
+                    self.assertEqual(step(57, placement=placement), [('stop',), ('put_down',)])
+                    self.assertEqual(step(58, putting_down=True), [])
+                    self.assertEqual(step(59)[0], ('react', 'cube_sad'))
+                self.assertEqual(step(60), [])
+
+    def test_stack_pickup_failure_puts_down_and_cliff_stops(self):
+        start = self.stack_start()
+        game = CubePlay(start, None, game='stack')
+        game.step(start)
+        game.step(replace(start, now=11, nav='completed'))
+        game.step(replace(start, now=12, stack_cubes=(('top', (180, 0), 12),)))
+        self.assertEqual(game.step(replace(start, now=13, pickup='failed')), [('stop',), ('put_down',)])
+        self.assertEqual(game.step(replace(start, now=14, cliff=True))[:2], [('stop',), ('react', 'cliff')])
+
     def test_forced_game_and_unknown_game(self):
         start = CubeSnapshot(0, 0, 0, 0)
         for game in CubePlay.GAMES:

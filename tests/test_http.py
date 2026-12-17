@@ -390,7 +390,7 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         catalog = json.loads(response.read())
         self.assertIsInstance(catalog['speech_available'], bool)
-        self.assertEqual(len(catalog['animations']), 10)
+        self.assertEqual(len(catalog['animations']), 11)
         self.assertEqual(len(catalog['voices']), 3)
         for item in catalog['animations']:
             self.assertIn(item['id'], self.robot.media.animation_names())

@@ -186,6 +186,7 @@ class CompanionMixin:
             self.companion_busy_until = 0.0
 
     def _stop_companion(self, reason, keep_wanted=True, *, restore_hand_lift=True, now=None):
+        self._cancel_moteur('stop' if self.motion.stop_latched else 'companion_stopped')
         self._cancel_escape()
         self.escape.last_bump = -math.inf
         self._interrupt_goals('companion_stopped')
@@ -382,7 +383,7 @@ class CompanionMixin:
                                                             or now < self._companion_body_until))
         if not onset:
             if (self.brain.enabled and not self.game.active and not self.motion.stop_latched
-                    and (self.shake_detector.ended or self.shake_detector.still_shaking
+                    and (self.shake_detector.ended or self.moteur is None and self.shake_detector.still_shaking
                          and now >= self.brain.memory.shake_next)):
                 self._brain_tick(now)
             return
@@ -496,6 +497,8 @@ class CompanionMixin:
         if self.explore is None:
             return
         self._end_goal('explore', 'stopped', 'exploration_stopped')
+        if self.moteur is not None:
+            self._moteur_end_explore('exploration_stopped')
         self.explore = None
         self.drive_deadline = 0
         if self.client:
@@ -508,6 +511,11 @@ class CompanionMixin:
         from ..explore import Snapshot
         run, c = self.explore, self.client
         if run is None:
+            return
+        if (self.moteur is not None and self._moteur_exploration is not None
+                and now >= self._moteur_exploration.ends):
+            self._moteur_end_explore()
+            self._stop_explore(_('Exploration finished'))
             return
         if (c is None or self.phase != 'connected' or c.conn.state != c.conn.CONNECTED
                 or self.state_at is None or now - self.state_at > self.TELEMETRY_TIMEOUT
@@ -529,7 +537,11 @@ class CompanionMixin:
         for command in commands:
             kind = command[0]
             if kind == 'wheels':
-                self.motion.wheels('compagnon', c, command[1], command[2])
+                result = self.motion.wheels('compagnon', c, command[1], command[2])
+                if self.moteur is not None and (command[1] or command[2]):
+                    self._moteur_explore_result(result, now)
+                    if self.explore is None:
+                        return
                 self.drive_deadline = now + 0.6
             elif kind == 'stop':
                 self.motion.wheels('compagnon', c, 0, 0)
@@ -545,6 +557,9 @@ class CompanionMixin:
                                'obstacles' if blocked else 'route_finished')
                 self.explore = None
                 self.drive_deadline = 0
+                if self.moteur is not None and self._moteur_exploration is not None:
+                    self._moteur_end_explore('obstacles' if blocked else None)
+                    self.moteur.outcome(not blocked)
 
     def _search_tick(self, now):
         c = self.client

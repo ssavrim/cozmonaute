@@ -29,7 +29,7 @@ class IndependentMediaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, {'COZMO_CREATIONS': empty}, clear=True), patch.object(Path, 'open', side_effect=AssertionError('No asset reads')):
             library = MediaLibrary()
             self.assertFalse(library.external_enabled)
-            self.assertEqual(len(library.animation_names()), 10)
+            self.assertEqual(len(library.animation_names()), 11)
             self.assertEqual(len(library.voices()), 3)
             self.assertTrue(library.lifecycle_clip('sleep').keyframes)
 

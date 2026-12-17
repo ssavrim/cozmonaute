@@ -69,6 +69,7 @@ from .session.cube_activities import CubeActivitiesMixin
 from .session.fw_dock import FirmwareDockMixin
 from .session.companion import CompanionMixin
 from .session.brain_loop import BrainLoopMixin
+from .session.moteur import MoteurMixin
 from .session.clips import ClipsMixin, SITUATION_LABELS
 from .session.commands import CommandsMixin, CommandContext
 
@@ -146,7 +147,7 @@ class SessionMotionGate(MotionGate):
 class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, SpeakingMixin, MeetingMixin,
                    MemoryViewsMixin, WorldMixin, NavigationMixin, ChargerMixin, RightingMixin, DockingMixin, CubesMixin,
                    GamesMixin, ProgramRunsMixin, GazeMixin, HandsMixin, HandActionsMixin, FacesMixin, StatusMixin,
-                   EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, ClipsMixin,
+                   EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, MoteurMixin, ClipsMixin,
                    CommandsMixin):
     TELEMETRY_TIMEOUT = 3.0
     # Speaker volume sent at every connection: low by default (user request
@@ -169,6 +170,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self._init_faces_state()
         self._init_gaze_state()
         self._init_brain_loop_state()
+        self._init_moteur_state()
         self._init_companion_state()
         self._init_edge_safety_state()
         self._init_docking_state()
@@ -581,6 +583,9 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 home = None if unsafe_pose else self._valid_home()
                 if home is not None:
                     self.world.charger(home, pose.origin_id)
+                if (self.moteur is not None and self.brain.enabled and self.phase == 'connected'
+                        and self.lifecycle == 'awake' and not self.motion.stop_latched):
+                    self._moteur_body(client, now)
                 self._detect_robot_shake(client, self.state_at)
                 self._detect_tap(client, self.state_at)
                 if self.phase == 'connected':
@@ -1152,6 +1157,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             self.cube_gestures = self._make_cube_gestures()
             self.cube_accel_streams.clear()
             self.cube_pending_moves.clear()
+            self.cube_carried = self.cube_put_down_due = False
             self.cube_shake_until.clear()
             self.cube_blinks.clear()
             self.cube_slot_colors.clear()

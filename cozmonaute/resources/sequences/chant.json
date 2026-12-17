@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "rea:chant",
+  "label": "Song · face and sound",
+  "kind": "animation",
+  "face_renderer": "procedural",
+  "tracks": {
+    "face": [
+      {"at_ms": 0, "params": {}},
+      {"at_ms": 180, "params": {"height": 1.2, "look": -0.2}},
+      {"at_ms": 690, "params": {"height": 1.2, "look": 0.2}},
+      {"at_ms": 1170, "params": {"lower": 0.35, "height": 1.1}},
+      {"at_ms": 1800, "params": {}}
+    ],
+    "sound": [
+      {"at_ms": 180, "tone": {"start_hz": 392, "end_hz": 392, "ms": 170, "seed": 51}},
+      {"at_ms": 420, "tone": {"start_hz": 494, "end_hz": 494, "ms": 170, "seed": 52}},
+      {"at_ms": 690, "tone": {"start_hz": 587, "end_hz": 587, "ms": 210, "seed": 53}},
+      {"at_ms": 1020, "tone": {"start_hz": 494, "end_hz": 494, "ms": 140, "seed": 54}},
+      {"at_ms": 1240, "tone": {"start_hz": 392, "end_hz": 392, "ms": 310, "vibrato": 0.02, "seed": 55}}
+    ]
+  }
+}

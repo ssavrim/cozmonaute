@@ -323,6 +323,8 @@ class BrainLoopMixin:
 
     def _brain_tick(self, now):
         self._retry_reactions(now)
+        if self.moteur is not None:
+            return self._moteur_tick(now)
         c = self.client
         if not self.brain.enabled or self.lifecycle != 'awake' or self.cube_connections:
             self.cube_missing_since = None

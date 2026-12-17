@@ -37,6 +37,8 @@ class CubeActivitiesMixin:
         self.cube_play_nav = None          # navigation run id started by the cube game
         self.cube_play_tap_seen = 0.0
         self.cube_play_pickup_at = None
+        self.cube_carried = False          # a cube may be on the lift (original engine only)
+        self.cube_put_down_due = False     # put it down once safe; never armed by Stop
         self.cube_glance_until = 0.0       # head lowered to look at the table for cubes
         self.cube_glance_next = 0.0
         self.cube_glance_from = None       # head angle (rad) before it was lowered for cubes
@@ -345,6 +347,17 @@ class CubeActivitiesMixin:
                 self.motion.wheels(('sequence' if self.game.active else 'compagnon'), c, -22.0, 22.0)
                 self.drive_deadline = now + 0.6
 
+    def _stack_snapshot(self, now, pose):
+        from ..cube_play import CubeSnapshot
+        frame = (self.pose_reference, pose.origin_id)
+        cubes = tuple((name, position.center_mm[:2], position.at)
+                      for name, position in self.world.camera_positions.items()
+                      if position.frame_id == frame and not position.moving
+                      and self.world.radio(name)['au_repos'] is not False
+                      and self.world.cubes[name].camera_current
+                      and not self.world.cubes[name].displaced)
+        return CubeSnapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad, stack_cubes=cubes)
+
     def _start_cube_play(self, c, now, game=None, autonomous=False):
         """Start a game, or return its refusal reason for an explicit command."""
         from ..cube_play import CubePlay, CubeSnapshot
@@ -354,7 +367,7 @@ class CubeActivitiesMixin:
             return _('Wake Cozmo to play with a cube.')
         if self.cube_play is not None:
             return _('A cube game is already running.')
-        if self.cube_seen is None or now - self.cube_seen['at'] > 8:
+        if game != 'stack' and (self.cube_seen is None or not 0 <= now - self.cube_seen['at'] <= 8):
             return _('Show Cozmo a cube first.')
         if not self.companion_wheels:
             return _("Allow companion mode's wheels to play with a cube.")
@@ -368,6 +381,10 @@ class CubeActivitiesMixin:
         pose = self._navigation_pose()
         if pose is None:
             return _("Cozmo's position is unavailable to play with a cube.")
+        if game == 'stack':
+            if CubePlay.stack_pair(self._stack_snapshot(now, pose)) is None:
+                return _('Show Cozmo two separate cubes first.')
+            return _('Cube stacking is unavailable until high placement is validated.')
         if autonomous and self.stage_behavior is not None and game is None:
             unlocked = tuple(g for g in ('inspect', 'tap', 'pounce', 'push', 'carry', 'roll')
                              if g in self.stage_behavior.unlocked_games)
@@ -395,6 +412,10 @@ class CubeActivitiesMixin:
     def _stop_cube_play(self, reason):
         if self.cube_play is None:
             return
+        if self.moteur is not None:
+            self._moteur_end_cube('cube_controller_stopped')
+            self._moteur_absorb_own_cube()
+            self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
         self._end_goal('cube_play', 'stopped', 'game_stopped')
         self.cube_play = None
         self.cube_play_pickup_at = None
@@ -452,6 +473,9 @@ class CubeActivitiesMixin:
         if pose is None:
             return
         nav = 'idle'
+        if self.moteur is not None and self._moteur_cube is not None and self.fw_dock and self.fw_dock['sent']:
+            if self.fw_dock['lease'].active:
+                self._moteur_cube_motion(self.fw_dock['lease'])
         if self.cube_play_nav is not None:
             if self.navigation.run_id == self.cube_play_nav:
                 nav = 'active' if self.navigation.active else (
@@ -496,13 +520,20 @@ class CubeActivitiesMixin:
                 self.cube_play_nav = None
             elif kind == 'wheels':
                 self.cube_play_nav = None
-                self.motion.wheels('compagnon', c, command[1], command[2])
+                result = self.motion.wheels('compagnon', c, command[1], command[2])
                 self.drive_deadline = now + 0.6
+                if self.moteur is not None:
+                    self._moteur_cube_motion(result)
+                    if self.cube_play is None:
+                        return
             elif kind == 'stop':
                 self.motion.wheels('compagnon', c, 0, 0)
                 self.drive_deadline = 0
             elif kind == 'lift':
-                self.motion.lift('compagnon', c, command[1])
+                result = self.motion.lift('compagnon', c, command[1])
+                if (getattr(self, 'cube_play_dock_kind', None) == 'roll' and command[1] <= 32
+                        and (result is None or result)):
+                    self.cube_carried = False
             elif kind == 'light':
                 try:
                     self._cube_play_light(command[1])
@@ -525,6 +556,7 @@ class CubeActivitiesMixin:
                                             'method': 2 if kind == 'pickup' else 0,
                                             'speed': self.CUBE_DOCK_MMPS}, keep_companion=True)
                     self.cube_play_pickup_attempted = True
+                    self.cube_carried = self.moteur is not None
                 except (ValueError, RobotError) as exc:
                     self._event(_('Cannot pick up the cube: {error}', error=str(exc)))
                     self._stop_cube_play(_('Cube game interrupted before the pickup'))
@@ -552,4 +584,9 @@ class CubeActivitiesMixin:
                 self.cube_play = None
                 self.cube_play_nav = None
                 self.drive_deadline = 0
+                if self.moteur is not None:
+                    if completed and self._moteur_cube is None:
+                        self.moteur.outcome(self.cube_play_success)
+                    self._moteur_end_cube(success=completed and self.cube_play_success)
+                    self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
                 self._event(command[1])

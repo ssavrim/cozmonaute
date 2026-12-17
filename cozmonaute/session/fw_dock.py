@@ -83,6 +83,7 @@ class FirmwareDockMixin:
         origin = 'compagnon' if keep_companion else 'interface'
         self.motion.halt(c)
         self.motion.lift(origin, c, 32)
+        self.cube_carried = self.cube_put_down_due = False
         self.motion.head(origin, c, math.radians(-15))
         self._set_camera(c, True)
         from ..firmware_dock import DISTANCE_SCALE
@@ -148,8 +149,8 @@ class FirmwareDockMixin:
     def _start_put_down(self, c, *, origin='interface'):
         """Lower the lift to the floor, tell the robot it no longer carries anything, back off."""
         from pycozmo import protocol_encoder as pe
-        self.motion.lift(origin, c, 32)
-        self.put_down_run = {'client': c, 'motion_origin': origin, 'phase': 'lowering', 'until': time.monotonic() + 1.2, 'from': None}
+        result = self.motion.lift(origin, c, 32)
+        self.put_down_run = {'lowered': result is None or bool(result), 'client': c, 'motion_origin': origin, 'phase': 'lowering', 'until': time.monotonic() + 1.2, 'from': None}
         self._event(_('I am putting the cube down'))
 
     def _lift_check_tick(self, now):
@@ -171,13 +172,26 @@ class FirmwareDockMixin:
             self.motion.wheels('compagnon', self.client, 0, 0)
             self.drive_deadline = 0
 
+    def _carried_cube_tick(self, now):
+        """Put down a cube left on the lift by an interrupted game, through the motion gate."""
+        if self.motion.stop_latched:
+            self.cube_put_down_due = False      # Stop: no automatic movement, even after Resume
+        c = self.client
+        if (not self.cube_put_down_due or c is None or self.phase != 'connected' or self.lifecycle != 'awake'
+                or not self.brain.enabled or self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT
+                or self.cube_play is not None or self.fw_dock is not None or self.motion.active
+                or self.program.active or self.game.active or self.navigation.active or self.cliff_retreat
+                or self._edge_flags(c) & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000)):
+            return
+        self._start_put_down(c, origin='compagnon')
+
     PUT_DOWN_BACKUP_MM = 50.0
 
     def _put_down_tick(self, now):
         from pycozmo import protocol_encoder as pe
         run = self.put_down_run
         if run is None:
-            return
+            return self._carried_cube_tick(now)
         c = run['client']
         if c is not self.client or self.phase != 'connected':
             self.put_down_run = None
@@ -192,6 +206,8 @@ class FirmwareDockMixin:
                 c.conn.send(pe.SetCarryState(state=pe.CarryState.CARRY_NONE))
             except AttributeError:
                 pass
+            if run['lowered']:
+                self.cube_carried = self.cube_put_down_due = False
             # Backing up is blind: only over floor already stood on.
             run.update(phase='backing', until=now + 3.0, start=pose and (pose.x_mm, pose.y_mm),
                        goal=min(self.PUT_DOWN_BACKUP_MM, self._backup_room(self.PUT_DOWN_BACKUP_MM + 20) - 20))

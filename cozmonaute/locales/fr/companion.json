@@ -85,6 +85,8 @@
   "Cube pickup took too long": "Prise du cube trop longue",
   "Cube play finished": "Jeu avec le cube terminé",
   "Cube play interrupted": "Jeu avec le cube interrompu",
+  "Cube stack failed": "Empilement des cubes échoué",
+  "Cube stacking is unavailable until high placement is validated.": "L’empilement est indisponible tant que la dépose en hauteur n’a pas été validée.",
   "Cube {numero} has moved since I saw it.": "Le cube {numero} a bougé depuis que je l’ai vu.",
   "Cube {numero} is on cube {dessous}.": "Le cube {numero} est sur le cube {dessous}.",
   "Cube {numero} was turned over.": "Le cube {numero} a été retourné.",
