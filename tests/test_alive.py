@@ -218,12 +218,14 @@ class Scenarios(unittest.TestCase):
     def test_cube_diagnostics(self):
         s = self.s
         with s.lock, patch('cozmonaute.perception.detect_markers', return_value={'observations': []}):
+            journal_before = s.event_journal.records()
             for _ in range(22):
                 s._watch_cubes(object(), (0, 0, 0), 0, False)
             self.assertEqual(s.look_counts['no_marker_candidate'], 22)
             self.assertEqual(len(s.look_recent), 20)
             s._watch_cubes(object(), (0, 0, 0), 0, False, observed_at=self.now - 40)
             self.assertEqual(s.look_recent[-1], 'stale_image')
+            self.assertEqual(s.event_journal.records(), journal_before)
 
 
 class FreeplayTests(unittest.TestCase):

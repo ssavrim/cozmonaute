@@ -199,7 +199,7 @@ class PolicyTests(unittest.TestCase):
             self.assertIsNone(freeplay.current)
 
     def test_anti_silence(self):
-        for face, threshold in [(True, 20), (False, 30)]:
+        for face, threshold in [(True, 12), (False, 15)]:
             self.now = 0
             p = Policy(lambda: self.now, random.Random(4), lambda *_: None)
             p.next_hiccup = p.next_freeplay = 100
@@ -219,11 +219,29 @@ class PolicyTests(unittest.TestCase):
             p.background(False, False)
             event = p.reserve(wheels=True)
             if event:
-                attempts.append(self.now)
+                attempts.append((event.kind, self.now))
                 p.refuse(event, 'motion_gate:battery')
-        self.assertEqual(attempts, [30, 35, 40, 45])
+        # The fallback itself still retries every 5 s, but freeplay fills
+        # the gaps instead of leaving the robot silent meanwhile.
+        self.assertEqual([at for kind, at in attempts if kind == 'fallback'], [30, 35, 40, 45])
+        self.assertTrue(any(kind != 'fallback' for kind, _ in attempts))
         self.assertEqual(p.last_expression, 0)
         self.assertFalse(p.cooldowns)
+
+    def test_waiting_reaction_does_not_silence_freeplay(self):
+        p = self.policy
+        p.next_hiccup = math.inf
+        p.receive('face')
+        self.now = 4
+        p.background(True, False)
+        self.assertEqual([event.kind for event in p.pending], ['face', 'freeplay'])
+        p.background(True, False)
+        self.assertEqual(len(p.pending), 2)
+
+    def test_urgent_event_outlives_a_busy_media_channel(self):
+        p = self.policy
+        shake = p.receive('shake')
+        self.assertEqual(shake.expires - self.now, 10)
 
     def test_variants_are_weighted_and_respect_mood_angle_repeat_and_cooldown(self):
         library = TriggerLibrary(Path('.'), ())
@@ -390,6 +408,169 @@ class OriginalRegressionTests(unittest.TestCase):
         with patch.object(self.s, '_connect_available_cube'):
             self.s.state_at = self.now + offset
             self.s._brain_tick(self.now + offset)
+
+    def test_media_watchdog_releases_active_and_admits_pending_event(self):
+        s, p = self.s, self.s.moteur
+        media = self.c.anim_controller = Mock(queue=None, playing_animation=True,
+                                             streaming_animation=False, playing_audio=False)
+        with patch.object(p, 'clock', return_value=self.now) as clock, \
+                patch.object(s, '_event') as journal, \
+                patch('cozmonaute.session.moteur.threading.Thread') as thread:
+            active = p.receive('cube_moved', source=1)
+            p.admit(p.reserve(wheels=False), self.now + 1, media_grace=s.MOTEUR_MEDIA_GRACE_S)
+            pending = p.receive('cube_moved', source=2)
+            clock.return_value = active.media_deadline - .05
+            self.tick(clock.return_value - self.now)
+            self.assertIs(p.active, active)
+            self.assertEqual(active.ends, active.media_deadline)
+            self.assertEqual(pending.state, 'pending')
+            thread.assert_not_called()
+
+            clock.return_value = active.media_deadline
+            self.tick(clock.return_value - self.now)
+            self.assertEqual(active.state, 'interrupted')
+            journal.assert_any_call(
+                f'{active.id} cube_moved/cube cube=1 interrupted (watchdog/media_busy_timeout)',
+                category='robot.moteur')
+            self.assertIsNone(p.active)
+            self.assertEqual(pending.state, 'reserved')
+            self.assertFalse(s._moteur_playback_blocked(pending, self.c, clock.return_value))
+            self.assertTrue(media.playing_animation)
+            with patch.object(s, '_try_play_companion_clip',
+                              side_effect=lambda *a, on_admitted, **kw: on_admitted()):
+                s._moteur_play(*thread.call_args.kwargs['args'])
+            self.assertIs(p.active, pending)
+
+    def test_media_watchdog_unblocks_idle_scheduling_once_per_episode(self):
+        s, p = self.s, self.s.moteur
+        s.companion_busy_until = math.inf
+        with patch.object(p, 'clock', return_value=self.now) as clock, \
+                patch.object(s, '_event') as journal, patch.object(p, 'background') as background, \
+                patch('cozmonaute.session.moteur.threading.Thread'):
+            pending = p.receive('cube_moved')
+            self.tick()
+            self.assertEqual(pending.state, 'pending')
+            background.assert_not_called()
+            timeout = s.MOTEUR_IDLE_MEDIA_TIMEOUT_S
+            for offset in (timeout, timeout + 1):
+                clock.return_value = self.now + offset
+                self.tick(offset)
+            self.assertEqual(pending.state, 'reserved')
+            self.assertFalse(s._moteur_playback_blocked(pending, self.c, clock.return_value))
+            background.assert_called_once()
+            watchdog = ('watchdog/media_busy_timeout (no active event)',)
+            self.assertEqual(journal.call_args_list.count(
+                unittest.mock.call(*watchdog, category='robot.moteur')), 1)
+
+            s.companion_busy_until = 0
+            self.tick(timeout + 1)
+            s.companion_busy_until = math.inf
+            self.assertTrue(s._moteur_playback_blocked(pending, self.c, clock.return_value))
+
+    def test_media_watchdog_preserves_long_clip_estimate(self):
+        s, p = self.s, self.s.moteur
+        clip_end = self.now + 24
+        with patch.object(p, 'clock', return_value=self.now) as clock, \
+                patch('cozmonaute.session.moteur.threading.Thread') as thread:
+            event = p.receive('cube_moved')
+            self.tick()
+            s.companion_busy_until = clip_end
+            with patch.object(s, '_try_play_companion_clip',
+                              side_effect=lambda *a, on_admitted, **kw: on_admitted()):
+                s._moteur_play(*thread.call_args.kwargs['args'])
+            self.assertEqual(event.media_deadline, clip_end + s.MOTEUR_MEDIA_GRACE_S)
+            for offset in (4, 21, 23):
+                clock.return_value = self.now + offset
+                self.tick(offset)
+                self.assertIs(p.active, event)
+                self.assertEqual(event.ends, clip_end)
+            clock.return_value = clip_end
+            self.tick(24)
+            self.assertEqual(event.state, 'done')
+
+    def test_media_watchdog_does_not_truncate_feed_window(self):
+        s, p = self.s, self.s.moteur
+        p.needs.model.levels.update({NeedId.PLAY: 10, NeedId.ENERGY: 10})
+        s.cube_connections[1] = {'color': 'green'}
+        event = p.receive('feed_request')
+        p.reserve(wheels=True)
+        p.admit(event, self.now + 1, media_grace=s.MOTEUR_MEDIA_GRACE_S)
+        s._moteur_open_feed(event, self.now)
+        self.assertIsNone(event.media_deadline)
+        s.companion_busy_until = math.inf
+        with patch.object(p, 'clock', return_value=self.now + 10):
+            self.tick(10)
+        self.assertIs(p.active, event)
+        self.assertIsNotNone(s._moteur_feed)
+
+    def test_shake_interrupts_unowned_media_and_soft_owners(self):
+        s, p = self.s, self.s.moteur
+        # A greeting clip no moteur event owns, plus a face search: the
+        # shake used to wait behind media_busy until it expired.
+        s.companion_busy_until = self.now + 30
+        s.searching = True
+        s.face_follow_until = self.now + 30
+        event = p.receive('shake')
+        self.assertFalse(s._moteur_playback_blocked(event, self.c, self.now))
+        with patch.object(s, '_moteur_play') as play:
+            self.tick()
+        self.assertEqual(event.state, 'reserved')
+        play.assert_called_once()
+        self.assertFalse(s.searching)
+        self.assertEqual(s.face_follow_until, 0.0)
+        ordinary = p.receive('cube_moved', source=1)
+        self.assertTrue(s._moteur_playback_blocked(ordinary, self.c, self.now))
+        # Hard owners never yield, even to an interruptive reaction.
+        with patch.object(s, 'docking', {'run': True}):
+            self.assertTrue(s._moteur_playback_blocked(event, self.c, self.now))
+            self.assertTrue(s._moteur_activity_busy(self.now, interruptible=True))
+
+    def test_cube_glance_stale_frame_and_top_marker(self):
+        from types import SimpleNamespace
+        s = self.s
+        place(self.c)
+        self.c.head_angle = SimpleNamespace(radians=math.radians(20))
+        s.camera_enabled = True
+        s.raw_image = object()
+        s.raw_image_at = self.now
+        s.cube_glance_next = s.cube_watch_next = 0.0
+        with patch.object(s, '_marker_catalog_loaded', return_value=object()), \
+                patch.object(s.motion, 'head', return_value=None) as head:
+            s._cube_watch_tick(self.now)
+            head.assert_called_once()
+            self.assertAlmostEqual(head.call_args.args[2], math.radians(-12))
+            self.assertEqual(s.cube_glance_next, self.now + 6)
+            self.assertGreater(s.cube_glance_until, self.now + 3)
+            # Head still up before the glance lands: no marker detection.
+            s.cube_watch_next = 0.0
+            with patch('cozmonaute.session.cube_activities.threading.Thread') as thread:
+                s._cube_watch_tick(self.now + 0.1)
+                thread.assert_not_called()
+            self.assertEqual(s.look_recent[-1], 'head_too_high')
+            # A stale frame is never re-detected.
+            self.c.head_angle.radians = math.radians(-12)
+            s.raw_image_at = self.now - 5
+            s.cube_watch_next = 0.0
+            with patch('cozmonaute.session.cube_activities.threading.Thread') as thread, \
+                    patch.object(s, '_camera_activity') as wake:
+                s._cube_watch_tick(self.now)
+                thread.assert_not_called()
+                wake.assert_called_once()
+            self.assertEqual(s.look_recent[-1], 'stale_image')
+        # Top marker alone still counts as a sighting, even when the slow
+        # detection makes the frame stale by the time it returns.
+        sighting = SimpleNamespace(kind='cube', name='MARKER_LIGHTCUBEJ_TOP', x_mm=120.0,
+                                   y_mm=10.0, normals=(), distance_mm=120.0)
+        image = SimpleNamespace(width=320, height=240)
+        with patch('cozmonaute.perception.detect_markers',
+                   return_value={'observations': [{'match': {'name': sighting.name, 'accepted': True},
+                                                   'corners_xy': [[0, 0], [1, 0], [1, 1], [0, 1]]}]}), \
+                patch('cozmonaute.perception.sightings', return_value=[sighting]):
+            # origin set: the world model must not receive the top marker.
+            s._watch_cubes(image, (0, 0, 0), -12, False, origin=1, observed_at=self.now - 2)
+        self.assertEqual(s.look_recent[-1], 'seen_top')
+        self.assertEqual(s.cube_seen['xy'], (120.0, 10.0))
+        self.assertEqual(s.cube_seen['normals'], ())
 
     def test_feed_admission_target_shake_and_stop_restore_light(self):
         s, p = self.s, self.s.moteur
@@ -712,7 +893,7 @@ class OriginalRegressionTests(unittest.TestCase):
         with patch.object(s.moteur, 'clock', clock), patch.object(s, '_near_charger', return_value=True), \
                 patch.object(s, '_event') as journal, patch.object(s, '_moteur_play') as play:
             event = s.moteur.receive('landing', situation='put_down')
-            for tick in range(41):
+            for tick in range(101):
                 clock.return_value = self.now + tick / 10
                 self.tick(tick / 10)
             play.assert_not_called()

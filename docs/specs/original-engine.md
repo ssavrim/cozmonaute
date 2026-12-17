@@ -144,6 +144,25 @@ change them:
   through the trigger manager.
 - **Current** — flagship freeplay stays behind
   `COZMONAUTE_MOTEUR=original` until hardware validation promotes it.
+- **Current** — the media watchdog releases a clip event if media is still
+  busy three seconds after the later of its estimated playback end and
+  event hold. With no active event, 20 continuous seconds of media busy
+  also unblocks scheduling. The watchdog journals the timeout once per busy
+  episode and leaves playback and motion protection to their existing controllers.
+  Cube-watch diagnostic counts and recent codes are available in status.
+- **Current** — interruptive reactions (rank 65+) interrupt any playing
+  clip, including one no moteur event owns, and soft owners (face search,
+  following, exploration) yield to them; hard owners (game, program,
+  docking, hands, safety) still block. They expire after 10 s, not 4 s.
+  Anti-silence: freeplay cadence 2–4 s, a waiting reaction never blocks
+  background scheduling, and a fallback expression fires after 12 s with a
+  face or 15 s alone without an expression.
+- **Current** — in original mode the camera does not duty-cycle while a
+  reaction is pending/active or a connected cube has not been seen within
+  8 s. The head glances down to −12° every 6 s when raised, marker
+  detection is skipped with the head up or on a frame older than 1 s, and
+  a cube top marker counts as a sighting. Status cube-watch diagnostics
+  carry image age, camera-paused and glance timing.
 
 ### The Brain exclusion
 

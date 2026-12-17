@@ -136,6 +136,8 @@ class Event:
     ends: float = math.inf
     hold: float = 0
     retry_at: float = -math.inf
+    admitted_at: float | None = None
+    media_deadline: float | None = None
 
 
 class Policy:
@@ -233,8 +235,10 @@ class Policy:
             self.interacted()
         spec = TRIGGERS.get(kind, Trigger(rank, situation or kind))
         self.serial += 1
+        # Interruptive reactions must outlive a clip build or a busy media
+        # channel; 4 s expired them before they could ever interrupt.
         event = Event(self.serial, kind, situation or spec.situation, spec.rank,
-                      now + (4 if spec.rank >= 65 else 35), (kind, source), spec.cooldown,
+                      now + (10 if spec.rank >= 65 else 35), (kind, source), spec.cooldown,
                       wheels, family, words)
         if kind == 'groggy':
             event.hold = self.rng.uniform(1.5, 3)
@@ -356,7 +360,7 @@ class Policy:
             self.pending.append(event)
             self.transition(event, 'pending', reason)
 
-    def admit(self, event, ends, member=None):
+    def admit(self, event, ends, member=None, *, media_grace=None):
         self.finish('interrupted_by_' + event.kind)
         now = self.clock()
         if event.cooldown:
@@ -367,6 +371,8 @@ class Policy:
         if event.kind == 'cliff':
             self.last_cliff = event.id, now
         event.ends = ends
+        event.admitted_at = now
+        event.media_deadline = max(now, ends) + media_grace if media_grace is not None else None
         if event.family:
             self.freeplay.admitted(event.family)
         else:
@@ -412,7 +418,11 @@ class Policy:
         if self.active:
             return
         self._request_needs(face, feed_cube, now)
-        if self.pending:
+        # A waiting reaction (face gone, needs, cube moved) must not silence
+        # freeplay for its whole 35 s expiry; only an already queued
+        # background event does.
+        if any(event.kind in ('fallback', 'freeplay', 'boredom_activity', 'boredom_protest',
+                              'sing', 'peekaboo') for event in self.pending):
             return
         ignored = now - self.last_interaction
         if self.boredom == 1 and ignored >= 60 and now >= self.next_freeplay:
@@ -430,17 +440,14 @@ class Policy:
             self.receive('fallback', situation='bored')
             self.next_freeplay = now + 4
             return
-        if now - self.last_expression >= (20 if face else 30):
-            if now >= self.next_fallback and not any(event.kind == 'fallback' for event in self.pending):
-                self.receive('fallback', situation='social_glance' if face else 'bored')
-                self.next_freeplay = now + 4
-            return
+        # A refused fallback retries in 5 s; freeplay fills the gap instead
+        # of leaving a silent robot meanwhile.
         if now >= self.next_hiccup:
             self.next_hiccup = now + 15
             if self.receive('hiccup').state == 'pending':
                 return
         if now >= self.next_freeplay:
-            self.next_freeplay = now + self.rng.uniform(3, 6)
+            self.next_freeplay = now + self.rng.uniform(2, 4)
             if face and now >= self.next_peekaboo:
                 self.next_peekaboo = now + self.PEEKABOO_COOLDOWN_S
                 self.receive('peekaboo', family='social')
@@ -455,6 +462,15 @@ class Policy:
             family = self.freeplay.choose(face, cube, unavailable=unavailable)
             if family:
                 self._schedule_family(family, cube_game)
+                return
+            # Every family cooling down or excluded: retry in 1 s, not
+            # after a full cadence of silence.
+            self.next_freeplay = now + 1
+        # Anti-silence safety net, after any due freeplay: never 12 s with a
+        # face, never 15 s alone, without an expression.
+        if now - self.last_expression >= (12 if face else 15) and now >= self.next_fallback:
+            self.receive('fallback', situation='social_glance' if face else 'bored')
+            self.next_freeplay = now + 4
 
     def _schedule_family(self, family, cube_game, kind='freeplay'):
         self.receive(kind, situation=cube_game if family == 'cube_play' else FAMILIES[family][0],

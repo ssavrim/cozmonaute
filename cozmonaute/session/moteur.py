@@ -26,6 +26,8 @@ class MoteurMixin:
     MOTEUR_CHARGER_DEBOUNCE_S = .3
     MOTEUR_LANDING_INTERVAL_S = 2
     MOTEUR_CHARGE_INTERVAL_S = 60
+    MOTEUR_MEDIA_GRACE_S = 3
+    MOTEUR_IDLE_MEDIA_TIMEOUT_S = 20
     MOTEUR_LIFE_REACTIONS = frozenset({'first_face', 'reunion', 'reunion_known'})
 
     def _init_moteur_state(self):
@@ -37,6 +39,8 @@ class MoteurMixin:
 
             self.moteur = Policy(time.monotonic, random.Random(), self._moteur_journal)
             self._moteur_build = None
+            self._moteur_media_busy_since = None
+            self._moteur_media_timed_out = False
             self._moteur_flags = None
             self._moteur_charger_since = None
             self._moteur_put_down = False
@@ -156,6 +160,7 @@ class MoteurMixin:
             self._moteur_close_feed('feed_light_failed')
         else:
             event.ends = math.inf
+            event.media_deadline = None
 
     def _moteur_close_feed(self, reason=None):
         window, self._moteur_feed = self._moteur_feed, None
@@ -204,23 +209,45 @@ class MoteurMixin:
                 self.cube_play is not None and event.situation in ('cube_win', 'cube_sad')))
         return event
 
-    def _moteur_activity_busy(self, now):
+    def _moteur_activity_busy(self, now, interruptible=False, exclude_cube=False):
+        """Activity owners; soft ones (search, following, exploration) yield
+        to an interruptive physical reaction, hard ones (game, program,
+        docking, hands, safety) never do. ``exclude_cube`` drops only the
+        moteur's own cube game, which an interruptive event may preempt."""
         lease = self.motion.active
+        soft_lease = lease and (
+            lease is self.follow_lease
+            or lease.origin == 'compagnon' and (self.searching or self.explore is not None
+                                                or now < max(self.face_follow_until,
+                                                             self.object_follow_until))
+            or self.searching and lease.origin == self.search_motion_origin)
         own_lease = lease and (
             lease.origin == 'secousse' and self.moteur.active is not None
             or lease.origin == 'compagnon' and self._moteur_exploration is not None
+            or interruptible and soft_lease
         )
-        return bool(
-            lease and not own_lease or self.drive_deadline and self._moteur_exploration is None
-            or self.searching or self.escape_lease or self.escape.steps
+        hard = bool(
+            lease and not own_lease
+            or self.escape_lease or self.escape.steps
             or self.program.active or self.game.active or self._preparing_game() or self.navigation.active
             or self.docking or self.charger_search or self.charger_exit or self.pending_home
             or self.self_righting.active or self.self_right_back or self.cliff_retreat
-            or self.cube_play or self.cube_search or self.put_down_run or self.fw_dock
+            or not exclude_cube and (self.cube_play or self.cube_search)
+            or self.put_down_run or self.fw_dock
             or self.learning_trial or self.learning_mode or self.cubes_multi_diagnostic
+            or self._hand_owns_motion()
+            or now < self._moteur_user_audio_until
+        )
+        # drive_deadline is only armed by cube search/play (hard owners
+        # above) and soft owners, so it adds nothing when interruptible.
+        if interruptible:
+            return hard
+        return bool(
+            hard or self.drive_deadline and self._moteur_exploration is None
+            or self.searching
             or self.explore is not None and self._moteur_exploration is None
-            or self._hand_owns_motion() or self.follow_lease
-            or now < max(self.face_follow_until, self.object_follow_until, self._moteur_user_audio_until)
+            or self.follow_lease
+            or now < max(self.face_follow_until, self.object_follow_until)
         )
 
     def _moteur_face_missing(self, event, now):
@@ -229,10 +256,18 @@ class MoteurMixin:
         return needs_face and not self._face_in_view(now)
 
     def _moteur_playback_blocked(self, event, client, now):
-        return (now >= event.expires or self._moteur_activity_busy(now) or self._moteur_face_missing(event, now)
+        urgent = event.rank >= 65
+        preempt_cube = urgent and self._moteur_cube is not None and self.moteur.can_interrupt(event)
+        return (now >= event.expires
+                or self._moteur_activity_busy(now, interruptible=urgent, exclude_cube=preempt_cube)
+                or self._moteur_face_missing(event, now)
                 or event.kind == 'needs_request' and not self.moteur.need_request_valid(event)
                 or event.kind == 'feed_request' and not (self.cube_connections and self.moteur.feeding_needed())
-                or (event.rank < 65 or self.moteur.active is None) and self._moteur_media_busy(now, client))
+                # An interruptive reaction interrupts whatever clip is
+                # playing, including a greeting no moteur event owns; only
+                # ordinary events wait for the media channel.
+                or not urgent
+                and self._moteur_media_blocks_scheduling(now, self._moteur_media_busy(now, client)))
 
     def _moteur_body(self, c, now):
         """Capture physical edges on state delivery, including between policy ticks."""
@@ -361,11 +396,18 @@ class MoteurMixin:
         if self._moteur_build is not None and now >= self._moteur_build.expires:
             engine.transition(self._moteur_build, 'expired', 'build_deadline')
             self._moteur_build = None
-        media_busy = self._moteur_media_busy(now, c)
-        if engine.active and not engine.active.wheels and media_busy:
-            engine.active.ends = max(engine.active.ends, now + .1)
+        raw_media_busy = self._moteur_media_busy(now, c)
+        media_busy = self._moteur_media_blocks_scheduling(now, raw_media_busy)
+        active = engine.active
+        if media_busy and active is not None and active.media_deadline is not None:
+            if now >= active.media_deadline:
+                engine.finish('watchdog/media_busy_timeout')
+                self._moteur_media_timed_out = True
+                media_busy = False
+            else:
+                active.ends = min(active.media_deadline, max(active.ends, now + .1))
         engine.advance()
-        if not media_busy and not self.shake_detector.still_shaking:
+        if not raw_media_busy and not self.shake_detector.still_shaking:
             self._release_shake_face()
 
         if self._moteur_cube is not None and now >= self._moteur_cube.expires:
@@ -399,10 +441,15 @@ class MoteurMixin:
             elif not urgent_pending:
                 self._moteur_feed_tick(now)
 
+        hard_blocked = self._moteur_activity_busy(now, interruptible=True)
+        hard_blocked_no_cube = self._moteur_activity_busy(now, interruptible=True, exclude_cube=True)
+
         def ready(event):
-            if blocked and not (self._moteur_cube is not None and engine.can_interrupt(event)):
+            urgent = event.rank >= 65
+            preempt_cube = self._moteur_cube is not None and engine.can_interrupt(event)
+            if (hard_blocked_no_cube if preempt_cube else hard_blocked if urgent else blocked):
                 return False
-            if media_busy and engine.active is None or self._moteur_face_missing(event, now):
+            if media_busy and not urgent or self._moteur_face_missing(event, now):
                 return False
             if event.kind == 'groggy' and (held or falling or cliff or self.shake_detector.still_shaking):
                 return False
@@ -411,6 +458,11 @@ class MoteurMixin:
             if event.kind == 'shake' and falling:
                 return False
             if event.kind == 'pickup' and not held:
+                return False
+            # A 10 s expiry must not replay a cliff/fall once it is over.
+            if event.kind == 'cliff' and not cliff:
+                return False
+            if event.kind == 'fall' and not (falling or held):
                 return False
             if self._moteur_build is not None and event.rank <= self._moteur_build.rank:
                 return False
@@ -443,6 +495,14 @@ class MoteurMixin:
         if self._moteur_cube is not None:
             self._moteur_end_cube('interrupted_by_' + event.kind)
             self._stop_cube_play(_('Cube game interrupted'))
+        if event.rank >= 65:
+            # Soft owners yield the head and wheels to the reaction.
+            if self.searching:
+                self._stop_search(_('Interrupted by a physical reaction'))
+            self._stop_following()
+            self.face_follow_until = self.object_follow_until = 0.0
+            if self.explore is not None and self._moteur_exploration is None:
+                self._stop_explore(_('Exploration interrupted'))
         if event.family == 'cube_play':
             self._moteur_start_cube(event, c, now)
             return
@@ -474,6 +534,24 @@ class MoteurMixin:
                 or any(getattr(media, key, False)
                        for key in ('playing_animation', 'streaming_animation', 'playing_audio')))
 
+    def _moteur_media_blocks_scheduling(self, now, busy):
+        if not busy:
+            self._moteur_media_busy_since = None
+            self._moteur_media_timed_out = False
+            return False
+        if self._moteur_media_timed_out:
+            return False
+        if self.moteur.active is not None:
+            self._moteur_media_busy_since = None
+            return True
+        if self._moteur_media_busy_since is None:
+            self._moteur_media_busy_since = now
+        if now - self._moteur_media_busy_since >= self.MOTEUR_IDLE_MEDIA_TIMEOUT_S:
+            self._event('watchdog/media_busy_timeout (no active event)', category='robot.moteur')
+            self._moteur_media_timed_out = True
+            return False
+        return True
+
     def _moteur_play(self, event, client, generation, use_catalog):
         engine = self.moteur
         situation = event.situation
@@ -483,7 +561,7 @@ class MoteurMixin:
             ends = self.companion_busy_until
             if event.hold:
                 ends = max(ends, time.monotonic() + event.hold)
-            engine.admit(event, ends, member)
+            engine.admit(event, ends, member, media_grace=self.MOTEUR_MEDIA_GRACE_S)
             self._moteur_build = None
             if event.kind == 'feed_request':
                 self._moteur_open_feed(event, time.monotonic())

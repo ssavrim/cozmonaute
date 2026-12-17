@@ -23,6 +23,13 @@ class CubeActivitiesMixin:
     # --- Cubes seen by the camera, and playing with them -------------------
     CUBE_WATCH_PERIOD = 1.5
     CUBE_GLANCE_PERIOD = 12.0
+    # Original freeplay scans the table far more often than the legacy
+    # companion: a cube sighting expires after 8 s, so the head must come
+    # back down before that, low enough for a cube close to the lift.
+    CUBE_GLANCE_PERIOD_ORIGINAL = 6.0
+    CUBE_GLANCE_HEAD_DEG = -12.0
+    CUBE_GLANCE_HOLD_S = 3.4
+    CUBE_FRAME_MAX_AGE_S = 1.0
     CUBE_SIDE_FACES = ('_FRONT', '_BACK', '_LEFT', '_RIGHT')
     CUBE_HALF_MM = 22.0
 
@@ -52,7 +59,6 @@ class CubeActivitiesMixin:
     def _look_code(self, code):
         self.look_counts[code] += 1
         self.look_recent.append(code)
-        self._event(code, category='robot.cube_watch')
 
     def _cube_watch_tick(self, now):
         c = self.client
@@ -67,6 +73,11 @@ class CubeActivitiesMixin:
         if not self.camera_enabled or self.raw_image is None or self._marker_catalog_loaded() is None:
             self.cube_watch_next = now + self.CUBE_WATCH_PERIOD
             self.cube_look_wanted = False
+            if self.moteur is not None and self.cube_connections and self.camera_paused_until is not None:
+                # A connected cube that was never seen is exactly what the
+                # camera duty cycle must not sleep through; this only undoes
+                # a pause we initiated, never a user camera-off.
+                self._camera_activity()
             return self._look_code('camera_paused' if not self.camera_enabled else
                                    'no_image' if self.raw_image is None else 'catalog_unavailable')
         pose = self._navigation_pose()
@@ -75,17 +86,48 @@ class CubeActivitiesMixin:
             self.cube_look_wanted = False
             return self._look_code('pose_mismatch')
         # Head raised (following a face): cubes on the table are out of view. Glance down now and then.
+        # At 8 degrees a cube closer than ~19 cm is already below the frame;
+        # original freeplay therefore glances from 2 degrees, every 6 s, and
+        # refreshes a sighting before its 8 s freshness window closes.
+        original = self.moteur is not None
+        # With a face in view the glance stays occasional, as in Socialize;
+        # alone, original freeplay scans the table at full cadence.
+        social = original and self._face_in_view(now)
         head_deg = math.degrees(c.head_angle.radians)
-        if (self.learning_mode is None and head_deg > 8 and now >= self.cube_glance_next and self.cube_play is None and self.explore is None
+        glance_due = now >= self.cube_glance_next
+        if (self.learning_mode is None and head_deg > (2 if original and not social else 8) and glance_due
+                and self.cube_play is None and self.explore is None
                 and now >= self.object_follow_until
-                and (self.cube_seen is None or now - self.cube_seen['at'] > 12)):
+                and (self.cube_seen is None or now - self.cube_seen['at'] > (4 if original else 12))):
+            result = self.motion.head('compagnon', c,
+                                      math.radians(self.CUBE_GLANCE_HEAD_DEG if original else -5))
+            if result is not None and not result:
+                # A refused glance (clip lease, Stop) must not push the next
+                # scan a full period away nor claim the head is down.
+                self.cube_glance_next = now + self.CUBE_WATCH_PERIOD
+                self.cube_watch_next = now + self.CUBE_WATCH_PERIOD
+                return self._look_code('glance_refused')
             self.cube_glance_next = now + (self.CUBE_TIGHT_PERIOD if now < self.cube_tight_until
-                                           else self.CUBE_GLANCE_PERIOD)
-            self.cube_glance_until = now + 2.5
+                                           else self.CUBE_GLANCE_PERIOD if social or not original
+                                           else self.CUBE_GLANCE_PERIOD_ORIGINAL)
+            self.cube_glance_until = now + (self.CUBE_GLANCE_HOLD_S if original else 2.5)
             self.cube_glance_from = c.head_angle.radians
-            self.motion.head('compagnon', c, math.radians(-5))
-            self.cube_watch_next = now + 1.0         # look once the head is down
+            self.cube_watch_next = now + (0.8 if original else 1.0)  # look once the head is down
             return
+        if (self.learning_mode is None and head_deg > 8 and self.cube_play is None and self.explore is None
+                and not self.cube_look_wanted and not self.game.active):
+            # Detecting markers with the head up only burns the small CPU and
+            # inflates the look count; wait for the glance instead.
+            self.cube_watch_next = max(now + 0.5, min(self.cube_glance_next, now + 3.0))
+            self.cube_look_wanted = False
+            return self._look_code('head_too_high')
+        if self.raw_image_at and now - self.raw_image_at > self.CUBE_FRAME_MAX_AGE_S:
+            # Never re-detect the same stale frame: its sighting would be
+            # born expired. Wake the duty cycle and wait for a fresh frame.
+            self._camera_activity()
+            self.cube_watch_next = now + 1.0
+            self.cube_look_wanted = False
+            return self._look_code('stale_image')
         self.cube_watch_next = now + (self.LEARNING_CUBE_LOOK_PERIOD_S if self.learning_mode else self.CUBE_WATCH_PERIOD)
         wanted, self.cube_look_wanted = self.cube_look_wanted, False
         if self.raw_image_pose is not None and self.raw_image_pose.origin_id == pose.origin_id:
@@ -108,10 +150,16 @@ class CubeActivitiesMixin:
             detection = detect_markers(self._marker_catalog, image)
             markers = [s for s in sightings(detection, pose, head, time.monotonic())
                        if s.kind == 'cube']
-            found = [s for s in markers if s.name.endswith(self.CUBE_SIDE_FACES) and s.normals]
+            side = [s for s in markers if s.name.endswith(self.CUBE_SIDE_FACES) and s.normals]
+            top = [] if side else [s for s in markers if s.name.endswith('_TOP')]
+            # A cube close under a lowered head shows its top marker first;
+            # that still proves the cube is there, centred on the marker.
+            # The world model only ever receives side faces: a top marker
+            # has no side normal to offset the centre along.
+            found = side or top
             error = None
         except Exception as exc:
-            markers, found, error = [], [], type(exc).__name__ + ': ' + str(exc)[:80]
+            markers, side, found, top, error = [], [], [], [], type(exc).__name__ + ': ' + str(exc)[:80]
         debug = os.environ.get('COZMO_SEARCH_DEBUG')
         if debug:
             try:
@@ -130,8 +178,11 @@ class CubeActivitiesMixin:
             rows = () if error or not isinstance(detection, dict) else detection.get('observations', ())
             matches = [r['match']['name'] for r in rows if (r.get('match') or {}).get('accepted')]
             stale = observed_at is not None and now - observed_at >= self.GAZE_FRAME_MAX_AGE_S
-            self._look_code('detection_error' if error else 'stale_image' if stale else
-                            'seen' if found else 'head_too_high' if head > 8 else
+            # A slow detection on a small CPU makes every sighting "stale";
+            # a found cube must still read as seen in the diagnostics.
+            self._look_code('detection_error' if error else
+                            'seen_top' if top else 'seen' if found else 'stale_image' if stale else
+                            'head_too_high' if head > 8 else
                             'no_marker_candidate' if not rows else 'candidate_unmatched' if not matches else
                             'pose_rejected' if any('LIGHTCUBE' in name for name in matches) else 'matched_not_cube')
             self.gaze_cube = None
@@ -146,18 +197,23 @@ class CubeActivitiesMixin:
                              sum(p[1] for p in corners) / len(corners) / image.height)
                     self.gaze_cube = (regard.Target('cube:' + row['match']['name'], 'cube', point), observed_at)
             if error is None and origin is not None:
-                self._world_look(markers, found, pose, origin, head, still, now,
+                self._world_look(markers, side, pose, origin, head, still, now,
                                  observed_at=observed_at)
                 self._world_geometry(detection, pose, origin, head, observed_at, now)
             if not found:
                 return
             nearest = min(found, key=lambda s: s.distance_mm)
-            # The cube centre sits behind its face marker, along the marker normal.
-            n = nearest.normals[0]
-            xy = (nearest.x_mm - self.CUBE_HALF_MM * math.cos(n), nearest.y_mm - self.CUBE_HALF_MM * math.sin(n))
+            if top:
+                xy, normals = (nearest.x_mm, nearest.y_mm), ()
+            else:
+                # The cube centre sits behind its face marker, along the marker normal.
+                n = nearest.normals[0]
+                xy = (nearest.x_mm - self.CUBE_HALF_MM * math.cos(n),
+                      nearest.y_mm - self.CUBE_HALF_MM * math.sin(n))
+                normals = tuple(nearest.normals)
             first = self.cube_seen is None or now - self.cube_seen['at'] > 10
             self.cube_seen = {'at': observed_at if observed_at is not None else now, 'xy': xy, 'name': nearest.name, 'distance': nearest.distance_mm,
-                              'normals': tuple(nearest.normals)}
+                              'normals': normals}
             if first:
                 self._event(_('Cube seen at {distance} cm', distance='%.0f' % (nearest.distance_mm / 10)))
                 self._remember('cube_retrouve')

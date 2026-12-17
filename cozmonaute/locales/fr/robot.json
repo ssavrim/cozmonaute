@@ -551,6 +551,7 @@
   "Connection to a cube requested": "Connexion à un cube demandée",
   "Cannot explore: robot picked up, on the charger or at the edge.": "Exploration impossible : robot soulevé, sur le chargeur ou au bord.",
   "Exploration interrupted": "Exploration interrompue",
+  "Interrupted by a physical reaction": "Interrompu par une réaction physique",
   "Exploration interrupted: picked up or on the charger": "Exploration interrompue : soulevé ou sur le chargeur",
   "Position unavailable": "Position indisponible",
   "Camera or telemetry unavailable": "Caméra ou télémétrie indisponible",

@@ -177,6 +177,16 @@ class HandsMixin:
                 and not (self.gaze_cube and now - self.gaze_cube[1] < self.CAMERA_BURST_S)
                 and not (self.cube_seen and now - self.cube_seen['at'] < self.CAMERA_BURST_S)
                 and self.explore is None and self.cube_search is None and self.cube_play is None
+                # Original freeplay is camera-driven: never sleep through a
+                # pending/active reaction or a connected cube not yet seen,
+                # unless the battery is low. Ordinary queued freeplay does
+                # not hold the camera awake on its own.
+                and not (self.moteur is not None
+                         and not 0 < self.client.battery_voltage < self.low_battery_voltage
+                         and (self.moteur.active or self._moteur_build or self._moteur_cube
+                              or any(event.rank >= 40 for event in self.moteur.pending)
+                              or self.cube_connections and not (
+                                  self.cube_seen and now - self.cube_seen['at'] < 8)))
                 and not self.cube_look_wanted and now >= self.cube_glance_until
                 and self.meeting_channel is None and self.motion.active is None
                 and not self.client.robot_status & (0x8 | 0x20)
