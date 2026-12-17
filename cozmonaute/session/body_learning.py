@@ -6,7 +6,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import time
 from collections import deque
-from ..apprentissage import LearningState, LearningSession, BodyTrial, BodyObservation, CubeObservation, BudgetExceeded
+from ..body_learning import LearningState, LearningSession, BodyTrial, BodyObservation, CubeObservation, BudgetExceeded
 from ..protection import Motion, OBSERVATION_MAX_AGE_S
 from ..i18n import _
 from .common import RobotError
@@ -330,7 +330,7 @@ class BodyLearningMixin:
             return False
         self.follow_target = key, at
         self.follow_distance = self.follow_totals.get(key, 0.)
-        # A target near an edge of the image is first redirected by regard.handoff.
+        # A target near an edge of the image is first redirected by gaze_decisions.handoff.
         if decision.movement.body_deg or decision.movement.head_deg or not .3 <= target.point[0] <= .7:
             return False
         distance = self.FOLLOW_SPEED_MMPS * self.FOLLOW_PULSE_S

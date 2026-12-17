@@ -7,7 +7,7 @@ import math
 import threading
 import time
 from ..brain import Observation
-from ..humeurs import MOODS
+from ..moods import MOODS
 from .. import expression
 from .. import i18n
 from ..i18n import _

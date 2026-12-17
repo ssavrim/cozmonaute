@@ -44,7 +44,7 @@ Reading `client.py` and `anim_controller.py` reveals three possibilities:
   documented in this code guarantees that this packet gets ahead of frames already received by the robot. It is
   therefore not a usable immediate display path alongside the audio stream.
 
-`cozmonaute/visage_reactif.py` (reactive face) uses hooks **on the instance** of the current controller:
+`cozmonaute/reactive_face.py` (reactive face) uses hooks **on the instance** of the current controller:
 
 1. `queue.get` selects the latest gaze when PyCozmo requests its next frame. Parameters are
    rendered by `sequences.procedural_image()` (procedural face, even lines at 128 × 32), encoded by

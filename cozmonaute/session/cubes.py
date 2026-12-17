@@ -6,8 +6,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import time
 from collections import deque
 from ..cube_slots import SlotAllocator, connect_cube, free_slot
-from ..jeux import CacheCacheGame, MemoireCubesGame
-from ..gestes_cube import CubeGestureRecognizer
+from ..games import CacheCacheGame, MemoireCubesGame
+from ..cube_gestures import CubeGestureRecognizer
 from ..event_journal import Level
 from .. import i18n
 from ..i18n import _
@@ -381,7 +381,7 @@ class CubesMixin:
                 self.cube_shaken_at = now
             elif gesture not in ('tape',):
                 # Additional labels are emitted only by a validated thresholds report.
-                from ..banc_analyse import GESTURE_LABELS
+                from ..signal_analysis import GESTURE_LABELS
                 name = self._cube_name(self.cube_connections.get(ident, {}).get('type'))
                 if name:
                     if self.brain.enabled and self.lifecycle == 'awake':

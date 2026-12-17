@@ -6,7 +6,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import time
 from ..protection import Refusal
-from ..memoire import MemoryClosed
+from ..memory import MemoryClosed
 from .. import i18n
 from ..i18n import _, N_
 from .common import RobotError

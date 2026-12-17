@@ -39,7 +39,7 @@ tracking and privacy) and [`sign-language.md`](sign-language.md).
   two OpenCV Zoo files are `palm_detection_mediapipe_2023feb.onnx` (3,905,734 bytes) and
   `handpose_estimation_mediapipe_2023feb.onnx` (4,099,621 bytes), both under Apache 2.0. The
   [detailed catalogue](mediapipe.md) gives the URL, SHA-256 digests and licence notices. Installation with
-  `scripts/modeles_mains.py` (`modeles_mains` = hand models) into `$COZMONAUTE_MODELES/mains`, otherwise
+  `scripts/hand_models.py`  into `$COZMONAUTE_MODELS/mains`, otherwise
   `~/.local/share/cozmonaute/modeles/mains`; never a download at run time. Missing or corrupted models:
   `unavailable` state with a reason message.
 - **Tracking**: the previous points are used for the next crop; the palm search resumes after tracking is lost and,
@@ -91,7 +91,7 @@ with frame skipping. The detector refuses concurrent calls and by default impose
 processing** (provisional constant), without modifying `cv2.setNumThreads`. The integration must measure that the
 faces keep their priority; the throttling alone does not guarantee that rate.
 
-The bench `python -m cozmonaute.mains --bench DOSSIER_IMAGES` (`DOSSIER_IMAGES` = images folder) measures the medians
+The bench `python -m cozmonaute.hand_landmarks --bench DOSSIER_IMAGES` (`DOSSIER_IMAGES` = images folder) measures the medians
 per stage at 320×240, with one OpenCV thread, in grey and in colour, full search then tracking. **Orchestrator
 measurement on 28 November 2026**, on the real Celeron G1840T with one OpenCV thread, using this command: median palm
 inference ≈ 64 ms, landmarks ≈ 35 ms per hand, total while tracking ≈ 66 ms; at least one hand found in 3/3 photos in

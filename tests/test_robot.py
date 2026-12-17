@@ -623,7 +623,7 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(s.weak_return_pending)
 
     def test_a_return_to_the_charger_remembers_the_departure_before_it(self):
-        from cozmonaute.memoire import Memoire
+        from cozmonaute.memory import Memoire
         s = self.session
         s.memoire = Memoire()
         s.memoire.open(0x1234)

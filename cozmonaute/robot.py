@@ -13,16 +13,16 @@ from .protection import (Motion, MotionGate, Refusal, PROVISIONAL_FLOOR_STEP_MM,
                          PROVISIONAL_TRACK_WIDTH_MM, BODY_PACKETS, WHEEL_PACKETS)
 from .cube_game import CubeReactionGame
 from .cube_slots import SlotAllocator
-from .jeux import CacheCacheGame, SuiteCouleursGame
+from .games import CacheCacheGame, SuiteCouleursGame
 from .programs import compile_program
-from .humeurs import Humeurs
-from .besoins import Besoins
-from . import expression, parole, vocalises
-from .memoire import Memoire
+from .moods import Humeurs
+from .needs import Besoins
+from . import expression, speech_development, vocalizations
+from .memory import Memoire
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
 from .goal_reasons import GoalJournal
-from . import couleurs
+from . import colors
 from .i18n import _
 from .navigation import angle
 
@@ -69,7 +69,7 @@ from .session.cube_activities import CubeActivitiesMixin
 from .session.fw_dock import FirmwareDockMixin
 from .session.companion import CompanionMixin
 from .session.brain_loop import BrainLoopMixin
-from .session.moteur import MoteurMixin
+from .session.engine import MoteurMixin
 from .session.clips import ClipsMixin, SITUATION_LABELS
 from .session.commands import CommandsMixin, CommandContext
 
@@ -196,7 +196,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         # The saved file is left untouched: without the optional Piper module the voice falls back to
         # eSpeak NG for this run only, so reinstalling the extra restores the saved choice.
         self.voice_variant = self.media.voice_effective(load_choice())
-        self.speech_stage = parole.SPEECH_BABILLAGE
+        self.speech_stage = speech_development.SPEECH_BABILLAGE
         self.speech_rng = random.Random()
         self.carried_home = self._load_carried_home()   # charger relative to the robot when the link dropped
         # The robot's own memory (docs/specs/memory.md): RAM only unless the app gives a folder.
@@ -233,7 +233,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         from .reactions import CaressPraise, TapDetector
         self.tap_detector = TapDetector()
         self.caress_praise = CaressPraise()
-        from .secousses import ShakeDetector
+        from .shake_detector import ShakeDetector
         from .sequences import shake_reaction
         self.shake_detector = ShakeDetector()
         self._fast_reaction_silent = {kind: shake_reaction(kind) for kind in ('startle', 'dizzy', 'annoyed', 'recovery', 'stunned', 'groggy', 'groggy_strong')}
@@ -654,7 +654,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             with self.lock:
                 return self._meeting_command(action, data, user=_user)
         if action in ('creation_preview', 'creation_save', 'creation_load'):
-            from .editeur import Timeline, preview_timeline
+            from .animation_editor import Timeline, preview_timeline
             if action == 'creation_load':
                 document = self.media.creations.get(data.get('kind', 'animation'), data.get('name'))
                 if document is None:
@@ -749,7 +749,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                     raise RobotError(_('Stop the current activity before playing this creation.'))
                 animation_snapshot = (self.client, self.connection_generation, self.brain_generation)
                 pose = self.media.measured_pose(self.client)
-            from .editeur import Timeline
+            from .animation_editor import Timeline
             recipe = (self.media.parse_creation(data['document']) if 'document' in data else
                       self.media._creation_recipe('animation', 'mine:' + str(data.get('name', ''))))
             if not isinstance(recipe, Timeline):

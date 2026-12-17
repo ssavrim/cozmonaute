@@ -9,10 +9,10 @@ import secrets
 import threading
 import time
 from collections import deque
-from .. import vie, parole
-from ..memoire import MemoryClosed
+from .. import life as life_module, speech_development
+from ..memory import MemoryClosed
 from ..i18n import _
-from ..monde import CUBES
+from ..world_model import CUBES
 
 
 class LifeMixin:
@@ -98,18 +98,18 @@ class LifeMixin:
                 baseline = (needs_saved or {}).get('vacances_cumul_s', life.get('vacances_cumul_s', 0.0))
                 holiday_delta = max(0.0, life.get('vacances_cumul_s', 0.0) - baseline)
                 now_wall = self.memoire.clock()
-                from ..memoire import from_iso, iso
-                adjusted = {name: (value, age, iso(now_wall - vie.effective_needs_duration(
+                from ..memory import from_iso, iso
+                adjusted = {name: (value, age, iso(now_wall - life_module.effective_needs_duration(
                     from_iso(saved_at), now_wall, life.get('vacances_depuis'), vacances_cumul_s=holiday_delta)))
                             for name, (value, age, saved_at) in states.items()}
                 self.mood_holiday_started = time.monotonic() if life.get('vacances_depuis') else None
                 self.mood_holiday_offset = 0.0
                 self.humeurs.restore(adjusted)
                 saved_at = states.get('besoins', (0, 0, None))[2]
-                elapsed = vie.effective_needs_duration(from_iso(saved_at), now_wall,
+                elapsed = life_module.effective_needs_duration(from_iso(saved_at), now_wall,
                     life.get('vacances_depuis'), vacances_cumul_s=holiday_delta) if saved_at else 0.0
                 self.besoins.restore((needs_saved or {}).get('state', states), elapsed_seconds=elapsed)
-                self.besoins.set_vacances(vie.is_on_holidays(life.get('vacances_depuis')))
+                self.besoins.set_vacances(life_module.is_on_holidays(life.get('vacances_depuis')))
                 self.mood_holiday_started = time.monotonic() if self.besoins.vacances else None
                 self.mood_saved_at = time.monotonic()
             if snapshot_current:
@@ -161,9 +161,9 @@ class LifeMixin:
         self.first_face_pending = born and 'premier_visage' not in milestones
         last = self.memoire.last_activity
         holiday_delta = max(0.0, life.get('vacances_cumul_s', 0.0) - life.get('activite_vacances_cumul_s', 0.0))
-        absence = vie.handle_absence(last if born else None, self.memoire.clock(), life.get('vacances_depuis'),
+        absence = life_module.handle_absence(last if born else None, self.memoire.clock(), life.get('vacances_depuis'),
                                      vacances_cumul_s=holiday_delta)
-        away = absence.absence_days * vie.DAY
+        away = absence.absence_days * life_module.DAY
         if away >= self.REUNION_AFTER and not self.first_face_pending:
             self.reunion = {'days': away / 86400, 'people': people, 'slow_wake': False,
                             'level': absence.level, 'joy_scale': absence.joy_scale, 'greeting': absence.greeting}
@@ -187,7 +187,7 @@ class LifeMixin:
 
     def _record_birth(self):
         """The birth played to its end: remember it (an interrupted birth is played again)."""
-        from ..memoire import iso
+        from ..memory import iso
         if self.life_paused or self.life is None:
             return
         self.newborn = False
@@ -239,52 +239,52 @@ class LifeMixin:
         if not life:
             return
         erased = self.memoire.state_details('jalons_effaces') or {}
-        cutoff = vie.parse_timestamp(life['oubli_avant']) if life.get('oubli_avant') else erased.get('before')
+        cutoff = life_module.parse_timestamp(life['oubli_avant']) if life.get('oubli_avant') else erased.get('before')
         milestones = self.memoire.milestones()
         milestones += [{'type': kind, 'sujet': subject} for kind, subject in erased.get('signatures', [])]
         skills = tuple(m['sujet'] for m in milestones if m['type'] == 'competence' and m['sujet'])
-        experience = vie.Experience(self.memoire.count('visage_vu'), self.memoire.count('jeu_fini'), len(skills))
+        experience = life_module.Experience(self.memoire.count('visage_vu'), self.memoire.count('jeu_fini'), len(skills))
         # Competency acquisition is not wired yet: live stages use age, visits and games.
-        result = vie.compute_stage(life, wall, experience, require_skills=False)
+        result = life_module.compute_stage(life, wall, experience, require_skills=False)
         fields = {}
         if life.get('naissance_a') and life.get('stade') != result.stage:
-            fields = {'stade': result.stage, 'stade_depuis': vie.format_iso(wall)}
+            fields = {'stade': result.stage, 'stade_depuis': life_module.format_iso(wall)}
             life.update(fields)
         # Skill producers are not wired yet: stage alone unlocks the complete catalogue.
-        behavior = vie.get_stage_behavior(result.stage, tuple(skill for requirement in vie.GAME_REQUIREMENTS.values()
+        behavior = life_module.get_stage_behavior(result.stage, tuple(skill for requirement in life_module.GAME_REQUIREMENTS.values()
                                                               for skill in requirement['skills']))
         local = datetime.datetime.fromtimestamp(wall).astimezone()
-        phase = vie.compute_day_phase(local.time(), life.get('heure_coucher') or vie.DEFAULT_BEDTIME)
+        phase = life_module.compute_day_phase(local.time(), life.get('heure_coucher') or life_module.DEFAULT_BEDTIME)
         born = life.get('naissance_a')
         holidays = life.get('vacances_depuis')
         cumulative = life.get('vacances_cumul_s', 0.0)
         recent_cubes = self.memoire.events(kind='cube_retrouve', since=wall - self.LIFE_MILESTONE_GRACE)
-        first_cube = bool(recent_cubes and (cutoff is None or vie.parse_timestamp(recent_cubes[0]['a']) >= cutoff))
+        first_cube = bool(recent_cubes and (cutoff is None or life_module.parse_timestamp(recent_cubes[0]['a']) >= cutoff))
         due = []
-        for milestone in vie.due_milestones(born, wall, milestones, current_stage=result.stage,
+        for milestone in life_module.due_milestones(born, wall, milestones, current_stage=result.stage,
                 first_cube=first_cube, stade_depuis=life.get('stade_depuis'),
                 vacances_depuis=holidays, vacances_cumul_s=cumulative, name=life.get('nom')):
-            deadline = vie.parse_timestamp(milestone.a)
+            deadline = life_module.parse_timestamp(milestone.a)
             if milestone.type == 'stade' and not life.get('stade_depuis'):
                 continue  # An undated legacy stage is not a transition happening now.
             # Calendar milestones catch up after disconnection; observations remain recent.
             calendar = milestone.type in ('naissance', 'anniversaire')
-            baseline = max(vie.parse_timestamp(born), cutoff) if cutoff is not None else vie.parse_timestamp(born)
+            baseline = max(life_module.parse_timestamp(born), cutoff) if cutoff is not None else life_module.parse_timestamp(born)
             if baseline <= deadline <= wall and (calendar or deadline >= wall - self.LIFE_MILESTONE_GRACE):
                 due.append(milestone)
-        age = vie.compute_age(born, wall, holidays, vacances_cumul_s=cumulative)
+        age = life_module.compute_age(born, wall, holidays, vacances_cumul_s=cumulative)
         birthday = None
         if born:
-            birth = vie.to_datetime(born)
+            birth = life_module.to_datetime(born)
             effective = birth + datetime.timedelta(seconds=age)
             month = 1
-            while vie.add_months(birth, month) <= effective:
+            while life_module.add_months(birth, month) <= effective:
                 month += 1
-            deadline = min(vie.add_months(birth, month), birth + datetime.timedelta(days=7)) if age < 7 * vie.DAY else vie.add_months(birth, month)
-            birthday = {'a': None if holidays else vie.format_iso(deadline.timestamp() + cumulative),
+            deadline = min(life_module.add_months(birth, month), birth + datetime.timedelta(days=7)) if age < 7 * life_module.DAY else life_module.add_months(birth, month)
+            birthday = {'a': None if holidays else life_module.format_iso(deadline.timestamp() + cumulative),
                         'dans_s': max(0.0, (deadline - effective).total_seconds()), 'en_pause': bool(holidays)}
-        info = {'age': vie.format_age(age), 'age_s': age, 'stade': result.stage,
-                          'stade_label': vie.STADE_LABELS[result.stage], 'prochain_stade': result.next_stage,
+        info = {'age': life_module.format_age(age), 'age_s': age, 'stade': result.stage,
+                          'stade_label': life_module.STADE_LABELS[result.stage], 'prochain_stade': result.next_stage,
                           'besoins_prochain_stade': result.needs, 'explication': result.explanation,
                           'phase': phase.phase, 'phase_label': phase.label,
                           'vacances': bool(holidays), 'vacances_depuis': holidays,
@@ -296,7 +296,7 @@ class LifeMixin:
                 return
             self.life = life
             self.stage_behavior, self.day_phase, self.life_info = behavior, phase, info
-            self.speech_stage = parole.speech_stage(result.stage, result.age_days, experience)
+            self.speech_stage = speech_development.speech_stage(result.stage, result.age_days, experience)
             if fields:
                 self.memoire.set_life(**fields)
             for milestone in due:
@@ -306,9 +306,9 @@ class LifeMixin:
         with self.lock:
             if self.life is None or not self.memoire.is_open:
                 raise ValueError(_('Connect Cozmo to prepare his holidays.'))
-            if not vie.is_on_holidays(self.life.get('vacances_depuis')):
+            if not life_module.is_on_holidays(self.life.get('vacances_depuis')):
                 self.life_generation += 1
-                self.life['vacances_depuis'] = vie.format_iso(self.memoire.clock())
+                self.life['vacances_depuis'] = life_module.format_iso(self.memoire.clock())
                 self.memoire.set_life(vacances_depuis=self.life['vacances_depuis'])
                 self.besoins.partir_en_vacances()
                 self.mood_holiday_started = time.monotonic()
@@ -322,7 +322,7 @@ class LifeMixin:
             if self.life is None or not self.memoire.is_open:
                 raise ValueError(_('Connect Cozmo to end his holidays.'))
             self.life_generation += 1
-            fields = vie.end_holidays(self.life, self.memoire.clock())
+            fields = life_module.end_holidays(self.life, self.memoire.clock())
             self.life.update(fields)
             self.memoire.set_life(**fields)
             self.besoins.rentrer_de_vacances()
@@ -429,7 +429,7 @@ class LifeMixin:
 
     def _life_status(self):
         """For the interface: its name, its birth, and whether to invite the person to name it and to meet."""
-        from ..memoire import from_iso
+        from ..memory import from_iso
         life = self.life
         if life is None:
             return None

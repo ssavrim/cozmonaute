@@ -11,9 +11,9 @@ import re
 from collections.abc import Mapping
 from itertools import islice
 
-from .besoins import NEEDS
+from .needs import NEEDS
 from .brain import CompanionBrain, Observation
-from .monde import CUBES, UP_AXES
+from .world_model import CUBES, UP_AXES
 
 BRIEF_VERSION = 1
 MAX_BRIEF_BYTES = 8192

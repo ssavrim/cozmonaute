@@ -1,6 +1,6 @@
 # Cozmo simulator
 
-The `cozmonaute/simulateur/` package (`simulateur` = simulator) provides a simulated Cozmo that Cozmonaute connects to **exactly as it would to a real
+The `cozmonaute/simulator/` package provides a simulated Cozmo that Cozmonaute connects to **exactly as it would to a real
 robot**: same PyCozmo client, same UDP, same port 5551, same messages. It is used to validate the behaviour of the console
 and of companion mode without the robot: automated tests, manual trials, reproducing a problem.
 
@@ -12,7 +12,7 @@ mechanics.
 
 ```bash
 # 1. The simulated robot (leave it running; Ctrl-C to stop it)
-.venv/bin/python -m cozmonaute.simulateur --host 127.0.0.2
+.venv/bin/python -m cozmonaute.simulator --host 127.0.0.2
 
 # 2. The console, in another terminal
 .venv/bin/cozmonaute --host 127.0.0.1 --robot-ip 127.0.0.2
@@ -60,7 +60,7 @@ Cozmo. `--serial 0x00c0ffee` (for example) impersonates a specific robot, **memo
   requested, `ObjectAvailable` announcements of the unconnected cubes every second, `ObjectPowerLevel` of the connected cubes
   every 10 s.
 
-### Physical world (`monde.py`)
+### Physical world (`world_model.py`)
 
 World frame in millimetres, angles in radians (counter-clockwise). The charger is described by the pose of the robot
 when it sits on it (it reverses onto it and faces outwards); by default at the centre of a 600 × 400 mm table,
@@ -103,7 +103,7 @@ Injectable events: tap (`ObjectTapped`), movement
 30 ms when `StreamObjectAccel` asks for it. The lights (`CubeId`, `CubeLights`, `SetCubeGamma`) are accepted and
 kept per cube.
 
-### Camera (`rendu.py`)
+### Camera (`render.py`)
 
 After `EnableCamera`, 15 frames per second in `ImageChunk` of 1000 bytes, 320 × 240, in `JPEGMinimizedGray` like the
 robot (JPEG quality 50 without its headers, which PyCozmo puts back). Synthetic view: wall, table, darker floor beyond the
@@ -132,7 +132,7 @@ lift. The last face image is kept (`sim.face()` renders it as a 128 × 32 image)
 ## Scenario API (tests)
 
 ```python
-from cozmonaute.simulateur import connected_session, simulated_robot, wait_until
+from cozmonaute.simulator import connected_session, simulated_robot, wait_until
 
 with simulated_robot(markers=False) as sim, connected_session(sim) as session:
     sim.place_robot(-150, 0, math.pi)               # off the charger, in millimetres
@@ -158,16 +158,16 @@ with simulated_robot(markers=False) as sim, connected_session(sim) as session:
 - Environment checks: `loopback_available()` says whether UDP on the loopback is allowed (the tests are
   skipped otherwise, with the reason).
 
-Tests: `tests/test_simulateur_monde.py` (world, rendering, encoding, no network) and `tests/test_simulateur.py` (real
+Tests: `tests/test_simulator_world.py` (world, rendering, encoding, no network) and `tests/test_simulator.py` (real
 session against the simulator), about 40 s in all:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_simulateur*.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_simulator*.py' -v
 # With the markers (local catalog, not shipped):
-COZMONAUTE_SIM_MARKERS=path/to/marker-catalog-local.json .venv/bin/python -m unittest discover -s tests -p 'test_simulateur*.py'
+COZMONAUTE_SIM_MARKERS=path/to/marker-catalog-local.json .venv/bin/python -m unittest discover -s tests -p 'test_simulator*.py'
 ```
 
-`tests/test_scenarios_vie.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
+`tests/test_life_scenarios.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
 three simulated minutes of activity, evening then night sleep on the charger, reunion after three days,
 ten days of holiday with age and needs preserved, and Stop taking priority during a tantrum. Each scenario uses
 a dedicated loopback address and a temporary memory folder. The civil clock injected into `Memoire` (`Memoire` = memory)
@@ -177,7 +177,7 @@ The other transitions are played over the real link, with bounded waits on the s
 An additional test, with no network, checks the timestamps, the compact fields, the counters and the log bound.
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_scenarios_vie.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_life_scenarios.py' -v
 ```
 
 If the sandbox forbids local UDP, the five scenarios are explicitly skipped; the log test still runs.

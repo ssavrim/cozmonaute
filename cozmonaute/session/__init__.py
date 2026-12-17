@@ -12,7 +12,7 @@ Conventions, enforced by tests/test_session_layout.py and scripts/split_session.
 - A mixin has no __init__, no super() and no __slots__; state is created by RobotSession.__init__, which first
   calls each mixin's _init_<domain>_state() (plain assignments without side effects), then does the rest.
 - A member name lives in exactly one class of RobotSession's MRO.
-- Imports are relative to the package, like robot.py's with one more dot (from .. import vocalises,
+- Imports are relative to the package, like robot.py's with one more dot (from .. import vocalizations,
   from ..i18n import _, N_), with plain `import time` / `import threading` (never `from time import monotonic`:
   tests patch cozmonaute.robot.time.monotonic, which is the shared module object).
 - Session modules import each other only for names they re-export from robot.py (.common, .limits, a few

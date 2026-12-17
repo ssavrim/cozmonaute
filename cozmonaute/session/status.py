@@ -7,10 +7,10 @@ import io
 import math
 import time
 from ..firmware import describe_firmware
-from ..humeurs import MOODS
+from ..moods import MOODS
 from ..reactions import battery_percent
 from ..i18n import _
-from ..monde import CUBES
+from ..world_model import CUBES
 
 
 class StatusMixin:

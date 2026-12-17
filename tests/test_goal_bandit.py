@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from cozmonaute import i18n
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.goal_bandit import GoalBandit
-from cozmonaute.simulateur import inject_faces
+from cozmonaute.simulator import inject_faces
 from test_outcomes import OutcomeFixture
 
 

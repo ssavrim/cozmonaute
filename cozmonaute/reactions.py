@@ -91,7 +91,7 @@ REACTIONS = {
     'obstacle': Reaction(('ReactToObstacle',), 'rea:curieux', 'Oups, un obstacle !'),
     'poked': Reaction(('ReactToPokeStartled', 'ReactToPokeReaction', 'OnWiggle'), 'rea:curieux', 'Hihi !', vary=True),
     'cube': Reaction(('CubeMovedSense', 'BlockReact', 'AcknowledgeObject'), 'rea:curieux', 'Oh, un cube !', vary=True),
-    # The cube was already taken out of view lately (monde.py).
+    # The cube was already taken out of view lately (world_model.py).
     'cube_again': Reaction(('CubeMovedUpset', 'CubeMovedSense', 'BlockReact'), 'rea:curieux', 'Encore !',
                            speak=('Encore !', 'Hé, mon cube !', 'Encore mon cube ?'), vary=True),
     'face': Reaction(('AcknowledgeFaceUnnamed', 'AcknowledgeFaceNamed'), 'rea:bonjour', 'Bonjour !'),
@@ -171,7 +171,7 @@ REACTIONS = {
     'too_close_scared': Reaction(('Shocked', 'ReactToPokeStartled', 'Surprise'), 'rea:curieux', 'Oh là !',
                                  speak=('Oh là !', 'Tu m’as fait peur !', 'Aaah !'), vary=True),
     'too_close_wary': Reaction(('Shiver', 'Surprise'), 'rea:curieux', 'Hum…', vary=True),
-    # Low confidence (humeurs.py) before a wheel activity: a doubtful pause.
+    # Low confidence (moods.py) before a wheel activity: a doubtful pause.
     'hesitate': Reaction(('Shiver',), 'rea:curieux', 'Hum…', speak=('Hum…', 'Je ne suis pas sûr…', 'J’hésite…')),
     'too_close_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry', 'CubeMovedUpset'), 'rea:curieux',
                                   'Pas si près !', speak=('Pas si près !', 'Hé, recule un peu !'), vary=True),
@@ -456,7 +456,7 @@ SPEECH_SITUATIONS = {
 
 
 def voice_emotion(situation):
-    from .parole import EMOTIONS
+    from .speech_development import EMOTIONS
     emotion = EMOTIONS.get(SPEECH_SITUATIONS.get(situation, situation), 'curiosité')
     if situation == 'first_face':
         emotion = 'surprise'

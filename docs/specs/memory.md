@@ -1,8 +1,8 @@
 # Memory
 
 *Specification. Steps 1 (minimal), 3 and 9 of the [roadmap](../ROADMAP-REALISM.md). Implemented:
-`cozmonaute/memoire.py` (tables, forgetting, deletion), events written by the session, and the MCP server
-`cozmonaute/memoire_mcp.py`, with an additional `memory_robots` tool to choose the robot. The
+`cozmonaute/memory.py` (tables, forgetting, deletion), events written by the session, and the MCP server
+`cozmonaute/memory_mcp.py`, with an additional `memory_robots` tool to choose the robot. The
 "Memory" tab in Settings shows recent memories, the name and life journal, controls name sharing and
 deletes data. Birth, reunion and name ("Life" section) are in the code, to be validated on the robot. Remaining
 work: validation on the robot and explicitly accepted external proposals. Episodes, recall,
@@ -216,7 +216,7 @@ disconnection. Periodic life reads and calculations run outside the robot lock.
 
 ## Reading through MCP
 
-A separate MCP server (`cozmonaute-memoire`, stdio transport), read-only:
+A separate MCP server (`cozmonaute-memory`, stdio transport), read-only:
 
 | Tool | Contents |
 |-------|---------|
@@ -377,6 +377,6 @@ current activity, telemetry and shared protection may refuse it. Stop closes tra
 pairing; network commands alone never release its motor latch. Disconnection, complete deletion or
 deletion by period also interrupt the meeting. Restarting networking requires new pairing.
 
-Tests: `test_memoire_riche_session.py`, `test_memoire_mcp.py` and `test_rencontre_session.py`; both sessions are
+Tests: `test_rich_memory_session.py`, `test_memory_mcp.py` and `test_meeting_session.py`; both sessions are
 exercised with simulated datagrams and over UDP loopback (explicitly skipped if the sandbox forbids UDP).
 Measurements on two robots, protocol audit and all visual recognition remain open.

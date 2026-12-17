@@ -4,8 +4,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import math
-from ..jeux import CacheCacheGame, SuiteCouleursGame, MemoireCubesGame
-from .. import regard
+from ..games import CacheCacheGame, SuiteCouleursGame, MemoireCubesGame
+from .. import gaze_decisions
 from .. import i18n
 from ..i18n import _
 from .common import RobotError
@@ -427,11 +427,11 @@ class GamesMixin:
         faces = [t for t, at in self.gaze_faces if now - at <= self.GAZE_FACE_MAX_AGE_S]
         point = max(faces, key=lambda t: (t.familiarity, bool(t.name))).point if faces else (.3, .5)
         if self.reactive_face is not None:
-            self.reactive_face.set_gaze({'parameters': regard.face_parameters(point)}, now)
+            self.reactive_face.set_gaze({'parameters': gaze_decisions.face_parameters(point)}, now)
         if self._turn_safe(now):
             current = math.degrees(c.head_angle.radians)
-            offset = max(-regard.MAX_HEAD_DEG, min(regard.MAX_HEAD_DEG,
-                         (1 - 2 * point[1]) * regard.MAX_HEAD_DEG)) if faces else self.NAME_HEAD_NUDGE_DEG
+            offset = max(-gaze_decisions.MAX_HEAD_DEG, min(gaze_decisions.MAX_HEAD_DEG,
+                         (1 - 2 * point[1]) * gaze_decisions.MAX_HEAD_DEG)) if faces else self.NAME_HEAD_NUDGE_DEG
             self.motion.head('compagnon', c, math.radians(max(self.GAZE_HEAD_MIN_DEG, min(self.GAZE_HEAD_MAX_DEG, current + offset))))
             self._note_gaze_follower('head', now)
             self.last_auto_move = now
@@ -441,7 +441,7 @@ class GamesMixin:
         else:
             self.name_look_until, self.name_look_step = 0.0, None
             self.name_focus_until = now + self.NAME_LOOK_S
-            self.gaze_state = regard.GazeState()
+            self.gaze_state = gaze_decisions.GazeState()
         self._companion_react('called_by_name', c, now)
         return True
 

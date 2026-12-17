@@ -49,7 +49,7 @@ The screenshots use simulated data, fictional names and an illustrated camera vi
 
 - **Hands and signs**: in Companion → Teach him, see the availability of the models,
   the gesture seen and the last sign.
-  Local installation: `uv run python scripts/modeles_mains.py` (`modeles_mains` = hand models).
+  Local installation: `uv run python scripts/hand_models.py` (hand models).
   Teach a personal gesture or sign with a first name,
   an explicit consent and 3 to 5 demonstrations with a countdown.
   Signs require an additional self-check. Choose an action
@@ -335,7 +335,7 @@ again after Stop, disconnection or restart of the network.
 ## Memory and assistant
 
 An MCP-compatible assistant (Claude Code, Claude Desktop...) can **read**
-Cozmo's memory, never write it: the `cozmonaute-memoire` server (`memoire` = memory) opens the
+Cozmo's memory, never write it: the `cozmonaute-memory` server (`memoire` = memory) opens the
 file read-only, does not connect to the robot and does not listen on the network
 (standard input and output). Tools: `memory_robots`, `memory_recent`,
 `memory_search` (full-text search, accents ignored), `memory_facts`,
@@ -347,7 +347,7 @@ interpretation), its confidence and its date. People appear there as `personne:1
 the assistant" is ticked in Settings › Memory.
 
 ```bash
-claude mcp add cozmonaute-memoire -- uv run --directory "$PWD" --extra mcp cozmonaute-memoire
+claude mcp add cozmonaute-memory -- uv run --directory "$PWD" --extra mcp cozmonaute-memory
 ```
 
 ## Natural-language sequences

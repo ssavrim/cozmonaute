@@ -5,8 +5,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 
 import math
 import time
-from .. import regard
-from .. import gestes_mains, signes, couleurs
+from .. import gaze_decisions
+from .. import hand_gestures, sign_recognition, colors
 from ..i18n import _
 from .common import RobotError
 from .limits import (PROVISIONAL_HAND_FRESH_S, PROVISIONAL_SIGN_HEAD_NUDGE_DEG, PROVISIONAL_SIGN_PAUSE_S,
@@ -137,10 +137,10 @@ class HandActionsMixin:
         self.mains_status['attention'] = True
         self.companion_busy_until = max(self.companion_busy_until, now + PROVISIONAL_HAND_FRESH_S)
         if self.reactive_face is None and getattr(c, 'anim_controller', None) is not None:
-            from ..visage_reactif import ReactiveFace
+            from ..reactive_face import ReactiveFace
             self.reactive_face = ReactiveFace(c)
         if self.reactive_face is not None:
-            self.reactive_face.set_gaze({'parameters': regard.face_parameters((.5, .35))}, now)
+            self.reactive_face.set_gaze({'parameters': gaze_decisions.face_parameters((.5, .35))}, now)
         self._event(_('You are signing: I am looking at you'))
 
     def _receive_sign(self, result, rows, now):
@@ -203,7 +203,7 @@ class HandActionsMixin:
         name = data.get('person') or data.get('owner') or self.face_name
         if not isinstance(name, str) or not name.strip():
             raise ValueError(_('Name the person giving consent.'))
-        from ..memoire import person_subject
+        from ..memory import person_subject
         return person_subject(name[len('personne:'):] if name.startswith('personne:') else name)
 
     def _hands_command(self, action, data):
@@ -229,7 +229,7 @@ class HandActionsMixin:
             raise ValueError(_('Give a name of 1 to 60 characters.'))
         label = label.strip()
         if action in ('colour_learn', 'colour_delete'):
-            label = couleurs._name(label)
+            label = colors._name(label)
         if deleting:
             if not self.memoire.is_open:
                 raise ValueError(_('Connect Cozmo to open his memory before erasing.'))
@@ -295,9 +295,9 @@ class HandActionsMixin:
                     raise ValueError(_('Show your hand in front of the camera for this demonstration.'))
                 try:
                     if kind == 'sign':
-                        signes.validate_demonstration(burst)
+                        sign_recognition.validate_demonstration(burst)
                     else:
-                        gestes_mains.gesture_features(burst)
+                        hand_gestures.gesture_features(burst)
                 except ValueError as exc:
                     raise ValueError(_('Demonstration unusable: do the gesture or the sign again on its own.')) from exc
                 if data.get('self_check') is True:
@@ -311,7 +311,7 @@ class HandActionsMixin:
                     enrollment['samples'].append(burst)
                 enrollment['buffer'] = []
                 if kind == 'sign' and len(enrollment['samples']) >= 3:
-                    candidate = signes.SignClassifier()
+                    candidate = sign_recognition.SignClassifier()
                     try:
                         candidate.enroll(label, enrollment['samples'], consent=True)
                     except ValueError as exc:
@@ -320,9 +320,9 @@ class HandActionsMixin:
                     for row in self.hand_templates.values():
                         if row['kind'] == 'sign' and row['owner'] == owner and row['label'] != label:
                             combined['templates'].update(row['landmarks']['templates'])
-                    enrollment['candidate'] = signes.SignClassifier.from_dict(combined)
+                    enrollment['candidate'] = sign_recognition.SignClassifier.from_dict(combined)
             else:
-                model = {'gesture': gestes_mains.GestureClassifier, 'sign': signes.SignClassifier}[kind]()
+                model = {'gesture': hand_gestures.GestureClassifier, 'sign': sign_recognition.SignClassifier}[kind]()
                 try:
                     model.enroll(label, enrollment['samples'], consent=True)
                 except ValueError as exc:

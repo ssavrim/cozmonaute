@@ -17,8 +17,8 @@ import math
 import time
 from ..cube_game import CubeReactionGame
 from ..cube_slots import free_slot
-from .. import parole
-from ..memoire import MemoryClosed
+from .. import speech_development
+from ..memory import MemoryClosed
 from ..event_journal import Level
 from ..i18n import _
 from .common import RobotError
@@ -274,7 +274,7 @@ class CommandsMixin:
         self.face_registry_generation += 1
         self._forget_hand_people()
         registry.clear()
-        self.vocabulary = parole.Vocabulary(tuple(word for word in self.vocabulary.words
+        self.vocabulary = speech_development.Vocabulary(tuple(word for word in self.vocabulary.words
                                                  if word.category != 'name'))
         self._speech_new_word = None
         self.last_utterance = None

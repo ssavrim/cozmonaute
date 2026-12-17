@@ -115,7 +115,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
         """Enrich the local voice status with dated, sayable vocabulary."""
         if status is None or not hasattr(robot, 'vocabulary'):
             return status
-        from .memoire import MemoryClosed
+        from .memory import MemoryClosed
         with robot.lock:
             words = tuple(robot.vocabulary.words)
             memory = robot.memoire
@@ -433,8 +433,8 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 elif path == '/api/creations/sound':
                     from io import BytesIO
                     import wave
-                    from .editeur import parse_timeline
-                    from .vocalises import Personality, synthesize
+                    from .animation_editor import parse_timeline
+                    from .vocalizations import Personality, synthesize
                     timeline = parse_timeline({'version': 2, 'kind': 'animation', 'name': 'listen',
                         'duration_ms': 3000, 'tracks': {'sound': [{'at_ms': 0, 'voice': data}]}})
                     voice = dict(timeline.tracks['sound'][0].value['voice'])
@@ -514,7 +514,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                 elif path == '/api/studio/asset':
                     from .sequence_catalog import CATALOG
                     from .sequences import ANIMATIONS, SOUNDS
-                    from .editeur import parse_timeline
+                    from .animation_editor import parse_timeline
                     name = data.get('name')
                     kind = data.get('op', 'face')
                     if not isinstance(name, str) or kind not in ('face', 'sound') or name not in (SOUNDS if kind == 'sound' else ANIMATIONS):
@@ -676,7 +676,7 @@ def main():
     # Initialize PyCozmo before concurrent HTTP requests can import different
     # parts of its circular module graph at the same time.
     import pycozmo  # noqa: F401
-    from .memoire import Memoire, default_root
+    from .memory import Memoire, default_root
     from .progress import LocalProgress, default_path
     from .paths import app_cache_path
     RobotSession.CARRIED_HOME_FILE = str(app_cache_path('carried-home.json', historical_first=True))

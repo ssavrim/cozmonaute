@@ -189,7 +189,7 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.assertFalse(self.s.motion.stop_latched)
 
     def test_skipping_simulator_wake_keeps_automatic_companionship(self):
-        from cozmonaute.simulateur.scenario import _skip_wake
+        from cozmonaute.simulator.scenario import _skip_wake
         _skip_wake(self.s)
         self.s._start_lifecycle('wake', self.c)
         self.assertTrue(self.s.companion_wanted)
@@ -256,7 +256,7 @@ class CompanionAlwaysTests(unittest.TestCase):
 
     def test_stop_allows_off_commands_deletions_lights_and_speech_without_motion(self):
         import numpy as np
-        from cozmonaute.couleurs import ColourVocabulary, sample_region
+        from cozmonaute.colors import ColourVocabulary, sample_region
         self.prepare_live_companion()
         self.s.memoire.open(1234)
         self.s._companion_resume_tick(self.now)

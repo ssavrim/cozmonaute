@@ -127,7 +127,7 @@ colors of cubes still present are restored, without applying an old color to a n
 
 These behaviors are available on the robot after automatic preparation or confirmed diagnostics and in the simulator
 with three slots by default. They are covered by `test_cube_slots`,
-`test_jeu_memoire_cubes`, `test_cubes_session`, `test_jeux_session` and `test_simulateur_cubes3`.
+`test_game_cube_memory`, `test_cubes_session`, `test_games_session` and `test_simulator_cubes3`.
 Memory UDP scenarios use `127.0.0.78:41002` and are skipped if sockets are forbidden.
 The probe of 3 December confirmed three connections without replacement in `0`, `1`, `2` and release
 using a zero identity. Previous replacements under `object_id=1` came from the boolean sent by PyCozmo.
@@ -193,7 +193,7 @@ Stop, disconnection and
 cycle transition apply cleanup only: stopped motors, restored light, one silent image
 to reopen eyes if necessary; no new reaction thread or reset clip.
 
-Tests: `test_cubes_session`, `test_jeux_session`, `test_brain` and UDP scenarios in `test_jeux_session` (a start and
+Tests: `test_cubes_session`, `test_games_session`, `test_brain` and UDP scenarios in `test_games_session` (a start and
 an end per game, a shake causing a startle). UDP scenarios use `127.0.0.76:41001`; they are skipped
 if the sandbox forbids sockets. The Hide-and-seek scenario requires radio movement and stop to affect its
 state, then a synthetic camera success
@@ -215,7 +215,7 @@ the [bounded shared protection exception](motion-protection.md#bounded-exception
 is `WAKE_DELAY_SECONDS = 0.25 s` with the neutral strength used by the session. Waking through a cube
 retains eyes and vocalization, without a motor track.
 
-The pure `cozmonaute/secousses.py` detector follows gravity during calm and computes a vector RMS
+The pure `cozmonaute/shake_detector.py` detector follows gravity during calm and computes a vector RMS
 (acceleration minus gravity) and a peak gyro magnitude over 0.5 s. **Provisional** thresholds are 3,500 mm/s²
 or 1.5 rad/s. Three consecutive moving samples must meet the window score
 threshold. The maximum of the two normalized measures gives soft at 1,

@@ -18,7 +18,7 @@ today, in this repository or in the pinned `third_party/pycozmo` submodule.
 **Target** is the migration destination decided here; it is not implemented
 yet and must not be described, tested or retested as present behavior. The
 table below is the target boundary. Current state, for reference: the
-original policy in `cozmonaute/moteur/` already calls the pinned primitives
+original policy in `cozmonaute/engine/` already calls the pinned primitives
 named in the left column, while queueing, eligibility, cooldown stores and
 feature enablement still live in Cozmonaute code that has not been split
 along this boundary yet.

@@ -9,7 +9,7 @@ from pycozmo.protocol_encoder import ObjectConnect
 
 from cozmonaute.cube_slots import SetPropSlot, SlotAllocator, connect_cube, free_slot
 from cozmonaute.protocol_client import ProtocolClient
-from cozmonaute.simulateur.transport import SlotFrame
+from cozmonaute.simulator.transport import SlotFrame
 
 
 class SetPropSlotTests(unittest.TestCase):

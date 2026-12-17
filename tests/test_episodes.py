@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from cozmonaute.episodes import (DEDUCTION, INTERPRETATION, PROVISIONAL_EPISODE_GAP_S,
                                  PROVISIONAL_RECENT_LOSS_S, affected_view_facts, as_fact, daily_reflection,
                                  recall_person, segment_episodes)
-from cozmonaute.memoire import MAX_DATA_BYTES, Memoire, iso
+from cozmonaute.memory import MAX_DATA_BYTES, Memoire, iso
 
 
 DAY = 86400

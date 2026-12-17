@@ -15,7 +15,7 @@
 
 ## Chosen exploratory protocol
 
-The `cozmonaute/rencontre.py` module (`rencontre` = meeting) provides the protocol and the meeting state machine. The
+The `cozmonaute/peer_meeting.py` module (`rencontre` = meeting) provides the protocol and the meeting state machine. The
 core is deterministic: transitions return new states, and the dates and the randomness are supplied by the caller. It
 does not consult memory, the camera or the robot, and it produces **no motion command**. A small `UDPTransport` class
 isolates input and output. This delivery does not wire up the session or the interfaces: the screens, buttons and
@@ -155,7 +155,7 @@ announcing a recognition or a successful greeting after a refusal.
 
 ## Verification
 
-`tests/test_rencontre.py` covers explicit activation, commitments, validation of public keys, comparison and double
+`tests/test_peer_meeting.py` covers explicit activation, commitments, validation of public keys, comparison and double
 confirmation, consumption of the pairing on opening, cancellation and expiry, tampering with and reflection of
 signatures, replay and reordering, freshness, size limits, the closed schema and budgets including failures. The
 machine is tested on both sides, with the loss of one statement and offset repetitions, incorrect references, bounded

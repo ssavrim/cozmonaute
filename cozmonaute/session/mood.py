@@ -4,8 +4,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import time
-from ..humeurs import LABELS as MOOD_LABELS
-from ..memoire import MemoryClosed
+from ..moods import LABELS as MOOD_LABELS
+from ..memory import MemoryClosed
 from ..event_journal import Level
 from .. import i18n
 from ..i18n import _, N_
@@ -68,7 +68,7 @@ class MoodMixin:
             self._mood_event('interaction_longue')
         self.mood_face_last = now
 
-    # --- What Cozmo remembers (memoire.py) -----------------------------------
+    # --- What Cozmo remembers (memory.py) -----------------------------------
 
     # Mood events that are also worth remembering (memoire.EVENT_TYPES).
     MOOD_MEMORIES = {'touche': 'touche', 'souleve': 'souleve', 'retourne': 'retourne',
@@ -79,7 +79,7 @@ class MoodMixin:
         if kind == 'visage_vu':
             self._observe_speech({'type': 'greeting'})
             if subject:
-                from ..memoire import PERSON_PREFIX
+                from ..memory import PERSON_PREFIX
                 self._observe_speech({'type': 'person_met', 'person_id': subject,
                                       'name': subject.removeprefix(PERSON_PREFIX)})
         elif kind in ('jeu_fini', 'jeu_solo'):
@@ -99,7 +99,7 @@ class MoodMixin:
     @staticmethod
     def _person(name):
         """The memory subject of a face label (memoire.person_subject), None when unknown or not storable."""
-        from ..memoire import person_subject
+        from ..memory import person_subject
         try:
             return person_subject(name) if name else None
         except ValueError:

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.reactions import REACTIONS
 from cozmonaute.robot import RobotSession
-from cozmonaute.secousses import ShakeDetector
+from cozmonaute.shake_detector import ShakeDetector
 from test_robot import FakeRobot, drive_path
 
 
@@ -230,7 +230,7 @@ class Scenarios(unittest.TestCase):
 
 class FreeplayTests(unittest.TestCase):
     def test_simulated_ten_minutes(self):
-        from cozmonaute.simulateur import World
+        from cozmonaute.simulator import World
         for face, limit in ((True, 20), (False, 30)):
             world = World()
             world.place_robot(0, 0)
@@ -279,7 +279,7 @@ class FreeplayTests(unittest.TestCase):
         self.assertEqual(row['bandit'], brain.goal_choice.scores['look_for_cube'])
 
     def test_mood_and_cooldown(self):
-        from cozmonaute.humeurs import simple_mood
+        from cozmonaute.moods import simple_mood
         from cozmonaute.reactions import TriggerLibrary
         self.assertEqual(simple_mood(dict(calme=.9), 'happy'), 'happy')
         self.assertEqual(simple_mood(dict(calme=-1, confiance=-1)), 'sad')

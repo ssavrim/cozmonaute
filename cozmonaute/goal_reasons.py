@@ -8,7 +8,7 @@ import weakref
 from . import i18n
 from .event_journal import Level
 from .i18n import _, N_
-from .memoire import OUTCOME_WINDOW
+from .memory import OUTCOME_WINDOW
 from .protection import REASONS
 
 MAX_CITED = 3

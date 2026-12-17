@@ -299,7 +299,7 @@ class DemoRobot:
         if action == 'camera':
             self.camera_enabled = data['enabled']
             return
-        from cozmonaute.editeur import parse_timeline, preview_timeline
+        from cozmonaute.animation_editor import parse_timeline, preview_timeline
         if action == 'game_play':
             self.game_demo = {'name': data['name'], 'active': False, 'state': 'idle', 'score': 0,
                               'preparation': {'name': data['name'], 'state': 'blinking',

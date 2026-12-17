@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cozmonaute import expression, vie
+from cozmonaute import expression, life
 from cozmonaute.reactions import TriggerLibrary, choose
-from test_vie_session import SessionFixture
+from test_life_session import SessionFixture
 
 
 class ExpressionWiringTests(SessionFixture, unittest.TestCase):
@@ -34,7 +34,7 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
             self.s._life_tick(force=True)
             self.s._companion_react('face_known', self.s.client, time.monotonic() + 2)
             self.assertIn('Alice', played[-1][1])
-            self.s.day_phase = vie.compute_day_phase('23:00')
+            self.s.day_phase = life.compute_day_phase('23:00')
             self.s._companion_react('face_known', self.s.client, time.monotonic() + 4)
             self.assertIsNone(played[-1][1])
 
@@ -217,7 +217,7 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
         from pycozmo.anim import PreprocessedClip
         from pycozmo.protocol_encoder import OutputAudio
         self.born()
-        self.s.day_phase = vie.compute_day_phase('23:00')
+        self.s.day_phase = life.compute_day_phase('23:00')
         face = object()
         original = PreprocessedClip({0: [OutputAudio(samples=bytes(744)), face]})
         with patch.object(self.s.media, 'build_animation', return_value=original):
@@ -268,7 +268,7 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
         for name in ('rea:bonjour', 'rea:curieux'):
             clip = self.s._build_expression_clip(name)
             self.assertFalse(any(isinstance(p, OutputAudio) for frame in clip.keyframes.values() for p in frame))
-        self.s.day_phase = vie.compute_day_phase('23:00')
+        self.s.day_phase = life.compute_day_phase('23:00')
         for name in ('rea:bonjour', 'rea:curieux', 'rea:joie'):
             clip = self.s._build_expression_clip(name)
             self.assertFalse(any(isinstance(p, OutputAudio) for frame in clip.keyframes.values() for p in frame))

@@ -21,7 +21,7 @@ class CompanionStartupTests(unittest.TestCase):
             with self.subTest(args=args, env=env), patch.dict(os.environ), \
                     patch('sys.argv', ['cozmonaute', *args]), \
                     patch.object(console, 'RobotSession', side_effect=StopIteration) as factory, \
-                    patch('cozmonaute.memoire.Memoire'), patch('cozmonaute.progress.LocalProgress'):
+                    patch('cozmonaute.memory.Memoire'), patch('cozmonaute.progress.LocalProgress'):
                 key = 'COZMONAUTE_NO_COMPANION_WHEELS'
                 if env is None:
                     os.environ.pop(key, None)

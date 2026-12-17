@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from cozmonaute.brain import Observation
-from cozmonaute.simulateur import inject_faces
-from cozmonaute.simulateur.simulateur import CLIFF_DETECTED, IS_PICKED_UP, SimulatedCozmo
+from cozmonaute.simulator import inject_faces
+from cozmonaute.simulator.simulator import CLIFF_DETECTED, IS_PICKED_UP, SimulatedCozmo
 from test_docking import DockingFixture
 
 

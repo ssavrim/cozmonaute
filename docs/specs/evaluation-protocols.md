@@ -201,7 +201,7 @@ listening feedback, simulated repetitions and the initial network blockage.
 Create a reproducible listening set (seven emotions and babbling, three takes each):
 
 ```bash
-.venv/bin/python scripts/ecouter_vocalises.py /tmp/cozmonaute-vague7-ecoute --variants 3 --seed 0
+.venv/bin/python scripts/listen_vocalizations.py /tmp/cozmonaute-vague7-ecoute --variants 3 --seed 0
 ```
 
 The directory contains 24 mono WAV files at 22,320 Hz and `reperes.json` (parameters, seeds, start, peak and end).
@@ -292,7 +292,7 @@ a neutral strength.
 
 Session tests check unique discovery per type, color persistence, separation between game inputs and
 startle, camera outcome of Hide-and-seek, end of all three games, single result, stop and relocalization without translation.
-Simulator scenarios in `tests/test_jeux_session.py` check a start and end per game and a radio shake reaching the
+Simulator scenarios in `tests/test_games_session.py` check a start and end per game and a radio shake reaching the
 Companion. They replace neither false-positive measurements nor marker and uncertainty validation on
 the robot. They are skipped when the sandbox forbids UDP sockets.
 

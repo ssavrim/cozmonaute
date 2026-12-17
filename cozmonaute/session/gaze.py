@@ -6,7 +6,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import threading
 import time
-from .. import regard
+from .. import gaze_decisions
 from ..i18n import _
 
 
@@ -58,7 +58,7 @@ class GazeMixin:
     NAME_HEAD_NUDGE_DEG = 5.
 
     def _init_gaze_state(self):
-        self.gaze_state = regard.GazeState()
+        self.gaze_state = gaze_decisions.GazeState()
         self.gaze_faces = []
         self.gaze_face_serial = 0
         self.gaze_motion = None
@@ -87,7 +87,7 @@ class GazeMixin:
         self.follow_samples.clear()
         self.follow_target = None
         self.follow_distance = 0.
-        self.gaze_state = regard.GazeState()
+        self.gaze_state = gaze_decisions.GazeState()
         self.gaze_previous = None
         self.gaze_motion = self.gaze_cube = None
         self.gaze_faces = []
@@ -164,7 +164,7 @@ class GazeMixin:
                                 or captured_at - self.gaze_body_at >= self.GAZE_BODY_SETTLE_S))
             import numpy as np
             gray = np.asarray(image.convert('L'))
-            blob = regard.detect_motion(previous if settled and previous is not None
+            blob = gaze_decisions.detect_motion(previous if settled and previous is not None
                                         and previous.shape == gray.shape else None, gray)
             with self.lock:
                 now = time.monotonic()
@@ -174,7 +174,7 @@ class GazeMixin:
                     return
                 self.gaze_previous = gray if settled else None
                 self.gaze_frame_at = captured_at
-                self.gaze_motion = (regard.Target('motion', 'motion', blob.point), captured_at) if blob else None
+                self.gaze_motion = (gaze_decisions.Target('motion', 'motion', blob.point), captured_at) if blob else None
                 if blob and blob.area >= self.OBJECT_FOLLOW_MIN_PIXELS:
                     self._note_object_motion(now)
                 self._update_gaze(client, now, captured_at)
@@ -196,7 +196,7 @@ class GazeMixin:
             else:
                 self.gaze_face_serial += 1
                 ident = 'face:' + str(self.gaze_face_serial)
-            tracked.append((regard.Target(ident, 'face', point, name,
+            tracked.append((gaze_decisions.Target(ident, 'face', point, name,
                                           self._familiar(name)['visits'] if name else 0), at))
         self.gaze_faces = tracked
 
@@ -224,17 +224,17 @@ class GazeMixin:
         if self.reactive_face is None:
             if getattr(c, 'anim_controller', None) is None:
                 return
-            from ..visage_reactif import ReactiveFace
+            from ..reactive_face import ReactiveFace
             self.reactive_face = ReactiveFace(c)
         from ..sequences import face_params
-        parameters = regard.face_parameters(self.TIRED_GAZE, face_params(**self.TIRED_FACES[tiredness]))
+        parameters = gaze_decisions.face_parameters(self.TIRED_GAZE, face_params(**self.TIRED_FACES[tiredness]))
         self.reactive_face.set_gaze({'parameters': parameters}, captured_at)
 
     def _update_gaze(self, c, now, captured_at):
         tiredness = self.brain.tiredness(now)
         if not self._gaze_motor_safe(c, now):
             # Reset dwell while another activity owns the head/body.
-            self.gaze_state = regard.GazeState()
+            self.gaze_state = gaze_decisions.GazeState()
             self.regard_status = {'target_kind': None, 'point': [.5, .5],
                                   'follower': self._current_gaze_follower(now)}
             if tiredness:
@@ -246,7 +246,7 @@ class GazeMixin:
         if now < self.name_look_until:
             self._name_search_gaze(c, now)
             return
-        candidates = [regard.Target(t.id, t.kind, t.point, t.name,
+        candidates = [gaze_decisions.Target(t.id, t.kind, t.point, t.name,
                                    self._familiar(t.name)['visits'] if t.name else 0)
                       for t, at in self.gaze_faces if now - at <= self.GAZE_FACE_MAX_AGE_S]
         candidates += [entry[0] for entry in (self.gaze_motion, self.gaze_cube)
@@ -259,9 +259,9 @@ class GazeMixin:
         if now < self.name_focus_until and any(t.kind == 'face' for t in candidates):
             candidates = [t for t in candidates if t.kind == 'face']
             mood = 'neutral'
-        decision, self.gaze_state = regard.step(candidates, now, self.gaze_state, mood)
+        decision, self.gaze_state = gaze_decisions.step(candidates, now, self.gaze_state, mood)
         if self.reactive_face is None and getattr(c, 'anim_controller', None) is not None:
-            from ..visage_reactif import ReactiveFace
+            from ..reactive_face import ReactiveFace
             self.reactive_face = ReactiveFace(c)
         if self.reactive_face is not None:
             if decision.target is None and decision.movement.search_point is None:
@@ -274,7 +274,7 @@ class GazeMixin:
                 sleepy = bool(self.day_phase and self.day_phase.sleepy)
                 base = (face_params(**self.TIRED_FACES[tiredness]) if tiredness else
                         face_params(lid=.3 if sleepy else 0., height=.9 if sleepy else 1.))
-                self.reactive_face.set_gaze({'parameters': regard.face_parameters(decision.point, base)}, captured_at)
+                self.reactive_face.set_gaze({'parameters': gaze_decisions.face_parameters(decision.point, base)}, captured_at)
         self.regard_status = {'target_kind': decision.target.kind if decision.target else None,
                               'point': list(decision.point),
                               'follower': self._current_gaze_follower(now, self.reactive_face is not None
@@ -323,7 +323,7 @@ class GazeMixin:
             if following:
                 body_deg = 0.
             elif body_deg:
-                body_deg = -math.copysign(abs(body_deg), error) if abs(error) >= .5 - regard.EDGE_MARGIN else 0.
+                body_deg = -math.copysign(abs(body_deg), error) if abs(error) >= .5 - gaze_decisions.EDGE_MARGIN else 0.
         flags = self._edge_flags(c)
         if (body_deg and self.companion_wheels and not flags & (0x1000 | 0x2000)
                 and self._gaze_motor_safe(c, now) and self._turn_safe(now)):
@@ -350,12 +350,12 @@ class GazeMixin:
         if self._shake_priority(now):
             return
         if self.reactive_face is None and getattr(c, 'anim_controller', None) is not None:
-            from ..visage_reactif import ReactiveFace
+            from ..reactive_face import ReactiveFace
             self.reactive_face = ReactiveFace(c)
         step = int((self.name_look_until - now) / self.NAME_GLANCE_S)
         point = (.3 if step % 2 == 0 else .7, .5)
         if self.reactive_face is not None:
-            self.reactive_face.set_gaze({'parameters': regard.face_parameters(point)}, now)
+            self.reactive_face.set_gaze({'parameters': gaze_decisions.face_parameters(point)}, now)
         self.regard_status = {'target_kind': None, 'point': list(point),
                               'follower': self._current_gaze_follower(now, self.reactive_face is not None)}
 

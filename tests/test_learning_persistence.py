@@ -9,7 +9,7 @@ from unittest.mock import Mock
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.curiosity import CubeCuriosity
 from cozmonaute.goal_bandit import GoalBandit
-from cozmonaute.memoire import Memoire, LEARNING_SUBJECT, LEARNING_TTL_DAYS, from_iso
+from cozmonaute.memory import Memoire, LEARNING_SUBJECT, LEARNING_TTL_DAYS, from_iso
 from test_outcomes import OutcomeFixture
 
 CTX = 'matin/home=0/rest=ok/person=absent/cube=0/connected=1/calm=normal'

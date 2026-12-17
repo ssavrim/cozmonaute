@@ -6,8 +6,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import threading
 import time
-from ..jeux import ReveilleMoiGame
-from .. import expression, vocalises
+from ..games import ReveilleMoiGame
+from .. import expression, vocalizations
 from ..event_journal import Level
 from ..reactions import REACTIONS
 from ..reaction_ledger import Ledger, Pending
@@ -200,7 +200,7 @@ class ClipsMixin:
                 silent = self._fast_reaction_silent[kind]
                 if stop.is_set():
                     return
-                vocal = vocalises.synthesize(emotion, personality=personality, seed=7, stage=stage)
+                vocal = vocalizations.synthesize(emotion, personality=personality, seed=7, stage=stage)
                 if stop.is_set():
                     return
                 audio = tuple(pcm_to_packets(vocal.samples))
@@ -612,7 +612,7 @@ class ClipsMixin:
             except Exception:
                 audio = None
         if not audio and enabled and not quiet and utterance.kind != 'silence':
-            vocal = vocalises.synthesize(utterance.emotion,
+            vocal = vocalizations.synthesize(utterance.emotion,
                 babbling=bool(utterance.kind == 'babbling' or utterance.text),
                 personality=personality, seed=seed, stage=stage,
                 syllables=utterance.syllables or None)
@@ -626,7 +626,7 @@ class ClipsMixin:
             from pycozmo.anim import PreprocessedClip
             from ..audio import pcm_to_packets
             from ..original_media import FRAME_MS, add_audio
-            sigh = vocalises.synthesize('tristesse', intensity=.45, personality=personality,
+            sigh = vocalizations.synthesize('tristesse', intensity=.45, personality=personality,
                                        seed=seed, stage=stage, syllables=1)
             prefix = pcm_to_packets(sigh.samples)
             offset = round((len(prefix) + 2) * FRAME_MS)

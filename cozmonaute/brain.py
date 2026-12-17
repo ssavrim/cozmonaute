@@ -39,7 +39,7 @@ With every mood at 0 (or none given), every factor is exactly 1 and the decision
 """
 from cozmonaute.i18n import _, N_
 from cozmonaute import i18n
-from cozmonaute.besoins import MOOD_AGITATED_THRESHOLD
+from cozmonaute.needs import MOOD_AGITATED_THRESHOLD
 from dataclasses import dataclass, field
 from .freeplay import Freeplay
 import math

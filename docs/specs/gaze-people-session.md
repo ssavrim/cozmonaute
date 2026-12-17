@@ -104,7 +104,7 @@ saved, even without a persistent preference.
 
 ## Verification
 
-`tests/test_regard_session.py` uses synthetic images, a fake robot and the real animation controller:
+`tests/test_gaze_session.py` uses synthetic images, a fake robot and the real animation controller:
 motion, cadence and lock, alternation, relays and protections, audio priority, Stop, name, taps and show.
 It also contains a camera scenario streamed by the simulator on `127.0.0.48:41048`, skipped if UDP sockets
 are forbidden, as well as a test of the images produced by its rendering engine without a network. The brain tests

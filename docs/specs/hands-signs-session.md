@@ -137,7 +137,7 @@ Transactional v3 migration after a SQLite backup `<serial>.v3.sqlite`, private p
 without starting over with an empty memory. The old v1/v2 migrations stay chained with their original backup.
 The full erase, of one person, of the people, or before a date includes these tables, and invalidates the buffers
 and models in RAM. Disconnection: learnings in RAM removed, restoration from the robot's memory next.
-The MCP server stays read-only and uses the version exported by `memoire.py`.
+The MCP server stays read-only and uses the version exported by `memory.py`.
 
 ## Provisional thresholds
 
@@ -195,7 +195,7 @@ Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/sessio
 | `PROVISIONAL_ENROLL_MAX_FRAMES` | `32` |
 | `PROVISIONAL_SIGN_CONFIRM_S` | `15.0` |
 
-### `mains.py`
+### `hand_landmarks.py`
 
 | Constant | Value |
 |---|---|
@@ -205,7 +205,7 @@ Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/sessio
 | `PROVISIONAL_TRACK_MAX_GAP` | `1.5` |
 | `PROVISIONAL_PALM_RECHECK_FRAMES` | `10` |
 
-### `gestes_mains.py`
+### `hand_gestures.py`
 
 | Constant | Value |
 |---|---|
@@ -236,7 +236,7 @@ Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/sessio
 | `PROVISIONAL_GESTURE_RADIUS_MAX` | `0.22` |
 | `PROVISIONAL_MIN_MARGIN` | `0.15` |
 
-### `signes.py`
+### `sign_recognition.py`
 
 | Constant | Value |
 |---|---|
@@ -260,7 +260,7 @@ Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/sessio
 | `PROVISIONAL_TWO_HAND_HORIZONTAL_REACH` | `1.25` |
 | `PROVISIONAL_FACE_VERTICAL_REACH` | `5.0` |
 
-### `couleurs.py`
+### `colors.py`
 
 | Constant | Value |
 |---|---|
@@ -287,7 +287,7 @@ Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/sessio
 
 ## Verification and limits
 
-`tests/test_mains_session.py` injects `HandObservation`s at the detector's entry point, without models: single
+`tests/test_hands_session.py` injects `HandObservation`s at the detector's entry point, without models: single
 worker outside the lock, cadence, unavailability, Stop and late returns, protected approach/backing off/turn, contact/delay,
 attention, confirmation, consent, self-check, colours and camera fallback. A UDP scenario uses
 `127.0.0.68:41068` and is skipped when the sandbox forbids sockets. The memory tests check the v3 migration,

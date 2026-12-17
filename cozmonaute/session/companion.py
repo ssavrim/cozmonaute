@@ -8,8 +8,8 @@ import math
 import time
 from collections import deque
 from ..escape import Escape
-from ..jeux import ReveilleMoiGame
-from .. import vie
+from ..games import ReveilleMoiGame
+from .. import life
 from ..reactions import gentle_touch
 from .. import i18n
 from ..i18n import _, N_
@@ -319,7 +319,7 @@ class CompanionMixin:
         if not self.day_phase or self.day_phase.phase != 'nuit':
             return None
         local = datetime.datetime.fromtimestamp(self.memoire.clock()).astimezone()
-        if local.hour < vie.MORNING_WAKE_HOUR:
+        if local.hour < life.MORNING_WAKE_HOUR:
             local -= datetime.timedelta(days=1)
         return local.date().isoformat()
 
@@ -457,7 +457,7 @@ class CompanionMixin:
             from ..reactions import TriggerLibrary
             self._trigger_library = TriggerLibrary(catalog.root, self.media.animation_names())
         if self.brain.alive:
-            from ..humeurs import simple_mood
+            from ..moods import simple_mood
             self._trigger_library.alive = True
             self._trigger_library.mood = simple_mood(self.humeurs.values(), self._trigger_library.mood)
         return self._trigger_library

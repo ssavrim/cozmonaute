@@ -9,10 +9,10 @@ import os
 import threading
 import time
 from ..protection import OBSERVATION_MAX_AGE_S
-from ..jeux import CacheCacheGame
-from .. import regard
+from ..games import CacheCacheGame
+from .. import gaze_decisions
 from ..i18n import _
-from ..monde import CUBES
+from ..world_model import CUBES
 from ..navigation import angle
 from .common import RobotError
 
@@ -195,7 +195,7 @@ class CubeActivitiesMixin:
                     corners = row['corners_xy']
                     point = (sum(p[0] for p in corners) / len(corners) / image.width,
                              sum(p[1] for p in corners) / len(corners) / image.height)
-                    self.gaze_cube = (regard.Target('cube:' + row['match']['name'], 'cube', point), observed_at)
+                    self.gaze_cube = (gaze_decisions.Target('cube:' + row['match']['name'], 'cube', point), observed_at)
             if error is None and origin is not None:
                 self._world_look(markers, side, pose, origin, head, still, now,
                                  observed_at=observed_at)
@@ -220,7 +220,7 @@ class CubeActivitiesMixin:
                 self._life_tick(force=True)
 
     def _world_geometry(self, detection, pose, origin, head, observed_at, now):
-        from ..piles import positions_from_detection
+        from ..cube_stacks import positions_from_detection
         if observed_at is None or not 0 <= now - observed_at <= OBSERVATION_MAX_AGE_S:
             return
         mapping = {row['match']['name']: self._marker_cube(row['match']['name'])

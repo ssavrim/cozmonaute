@@ -6,13 +6,13 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from cozmonaute.memoire import Memoire
+from cozmonaute.memory import Memoire
 from cozmonaute.robot import RobotSession
 
 from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.curiosity import CubeCuriosity
 from cozmonaute.goal_bandit import GoalBandit
-from cozmonaute.simulateur import inject_faces
+from cozmonaute.simulator import inject_faces
 from test_outcomes import OutcomeFixture
 
 

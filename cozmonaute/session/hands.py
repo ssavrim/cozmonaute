@@ -6,9 +6,9 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import threading
 import time
 from collections import deque
-from ..memoire import MemoryClosed
+from ..memory import MemoryClosed
 from ..event_journal import Level
-from .. import gestes_mains, signes, couleurs
+from .. import hand_gestures, sign_recognition, colors
 from ..i18n import _
 from .limits import (PROVISIONAL_HAND_FPS, PROVISIONAL_HAND_ENROLL_FPS, PROVISIONAL_HAND_FRESH_S,
                      PROVISIONAL_HAND_ACTIVITY_S, PROVISIONAL_HAND_CAMERA_SETTLE_S, PROVISIONAL_HAND_REST_MM,
@@ -42,10 +42,10 @@ class HandsMixin:
         self.hand_seen = ()
         self.hand_seen_at = 0.0
         self.hand_events = {}
-        self.hand_stop_hold = gestes_mains.StillPalmStop()
-        self.hand_tracker = gestes_mains.GestureTracker()
-        self.hand_debounce = gestes_mains.HoldDebouncer(gestes_mains.PROVISIONAL_GESTURE_HOLD_S)
-        self.sign_segmenter = signes.SigningSegmenter()
+        self.hand_stop_hold = hand_gestures.StillPalmStop()
+        self.hand_tracker = hand_gestures.GestureTracker()
+        self.hand_debounce = hand_gestures.HoldDebouncer(hand_gestures.PROVISIONAL_GESTURE_HOLD_S)
+        self.sign_segmenter = sign_recognition.SigningSegmenter()
         self.hand_enrollment = None
         self.sign_pending = None
         self.sign_question = None
@@ -85,10 +85,10 @@ class HandsMixin:
         self.hand_seen, self.hand_seen_at = (), 0.0
         self.hand_events.clear()
         self.hand_enrollment = self.sign_pending = self.colour_pending = None
-        self.hand_stop_hold = gestes_mains.StillPalmStop()
-        self.hand_tracker = gestes_mains.GestureTracker()
-        self.hand_debounce = gestes_mains.HoldDebouncer(gestes_mains.PROVISIONAL_GESTURE_HOLD_S)
-        self.sign_segmenter = signes.SigningSegmenter()
+        self.hand_stop_hold = hand_gestures.StillPalmStop()
+        self.hand_tracker = hand_gestures.GestureTracker()
+        self.hand_debounce = hand_gestures.HoldDebouncer(hand_gestures.PROVISIONAL_GESTURE_HOLD_S)
+        self.sign_segmenter = sign_recognition.SigningSegmenter()
         self._end_goal('high_five', 'stopped', 'hand_activity_cleared')
         self.high_five = None
         self.hand_move_until = self.hand_lift_until = 0.0
@@ -113,7 +113,7 @@ class HandsMixin:
         try:
             self.hand_templates = {(r['owner'], r['kind'], r['label']): r
                                    for r in self.memoire.hand_templates() if r['kind'] in ('gesture', 'sign')}
-            self.colour_books = {r['owner']: couleurs.ColourVocabulary.from_dict(r['statistiques'])
+            self.colour_books = {r['owner']: colors.ColourVocabulary.from_dict(r['statistiques'])
                                  for r in self.memoire.colour_vocabularies()}
         except (MemoryClosed, ValueError):
             self.hand_templates.clear()
@@ -145,7 +145,7 @@ class HandsMixin:
     def _make_hand_detector(self):
         if self.hand_detector_factory:
             return self.hand_detector_factory()
-        from ..mains import HandDetector
+        from ..hand_landmarks import HandDetector
         import cv2
         cv2.setNumThreads(1)
         return HandDetector(tracking=True, min_interval=0.0)
@@ -359,7 +359,7 @@ class HandsMixin:
                 return
             owner = self._current_hand_owner(at)
             rows = [dict(r) for r in self.hand_templates.values() if r['owner'] == owner]
-            books = {person: couleurs.ColourVocabulary.from_dict(book.to_dict())
+            books = {person: colors.ColourVocabulary.from_dict(book.to_dict())
                      for person, book in self.colour_books.items()}
             tracker, debounce, segmenter = self.hand_tracker, self.hand_debounce, self.sign_segmenter
             stop_hold = self.hand_stop_hold
@@ -377,7 +377,7 @@ class HandsMixin:
                 width = self.face_width
                 height = getattr(self, 'hand_image_height', 240)
                 box = (x / width, y / height, (x + w) / width, (y + h) / height)
-            frame = signes.SignFrame(tuple(hands), box, frontal, at, people_count=self.face_count)
+            frame = sign_recognition.SignFrame(tuple(hands), box, frontal, at, people_count=self.face_count)
             previous_hands, previous_at = self.hand_seen, self.hand_seen_at
             enrollment = self.hand_enrollment
             pending_colour = self.colour_pending
@@ -407,7 +407,7 @@ class HandsMixin:
             if row['kind'] == 'gesture':
                 gesture_model['templates'].update(row['landmarks']['templates'])
         if hand:
-            classifier = gestes_mains.GestureClassifier.from_dict(gesture_model)
+            classifier = hand_gestures.GestureClassifier.from_dict(gesture_model)
             label, _score, _extra = classifier.recognize([hand])
             mapped = next((r['action'] for r in rows if r['kind'] == 'gesture' and r['label'] == label), None)
             # A secondary hand can stop a primary hand's approach or turn.
@@ -423,7 +423,7 @@ class HandsMixin:
             for row in rows:
                 if row['kind'] == 'sign':
                     combined['templates'].update(row['landmarks']['templates'])
-            sign_result = signes.SignClassifier.from_dict(combined).recognize(burst)
+            sign_result = sign_recognition.SignClassifier.from_dict(combined).recognize(burst)
         region = None
         if hand and rgb is not None:
             # Prefer the larger free side beside the hand, avoiding skin pixels.
@@ -434,9 +434,9 @@ class HandsMixin:
             region = (max(0., x), y, min(1., x + width), y + width)
             height, width = rgb.shape[:2]
             region = tuple(int(v * scale) for v, scale in zip(region, (width, height, width, height)))
-            if (region[2] - region[0]) * (region[3] - region[1]) < couleurs.PROVISIONAL_MIN_PIXELS:
+            if (region[2] - region[0]) * (region[3] - region[1]) < colors.PROVISIONAL_MIN_PIXELS:
                 region = None
-        sample = couleurs.sample_region(rgb, region) if rgb is not None and (pending_colour or (scan and books)) else None
+        sample = colors.sample_region(rgb, region) if rgb is not None and (pending_colour or (scan and books)) else None
         candidates = [(person, book.recognize(sample)) for person, book in books.items()
                       if sample is not None and not pending_colour]
         accepted = [(person, result) for person, result in candidates if result.accepted]
@@ -475,16 +475,16 @@ class HandsMixin:
             if enrollment is not None and enrollment is self.hand_enrollment:
                 if hand and not moving:
                     buffer = enrollment['buffer']
-                    if buffer and at - buffer[-1].captured_at > signes.PROVISIONAL_MAX_FRAME_GAP_S:
+                    if buffer and at - buffer[-1].captured_at > sign_recognition.PROVISIONAL_MAX_FRAME_GAP_S:
                         buffer.clear()
                     buffer.append(frame if enrollment['kind'] == 'sign' else hand)
                     # UI latency must not retain an overlong first burst forever.
                     while buffer and (len(buffer) > PROVISIONAL_ENROLL_MAX_FRAMES
-                            or at - buffer[0].captured_at > signes.PROVISIONAL_MAX_BURST_S):
+                            or at - buffer[0].captured_at > sign_recognition.PROVISIONAL_MAX_BURST_S):
                         buffer.pop(0)
                 return
             if pending_colour and sample is not None and pending_colour is self.colour_pending:
-                target = self.colour_books.get(pending_colour['owner'], couleurs.ColourVocabulary())
+                target = self.colour_books.get(pending_colour['owner'], colors.ColourVocabulary())
                 result = target.learn(pending_colour['name'], sample, session_id=str(self.connection_generation))
                 if not result.accepted:
                     self.mains_status['raison'] = result.reason
@@ -516,11 +516,11 @@ class HandsMixin:
                 self.hand_events['hand_approach'] = 'curious' if curious or known and count >= PROVISIONAL_HAND_HABITUATION and not shaken else 'wary'
             if state.high_five_event and not fast and not self.high_five and self._hand_cooldown('five', at):
                 self.hand_events['high_five_ready'] = True
-            addressed = signes.addressed_to_cozmo(frame)
+            addressed = sign_recognition.addressed_to_cozmo(frame)
             offer = state.approaching or state.high_five_ready or (
-                hand and (state.static or gestes_mains.static_gesture(hand)) in ('open_palm', 'fist')
-                and gestes_mains.PROVISIONAL_LIFT_REGION[1] <= (hand.box[1] + hand.box[3]) / 2
-                    <= gestes_mains.PROVISIONAL_LIFT_REGION[3])
+                hand and (state.static or hand_gestures.static_gesture(hand)) in ('open_palm', 'fist')
+                and hand_gestures.PROVISIONAL_LIFT_REGION[1] <= (hand.box[1] + hand.box[3]) / 2
+                    <= hand_gestures.PROVISIONAL_LIFT_REGION[3])
             if (addressed and segmenter.signing_active and not moving and not offer
                     and self._hand_cooldown('sign_attention', at)):
                 self.hand_events['signing_noticed'] = True

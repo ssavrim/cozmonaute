@@ -107,7 +107,7 @@ Cozmonaute today is the inverse, and the code shows why:
 
 | Symptom | Mechanism in the code |
 |---|---|
-| Shake "invisible" | Onset requires window RMS > 5000 mm/s² **and** gyro > 2 rad/s for 3 samples (`secousses.py:143-188`). Reactions are prepared procedural clips bounded by the `secousse` exception (head 12–26°, lift 34–44 mm, ≤ 2 s; [motion protection](motion-protection.md#bounded-exception-for-shaking-4-december-2026)); groggy is ≈ 0.95 s with head 14→23° (`sequences.py:201-202`). Routing to the brain requires companion enabled and no game (`session/companion.py:334-336`). |
+| Shake "invisible" | Onset requires window RMS > 5000 mm/s² **and** gyro > 2 rad/s for 3 samples (`shake_detector.py:143-188`). Reactions are prepared procedural clips bounded by the `secousse` exception (head 12–26°, lift 34–44 mm, ≤ 2 s; [motion protection](motion-protection.md#bounded-exception-for-shaking-4-december-2026)); groggy is ≈ 0.95 s with head 14→23° (`sequences.py:201-202`). Routing to the brain requires companion enabled and no game (`session/companion.py:334-336`). |
 | Pickup without body | Any clip while the pickup flag is set is built `still` (eyes and sound only): `session/clips.py:353`. |
 | Put-down dropped | `_companion_react` returns silently for any non-shake situation during the shake priority window (`session/clips.py:301`); `_shake_story` returns `[]` while `shake_until` is pending (`brain.py:941-947`). No retry, no journal entry. |
 | Face present = silence | After a 45 s greeting cooldown, the face branch of `_interactions` ends in `return []` (`brain.py:709-710`), which also prevents idle life (`brain.py:1255-1267`) from ever running. |
@@ -222,7 +222,7 @@ session use, making rule 4 enforceable and testable.
 
 ### 3.2 Shake: one relaxed onset, three grades, loop, frank groggy
 
-Detection (`secousses.py`):
+Detection (`shake_detector.py`):
 
 - Replace the AND of RMS and gyro with a **single onset score**
   `s = max(rms / RMS_ONSET, gyro_peak / GYRO_ONSET)` over the existing 0.5 s
@@ -466,7 +466,7 @@ of sections 4–5 of `_step` (`brain.py:1209-1267`) when the flag is on.
 
 ### 4.5 Simple mood wired to animation variants
 
-- `humeurs.py` gains a projection `simple_mood(values) → 'happy' |
+- `moods.py` gains a projection `simple_mood(values) → 'happy' |
   'default' | 'sad'` (provisional: mean of `confiance`, `envie_de_jouer`,
   `calme` > 0.35 → happy, < −0.35 → sad), with hysteresis.
 - `TriggerLibrary.pick`/`.variants` (`reactions.py:203-229`) prefer entries
@@ -523,13 +523,13 @@ Each needs its own spec update or issue before implementation.
 | File | Change |
 |---|---|
 | `cozmonaute/reaction_ledger.py` (new, pure) | Entries, deferral, expiry, merge, closed outcome codes, counters. |
-| `cozmonaute/secousses.py` | Onset score, grade, provisional constants; recorded-trace tests. |
+| `cozmonaute/shake_detector.py` | Onset score, grade, provisional constants; recorded-trace tests. |
 | `cozmonaute/brain.py` | `_shake_story` grades, loop and put-down merge; held repeat; face branch no longer terminal (P1); idle constants (P1); boredom and frustration in `_Memory`; call to freeplay when flagged; invitation eligibility (§3.6). Stays pure. |
 | `cozmonaute/freeplay.py` (new, pure) | Scoring chooser (§4.4). |
 | `cozmonaute/escape.py` or `explore.py` (pure) | Back-up and pivot planner (§3.9). |
 | `cozmonaute/reactions.py` | New situations (graded shake, held variants, frank groggy, bored levels, tantrum, frustration, needs requests, cube moved look); mood-aware `TriggerLibrary`. |
 | `cozmonaute/expression.py` | Per-clip cooldown in `VariantChooser`. |
-| `cozmonaute/humeurs.py` | `simple_mood` projection. |
+| `cozmonaute/moods.py` | `simple_mood` projection. |
 | `cozmonaute/sequences.py` | Procedural fallbacks: graded groggy, held, put-down with head and lift. |
 | `cozmonaute/protection.py` + [motion-protection.md](motion-protection.md) | Handling-reaction whitelist under the bounded exception (§3.3); no other new origin. |
 | `cozmonaute/session/clips.py` | Silent returns → ledger; `still` rule narrowed; groggy under `compagnon`; first-packet latency for all physical reactions. |
@@ -603,9 +603,9 @@ Suggested order: A1 → A0 → A2 → A3 → A4 → A5 → A6 → B2 → B1 → 
 - **A1**: PR #88 tests; each invitation situation arms the window; expired
   vs live invitation; refusals journaled; tap during cube search cancels it;
   `ObjectMoved` does not start a game.
-- **A2**: `test_secousses.py` with recorded traces (soft, medium, hard,
+- **A2**: `test_shake_detector.py` with recorded traces (soft, medium, hard,
   carrying while walking, table tap, own animation) → onset/grade/no onset;
-  `test_histoire_secousses.py`: loop renewals capped, put-down inside episode
+  `test_shake_story.py`: loop renewals capped, put-down inside episode
   → groggy, never dropped; groggy duration by grade; groggy clip under
   `compagnon` with no tracks; first packet ≤ 300 ms in the fake session.
 - **A3**: gate accepts only whitelisted handling clips while carried,

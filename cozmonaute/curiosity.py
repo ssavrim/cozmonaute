@@ -16,7 +16,7 @@ Two honest signals, both over symbols (never pixels, so a television cannot attr
 import math
 import re
 import time
-from .memoire import from_iso
+from .memory import from_iso
 
 CUBE_SKILLS = frozenset({'look_for_cube', 'play_cube'})
 # Outcomes that say something about the skill itself. User Stop, disconnection, erasure,

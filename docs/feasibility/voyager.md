@@ -52,8 +52,8 @@ The elements below exist in the base examined. Assembling them into a Voyager-in
 | [Companion decisions](../../cozmonaute/brain.py) | Choice based on observations, needs, moods, stage and priorities; body discovery under limited conditions. | Connect the selection of qualified skills to this arbitration and record the results of autonomous activities. |
 | [Programs](../../cozmonaute/programs.py) | Compilation, step and duration limits, execution tracking and results. | Attach to the program a goal and an evaluator of the expected result. |
 | [Motion protection](../../cozmonaute/protection.py) | Arbitration, limits and motion leases through `MotionGate`. | Subject the learned skills to the same checks at every execution. |
-| [Memory](../../cozmonaute/memoire.py) | Per-robot memory, events and facts distinguishing observation, deduction and interpretation. | Add a versioned registry of skills and the evidence of their qualification. |
-| [Motor learning](../../cozmonaute/apprentissage.py) | Standalone body model of head and arms, under a budget. | Reuse the qualified measurements as experiment results, without confusing a learned sequence with a motor calibration. |
+| [Memory](../../cozmonaute/memory.py) | Per-robot memory, events and facts distinguishing observation, deduction and interpretation. | Add a versioned registry of skills and the evidence of their qualification. |
+| [Motor learning](../../cozmonaute/body_learning.py) | Standalone body model of head and arms, under a budget. | Reuse the qualified measurements as experiment results, without confusing a learned sequence with a motor calibration. |
 | [Simulator](../simulator.md) | Link, perception and behaviour scenarios without a real robot. | Test the skills' logic; real mechanics require separate trials. |
 
 The current planner imposes a limited vocabulary of actions. A candidate skill must remain expressible in this

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 from pycozmo import protocol_encoder as pe
 
-from cozmonaute.memoire import Memoire
+from cozmonaute.memory import Memoire
 from cozmonaute.robot import RobotError, RobotSession
 from test_robot import FakeRobot, place
 
