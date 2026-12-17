@@ -440,7 +440,12 @@ class CubeActivitiesMixin:
         if game == 'stack':
             if CubePlay.stack_pair(self._stack_snapshot(now, pose)) is None:
                 return _('Show Cozmo two separate cubes first.')
-            return _('Cube stacking is unavailable until high placement is validated.')
+            # The firmware dock re-detects the nearest cube marker and clears the carry state when it
+            # starts (fw_dock.py), so which cube is carried and placed is not guaranteed.
+            from ..engine.activities import high_placement_refusal
+            self._event(f'stack refused ({high_placement_refusal()})', category='robot.engine')
+            return _('Cube stacking is refused: the firmware dock can pick another cube and clears the carry '
+                     'state, so the identity of the cube placed high is not guaranteed.')
         if autonomous and self.stage_behavior is not None and game is None:
             unlocked = tuple(g for g in ('inspect', 'tap', 'pounce', 'push', 'carry', 'roll')
                              if g in self.stage_behavior.unlocked_games)

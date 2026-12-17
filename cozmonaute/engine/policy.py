@@ -9,6 +9,7 @@ from pycozmo.behavior import ObjectiveTriggerParams, ReactionTrigger, ReactionTr
 from pycozmo.emotions import DecayGraph, EmotionType, Mood, Node
 from pycozmo.needs import Bracket, NeedId
 
+from . import activities
 from .state import Needs, Variants
 
 
@@ -41,7 +42,16 @@ FAMILIES = {
     'calm': ('maintenance', .8, 5, 14),
     'games': ('game_encourage', .95, 3, 8),
     'cube_play': ('carry', 1.25, 0, 60),
+    # Cozmonaute-calibrated opt-in families: eligible only when the session reports
+    # them available (see OPT_IN). 'pyramid' and 'gather' are always refused with an
+    # explicit reason today (docs/specs/original-engine.md); 'hiking' is a bounded,
+    # longer exploration with periodic look-backs.
+    'pyramid': ('pyramid', 1.1, 3, 30),
+    'gather': ('gather', 1.0, 3, 30),
+    'hiking': ('hiking', .9, 8, 40),
 }
+OPT_IN = ('pyramid', 'gather', 'hiking')
+WHEEL_FAMILIES = ('exploration', 'cube_play', *OPT_IN)
 
 
 class _HalfOpenRandom:
@@ -76,9 +86,10 @@ class Freeplay:
         self.activity = FreeplayActivity('cube', 'face', 'both', 'alone', None,
                                         'freeplay', 'Freeplay', 'Scoring')
         self.routes = {
-            'alone': {'idle', 'exploration', 'calm'},
-            'face': {'idle', 'exploration', 'calm', 'social', 'games'},
-            'cube': {'idle', 'exploration', 'calm', 'objects', 'games', 'cube_play'},
+            'alone': {'idle', 'exploration', 'calm', 'hiking'},
+            'face': {'idle', 'exploration', 'calm', 'social', 'games', 'hiking'},
+            'cube': {'idle', 'exploration', 'calm', 'objects', 'games', 'cube_play', 'pyramid', 'gather',
+                     'hiking'},
             'both': set(FAMILIES),
         }
         self._half_open_rng = _HalfOpenRandom(rng)
@@ -124,6 +135,12 @@ class Freeplay:
             self._start_cooldown(self.current)
             self.current = None
 
+    def backoff(self, family, seconds):
+        """Keep ``family`` out of scheduling for at least ``seconds`` (structural refusals)."""
+        self.cooling_down(family)
+        state = self.cooldowns.setdefault(family, _ActivityCooldown(self.COOLDOWN_BASE_S))
+        state.until = max(state.until or -math.inf, self.clock() + seconds)
+
     def refuse(self, family):
         was_current = self.current == family
         self.end()
@@ -142,17 +159,19 @@ class Freeplay:
         self.excluded = self.current
         self.end()
 
-    def choose(self, face, cube, *, unavailable=()):
+    def choose(self, face, cube, *, unavailable=(), available=()):
+        """Opt-in families (OPT_IN) are eligible only when listed in ``available``."""
         now = self.clock()
         activity = self.activity
         route = ((activity.face_and_cube_activity if cube else activity.face_only_activity) if face
                  else (activity.cube_only_activity if cube else activity.no_face_no_cube_activity))
         eligible = {key for key in sorted(self.routes[route])
-                    if key not in unavailable and key != self.excluded and not self.cooling_down(key)}
+                    if key not in unavailable and key != self.excluded and not self.cooling_down(key)
+                    and (key not in OPT_IN or key in available)}
         brackets = {need: self.needs.model.bracket(need) for need in NeedId}
         critical = Bracket.CRITICAL in brackets.values()
         if brackets[NeedId.ENERGY] in (Bracket.WARNING, Bracket.CRITICAL):
-            eligible.difference_update(('exploration', 'cube_play'))
+            eligible.difference_update(WHEEL_FAMILIES)
         winner = self.priority.choose(SelectionContext(
             clock=self.clock, rng=self.rng, runnable=lambda key: critical and key in eligible))
         if self.current is not None:
@@ -199,10 +218,22 @@ class Policy:
     FEED_REQUEST_COOLDOWN_S = 120
     SING_COOLDOWN_S = 600
     PEEKABOO_COOLDOWN_S = 90
+    TRICK_COOLDOWN_S = 240            # Cozmonaute calibration
+    FIRST_TRICK_S = 90
+    # Refusals that cannot clear within seconds: stay out of scheduling this long.
+    STRUCTURAL_REFUSALS = (activities.HIGH_PLACEMENT_REFUSAL, activities.GATHER_REFUSAL)
+    STRUCTURAL_BACKOFF_S = 300
     LOW_BRACKETS = (Bracket.WARNING, Bracket.CRITICAL)
 
-    def __init__(self, clock, rng, journal):
+    def __init__(self, clock, rng, journal, *, sparks=None, on_sparks=None, sparks_enabled=True):
+        """``sparks``: an activities.Sparks to resume (else a fresh one). ``on_sparks(sparks, change)``
+        is called after each earn or spend that changed the balance; ``change`` is e.g. '+1 face' or
+        '-10 trick'. The journal stays event-based: Sparks changes go through this callback only."""
         self.clock, self.rng, self.journal = clock, rng, journal
+        self.sparks = sparks if sparks is not None else activities.Sparks(sparks_enabled)
+        self.sparks.enabled = self.sparks.enabled and sparks_enabled
+        self.on_sparks = on_sparks
+        self.next_trick = clock() + self.FIRST_TRICK_S
         self.needs = Needs(clock, rng)
         self.variants = Variants(clock, rng)
         flat = DecayGraph([Node(0, 1), Node(1, 1)])
@@ -229,6 +260,17 @@ class Policy:
         self.next_feed_request = -math.inf
         self.next_sing = clock() + 45
         self.next_peekaboo = clock() + 12
+
+    def _earn(self, kind):
+        if self.sparks.earn(kind) and self.on_sparks:
+            self.on_sparks(self.sparks, f'+{self.sparks.EARN[kind]} {kind}')
+
+    def _spend(self, action):
+        if self.sparks.spend(action):
+            if self.on_sparks:
+                self.on_sparks(self.sparks, f'-{self.sparks.COST[action]} {action}')
+            return True
+        return False
 
     def interacted(self):
         self.last_interaction = self.clock()
@@ -424,6 +466,15 @@ class Policy:
         event.ends = ends
         event.admitted_at = now
         event.media_deadline = max(now, ends) + media_grace if media_grace is not None else None
+        # Sparks move at admission only: never on reservation, refusal or expiry.
+        if event.kind == 'trick':
+            self._spend('trick')
+        elif event.family and event.kind in ('freeplay', 'boredom_activity'):
+            self._earn('freeplay')
+        elif event.kind == 'face':
+            self._earn('face')
+        elif event.kind == 'cube_moved':
+            self._earn('cube')
         if event.family:
             self.freeplay.admitted(event.family)
         else:
@@ -444,6 +495,8 @@ class Policy:
             self.next_fallback = self.clock() + self.FALLBACK_RETRY_S
         if event.family:
             self.freeplay.refuse(event.family)
+            if reason in self.STRUCTURAL_REFUSALS:
+                self.freeplay.backoff(event.family, self.STRUCTURAL_BACKOFF_S)
 
     def finish(self, reason=None):
         if self.active is not None:
@@ -463,7 +516,10 @@ class Policy:
         self.freeplay.end()
 
     def background(self, face, cube, *, unavailable=(), cube_game=None, feed_cube=False,
-                   exploration_wheels=True):
+                   exploration_wheels=True, localized_cubes=0, hiking=False):
+        """``localized_cubes``: distinct cubes localized within the freshness window (pyramid
+        needs 3, gather 2); ``hiking``: exploration is allowed. The defaults keep both opt-in
+        families out of scheduling, so callers that do not report them are unchanged."""
         now = self.clock()
         if self.active:
             return
@@ -506,10 +562,17 @@ class Policy:
                 self.next_sing = now + self.SING_COOLDOWN_S
                 self.receive('sing', family='idle')
                 return
+            if now >= self.next_trick and self.sparks.can_spend('trick') and not self.freeplay.cooling_down('idle'):
+                self.next_trick = now + self.TRICK_COOLDOWN_S
+                self.receive('trick', situation='fun', family='idle')
+                return
             unavailable = set(unavailable)
             if cube_game is None:
                 unavailable.add('cube_play')
-            family = self.freeplay.choose(face, cube, unavailable=unavailable)
+            available = {name for name, ok in (('pyramid', localized_cubes >= 3),
+                                               ('gather', localized_cubes >= 2),
+                                               ('hiking', hiking)) if ok}
+            family = self.freeplay.choose(face, cube, unavailable=unavailable, available=available)
             if family:
                 self._schedule_family(family, cube_game)
                 return
@@ -524,4 +587,4 @@ class Policy:
 
     def _schedule_family(self, family, cube_game, kind='freeplay'):
         self.receive(kind, situation=cube_game if family == 'cube_play' else FAMILIES[family][0],
-                     family=family, wheels=family in ('exploration', 'cube_play'))
+                     family=family, wheels=family in WHEEL_FAMILIES)

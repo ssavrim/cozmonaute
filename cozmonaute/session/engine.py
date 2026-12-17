@@ -1,6 +1,8 @@
 """Session adapter for the original policy and existing Companion controllers."""
 
+import json
 import math
+import os
 import random
 import threading
 import time
@@ -29,6 +31,37 @@ class MoteurMixin:
     MOTEUR_MEDIA_GRACE_S = 3
     MOTEUR_IDLE_MEDIA_TIMEOUT_S = 20
     MOTEUR_LIFE_REACTIONS = frozenset({'first_face', 'reunion', 'reunion_known'})
+    MOTEUR_HIKING_LOOK_BACK_S = 15.0   # Cozmonaute calibration; the run lasts FAMILIES['hiking'][3]
+
+    @staticmethod
+    def _sparks_path():
+        from ..paths import APP_NAME, data_home
+
+        return data_home() / APP_NAME / 'sparks.json'
+
+    def _load_sparks(self, enabled):
+        """Saved balance, or a fresh one: a missing or corrupt file never stops the session."""
+        from ..engine.activities import Sparks
+
+        if not enabled:
+            return Sparks(False)
+        try:
+            data = json.loads(self._sparks_path().read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            data = None
+        return Sparks.from_dict(data, enabled)
+
+    def _save_sparks(self, sparks, change):
+        """Policy callback: journal the change, then write the file via a temporary sibling."""
+        self._event(f'sparks {change} balance={sparks.balance}', category='robot.engine')
+        path = self._sparks_path()
+        temporary = path.with_name(path.name + '.tmp')
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(json.dumps(sparks.to_dict()), encoding='utf-8')
+            os.replace(temporary, path)
+        except OSError as exc:
+            self._event(f'sparks not saved: {type(exc).__name__}', category='robot.engine')
 
     def _init_moteur_state(self):
         from ..engine import original_enabled
@@ -37,7 +70,10 @@ class MoteurMixin:
         if original_enabled():
             from ..engine.policy import Policy
 
-            self.moteur = Policy(time.monotonic, random.Random(), self._moteur_journal)
+            enabled = os.environ.get('COZMONAUTE_SPARKS') != '0'
+            self.moteur = Policy(time.monotonic, random.Random(), self._moteur_journal,
+                                 sparks=self._load_sparks(enabled), on_sparks=self._save_sparks,
+                                 sparks_enabled=enabled)
             self._moteur_build = None
             self._moteur_media_busy_since = None
             self._moteur_media_timed_out = False
@@ -122,6 +158,36 @@ class MoteurMixin:
             self.moteur.refuse(event, 'cube_start:' + reason)
         else:
             self._moteur_cube = event
+
+    def _moteur_localized_cubes(self, now):
+        """Fresh camera-localized cubes in the current frame (same filter as the stack snapshot)."""
+        from ..engine.activities import CubeObservation, fresh_cubes
+
+        if not self.world.camera_positions:
+            return []
+        pose = self._navigation_pose()
+        if pose is None:
+            return []
+        return fresh_cubes((CubeObservation(*cube) for cube in self._stack_snapshot(now, pose).stack_cubes), now)
+
+    def _moteur_refuse_cube_activity(self, event, cubes, now):
+        """Pyramid and gather are planned, then refused: no executor is safe yet (see docs/specs/original-engine.md).
+
+        Nothing moves: the policy journals the refusal and backs the family off."""
+        from ..engine import activities
+
+        if event.family == 'pyramid':
+            plan = activities.plan_pyramid(cubes, now)
+            reason = plan if isinstance(plan, str) else activities.high_placement_refusal()
+        else:
+            home = self._valid_home()
+            pose = self._navigation_pose()
+            zone = (home[0], home[1]) if home is not None else (pose.x_mm, pose.y_mm) if pose is not None else None
+            plan = activities.plan_gather(cubes, zone, now) if zone is not None else 'gather_zone_unknown'
+            reason = plan if isinstance(plan, str) else activities.GATHER_REFUSAL
+        self._event(_('Freeplay {family} not started: {reason}', family=event.family, reason=reason),
+                    category='robot.engine')
+        self.moteur.refuse(event, reason)
 
     def _moteur_cube_motion(self, result):
         event = self._moteur_cube
@@ -433,6 +499,12 @@ class MoteurMixin:
             preferred = 'roll' if self.cube_play_last_game == 'carry' else 'carry'
             if cube_games:
                 cube_game = preferred if preferred in cube_games else cube_games[0]
+        # Pyramid/gather availability: only cubes localized by the camera within the freshness window.
+        cube_ok = (self.companion_wheels and self.companion_explore and not self.cube_carried and not charger
+                   and not ordinary_blocked and not self.escape.blocked
+                   and not 0 < c.battery_voltage < self.low_battery_voltage)
+        localized = self._moteur_localized_cubes(now) if cube_ok else []
+        hiking_ok = bool(self.companion_wheels and not exploration_blocked)
         ready_feed = bool(self.cube_connections)
         urgent_pending = any(engine.can_interrupt(event) for event in engine.pending)
         if self._moteur_feed is not None:
@@ -472,7 +544,9 @@ class MoteurMixin:
                 return False
             if event.family == 'cube_play' and event.situation not in cube_games:
                 return False
-            if event.family == 'exploration' and exploration_blocked:
+            if event.family in ('exploration', 'hiking') and exploration_blocked:
+                return False
+            if event.family in ('pyramid', 'gather') and len(localized) < (3 if event.family == 'pyramid' else 2):
                 return False
             return event.rank >= 65 or not ordinary_blocked
 
@@ -480,6 +554,7 @@ class MoteurMixin:
         if not blocked and not ordinary_blocked and not busy:
             engine.background(face, cube_fresh or ready_feed, cube_game=cube_game,
                               feed_cube=ready_feed, exploration_wheels=self.companion_wheels,
+                              localized_cubes=len(localized), hiking=hiking_ok,
                               unavailable=('exploration',) if exploration_blocked and self.companion_wheels else ())
         event = engine.reserve(wheels=self.companion_wheels, busy=busy, ready=ready)
         if event is None:
@@ -506,9 +581,18 @@ class MoteurMixin:
         if event.family == 'cube_play':
             self._moteur_start_cube(event, c, now)
             return
+        if event.family in ('pyramid', 'gather'):
+            self._moteur_refuse_cube_activity(event, localized, now)
+            return
         if event.wheels:
             try:
-                self._start_explore(c, now)
+                if event.family == 'hiking':
+                    from ..engine.policy import FAMILIES
+
+                    self._start_explore(c, now, duration=FAMILIES['hiking'][3],
+                                        look_back_s=self.MOTEUR_HIKING_LOOK_BACK_S)
+                else:
+                    self._start_explore(c, now)
             except (ValueError, RobotError):
                 engine.refuse(event, 'exploration_unavailable')
                 engine.outcome(False)

@@ -473,7 +473,7 @@ class CompanionMixin:
             self.drive_deadline = 0
 
     # --- Free exploration (companion) ------------------------------------
-    def _start_explore(self, c, now):
+    def _start_explore(self, c, now, duration=None, look_back_s=None):
         from ..explore import ExploreRun, Snapshot
         if self._edge_flags(c) & (0x8 | 0x20 | 0x1000 | 0x2000 | 0x4000):
             raise RobotError(_('Cannot explore: robot picked up, on the charger or at the edge.'))
@@ -489,9 +489,10 @@ class CompanionMixin:
         origin = pose.origin_id
         self.explore = ExploreRun(Snapshot(now, pose.x_mm, pose.y_mm, pose.heading_rad), anchor=anchor,
                                   clear=lambda x, y, h: self.table.clear_ahead(x, y, h, origin, time.monotonic()),
-                                  back_room=lambda x, y, h: self.table.backup_room(x, y, h, origin, ExploreRun.BACKUP_MM))
+                                  back_room=lambda x, y, h: self.table.backup_room(x, y, h, origin, ExploreRun.BACKUP_MM),
+                                  duration=duration, look_back_s=look_back_s)
         self.bumped_at = None
-        self._event(_('Exploration'))
+        self._event(_('Hiking') if look_back_s else _('Exploration'))
 
     def _stop_explore(self, reason):
         if self.explore is None:

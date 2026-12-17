@@ -421,7 +421,7 @@ class SessionTests(unittest.TestCase):
                 if isinstance(node, ast.ImportFrom) and node.module == 'pycozmo':
                     self.assertNotIn('brain', [alias.name for alias in node.names])
 
-    @patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original'})
+    @patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original', 'COZMONAUTE_SPARKS': '0'})
     def test_original_uses_gate_and_stop_cancels_queue(self):
         s = RobotSession(companion_wheels=False)
         try:
@@ -466,7 +466,7 @@ class SessionTests(unittest.TestCase):
 
 class OriginalRegressionTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original'})
+        self.env = patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original', 'COZMONAUTE_SPARKS': '0'})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.s = s = RobotSession()
@@ -846,8 +846,8 @@ class OriginalRegressionTests(unittest.TestCase):
         with patch.object(s, '_navigation_pose', return_value=pose), patch.object(s, '_start_fw_dock') as dock:
             self.assertEqual(s._start_cube_play(self.c, self.now, game='stack'), 'Show Cozmo two separate cubes first.')
             s.world.camera_positions[second] = CubePosition(second, (280, 0, 0), 2, 0, self.now, frame)
-            self.assertEqual(s._start_cube_play(self.c, self.now, game='stack'),
-                             'Cube stacking is unavailable until high placement is validated.')
+            self.assertIn('identity of the cube placed high is not guaranteed',
+                          s._start_cube_play(self.c, self.now, game='stack'))
             dock.assert_not_called()
         self.assertIsNone(s.cube_play)
 

@@ -86,7 +86,7 @@
   "Cube play finished": "Jeu avec le cube terminé",
   "Cube play interrupted": "Jeu avec le cube interrompu",
   "Cube stack failed": "Empilement des cubes échoué",
-  "Cube stacking is unavailable until high placement is validated.": "L’empilement est indisponible tant que la dépose en hauteur n’a pas été validée.",
+  "Cube stacking is refused: the firmware dock can pick another cube and clears the carry state, so the identity of the cube placed high is not guaranteed.": "L’empilement est refusé : l’accostage du micrologiciel peut saisir un autre cube et efface l’état de portage, donc l’identité du cube posé en hauteur n’est pas garantie.",
   "Cube {numero} has moved since I saw it.": "Le cube {numero} a bougé depuis que je l’ai vu.",
   "Cube {numero} is on cube {dessous}.": "Le cube {numero} est sur le cube {dessous}.",
   "Cube {numero} was turned over.": "Le cube {numero} a été retourné.",

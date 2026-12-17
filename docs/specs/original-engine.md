@@ -358,6 +358,45 @@ docking lease. Stop and urgent reactions cancel controller ownership. The
 controller reports completed attempts to the policy and keeps its own
 success and failure cues.
 
+### Hiking, gather, pyramid and Sparks
+
+Status labels: **implemented, simulated tests only** unless stated; none of
+this has been validated on a robot. All numbers below are Cozmonaute
+calibrations of our own, not values read from any original resource. The pure
+planners and the Sparks economy live in `cozmonaute/engine/activities.py`.
+
+| Activity | Live behavior | Status |
+| --- | --- | --- |
+| Hiking (`hiking`, exploration routes) | Bounded exploration (40 s, with a look-back every 15 s: an in-place turn toward the start or charger, then a head scan). Same gate, edge memory and Stop paths as exploration. Offered only when exploration is not blocked and wheels are allowed. | Runs live; hardware validation pending |
+| Gather (`gather`, cube routes) | Offered with at least two cubes localized within 3 s. `plan_gather` orders the fresh cubes outside an 80 mm zone radius nearest first, then the step is **refused** (`gather_carry_navigation_unvalidated`). Navigating to a zone while carrying a cube is not validated. | Planner only; execution refused |
+| Pyramid (`pyramid`, cube routes) | Offered with at least three localized cubes. `plan_pyramid` needs three distinct cubes, each seen within 3 s and at least 65 mm apart (refusals: `pyramid_needs_3_seen_cubes`, `pyramid_cubes_stale`, `pyramid_cubes_too_close`), then the attempt is **refused** (`high_placement_identity_not_guaranteed`). | Planner only; execution refused |
+| Stack command | `CubePlay` has a pure `stack` controller, but the session refuses it with the same reason and a message naming the cause. | Refused |
+| Sparks | Virtual balance (cap 100). Earned at admission only: +1 freeplay family, +2 face reaction, +1 qualified cube movement. Spent at admission of an occasional `trick` (10 Sparks, at most every 240 s, first after 90 s) played as a `fun` idle expression. A `sing` cost exists but singing is not gated by it. | Implemented; no hardware needed |
+
+Why high placement is refused: the shared firmware docking worker
+re-detects the nearest cube marker each run, so it is not locked to the cube
+the plan chose, and starting a dock clears the session carry flag and sends a
+carry-state reset. Which cube is carried and which is placed is therefore not
+guaranteed. `high_placement_refusal` returns no reason only when both an
+identity lock and carry preservation are asserted, and nothing asserts them.
+No movement toward a cube starts unless it is freshly seen and localized in
+the current frame, and refusals happen before any wheel, lift or dock command.
+
+A structural refusal (high placement, gather navigation) keeps the family out
+of scheduling for five minutes, so the journal shows one explicit refusal
+rather than a retry every few seconds. Other refusals use the ordinary 3 to
+9 s family cooldown. Opt-in families are never chosen unless the session
+reports them available, so existing callers keep their behavior and the
+anti-silence fallback is unchanged. Stop and urgent reactions cancel hiking
+through the existing exploration paths.
+
+Sparks changes are reported through a policy callback (not journal events).
+The session logs `sparks +N kind balance=B` as a robot.engine event and
+writes `sparks.json` under the per-user data directory
+(`<data home>/cozmonaute/`) through a temporary file and a rename. A missing or
+corrupt file starts the balance at zero; `COZMONAUTE_SPARKS=0` disables
+earning, spending and the file. Sparks hold no personal data.
+
 ## Reaction table
 
 | Event | Rank | Scheduling |
@@ -436,7 +475,9 @@ confirmation after placement. Pickup, placement or verification failure
 requests put-down if the lift may be loaded. Cliff detection takes priority
 and requests a stop.
 
-The session refuses stack requests even with an eligible pair. The shared
+The session refuses stack requests even with an eligible pair, with the
+explicit reason `high_placement_identity_not_guaranteed`; freeplay pyramid
+attempts are refused the same way (see the activities table above). The shared
 firmware docking worker can reacquire a different cube and clears carry
 state at startup. High placement needs identity-locked tracking, a
 carry-preserving setup and supervised validation of lift clearances and
