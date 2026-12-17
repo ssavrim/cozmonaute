@@ -179,6 +179,35 @@ Cozmonaute and the engine modules must leave `pycozmo.brain` unloaded,
 verified by a `sys.modules` check in tests. cozmo-rs has no Brain
 equivalent and must not grow one.
 
+### Pure-engine adoption point (current)
+
+The pinned `third_party/pycozmo` submodule (449c09c) has no
+`freeplay_engine` module. What it does provide, and what Cozmonaute already
+adopts, is `pycozmo.activity` (`BehaviorChooser`, `ActivityStrategy`,
+`FreeplayActivity`, `SelectionContext`), `pycozmo.behavior`
+(`ReactionTriggerManager`), `pycozmo.emotions` and `pycozmo.needs`. The
+single adoption point is `cozmonaute/engine/policy.py`: `Freeplay.__init__`
+constructs the routes and the scoring/strict-priority choosers, and `Policy`
+owns queueing, eligibility, cooldowns and feature enablement around them.
+`cozmonaute/engine/activities.py` (pyramid/gather planners, Sparks) is
+Cozmonaute product policy, not an engine fork: it plans and accounts, it
+does not choose behaviors or move the robot.
+
+The submodule pin is deliberately not bumped toward any unmerged PyCozmo
+work. When a merged pure freeplay engine lands in PyCozmo and its cozmo-rs
+parity port has merged, adoption replaces the chooser construction inside
+`Freeplay.__init__` and the draw plumbing around it, behind the same
+`COZMONAUTE_MOTEUR=original` selector; session observations, MotionGate
+admission and journaling stay where they are. Until then the policy keeps
+its semantics aligned with the chooser contract: running bonus with the
+0.01 floor, half-open `[0, 0.1)` noise from the injected RNG, strict argmax
+in family-name order, multiplicative repetition/running graphs, 1-second
+repetition suppression after a clean stop, and activity cooldown
+base + uniform re-drawn at expiry. One known pinned-chooser gap is worked
+around in `Freeplay.end`: an immediate-penalty stop does not clear a
+previous clean stop's suppression deadline, so the policy clears it
+explicitly; that workaround is removed when the engine owns the state.
+
 ### cozmo-rs parity
 
 Parity is mandatory, not a follow-up nicety, and it gates adoption: every
