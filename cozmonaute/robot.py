@@ -583,10 +583,10 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 home = None if unsafe_pose else self._valid_home()
                 if home is not None:
                     self.world.charger(home, pose.origin_id)
+                self._detect_robot_shake(client, self.state_at)
                 if (self.moteur is not None and self.brain.enabled and self.phase == 'connected'
                         and self.lifecycle == 'awake' and not self.motion.stop_latched):
                     self._moteur_body(client, now)
-                self._detect_robot_shake(client, self.state_at)
                 self._detect_tap(client, self.state_at)
                 if self.phase == 'connected':
                     self._program_tick(self.state_at, advance=False)

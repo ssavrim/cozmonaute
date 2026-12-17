@@ -150,7 +150,13 @@ class CompanionMixin:
         self.touch_times.append(now)
         while self.touch_times and now - self.touch_times[0] > self.brain.TOUCH_WINDOW_S:
             self.touch_times.popleft()
-        if now < self.companion_busy_until and self.brain.enabled:
+        if self.moteur is not None:
+            if (self.brain.enabled and self.phase == 'connected' and self.lifecycle == 'awake'
+                    and not self.motion.stop_latched and not (self.enrolling or self.hand_enrollment)):
+                count = len(self.touch_times)
+                situation = 'touch_annoyed' if count >= 3 else 'touch_happy' if gentle and count == 1 else 'poked'
+                self.moteur.receive('pet', situation=situation)
+        elif now < self.companion_busy_until and self.brain.enabled:
             if self.enrolling or self.hand_enrollment:
                 self._reaction_result('poked', 'refused:enrollment')
             else:
@@ -437,7 +443,9 @@ class CompanionMixin:
         if self._high_five_contact(client, now, flags, wheels):
             return
         if self.tap_detector.update(now, accel, gyro, still):
-            self._note_touch(now, gentle=gentle_touch(accel, gyro))
+            # A grounded impact already owns this IMU sample in original mode.
+            if self.moteur is None or self._moteur_impact.last_impact != now:
+                self._note_touch(now, gentle=gentle_touch(accel, gyro))
         blocked = (bool(flags & (0x8 | 0x20 | 0x40)) or wheels >= 1.0
                    or bool(self.drive_deadline) or self.game.active or self.program.active
                    or self.motion.stop_latched or self.lifecycle != 'awake'

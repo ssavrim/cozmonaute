@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from cozmonaute.reactions import orientation
+from cozmonaute.reactions import ImpactDetector, orientation
 from cozmonaute.simulator import render
 from cozmonaute.simulator import world as world_module
 from cozmonaute.simulator.simulator import (CLIFF_DETECTED, IS_CHARGING, IS_ON_CHARGER, IS_PICKED_UP,
@@ -178,6 +178,19 @@ class ImuTests(unittest.TestCase):
         accel, gyro = world.imu()
         self.assertGreater(abs(accel[2] - rest[0][2]) + abs(accel[0] - rest[0][0]), 300)
         self.assertGreater(abs(gyro[2]), 0.04)
+
+    def test_impact_detector_ignores_simulated_poses_tap_and_free_fall(self):
+        world = world_off_charger()
+        detector = ImpactDetector()
+        for name in world_module.ORIENTATIONS:
+            world.robot.orientation = name
+            with self.subTest(name=name):
+                self.assertFalse(detector.update(world.time, *world.imu()))
+        world.robot.orientation = 'upright'
+        world.robot.tap_until = world.time + .1
+        self.assertFalse(detector.update(world.time, *world.imu()))
+        world.robot.falling = True
+        self.assertFalse(detector.update(world.time, *world.imu(), falling=True))
 
 
 class StatusTests(unittest.TestCase):

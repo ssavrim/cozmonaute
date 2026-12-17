@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from .resource_install import assets_root
+from .shake_detector import GYRO_RADPS_PROVISIONAL
 
 
 @dataclass(frozen=True)
@@ -402,6 +403,32 @@ class TapDetector:
             # Follow slow drift (temperature, desk tilt) only while nothing happens.
             self.baseline = magnitude if self.baseline is None else .98 * self.baseline + .02 * magnitude
         return False
+
+
+class ImpactDetector:
+    """Detect a grounded knock from a single acceleration magnitude sample.
+
+    The provisional 3500 mm/s² deviation clears the measured touch range
+    (up to 2500 mm/s²). Reject spin at the shake gyro onset (1.5 rad/s).
+    Shake detection also uses sustained windowed energy.
+    """
+
+    ACCEL_DEVIATION = 3500.0  # mm/s² from nominal gravity
+    REFRACTORY_S = 2.0
+
+    def __init__(self):
+        self.last_impact = -math.inf
+
+    def update(self, now, accel, gyro, *, held=False, falling=False, shaking=False, driving=False):
+        if (held or falling or shaking or driving or now - self.last_impact < self.REFRACTORY_S
+                or accel is None or gyro is None or len(accel) != 3 or len(gyro) != 3
+                or not all(math.isfinite(v) for v in (*accel, *gyro))):
+            return False
+        if (abs(math.hypot(*accel) - 9810.0) < self.ACCEL_DEVIATION
+                or math.hypot(*gyro) >= GYRO_RADPS_PROVISIONAL):
+            return False
+        self.last_impact = now
+        return True
 
 
 # Off-charger battery voltage (V) → estimated charge (%), LiPo-like curve fitted

@@ -26,9 +26,13 @@ TRIGGERS = {
     'pickup': Trigger(95, 'picked_up'),
     'cliff': Trigger(90, 'cliff'),
     'shake': Trigger(85, 'robot_shaken', 1.5),
+    # Cozmonaute reaction spacing, pending supervised hardware validation.
+    'orientation': Trigger(80, 'on_back', 10),
+    'impact': Trigger(75, 'robot_stunned', 5),
     'landing': Trigger(70, 'put_down'),
     'cube_moved': Trigger(45, 'cube', 8),
     'face': Trigger(40, 'face', 45),
+    'pet': Trigger(35, 'poked', 8),
     'fist_bump': Trigger(30, 'face_play', 45, .35),
     'hiccup': Trigger(20, 'startle', 60, .15),
 }

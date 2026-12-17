@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass
 
 from ..i18n import _
-from ..reactions import REACTIONS, orientation
+from ..reactions import ImpactDetector, REACTIONS, orientation
 from .clips import GROGGY_MOODS, LANDINGS, LANDING_FLAGS, _RETRY_LANDING
 from .common import RobotError
 
@@ -25,6 +25,7 @@ class FeedWindow:
 
 
 class MoteurMixin:
+    MOTEUR_ORIENTATION_SETTLE_S = .5
     MOTEUR_CHARGER_DEBOUNCE_S = .3
     MOTEUR_LANDING_INTERVAL_S = 2
     MOTEUR_CHARGE_INTERVAL_S = 60
@@ -78,6 +79,10 @@ class MoteurMixin:
             self._moteur_media_busy_since = None
             self._moteur_media_timed_out = False
             self._moteur_flags = None
+            self._moteur_body_sample_at = None
+            self._moteur_orientation_candidate = None
+            self._moteur_orientation_armed = True
+            self._moteur_impact = ImpactDetector()
             self._moteur_charger_since = None
             self._moteur_put_down = False
             self._moteur_landing_due = -math.inf
@@ -101,6 +106,7 @@ class MoteurMixin:
         if self.moteur is None:
             return
         self._moteur_flags = None
+        self._moteur_orientation_candidate = None
         self._moteur_charger_since = None
         self._moteur_put_down = False
         if reason in ('stop', 'companion_unavailable'):
@@ -321,10 +327,21 @@ class MoteurMixin:
         needs_face |= event.situation in ('peekaboo', 'face_play')
         return needs_face and not self._face_in_view(now)
 
+    def _moteur_contact_blocked(self, event, client, now):
+        if event.kind not in ('orientation', 'impact'):
+            return False
+        flags = self._edge_flags(client, now)
+        falling, held = (self._moteur_flags or (False, False, False, False))[:2]
+        if falling or held or flags & (0x8 | 0x20) or self.shake_detector.still_shaking:
+            return True
+        return (event.kind == 'orientation'
+                and (flags & 0x3000 or self.companion_orientation != event.situation))
+
     def _moteur_playback_blocked(self, event, client, now):
         urgent = event.rank >= 65
         preempt_cube = urgent and self._moteur_cube is not None and self.moteur.can_interrupt(event)
         return (now >= event.expires
+                or self._moteur_contact_blocked(event, client, now)
                 or self._moteur_activity_busy(now, interruptible=urgent, exclude_cube=preempt_cube)
                 or self._moteur_face_missing(event, now)
                 or event.kind == 'needs_request' and not self.moteur.need_request_valid(event)
@@ -358,6 +375,23 @@ class MoteurMixin:
             pitch = getattr(getattr(c, 'pose_pitch', None), 'radians', None)
             self.companion_orientation = orientation(accel, math.degrees(head), pitch,
                                                      self.companion_orientation)
+        if sample_at != self._moteur_body_sample_at:
+            if (self._moteur_body_sample_at is not None
+                    and sample_at - self._moteur_body_sample_at >= self.TELEMETRY_TIMEOUT):
+                self._moteur_orientation_candidate = None
+            self._moteur_body_sample_at = sample_at
+            shaking = self.shake_detector.still_shaking or self.robot_shaken_at is not None
+            self._moteur_note_orientation(sample_at, accel is not None and not (
+                held or falling or charger or stable_charger or shaking or self.self_righting.active
+                or self.self_right_back))
+            wheels_moving = any(abs(getattr(getattr(c, wheel, None), 'mmps', 0)) >= 1
+                                for wheel in ('left_wheel_speed', 'right_wheel_speed'))
+            driving = bool(flags & 0x8000 or wheels_moving or self.drive_deadline
+                           or self.motion.own_body_motion(c, sample_at)
+                           or sample_at < self._companion_body_until)
+            if self._moteur_impact.update(sample_at, accel, self._gyro(c), held=held or was_held,
+                                         falling=falling or was_falling, shaking=shaking, driving=driving):
+                self._moteur_receive('impact')
         if held or falling or self.robot_shaken_at is not None:
             self._cancel_escape()
         if held:
@@ -378,6 +412,20 @@ class MoteurMixin:
                 situation = 'placed_on_charger' if charger and stable_charger else 'put_down'
                 self._moteur_receive('landing', situation=situation)
         return falling, held, cliff, charger
+
+    def _moteur_note_orientation(self, sample_at, eligible):
+        situation = self.companion_orientation
+        candidate = self._moteur_orientation_candidate
+        if not eligible:
+            self._moteur_orientation_candidate = None
+        elif candidate is None or candidate[0] != situation:
+            self._moteur_orientation_candidate = (situation, sample_at)
+        elif sample_at - candidate[1] >= self.MOTEUR_ORIENTATION_SETTLE_S:
+            if situation == 'upright':
+                self._moteur_orientation_armed = True
+            elif self._moteur_orientation_armed:
+                self._moteur_orientation_armed = False
+                self._moteur_receive('orientation', situation=situation)
 
     def _moteur_tick(self, now):
         engine, c = self.moteur, self.client
@@ -527,6 +575,8 @@ class MoteurMixin:
                 return False
             if event.situation in LANDINGS and (held or falling or cliff or c.robot_status & LANDING_FLAGS):
                 return False
+            if self._moteur_contact_blocked(event, c, now):
+                return False
             if event.kind == 'shake' and falling:
                 return False
             if event.kind == 'pickup' and not held:
@@ -670,7 +720,7 @@ class MoteurMixin:
                         member = engine.variants.choose(members, engine.mood.simple_mood(), head)
                     if member:
                         name = member.name
-            still = (event.kind in ('fall', 'cliff') or bool(client.robot_status & 8)
+            still = (event.kind in ('fall', 'cliff', 'orientation', 'impact') or bool(client.robot_status & 8)
                      or not self._turn_safe(time.monotonic()))
             played = self._try_play_companion_clip(
                 name, None, generation, client, event.rank >= 65, situation, still=still,

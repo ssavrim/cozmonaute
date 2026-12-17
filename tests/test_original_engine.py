@@ -100,7 +100,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_rank_and_preemption(self):
         p = self.policy
-        self.assertEqual([item.rank for item in TRIGGERS.values()], [100, 95, 90, 85, 70, 45, 40, 30, 20])
+        self.assertEqual([item.rank for item in TRIGGERS.values()], [100, 95, 90, 85, 80, 75, 70, 45, 40, 35, 30, 20])
         current = p.receive('freeplay', situation='fun', family='idle')
         self.assertIs(p.reserve(wheels=True), current)
         p.admit(current, 120)
@@ -118,6 +118,31 @@ class PolicyTests(unittest.TestCase):
         self.run_event(threshold)
         self.run_event(lower)
         self.run_event(cube)
+
+    def test_contact_ranks_and_shared_situation_cooldowns(self):
+        for kind, cooldown, next_situation in (('orientation', 10, 'on_left'),
+                                                ('impact', 5, 'robot_stunned'),
+                                                ('pet', 8, 'touch_annoyed')):
+            with self.subTest(kind=kind):
+                self.setUp()
+                p = self.policy
+                freeplay = p.receive('freeplay', situation='fun', family='idle')
+                p.admit(p.reserve(wheels=False), 30)
+                event = p.receive(kind)
+                if kind == 'pet':
+                    self.assertIsNone(p.reserve(wheels=False))
+                    p.finish()
+                self.assertIs(p.reserve(wheels=False), event)
+                p.admit(event, 1)
+                if kind != 'pet':
+                    self.assertEqual(self.trace(freeplay)[-1], ('interrupted', 'interrupted_by_' + kind))
+                self.now = cooldown - .1
+                repeat = p.receive(kind, situation=next_situation)
+                self.assertIsNone(p.reserve(wheels=False))
+                self.assertEqual(self.trace(repeat)[-1], ('refused', 'cooldown'))
+                self.now = cooldown
+                eligible = p.receive(kind, situation=next_situation)
+                self.assertIs(p.reserve(wheels=False), eligible)
 
     def test_every_event_has_trace_through_merge_overflow_and_expiry(self):
         p = self.policy
@@ -489,6 +514,83 @@ class OriginalRegressionTests(unittest.TestCase):
         with patch.object(self.s, '_connect_available_cube'):
             self.s.state_at = self.now + offset
             self.s._brain_tick(self.now + offset)
+
+    def sample_body(self, offset, accel, flags=0, gyro=(0, 0, 0)):
+        self.s.state_at = self.now + offset
+        self.c.robot_status = flags
+        with patch.object(self.s, '_accel', return_value=accel), patch.object(self.s, '_gyro', return_value=gyro):
+            self.s._moteur_body(self.c, self.s.state_at)
+
+    def pending(self, kind):
+        return [event for event in self.s.moteur.pending if event.kind == kind]
+
+    def test_orientation_debounces_once_until_stably_upright(self):
+        upright, left, right = (0, 0, 9810), (0, 9810, 0), (0, -9810, 0)
+        self.sample_body(0, upright)
+        self.sample_body(.25, left)
+        self.sample_body(.5, right)
+        self.sample_body(.75, right)
+        self.assertEqual(self.pending('orientation'), [])
+        self.sample_body(1, right)
+        self.sample_body(2, left)
+        self.sample_body(2.25, left)
+        self.sample_body(3, upright)
+        self.sample_body(3.25, left)
+        self.sample_body(4, upright)
+        self.sample_body(4.5, upright)
+        self.sample_body(5, left)
+        self.sample_body(5.5, left)
+        self.assertEqual([e.situation for e in self.pending('orientation')], ['on_right', 'on_left'])
+
+    def test_orientation_suppressed_by_handling_charger_and_self_righting(self):
+        left = (0, 9810, 0)
+        for i, flags in enumerate((8, 0x20, 0x1000)):
+            self.sample_body(i, left, flags)
+            self.sample_body(i + .5, left, flags)
+        self.s.self_righting.active = True
+        self.sample_body(3, left)
+        self.sample_body(3.5, left)
+        self.sample_body(4, left)
+        self.assertEqual(self.pending('orientation'), [])
+        self.s.self_righting.active = False
+        self.sample_body(4.5, left)
+        self.sample_body(5, left)
+        event, = self.pending('orientation')
+        self.s.self_righting.active = True
+        self.assertTrue(self.s._moteur_playback_blocked(event, self.c, self.now + 5))
+        self.s.self_righting.active = False
+        with patch.object(self.s, '_try_play_companion_clip') as play:
+            self.s._moteur_play(event, self.c, self.s.brain_generation, False)
+        self.assertTrue(play.call_args.kwargs['still'])
+
+    def test_pet_owns_touch_playback_and_updates_interaction(self):
+        s = self.s
+        s.moteur.boredom = 2
+        s.companion_busy_until = self.now + 20
+        with patch.object(s, '_companion_react') as legacy:
+            s._note_touch(self.now, gentle=True)
+            s._note_touch(self.now + 1, gentle=True)
+            s._note_touch(self.now + 2)
+            legacy.assert_not_called()
+        self.assertEqual([e.situation for e in self.pending('pet')], ['touch_happy', 'poked', 'touch_annoyed'])
+        with patch.object(s, '_try_play_companion_clip'):
+            self.tick(2)
+        self.assertEqual(s.moteur.boredom, 0)
+
+    def test_impact_body_sample_and_stop_cancel_all_contact_reactions(self):
+        self.sample_body(0, (0, 0, 14000), 0x8000)
+        self.assertEqual(self.pending('impact'), [])
+        self.sample_body(.25, (0, 0, 14000))
+        self.sample_body(.5, (0, 0, 14000))
+        self.sample_body(.75, (0, -9810, 0))
+        self.sample_body(1.25, (0, -9810, 0))
+        self.s._note_touch(self.now + 1.25)
+        events = [event for kind in ('impact', 'orientation', 'pet') for event in self.pending(kind)]
+        self.assertEqual([e.situation for e in events], ['robot_stunned', 'on_right', 'poked'])
+        self.s.command('stop', {})
+        self.assertTrue(self.s.motion.stop_latched)
+        self.assertEqual([e.state for e in events], ['refused'] * 3)
+        self.assertFalse(self.s.moteur.pending)
 
     def test_media_watchdog_releases_active_and_admits_pending_event(self):
         s, p = self.s, self.s.moteur

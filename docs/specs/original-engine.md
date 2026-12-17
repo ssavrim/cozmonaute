@@ -405,9 +405,12 @@ earning, spending and the file. Sparks hold no personal data.
 | Pickup | 95 | Pickup onset |
 | Cliff | 90 | Cliff onset outside the charger and handling |
 | Shake | 85 | Graded by the IMU and repetition, 1.5 s cooldown |
+| Orientation | 80 | Stable lying pose for 0.5 s, re-arms after 0.5 s upright, 10 s cooldown |
+| Impact | 75 | Grounded IMU knock, 2 s detector refractory period, 5 s reaction cooldown |
 | Landing | 70 | Put-down or stable charger contact, may merge into ground grogginess |
 | Cube moved | 45 | Qualified movement, 8 s per cube |
 | Face | 40 | Current presence, 45 s after admission before resubmission |
+| Pet | 35 | Detected contact, 8 s shared cooldown across touch expressions |
 | Fist bump | 30 | Probabilistic after a successful outcome |
 | Hiccup | 20 | Probabilistic during idle opportunities |
 
@@ -424,6 +427,23 @@ reservation and playback. The face reaction uses the first-face or reunion
 expression when that milestone is pending. Admission records the milestone.
 Physical and cube observations continue to apply their existing mood events.
 
+Orientation uses the existing body classifier for back, face, left, right and
+upside down. The lying expression plays with motor tracks stripped. Held,
+falling and charger samples cannot trigger it, and self-righting has priority.
+Changing sides during one lying episode does not trigger another expression.
+
+An isolated gentle still contact selects `touch_happy`. Other touches select
+`poked`, and the third and subsequent touches in the existing 20 s window
+select `touch_annoyed`. The IMU cannot locate contact on the head or back.
+Touches still reset boredom, including during the reaction cooldown.
+
+Impact selects `robot_stunned` when one sample deviates at least 3500 mm/s²
+from nominal gravity (9810 mm/s²) and gyro magnitude is below 1.5 rad/s. The
+acceleration threshold clears the measured gentle-contact bound of 2500 mm/s².
+The gyro limit uses the shake detector's onset threshold. Impact detection
+excludes handling, falling, active shaking and the robot's own body motion.
+Orientation and impact can interrupt freeplay, while pet waits for admission.
+
 The first body sample after startup, Stop, a link interruption or a Companion
 pause seeds edge detection. Charger contact changes require 300 ms of stable
 telemetry, and landing events are spaced at least two seconds apart.
@@ -431,7 +451,7 @@ telemetry, and landing events are spaced at least two seconds apart.
 ## Queue and safety
 
 Events progress through received, pending, reserved, admitted and done.
-The `robot.moteur` journal records the ID, situation, transition and reason.
+The `robot.engine` journal records the ID, situation, transition and reason.
 Expiry, overflow, merge, cooldown, probability rejection, wheel refusal and
 gate refusal have explicit terminal entries. Pending events wait within a
 bounded window. Higher-ranked arrivals can displace lower-ranked work when the
@@ -484,9 +504,12 @@ carry-preserving setup and supervised validation of lift clearances and
 placement results before it can be enabled. Neither explicit commands nor
 freeplay can send a high-placement packet.
 
-Touch-idle behavior and help expressions for lying on the side or face are
-deferred. The policy has no persisted native needs or scheduling state or
-hardware timing calibration. Autonomous charger scheduling stays with the default policy
+Contact-triggered pet and lying-pose help expressions are implemented.
+Proactive touch-idle behavior remains deferred. The debounce, impact
+threshold and reaction cooldowns are provisional Cozmonaute values.
+Supervised hardware retests are pending for pose transitions, contact versus
+impact separation, and priority during recovery. The policy has no persisted
+native needs or scheduling state or hardware timing calibration. Autonomous charger scheduling stays with the default policy
 in this increment. Manual charger operations still use the shared controllers. It uses no language model. No original assets or extracted
 configuration ship with the implementation.
 
