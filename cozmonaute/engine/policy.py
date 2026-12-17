@@ -135,7 +135,9 @@ class Freeplay:
             if not clean:
                 # A scheduled expression can restart a family during its grace period.
                 # The pinned chooser leaves that previous deadline set on immediate stops.
-                self.scoring._states[self.current].no_penalty_until = -math.inf
+                state = getattr(self.scoring, '_states', {}).get(self.current)
+                if state is not None and hasattr(state, 'no_penalty_until'):
+                    state.no_penalty_until = -math.inf
             self._start_cooldown(self.current)
             self.current = None
 
@@ -328,7 +330,7 @@ class Policy:
     def receive(self, kind, *, source=None, grade='soft', situation=None, rank=10, wheels=False,
                 family=None, words=None):
         now = self.clock()
-        if kind in ('face', 'cube_moved', 'cube_tap', 'tap'):
+        if kind in ('face', 'cube_moved', 'cube_tap', 'tap', 'pet'):
             self.interacted()
         spec = TRIGGERS.get(kind, Trigger(rank, situation or kind))
         self.serial += 1
