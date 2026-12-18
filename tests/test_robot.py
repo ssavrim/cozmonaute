@@ -137,12 +137,12 @@ class SessionTests(unittest.TestCase):
     def test_tap_with_live_invitation_does_not_start_game_when_not_idle(self):
         from pycozmo.protocol_encoder import ObjectTapped
         cases = [
-            ('asleep', 'not_awake', lambda s: setattr(s, 'lifecycle', 'asleep')),
-            ('stop', 'stop', lambda s: s.motion.stop(self.client)),
-            ('cube_play', 'game', lambda s: setattr(s, 'cube_play', SimpleNamespace())),
-            ('preparing', 'game', lambda s: setattr(s, 'game_preparation', {'name': 'feu_vert', 'state': 'searching'})),
+            ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep')),
+            ('stop', lambda s: s.motion.stop(self.client)),
+            ('cube_play', lambda s: setattr(s, 'cube_play', SimpleNamespace())),
+            ('preparing', lambda s: setattr(s, 'game_preparation', {'name': 'feu_vert', 'state': 'searching'})),
         ]
-        for index, (name, reason, change) in enumerate(cases):
+        for index, (name, change) in enumerate(cases):
             with self.subTest(name=name):
                 s = self.prepare_cube()
                 s.lifecycle = 'awake'
@@ -153,7 +153,7 @@ class SessionTests(unittest.TestCase):
                 s.game_invitation = ('feu_vert', 20.0)
                 change(s)
                 self.assertTrue(name != 'stop' or s.motion.stop_latched)
-                with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
+                with patch.object(s, '_prepare_game') as prepare, s.lock, \
                         patch('cozmonaute.robot.time.monotonic', return_value=15):
                     s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=index + 1))
                 prepare.assert_not_called()

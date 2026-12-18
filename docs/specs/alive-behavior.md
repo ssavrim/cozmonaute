@@ -199,7 +199,7 @@ session use, making rule 4 enforceable and testable.
   `refused:<reason>`, `expired`. Reasons are closed too: `stop`,
   `not_awake`, `disconnected`, `stale_telemetry`, `companion_off`, `game`,
   `sequence`, `enrollment`, `gate_refused`, `edge`, `quiet_night`,
-  `clip_unavailable`, `superseded`, `no_invitation`, `game_locked`.
+  `clip_unavailable`, `superseded`, `game_locked`.
 - A transiently blocked reaction (clip in progress, clip being built, shake
   priority window, gate busy) is **deferred** and retried each tick until
   `expires_at` (default 1.5 s for physical events, 3 s for social ones).
@@ -387,8 +387,7 @@ after the robot acceptance of §6 with the maintainer.
   (`brain.py:709-710`) with a micro-activity scheduler: every 10–20 s with a
   face present, one of: gaze shift between faces or to an object and back,
   blink/squint, head tilt, short vocal comment, glance at a visible cube,
-  fist-bump offer (lift free, no cube held), invitation to play (arms the
-  tap window, §3.6), short "fun" animation.
+  fist-bump offer (lift free, no cube held), spoken invitation to play (§3.6), short "fun" animation.
 - Never the same micro-activity twice in a row; variants through the
   existing `VariantChooser`.
 - Agitated, night or quiet phase: only calm micro-activities (gaze, blink,
@@ -413,7 +412,7 @@ partly on interaction (−0.5) or success (−0.3).
 | Level | Expression |
 |---|---|
 | `b ≥ 0.3` | bored intro/outro animations, sighs, looking around for someone or a cube |
-| `b ≥ 0.6` | attention request toward the last face or around; game challenge if a cube is connected (arms the tap window); short "doodle" in the eyes |
+| `b ≥ 0.6` | attention request toward the last face or around; game challenge if a cube is connected; short "doodle" in the eyes |
 | `b ≥ 0.85` and ignored ≥ 30 s | brief tantrum in place (≤ 3 s, head/lift/eyes/sound), then a sulk and a calmer activity; at most once per 10 min |
 
 Boredom feeds the freeplay boredom multiplier (§4.4). Wheel-based boredom
@@ -471,8 +470,7 @@ of sections 4–5 of `_step` (`brain.py:1209-1267`) when the flag is on.
 
 ### 4.7 Needs expressed
 
-- `jeu < 0.3`: play request (look at cube or person, request animation,
-  arms the tap window), at most every 5 min.
+- `jeu < 0.3`: play request (look at cube or person, request animation), at most every 5 min.
 - `entretien < 0.3`: repair/maintenance request, at most hourly (already a
   suggestion at `brain.py:1251-1253`, made visible).
 - Energy keeps its battery reactions; low battery is expressed before the
@@ -563,7 +561,7 @@ checks never count as robot validation.
 | Lot | Content | Depends on |
 |---|---|---|
 | **A0** | Reaction ledger, silent-return audit, status counters, posture logging at `stuck_*`, cube look classification (diagnostics only) | — |
-| **A1** | Tap routing and speech-only invitations (§3.6) | A0 (ledger for refusals); can land before A0 if #88 merges first |
+| **A1** | Tap routing and speech-only invitations (§3.6) | A0 |
 | **A2** | Shake grades and loop, frank groggy on the ground, put-down merged | A0 |
 | **A3** | Pickup/held/put-down with head and lift; motion-protection amendment | A0, A2 |
 | **A4** | Cliff post-retreat reaction; cube moved/tapped/shaken expressions; cube lights | A0 |
