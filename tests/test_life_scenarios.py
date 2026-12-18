@@ -188,10 +188,13 @@ class LifeScenarios(unittest.TestCase):
             self.assertAlmostEqual(value, .7, delta=.01)
         started = time.monotonic()
         situations = []
+        admitted = []
         orig_journal = session.moteur.journal
         def journal(event, state, reason=None):
             if state in ('pending', 'admitted'):
                 situations.append(event.situation)
+            if state == 'admitted':
+                admitted.append(event.situation)
             return orig_journal(event, state, reason)
         session.moteur.journal = journal
         try:
@@ -202,6 +205,9 @@ class LifeScenarios(unittest.TestCase):
                 return any(name.startswith('reunion') for name in situations)
 
             self.assertTrue(wait_until(reunited, 8), session.status()['events'])
+            # The reunion is remembered when the engine admits it, a moment after it is pending.
+            self.assertTrue(wait_until(lambda: any(name.startswith('reunion') for name in admitted), 5),
+                            session.status()['events'])
             self.assertFalse(any('sad' in name or 'frustrat' in name for name in situations), situations)
             self.assertTrue(wait_until(lambda: self.sim.commands('DisplayImage', since=started), 5))
         finally:
