@@ -533,13 +533,15 @@ class OriginalRegressionTests(unittest.TestCase):
 
         s = self.s
         s.cube_connections[1] = {'type': 'LIGHTCUBE2', 'color': 'blue'}
-        with patch.object(s, '_accept_game_invitation') as accept:
+        with s.lock, patch.object(s, '_prepare_game') as prepare:
+            s.game_invitation = ('feu_vert', time.monotonic() + 30)
             s._moteur_feed = Mock()
             s._on_cube_signal(self.c, ObjectTapped(timestamp=1, object_id=1))
-            accept.assert_not_called()
             s._moteur_feed = None
             s._on_cube_signal(self.c, ObjectTapped(timestamp=2, object_id=1))
-            accept.assert_called_once()
+            self.assertEqual(s.cube_tap_timestamps[1], 2)
+            prepare.assert_not_called()
+            self.assertFalse(s.game.active)
 
     def test_interrupted_carry_puts_the_cube_down_but_not_after_stop(self):
         s = self.s

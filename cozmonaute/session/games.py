@@ -18,7 +18,7 @@ class GamesMixin:
         self.game_cubes = {}             # reserved object_id -> physical factory_id
         self.game_saved_lights = []
         self.game_preparation = None
-        self.game_invitation = None         # (game, deadline): a spoken invitation a tap on a cube accepts
+        self.game_invitation = None         # (game, deadline): speech context only, never a game start
         self.game_name = 'feu_vert'
         self.game_recorded = False
         self.game_generation = 0

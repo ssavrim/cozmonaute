@@ -116,6 +116,25 @@ class StatusMixin:
                               'height': bottom - top, 'remaining_s': 2 - age})
         return boxes
 
+    def _freeplay_runtime(self):
+        # Read session state only. Polling status must never load a catalog or advance a policy.
+        original = self.moteur is not None
+        lease = self.motion.active
+        bandit = self.brain.bandit
+        return {
+            'engine': 'original' if original else 'alive' if self.brain.alive else 'historical',
+            'episodes': 'unsupported' if self.episodes_requested else 'off',
+            'alive_requested': self.brain.alive,
+            'bandit_active': not original and bandit is not None,
+            'curiosity_active': not original and bandit is not None and bandit.curiosity is not None,
+            'wheels': self.companion_wheels,
+            'exploration': self.companion_explore,
+            'external_resources_enabled': self.media.external_enabled,
+            'animation_library_loaded': self._trigger_library is not None,
+            'marker_catalog_loaded': getattr(self, '_marker_catalog', None) is not None,
+            'motion_owner': lease.origin if lease is not None else None,
+        }
+
     def status(self):
         with self.lock:
             c = self.client
@@ -186,7 +205,8 @@ class StatusMixin:
                                    'saved': ident in self.saved_cubes,
                                    'connected': any(cube['factory_id'] == ident for cube in self.cube_connections.values())}
                                   for ident, o in self.objects.items() if now-o['seen_at'] < 30],
-                      'freeplay': {'enabled': self.brain.alive, 'boredom': self.brain.freeplay.boredom,
+                      'freeplay': {'runtime': self._freeplay_runtime(),
+                                   'enabled': self.brain.alive, 'boredom': self.brain.freeplay.boredom,
                                    'mood': getattr(self._trigger_library, 'mood', 'default'),
                                    'frustration': self.brain.freeplay.frustration(self.humeurs.values()['confiance']),
                                    'top': self.brain.freeplay.top},

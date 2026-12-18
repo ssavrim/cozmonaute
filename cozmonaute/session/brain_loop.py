@@ -305,9 +305,9 @@ class BrainLoopMixin:
     def _face_in_view(self, now):
         return bool(self.last_face_seen_at and now - self.last_face_seen_at < 1.2)
 
-    def _arm_game_invitation(self, game, now):
+    def _remember_game_invitation(self, game, now):
         if game in self.PLAYABLE_GAMES and not self.motion.stop_latched:
-            self.game_invitation = (game, now + self.GAME_INVITATION_TAP_S)
+            self.game_invitation = (game, now + 30.0)
             self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[game])))
 
     INVITATIONS = frozenset(('face_play', 'face_known_play', 'face_known_replay', 'sign_play',
@@ -319,7 +319,7 @@ class BrainLoopMixin:
             label = args[0].get('jeu') if args else None
             game = next((key for key in self.PLAYABLE_GAMES
                          if label in (self.GAME_LABELS[key], self.GAME_NAMES[key], key)), 'feu_vert')
-            self._arm_game_invitation(game, now)
+            self._remember_game_invitation(game, now)
 
     def _brain_tick(self, now):
         self._retry_reactions(now)
