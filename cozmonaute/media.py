@@ -174,7 +174,7 @@ class MediaLibrary:
         """Validate a creation document against the local catalog."""
         from .creations import CreationError, parse_animation, parse_sound
         if isinstance(document, dict) and document.get('version') == 2:
-            from .editeur import parse_timeline
+            from .animation_editor import parse_timeline
             return parse_timeline(document, self._known_timeline_sound)
         catalog = self.originals()
         if catalog is None:
@@ -246,7 +246,7 @@ class MediaLibrary:
     def _compose(self, recipe, *, still=False, initial_head_deg=0, initial_lift_mm=32):
         """Composed clip plus ``{audio id: SoundRecipe}`` for its sound parts."""
         from .creations import SOUND_ID_BASE, CreationError, compose
-        from .editeur import Timeline, compile_timeline
+        from .animation_editor import Timeline, compile_timeline
         if isinstance(recipe, Timeline):
             clip = compile_timeline(recipe, load_sound=self._timeline_sound, still=still,
                                     initial_head_deg=initial_head_deg, initial_lift_mm=initial_lift_mm)
@@ -284,7 +284,7 @@ class MediaLibrary:
             except (ValueError, OSError, KeyError, AttributeError, TypeError):
                 self._creation_info[key] = None
             else:
-                from .editeur import CompiledTimeline
+                from .animation_editor import CompiledTimeline
                 if isinstance(clip, CompiledTimeline):
                     from pycozmo.protocol_encoder import OutputAudio, AnimHead, AnimLift
                     packets = [p for ps in clip.keyframes.values() for p in ps]
@@ -347,7 +347,7 @@ class MediaLibrary:
         if kind == 'sound':
             return pcm_to_wav(self._creation_pcm(recipe)), filename, 'audio/wav'
         clip, sounds = self._compose(recipe)
-        from .editeur import CompiledTimeline
+        from .animation_editor import CompiledTimeline
         if isinstance(clip, CompiledTimeline):
             if fmt == 'wav':
                 if not len(clip.pcm):
@@ -466,7 +466,7 @@ class MediaLibrary:
             recipe = self._creation_recipe('animation', name)
             clip, sounds = self._compose(recipe, still=still, initial_head_deg=initial_head_deg,
                                          initial_lift_mm=initial_lift_mm)
-            from .editeur import CompiledTimeline
+            from .animation_editor import CompiledTimeline
             if isinstance(clip, CompiledTimeline):
                 return clip
             return self.originals().render(clip, motion=motion, sound=True, still=still,

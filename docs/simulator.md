@@ -1,6 +1,6 @@
 # Cozmo simulator
 
-The `cozmonaute/simulateur/` package (`simulateur` = simulator) provides a simulated Cozmo that Cozmonaute connects to **exactly as it would to a real
+The `cozmonaute/simulator/` package provides a simulated Cozmo that Cozmonaute connects to **exactly as it would to a real
 robot**: same PyCozmo client, same UDP, same port 5551, same messages. It is used to validate the behaviour of the console
 and of companion mode without the robot: automated tests, manual trials, reproducing a problem.
 
@@ -12,7 +12,7 @@ mechanics.
 
 ```bash
 # 1. The simulated robot (leave it running; Ctrl-C to stop it)
-.venv/bin/python -m cozmonaute.simulateur --host 127.0.0.2
+.venv/bin/python -m cozmonaute.simulator --host 127.0.0.2
 
 # 2. The console, in another terminal
 .venv/bin/cozmonaute --host 127.0.0.1 --robot-ip 127.0.0.2
@@ -60,7 +60,7 @@ Cozmo. `--serial 0x00c0ffee` (for example) impersonates a specific robot, **memo
   requested, `ObjectAvailable` announcements of the unconnected cubes every second, `ObjectPowerLevel` of the connected cubes
   every 10 s.
 
-### Physical world (`monde.py`)
+### Physical world (`world_model.py`)
 
 World frame in millimetres, angles in radians (counter-clockwise). The charger is described by the pose of the robot
 when it sits on it (it reverses onto it and faces outwards); by default at the centre of a 600 × 400 mm table,
@@ -103,7 +103,7 @@ Injectable events: tap (`ObjectTapped`), movement
 30 ms when `StreamObjectAccel` asks for it. The lights (`CubeId`, `CubeLights`, `SetCubeGamma`) are accepted and
 kept per cube.
 
-### Camera (`rendu.py`)
+### Camera (`render.py`)
 
 After `EnableCamera`, 15 frames per second in `ImageChunk` of 1000 bytes, 320 × 240, in `JPEGMinimizedGray` like the
 robot (JPEG quality 50 without its headers, which PyCozmo puts back). Synthetic view: wall, table, darker floor beyond the
@@ -132,7 +132,7 @@ lift. The last face image is kept (`sim.face()` renders it as a 128 × 32 image)
 ## Scenario API (tests)
 
 ```python
-from cozmonaute.simulateur import connected_session, simulated_robot, wait_until
+from cozmonaute.simulator import connected_session, simulated_robot, wait_until
 
 with simulated_robot(markers=False) as sim, connected_session(sim) as session:
     sim.place_robot(-150, 0, math.pi)               # off the charger, in millimetres
@@ -158,16 +158,16 @@ with simulated_robot(markers=False) as sim, connected_session(sim) as session:
 - Environment checks: `loopback_available()` says whether UDP on the loopback is allowed (the tests are
   skipped otherwise, with the reason).
 
-Tests: `tests/test_simulateur_monde.py` (world, rendering, encoding, no network) and `tests/test_simulateur.py` (real
+Tests: `tests/test_simulator_world.py` (world, rendering, encoding, no network) and `tests/test_simulator.py` (real
 session against the simulator), about 40 s in all:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_simulateur*.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_simulator*.py' -v
 # With the markers (local catalog, not shipped):
-COZMONAUTE_SIM_MARKERS=path/to/marker-catalog-local.json .venv/bin/python -m unittest discover -s tests -p 'test_simulateur*.py'
+COZMONAUTE_SIM_MARKERS=path/to/marker-catalog-local.json .venv/bin/python -m unittest discover -s tests -p 'test_simulator*.py'
 ```
 
-`tests/test_scenarios_vie.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
+`tests/test_life_scenarios.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
 three simulated minutes of activity, evening then night sleep on the charger, reunion after three days,
 ten days of holiday with age and needs preserved, and Stop taking priority during a tantrum. Each scenario uses
 a dedicated loopback address and a temporary memory folder. The civil clock injected into `Memoire` (`Memoire` = memory)
@@ -177,7 +177,7 @@ The other transitions are played over the real link, with bounded waits on the s
 An additional test, with no network, checks the timestamps, the compact fields, the counters and the log bound.
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_scenarios_vie.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_life_scenarios.py' -v
 ```
 
 If the sandbox forbids local UDP, the five scenarios are explicitly skipped; the log test still runs.
@@ -226,133 +226,8 @@ complete:
    speed up its delays (lease, telemetry, sleep). An injectable clock would allow long scenarios
    (discharge, nap on the charger) in a few seconds.
 
-## Companion goal bandit (experimental, #60)
+## Removed planners
 
-Set `COZMONAUTE_GOAL_BANDIT=1` before starting the console to opt in.
-Unset it and restart to restore the original priorities and idle wandering.
-The brain can rank three eligible activities after higher-priority decisions
-have run — looking for a cube, exploring and searching for a person. It
-keeps the existing controllers and cooldowns. In this mode all spontaneous
-wandering goes through the scheduled exploration decision. A quiet, tired
-or agitated companion can decline all candidates.
-
-The policy uses the same symbolic observations as the world brief. It
-groups outcomes by day phase, charger location known, rest and calm bands,
-visible people (without identities), and cube visibility and connection.
-Compared with [the proposed context in §4.5](specs/natural-behavior.md#45-curiosity-and-learning-by-trying-l4),
-this trial uses a rest band and tracks charger knowledge and cube connection.
-Battery and cliff checks restrict eligibility without splitting the counts
-by battery band or edge proximity. The trial has no zone feature.
-
-For each context UCB tries unseen goals first, then scores mean reward plus
-`sqrt(2 * log(context trials) / goal trials)`. A separate generator seeded
-with 0 at session start breaks ties reproducibly. The console goal journal
-shows candidate scores rounded to three decimals or marked as untried.
-It omits the context key.
-
-A face found earns 1 as an opportunity for interaction. A finished route
-or found cube earns 0.75. Only cliff, pickup, obstacles and search
-timeout earn −1. Other causes, including user Stop, disconnection and
-controller errors, leave both counts and repetition history unchanged.
-Each consecutive identical goal, status and cause costs another 0.125,
-with a floor of −1. After three identical outcomes the goal is excluded
-until a different arm records a scored outcome. With no alternative the
-robot can stay idle.
-
-Inspect `session.brain.bandit.snapshot()` under the session lock. It returns
-detached counts and cumulative rewards by context and arm, the last outcome
-and its run length. The policy consumes the terminal outcome before the
-existing memory write. It survives companion restarts within a session.
-Erasing all memory interrupts active goals and resets the counts, repetition
-history, pending choice and tie breaker. Closing the session discards the
-policy. No learned state is loaded from the journal or written to the
-database (#62).
-
-Run `uv run python -m unittest discover -s tests -p 'test_goal_bandit.py'`.
-The A/B test scripts 16 days with two independent awake windows per day.
-A person appears during morning searches and picks up the exploring robot
-while a wheel command is active so the motion gate records the pickup.
-Evening searches time out and exploration can finish. Both runs use the
-same script and fake transport. The test compares goal counts and gate
-revocations excluding normal finishes. A separate simulated cliff trial
-checks that revocation overrides subsequent cleanup exactly once.
-These accelerated controller tests do not measure physical route quality.
-
-## Cube curiosity (experimental, #61)
-
-Set `COZMONAUTE_CURIOSITY=1` **together with** `COZMONAUTE_GOAL_BANDIT=1` to opt in. Curiosity is a term of
-the bandit's shared scoring, not a second policy: without the bandit the variable is ignored, and with it
-unset (the default) scores, tie-breaking and records are exactly those of the bandit alone (which, with or without curiosity,
-counts a completed `look_for_cube` scan that found nothing as a zero-reward trial, so the arm does not
-stay untried forever). It stays
-opt-in because the bandit is opt-in and no physical trial has validated it.
-
-**What it does.** When the eligible goals have all been tried in a context, a bounded bonus (at most 0.5,
-against rewards of 0.75–1) is added to the cube skills among them (`look_for_cube`; `play_cube` is
-scored and recorded but is a reaction, not a selectable goal). It never adds a candidate, starts or
-stops a controller, or touches needs and moods, so it can only choose among goals the brain already
-found eligible. Untried goals still come first.
-
-**Signals** (symbolic only, never pixels, so a television or a passer-by cannot attract it):
-
-- *Novelty*: the coarse state `day phase / cube (seen, recent, connected, none) / person` has a visit count
-  that decays by 5 % at each recorded goal. Bonus `0.4 / sqrt(1 + visits)`.
-- *Prediction error*: for each state and cube skill, the success rate predicted from earlier outcomes
-  (`cube_found`, `cube_not_found`, or the status of a finished game) is scored before it is learned. The
-  first outcome only seeds it. After three, the mean squared error earns up to 0.3: a skill that is
-  *inconsistent* here is worth practising, one that always succeeds or always fails earns nothing. A
-  cliff, pickup or obstacle stop marks the skill unreliable in that state and removes its bonus. Stop,
-  disconnection, erasure and revocation teach nothing.
-
-**Limits.** Curiosity stays silent on any sign of discomfort: calm below 0, rest need below 0.6, upkeep (`entretien`) need below 0.3, quiet,
-sleepy, rest requested, cliff, pickup, falling, charger, wheels not allowed, a Stop gesture. These come
-on top of the bandit's own vetoes (agitation, battery, search, docking), which return before
-the bandit is consulted. A bonus only counts when it changes the winning set; it is then charged, when the goal is
-actually dispatched, to a
-budget of 6 per session and 12 per UTC day, with 300 s between two and never twice in a row in the same
-state (habituation). A running goal or a playing animation is never interrupted: the brain returns
-before choosing a goal while one is active, so long animations are never truncated.
-
-**Records.** With curiosity on, each goal outcome carries `curiosity: {state, curious}` next to the
-existing fields. The scores and the day budget are rebuilt from the last 100 outcome records the first
-time they are needed, so a restart keeps habituation and the day budget; a full erasure resets them and
-does not rebuild them. A partial erasure (person, people) rebuilds the budget and the recent outcomes
-from memory and keeps the counts, which are symbolic; a full erasure and an erasure of old memories handle
-them as described under Persistence below. The console goal journal appends the bonus split (`novelty+surprise`) and whether
-it changed the choice. `session.brain.bandit.snapshot()['curiosity']` shows visits, skills and budgets.
-
-Run `uv run python -m unittest discover -s tests -p 'test_curiosity.py'`. The scripted scenario plays 14 days
-of four windows with a connected, out-of-sight cube (found two times in three, one pickup while
-turning) in real controllers and a simulated table, with and without curiosity. It checks that curious
-picks happen in several cube contexts within the budgets, that no goal repeats beyond the bandit's run
-limit, and that gate revocations equal the bandit-only run. These accelerated tests do not measure
-cube interaction in the room; the physical trial protocol still applies.
-
-## Persistence of bandit and curiosity state (#62)
-
-Under the same opt-in flags (`COZMONAUTE_GOAL_BANDIT=1`, plus `COZMONAUTE_CURIOSITY=1` for curiosity), the
-learned state is kept in the robot's own memory file, so it is per robot serial and survives restarts. Nothing is stored,
-read or restored when the bandit is off.
-
-* **Where.** Rows of the existing `faits` table, subject `compagnon`: `bandit:<context>` (counts and rewards per
-  arm), `curiosite:visite:<state>` and `curiosite:competence:<state>|<skill>`. Each is a **deduction** of source
-  `cozmonaute` (computed from recorded outcomes, never an observation), with a confidence that grows with the
-  number of trials. The memory MCP server can read them, as it reads every fact, and stays read-only.
-* **Expiry.** A row expires 30 days after its last change, so a context nobody revisits is forgotten on its own;
-  an unchanged row is never rewritten, which keeps its date.
-* **Restart.** On connection the state is loaded before the first decision. A remembered count changes the UCB scores
-  of that context (`untried` becomes a number), and the goal journal then adds `scores include earlier sessions`.
-  An empty memory, another robot or an unseen context yields exactly the previous (Phase 0) scoring.
-  Restored curiosity counts are not counted again from the outcome records, which still restore the day budget and
-  habituation.
-* **Corrupt or stale.** A row with another nature or source, a date in the future, unreadable JSON or an impossible
-  value (negative count, reward larger than its count, unknown goal or context) discards the whole part it
-  belongs to: the policy forgets and scores as Phase 0 (curiosity then rebuilds from records as before). The state
-  is only read by the scoring step that comes after every veto, so it can change which eligible goal is picked,
-  never whether the robot moves, and it never goes through the motion gate.
-* **Erasure.** The Settings erasure of everything deletes these rows with the rest of the memory and resets the live
-  state without rebuilding it. Erasing what is older than a date deletes the rows created before it (their date is the
-  first write), then reloads what is left. Erasing people leaves them: they hold no personal data.
-
-Run `uv run python -m unittest discover -s tests -p 'test_learning_persistence.py'`. Automated checks do not establish
-that the remembered scores help on a physical robot.
+The goal bandit and cube curiosity (and their opt-in flags) were removed with the legacy companion cascade:
+the original engine is the only free-play decision point (see
+[single-engine companion](specs/single-engine-companion.md)).

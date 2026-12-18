@@ -38,4 +38,4 @@ remains an indistinguishable counter-example with geometry alone: the stack prot
 
 The `corps / apprentissage:NNNN` (body / learning) facts atomically keep the traces of the body model, in the existing `faits` (facts) table, with the same size limits. On loading, the model and the criteria are recomputed. A full erase also erases these traces; no monotonic budget is restored from disk. The older extra data is ignored.
 
-Tests: `test_apprentissage.py`, `test_corps_session.py`, `test_brain.py`, `test_memoire.py`, `test_piles.py` and `test_protection_session.py`. The tests without the robot do not validate physical accuracy.
+Tests: `test_body_learning.py`, `test_body_session.py`, `test_brain.py`, `test_memory.py`, `test_cube_stacks.py` and `test_protection_session.py`. The tests without the robot do not validate physical accuracy.

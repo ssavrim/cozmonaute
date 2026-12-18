@@ -1,6 +1,6 @@
 # World model
 
-*Pure model in `cozmonaute/monde.py` (`monde` = world), used by the companion for cube search, spatial reactions and relocalisation. The session passes the frame-loss times and the distance travelled. The 3D observations feed the internal support hypotheses; they are not a stacking tool. Physical validation is still necessary.*
+*Pure model in `cozmonaute/world_model.py` (`monde` = world), used by the companion for cube search, spatial reactions and relocalisation. The session passes the frame-loss times and the distance travelled. The 3D observations feed the internal support hypotheses; they are not a stacking tool. Physical validation is still necessary.*
 
 ## Goal
 

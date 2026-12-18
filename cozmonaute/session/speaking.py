@@ -5,9 +5,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 
 from dataclasses import replace
 import random
-import time
-from .. import parole, vocalises
-from ..memoire import MemoryClosed
+from .. import speech_development, vocalizations
+from ..memory import MemoryClosed
 from ..reactions import REACTIONS
 from ..i18n import _
 
@@ -20,8 +19,8 @@ class SpeakingMixin:
         self._voice_setting_pending = None
         self._voice_erased = False
         self._companion_vocal_audio = ()
-        self.voice_personality = vocalises.Personality()
-        self.vocabulary = parole.Vocabulary()
+        self.voice_personality = vocalizations.Personality()
+        self.vocabulary = speech_development.Vocabulary()
         self.voice_seed = 0
         self.last_utterance = None
         self._voice_pending = None
@@ -37,18 +36,18 @@ class SpeakingMixin:
             saved = None
         self._voice_pending = None
         self.last_utterance = None
-        self.speech_stage = parole.SPEECH_BABILLAGE
-        self.vocabulary = parole.Vocabulary.from_dict(saved['vocabulary']) if saved else parole.Vocabulary()
+        self.speech_stage = speech_development.SPEECH_BABILLAGE
+        self.vocabulary = speech_development.Vocabulary.from_dict(saved['vocabulary']) if saved else speech_development.Vocabulary()
         self._speech_new_word = next((word.key for word in self.vocabulary.words
                                       if word.sayable and word.first_use is None), None)
         if saved:
-            self.voice_personality = vocalises.Personality(**saved['personality'])
+            self.voice_personality = vocalizations.Personality(**saved['personality'])
             self.vocalizations_enabled = saved['enabled']
         else:
             # Stable per robot even after an explicit rebirth; no global RNG draws.
             seed = serial if serial is not None else int(self.memoire.robot or '0', 16)
             rng = random.Random(seed)
-            self.voice_personality = vocalises.Personality(rng.uniform(330, 530), rng.uniform(.85, 1.2))
+            self.voice_personality = vocalizations.Personality(rng.uniform(330, 530), rng.uniform(.85, 1.2))
             self.vocalizations_enabled = True
         if self._voice_setting_pending is not None:
             self.vocalizations_enabled = self._voice_setting_pending
@@ -71,7 +70,7 @@ class SpeakingMixin:
             return
         # Event sources can have descriptive multiword labels outside the speech lexicon.
         try:
-            updated = parole.observe_event(self.vocabulary, event)
+            updated = speech_development.observe_event(self.vocabulary, event)
         except ValueError:
             return
         if updated != self.vocabulary:
@@ -101,7 +100,7 @@ class SpeakingMixin:
         if queue is not None and not queue.is_empty():
             return
         self._voice_pending = None
-        self.vocabulary = parole.record_use(self.vocabulary, pending['utterance'], self.memoire.clock())
+        self.vocabulary = speech_development.record_use(self.vocabulary, pending['utterance'], self.memoire.clock())
         if self._speech_new_word in pending['utterance'].word_keys:
             self._speech_new_word = None
         self._save_voice()
@@ -110,14 +109,15 @@ class SpeakingMixin:
         from ..reactions import SPEECH_SITUATIONS, voice_emotion
         if situation in ('battery_low', 'battery_critical') and not self.motion.stop_latched:
             # A need, said in full whatever words he has learnt so far.
-            return parole.Utterance('sentence', REACTIONS[situation].phrase, emotion=voice_emotion(situation))
+            return speech_development.Utterance('sentence', REACTIONS[situation].phrase, emotion=voice_emotion(situation))
         context = SPEECH_SITUATIONS.get(situation, situation)
         labels = getattr(getattr(self.vision, 'registry', None), 'labels', {})
         known = labels.values() if isinstance(labels, dict) else ()
         people = tuple(self._person(name) for name in known if self._person(name))
         game = None
-        if situation in self.INVITATIONS and self.game_invitation and time.monotonic() < self.game_invitation[1]:
-            game = self.game_invitation[0]
+        if situation in self.INVITATIONS:
+            # Use this invitation’s own words for its speech and display offer.
+            game = self._invitation_game(words)
         elif situation.startswith('game_') and (self.game.active or self.game_recorded):
             game = self.game_name
         elif situation.startswith('cube_') and self.cube_play is not None:
@@ -125,7 +125,7 @@ class SpeakingMixin:
         new_word = self._speech_new_word
         if game is None and new_word and new_word.startswith('game:'):
             new_word = None
-        utterance = parole.plan_utterance(self.vocabulary, context, self.speech_stage,
+        utterance = speech_development.plan_utterance(self.vocabulary, context, self.speech_stage,
             rng=self.speech_rng, known_people=() if situation == 'robot_greeting' else people,
             person_id=None if situation == 'robot_greeting' else self._person(self.face_name),
             colour=(words or {}).get('couleur'), game=game,

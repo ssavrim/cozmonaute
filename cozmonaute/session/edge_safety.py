@@ -49,8 +49,6 @@ class EdgeSafetyMixin:
                 and self.fw_dock is None and not self.program.active and not self.game.active)
 
     def _halt_companion_motion(self, reason):
-        self._end_goal('face_follow_until', 'stopped', 'motion_halted')
-        self._end_goal('drive_deadline', 'stopped', 'motion_halted')
         self.face_follow_until = 0.0
         self._stop_explore(reason)
         self._stop_cube_search()
@@ -111,7 +109,7 @@ class EdgeSafetyMixin:
             if (self.drive_deadline or now < self.face_follow_until or flags & 0x8000 or self.cube_play is not None
                     or self.cube_search is not None or self.navigation.active or self.searching):
                 self._halt_companion_motion(_('Edge detected'))
-            active = self.moteur.active if self.moteur is not None else None
+            active = self.moteur.active
             if flags & 0x40 and (active is None or active.kind != 'cliff'):
                 if active is not None:
                     self.moteur.finish('interrupted_by_cliff_safety')

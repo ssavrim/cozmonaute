@@ -7,10 +7,10 @@ import io
 import math
 import time
 from ..firmware import describe_firmware
-from ..humeurs import MOODS
+from ..moods import MOODS
 from ..reactions import battery_percent
 from ..i18n import _
-from ..monde import CUBES
+from ..world_model import CUBES
 
 
 class StatusMixin:
@@ -36,7 +36,7 @@ class StatusMixin:
             # Docking needs every image quickly: no face detection meanwhile.
             detector = self.vision if client is self.client and self.fw_dock is None else None
         if detector:
-            detector.submit(image)
+            detector.submit(image, captured_at)
         self._gaze_image(client, image, captured_at)
         self._hands_image(client, image, captured_at)
         out = io.BytesIO()
@@ -44,7 +44,7 @@ class StatusMixin:
         with self.lock:
             # Frames still in flight when the camera is switched off must not
             # resurrect a stale image (hardware 2026-11-12: 2 of 3 off cycles).
-            if client is self.client and self.camera_enabled:
+            if client is self.client and self.camera_enabled and captured_at >= self.raw_image_at:
                 self.image = out.getvalue()
                 self.raw_image, self.raw_image_at = image, captured_at
                 self.raw_image_pose = captured_pose
@@ -116,25 +116,6 @@ class StatusMixin:
                               'height': bottom - top, 'remaining_s': 2 - age})
         return boxes
 
-    def _freeplay_runtime(self):
-        # Read session state only. Polling status must never load a catalog or advance a policy.
-        original = self.moteur is not None
-        lease = self.motion.active
-        bandit = self.brain.bandit
-        return {
-            'engine': 'original' if original else 'alive' if self.brain.alive else 'historical',
-            'episodes': 'unsupported' if self.episodes_requested else 'off',
-            'alive_requested': self.brain.alive,
-            'bandit_active': not original and bandit is not None,
-            'curiosity_active': not original and bandit is not None and bandit.curiosity is not None,
-            'wheels': self.companion_wheels,
-            'exploration': self.companion_explore,
-            'external_resources_enabled': self.media.external_enabled,
-            'animation_library_loaded': self._trigger_library is not None,
-            'marker_catalog_loaded': getattr(self, '_marker_catalog', None) is not None,
-            'motion_owner': lease.origin if lease is not None else None,
-        }
-
     def status(self):
         with self.lock:
             c = self.client
@@ -184,14 +165,24 @@ class StatusMixin:
                                                      'still_for': (round(now - self.self_righting.still_since, 1)
                                                                    if self.self_righting.still_since is not None else None),
                                                      'blockers': (self._self_right_diagnosis(now)
-                                                                  if self.self_right_back else [])},
+                                                                  if self.self_right_back
+                                                                  or self.self_righting.debug.get('on_back')
+                                                                  else [])},
                                     'reacting': now < self.companion_busy_until,
                                     'exploring': self.explore is not None, 'explore': self.companion_explore,
                                     'cube_game': self.cube_play.game if self.cube_play else None,
                                     'cube_watch': {'codes': dict(self.look_counts), 'recent': list(self.look_recent),
                                                    'looks': self.cube_looks, 'error': self.cube_look_error,
                                                    'seen_age_s': round(now - self.cube_seen['at'], 1) if self.cube_seen else None,
-                                                   'distance_mm': round(self.cube_seen['distance']) if self.cube_seen else None},
+                                                   'distance_mm': round(self.cube_seen['distance']) if self.cube_seen else None,
+                                                   'image_age_s': round(now - self.raw_image_at, 2) if self.raw_image else None,
+                                                   'camera_paused': self.camera_paused_until is not None,
+                                                   'last_look': self.cube_look_timing,
+                                                   'glance_in_s': round(max(0.0, self.cube_glance_next - now), 1)},
+                                    'charger_calm': self._moteur_charger_status(now),
+                                    # FP0/FP1: effective engine, owner and the bounded episode.
+                                    'engine': self._engine_status(now),
+                                    'episode': self._episode_status(now),
                                     'charger_known': self._valid_home() is not None,
                                     'battery_low_voltage': self.brain.battery_low,
                                     'battery_critical_voltage': self.brain.battery_critical,
@@ -205,14 +196,12 @@ class StatusMixin:
                                    'saved': ident in self.saved_cubes,
                                    'connected': any(cube['factory_id'] == ident for cube in self.cube_connections.values())}
                                   for ident, o in self.objects.items() if now-o['seen_at'] < 30],
-                      'freeplay': {'runtime': self._freeplay_runtime(),
-                                   'enabled': self.brain.alive, 'boredom': self.brain.freeplay.boredom,
-                                   'mood': getattr(self._trigger_library, 'mood', 'default'),
-                                   'frustration': self.brain.freeplay.frustration(self.humeurs.values()['confiance']),
-                                   'top': self.brain.freeplay.top},
+                      'freeplay': {'enabled': True, 'boredom': self.moteur.boredom,
+                                   'top': self.moteur.active.situation if self.moteur.active else None},
                       'escape': {'active': self.escape_lease is not None, 'help': self.escape.blocked,
                                  'attempts': sum(now - at < 60 for at in self.escape.attempts)},
                       'cube_states': self._cube_states(now),
+                      'cube_perception': self._cube_perception_status(now),
                       'reactions': self.reactions.snapshot(),
                       'saved_cubes': {'state': self.saved_cubes_state, 'count': len(self.saved_cubes)},
                       'world': {name[-5:].lower(): self.world.where(name, now) for name in CUBES},

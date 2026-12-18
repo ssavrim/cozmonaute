@@ -1,9 +1,13 @@
 # Original Companion engine
 
-Set `COZMONAUTE_MOTEUR=original` before starting Cozmonaute. The selector is
-read once per RobotSession. An unset variable or any other value uses the
-existing Companion policy. Both modes share the session, telemetry, Stop and
-Resume, and the transport. The original policy works with procedural expressions
+> **Superseded selector (2026-12-18):** `COZMONAUTE_MOTEUR` no longer exists.
+> This engine is the Companion's single decision engine; the legacy policy it
+> used to be compared against was removed. See
+> [single-engine-companion.md](single-engine-companion.md). The rest of this
+> document describes the engine itself; passages that still talk about the
+> selector, the legacy default or a future promotion are historical.
+
+The original policy works with procedural expressions
 and can read locally installed animation groups when available.
 
 ## Ownership boundary
@@ -18,7 +22,7 @@ today, in this repository or in the pinned `third_party/pycozmo` submodule.
 **Target** is the migration destination decided here; it is not implemented
 yet and must not be described, tested or retested as present behavior. The
 table below is the target boundary. Current state, for reference: the
-original policy in `cozmonaute/moteur/` already calls the pinned primitives
+original policy in `cozmonaute/engine/` already calls the pinned primitives
 named in the left column, while queueing, eligibility, cooldown stores and
 feature enablement still live in Cozmonaute code that has not been split
 along this boundary yet.
@@ -126,15 +130,36 @@ Two kinds of values must never be confused:
 Fixed here, not engine defaults, so an engine upgrade cannot silently
 change them:
 
-- **Current** — Cube taps never start a game. This includes the lamp cube
-  and taps during spoken invitations. Games start through explicit controls.
-  Existing games and Studio sequences keep their tap inputs.
+- **Current** — games start through the explicit Games interface. Cube taps
+  never start a game, even during a vocal invitation. They remain ordinary
+  interactions or inputs to a running game, including Green Light.
 - **Current** — no broken parts and no illness state, whatever the needs
   model could express; Repair is maintenance only.
 - **Current** — hiccups and fist bumps are enabled in original mode, drawn
   through the trigger manager.
-- **Current** — flagship freeplay stays behind
-  `COZMONAUTE_MOTEUR=original` until hardware validation promotes it.
+- **Historical** — flagship freeplay initially shipped behind
+  `COZMONAUTE_MOTEUR=original`. See the [single-engine contract](single-engine-companion.md)
+  for current behavior and hardware validation status.
+- **Current** — the media watchdog releases a clip event if media is still
+  busy three seconds after the later of its estimated playback end and
+  event hold. With no active event, 20 continuous seconds of media busy
+  also unblocks scheduling. The watchdog journals the timeout once per busy
+  episode and leaves playback and motion protection to their existing controllers.
+  Cube-watch diagnostic counts and recent codes are available in status.
+- **Current** — interruptive reactions (rank 65+) interrupt any playing
+  clip, including one no moteur event owns, and soft owners (face search,
+  following, exploration) yield to them; hard owners (game, program,
+  docking, hands, safety) still block. They expire after 10 s, not 4 s.
+  Anti-silence: freeplay cadence 2–4 s, a waiting reaction never blocks
+  background scheduling, and a fallback expression fires after 20 s with a
+  face or 30 s alone without an expression (the procedural-expression
+  thresholds below; the fallback keeps its own admission and retry timing).
+- **Current** — in original mode the camera does not duty-cycle while a
+  reaction is pending/active or a connected cube has not been seen within
+  8 s. The head glances down to −12° every 6 s when raised, marker
+  detection is skipped with the head up or on a frame older than 1 s, and
+  a cube top marker counts as a sighting. Status cube-watch diagnostics
+  carry image age, camera-paused and glance timing.
 
 ### The Brain exclusion
 
@@ -150,6 +175,35 @@ initialization exports (dropped or made lazy), after which importing
 Cozmonaute and the engine modules must leave `pycozmo.brain` unloaded,
 verified by a `sys.modules` check in tests. cozmo-rs has no Brain
 equivalent and must not grow one.
+
+### Pure-engine adoption point (current)
+
+The pinned `third_party/pycozmo` submodule (449c09c) has no
+`freeplay_engine` module. What it does provide, and what Cozmonaute already
+adopts, is `pycozmo.activity` (`BehaviorChooser`, `ActivityStrategy`,
+`FreeplayActivity`, `SelectionContext`), `pycozmo.behavior`
+(`ReactionTriggerManager`), `pycozmo.emotions` and `pycozmo.needs`. The
+single adoption point is `cozmonaute/engine/policy.py`: `Freeplay.__init__`
+constructs the routes and the scoring/strict-priority choosers, and `Policy`
+owns queueing, eligibility, cooldowns and feature enablement around them.
+`cozmonaute/engine/activities.py` (pyramid/gather planners, Sparks) is
+Cozmonaute product policy, not an engine fork: it plans and accounts, it
+does not choose behaviors or move the robot.
+
+The submodule pin is deliberately not bumped toward any unmerged PyCozmo
+work. When a merged pure freeplay engine lands in PyCozmo and its cozmo-rs
+parity port has merged, adoption replaces the chooser construction inside
+`Freeplay.__init__` and the draw plumbing around it, behind the same
+`COZMONAUTE_MOTEUR=original` selector; session observations, MotionGate
+admission and journaling stay where they are. Until then the policy keeps
+its semantics aligned with the chooser contract: running bonus with the
+0.01 floor, half-open `[0, 0.1)` noise from the injected RNG, strict argmax
+in family-name order, multiplicative repetition/running graphs, 1-second
+repetition suppression after a clean stop, and activity cooldown
+base + uniform re-drawn at expiry. One known pinned-chooser gap is worked
+around in `Freeplay.end`: an immediate-penalty stop does not clear a
+previous clean stop's suppression deadline, so the policy clears it
+explicitly; that workaround is removed when the engine owns the state.
 
 ### cozmo-rs parity
 
@@ -216,16 +270,8 @@ available API.
 The session polls the original policy in place of the existing Companion brain
 step. Transport observations, cube gesture recognition, manual controls, game
 controllers, edge protection and lifecycle playback are shared. Game controller
-cues are part of their existing explicit sequences.
-
-Read `freeplay.runtime` in the status response to distinguish the selected
-engine (historical, alive or original) from legacy Alive metrics in
-`freeplay`. Check the companion enabled and stopped fields for availability.
-Runtime reports effective learning flags, wheel and exploration settings,
-the current MotionGate lease origin (null without a lease), external resource
-configuration and lazy catalog load state. An unloaded catalog may still be
-available on disk. A request for COZMONAUTE_EPISODES=1 reports unsupported
-until the episode driver ships. It never switches engines.
+cues are part of their existing explicit sequences. See [companion episodes](companion-episodes.md)
+for stationary search and social responses in the current single engine.
 
 The policy owns queue identity, rank, timing, cooldowns and activity state.
 It uses PyCozmo's ReactionTriggerManager for the objective probability draws
@@ -237,9 +283,30 @@ enter the deferred reaction queue keep their existing retry, expiry and
 journal handling in original mode.
 
 PyCozmo's FreeplayActivity holds the four face/cube routes. BehaviorChooser
-provides scoring, repetition penalties, running bonuses and strict priority
-for critical needs. Session rules apply family eligibility, minimum and maximum
-duration, randomized cooldown and the 60-second ceiling at clip boundaries.
+provides scoring and strict priority for critical needs. At clip boundaries,
+an eligible running family can continue without competing until its minimum
+can-end duration. The family ends at its configured maximum or the 60-second
+ceiling, whichever comes first, and can be interrupted sooner.
+
+The shipped numeric settings are synthetic Cozmonaute calibration. The
+chooser multiplies the flat score by the applicable temporal graph. Repetition
+recovers linearly from 0.12 at the stop to 1 at 45 seconds, and the running
+multiplier falls from 1 at start to 0.1 at the configured maximum duration.
+A clean family stop suppresses repetition penalties for the first second.
+Interruptions apply the penalty immediately. An ordinary clip completion can
+leave its family running.
+
+The scoring chooser skips nonpositive raw scores. It adds uniform noise in
+`[0, 0.1)` to a non-running candidate. For a running candidate it uses
+`max(score + bonus(running_duration) + 0.1, 0.01)`, with a linear bonus of
+0.2 at start and 0 at 12 seconds. The highest adjusted score wins. Families
+are evaluated in name order and the first wins an exact tie.
+
+Each family starts with a 3-second cooldown duration. A stop or refusal uses
+the stored duration. The first eligibility check at or after expiry releases
+the family and draws the duration for its next cooldown as
+`3 seconds + uniform[0, 6 seconds)`.
+
 The seven families use social glances, amusement, object inspection, the
 existing exploration controller, calm maintenance, game expressions and
 physical cube play.
@@ -313,6 +380,45 @@ docking lease. Stop and urgent reactions cancel controller ownership. The
 controller reports completed attempts to the policy and keeps its own
 success and failure cues.
 
+### Hiking, gather, pyramid and Sparks
+
+Status labels: **implemented, simulated tests only** unless stated; none of
+this has been validated on a robot. All numbers below are Cozmonaute
+calibrations of our own, not values read from any original resource. The pure
+planners and the Sparks economy live in `cozmonaute/engine/activities.py`.
+
+| Activity | Live behavior | Status |
+| --- | --- | --- |
+| Hiking (`hiking`, exploration routes) | Bounded exploration (40 s, with a look-back every 15 s: an in-place turn toward the start or charger, then a head scan). Same gate, edge memory and Stop paths as exploration. Offered only when exploration is not blocked and wheels are allowed. | Runs live; hardware validation pending |
+| Gather (`gather`, cube routes) | Offered with at least two cubes localized within 3 s. `plan_gather` orders the fresh cubes outside an 80 mm zone radius nearest first, then the step is **refused** (`gather_carry_navigation_unvalidated`). Navigating to a zone while carrying a cube is not validated. | Planner only; execution refused |
+| Pyramid (`pyramid`, cube routes) | Offered with at least three localized cubes. `plan_pyramid` needs three distinct cubes, each seen within 3 s and at least 65 mm apart (refusals: `pyramid_needs_3_seen_cubes`, `pyramid_cubes_stale`, `pyramid_cubes_too_close`), then the attempt is **refused** (`high_placement_identity_not_guaranteed`). | Planner only; execution refused |
+| Stack command | `CubePlay` has a pure `stack` controller, but the session refuses it with the same reason and a message naming the cause. | Refused |
+| Sparks | Virtual balance (cap 100). Earned at admission only: +1 freeplay family (once per real interaction), +2 face reaction, +1 qualified cube movement. Spent at admission of an occasional `trick` (10 Sparks, at most every 240 s, first after 90 s) played as a `fun` idle expression. A `sing` cost exists but singing is not gated by it. | Implemented; no hardware needed |
+
+Why high placement is refused: the shared firmware docking worker
+re-detects the nearest cube marker each run, so it is not locked to the cube
+the plan chose, and starting a dock clears the session carry flag and sends a
+carry-state reset. Which cube is carried and which is placed is therefore not
+guaranteed. `high_placement_refusal` returns no reason only when both an
+identity lock and carry preservation are asserted, and nothing asserts them.
+No movement toward a cube starts unless it is freshly seen and localized in
+the current frame, and refusals happen before any wheel, lift or dock command.
+
+A structural refusal (high placement, gather navigation) keeps the family out
+of scheduling for five minutes, so the journal shows one explicit refusal
+rather than a retry every few seconds. Other refusals use the ordinary 3 to
+9 s family cooldown. Opt-in families are never chosen unless the session
+reports them available, so existing callers keep their behavior and the
+anti-silence fallback is unchanged. Stop and urgent reactions cancel hiking
+through the existing exploration paths.
+
+Sparks changes are reported through a policy callback (not journal events).
+The session logs `sparks +N kind balance=B` as a robot.engine event and
+writes `sparks.json` under the per-user data directory
+(`<data home>/cozmonaute/`) through a temporary file and a rename. A missing or
+corrupt file starts the balance at zero; `COZMONAUTE_SPARKS=0` disables
+earning, spending and the file. Sparks hold no personal data.
+
 ## Reaction table
 
 | Event | Rank | Scheduling |
@@ -321,9 +427,12 @@ success and failure cues.
 | Pickup | 95 | Pickup onset |
 | Cliff | 90 | Cliff onset outside the charger and handling |
 | Shake | 85 | Graded by the IMU and repetition, 1.5 s cooldown |
+| Orientation | 80 | Stable lying pose for 0.5 s, re-arms after 0.5 s upright, 10 s cooldown |
+| Impact | 75 | Grounded IMU knock, 2 s detector refractory period, 5 s reaction cooldown |
 | Landing | 70 | Put-down or stable charger contact, may merge into ground grogginess |
 | Cube moved | 45 | Qualified movement, 8 s per cube |
-| Face | 40 | Current presence, 45 s after admission before resubmission |
+| Face | 40 | Presence within 3 s, 45 s after admission before resubmission; holds background scheduling while pending and preempts a background clip |
+| Pet | 35 | Detected contact, 8 s shared cooldown across touch expressions |
 | Fist bump | 30 | Probabilistic after a successful outcome |
 | Hiccup | 20 | Probabilistic during idle opportunities |
 
@@ -340,6 +449,79 @@ reservation and playback. The face reaction uses the first-face or reunion
 expression when that milestone is pending. Admission records the milestone.
 Physical and cube observations continue to apply their existing mood events.
 
+Orientation uses the existing body classifier for back, face, left, right and
+upside down. The lying expression plays with motor tracks stripped. Held,
+falling and charger samples cannot trigger it, and self-righting has priority.
+Changing sides during one lying episode does not trigger another expression.
+
+An isolated gentle still contact selects `touch_happy`. Other touches select
+`poked`, and the third and subsequent touches in the existing 20 s window
+select `touch_annoyed`. The IMU cannot locate contact on the head or back.
+Touches still reset boredom, including during the reaction cooldown.
+
+Impact selects `robot_stunned` when one sample deviates at least 3500 mm/s²
+from nominal gravity (9810 mm/s²) and gyro magnitude is below 1.5 rad/s. The
+acceleration threshold clears the measured gentle-contact bound of 2500 mm/s².
+The gyro limit uses the shake detector's onset threshold. Impact detection
+excludes handling, falling, active shaking and the robot's own body motion.
+Orientation and impact can interrupt freeplay, while pet waits for admission.
+
+### Field fixes, 18 December 2026
+
+A capture on the charger (firmware 2381) showed four failures. The fixes use
+Cozmonaute-calibrated values, not original-app values, and still need
+hardware validation.
+
+- **Self-sustained grogginess.** The IMU sits in the head, so our own groggy
+  head track (3°↔34° every 375 ms) was detected as a new shake. The shake
+  detector is blind on the charger contacts unless the robot is held. During
+  our own reaction tracks it starts an episode only with body evidence: the
+  robot is held or rotates outside the head-pitch axis. A shake repeat also
+  requires an episode in progress. At most two groggy aftermaths are admitted
+  per 60 s. The window counts admitted aftermaths plus queued ones still
+  live, so a refused or expired aftermath does not use it up. Later ones are
+  refused with `groggy_cap` before they enter the queue, so they never evict
+  a queued reaction from a full queue. The groggy mood applies at most once
+  per minute.
+- **Cube perception.** `stale_image` now uses the frame age when detection is
+  dispatched, not the age after detection finishes on a slow host. Every
+  detection records `last_look` (`frame_age_s`, `detect_s`) in the cube watch
+  status. In original mode, the glance lowers the head to −12° whenever it is
+  above −8°. The objects family plays `cube_inspect` only if the camera saw a
+  cube within 10 s. Freshness is checked when the event is queued, again at
+  reservation and again at playback. If the sighting expired or was
+  invalidated at reservation, the event becomes `look_for_cube`
+  (`cube_not_fresh:look_for_cube`). If it expired at playback, the event is
+  requeued with `cube_not_fresh` and becomes `look_for_cube` at its next
+  reservation. `look_for_cube` lowers the head and requests a detection
+  without using the wheels. The detection waits 0.8 s for the head to come
+  down and uses only a frame captured after that, with the head at most −8°.
+  If no such frame arrives within 1 s, the look ends with `stale_image`.
+- **Face starvation.** A pending face greeting blocks scheduling and
+  reservation of background expressions. Background expressions are
+  freeplay, fallback, boredom, song, peekaboo and trick. The greeting
+  preempts a background clip, whether it is still being built or already
+  playing (including the 3.4 s `look_for_cube`). The interrupted clip is
+  journaled `interrupted_by_face`. The greeting still waits for urgent
+  reactions and the cube game. It never overrides game, docking, safety or
+  Stop owners. A face seen within the last 3 s is still greeted. If no
+  face has been seen for 3 s, the greeting is refused with `face_lost`. Face
+  events expire after 10 s instead of 35 s. Admission logs `latency_ms`.
+- **Charger calm.** On the charger, freeplay offers only `calm` and `social`.
+  Each family plays one clip, then cools down for 60–120 s. Peekaboo is
+  face-directed: it waits while `social` cools down. There is no
+  anti-silence fallback, song, trick, boredom expression or cube game.
+  The rules also apply to work started before docking. A queued expression
+  that is no longer eligible is refused at reservation with `on_charger`
+  (`charger_social_rest` for peekaboo), without a family penalty. A clip
+  still being built is refused the same way. Playback rechecks the live
+  charger contact.
+  Hiccups, face reactions and contact reactions remain. Boredom still rises
+  after 30 s without interaction. Freeplay admissions earn Sparks only once
+  after each real interaction. The `companion.charger_calm` status reports this
+  mode. It also reports `auto_exit: false` because the original engine has no
+  automatic charger exit. Leaving the charger is manual in this mode.
+
 The first body sample after startup, Stop, a link interruption or a Companion
 pause seeds edge detection. Charger contact changes require 300 ms of stable
 telemetry, and landing events are spaced at least two seconds apart.
@@ -347,7 +529,7 @@ telemetry, and landing events are spaced at least two seconds apart.
 ## Queue and safety
 
 Events progress through received, pending, reserved, admitted and done.
-The `robot.moteur` journal records the ID, situation, transition and reason.
+The `robot.engine` journal records the ID, situation, transition and reason.
 Expiry, overflow, merge, cooldown, probability rejection, wheel refusal and
 gate refusal have explicit terminal entries. Pending events wait within a
 bounded window. Higher-ranked arrivals can displace lower-ranked work when the
@@ -391,16 +573,21 @@ confirmation after placement. Pickup, placement or verification failure
 requests put-down if the lift may be loaded. Cliff detection takes priority
 and requests a stop.
 
-The session refuses stack requests even with an eligible pair. The shared
+The session refuses stack requests even with an eligible pair, with the
+explicit reason `high_placement_identity_not_guaranteed`; freeplay pyramid
+attempts are refused the same way (see the activities table above). The shared
 firmware docking worker can reacquire a different cube and clears carry
 state at startup. High placement needs identity-locked tracking, a
 carry-preserving setup and supervised validation of lift clearances and
 placement results before it can be enabled. Neither explicit commands nor
 freeplay can send a high-placement packet.
 
-Touch-idle behavior and help expressions for lying on the side or face are
-deferred. The policy has no persisted native needs or scheduling state or
-hardware timing calibration. Autonomous charger scheduling stays with the default policy
+Contact-triggered pet and lying-pose help expressions are implemented.
+Proactive touch-idle behavior remains deferred. The debounce, impact
+threshold and reaction cooldowns are provisional Cozmonaute values.
+Supervised hardware retests are pending for pose transitions, contact versus
+impact separation, and priority during recovery. The policy has no persisted
+native needs or scheduling state or hardware timing calibration. Autonomous charger scheduling stays with the default policy
 in this increment. Manual charger operations still use the shared controllers. It uses no language model. No original assets or extracted
 configuration ship with the implementation.
 
@@ -410,8 +597,8 @@ bounded surface with Companion wheels disabled, a supervisor within reach,
 and the console Stop control ready. Verify whole playback, pickup and ground
 recovery, Stop during playback, silence after Stop and explicit Resume.
 Compare two cubes and two face appearances against the journal. Verify
-that tapping any cube before or after a suggestion leaves games idle,
-then start games explicitly and verify in-game input. Then repeat with wheels enabled,
+that tapping either cube leaves game preparation unchanged, including during an
+invitation, and that the explicit Games interface starts preparation. Then repeat with wheels enabled,
 checking exploration and cube play admission, carry and roll outcomes, loss
 of telemetry, edge retreat and the wheel watchdog. Check peekaboo on face
 loss, the song, and feeding with both the selected and a different cube.

@@ -85,13 +85,13 @@ Enforced by [`tests/test_session_layout.py`](../../tests/test_session_layout.py)
   - `patch('cozmonaute.robot.PROVISIONAL_HAND_MOVE_S', ...)` in `tests/test_protection_session.py`,
     read by `_hand_move` (PR6);
   - `patch('cozmonaute.robot.PROVISIONAL_COLOUR_MIN_CAMERA_FPS', ...)` in
-    `tests/test_mains_session.py`, read by `_hands_image` (PR6; it only guards against load
+    `tests/test_hands_session.py`, read by `_hands_image` (PR6; it only guards against load
     flakiness, so a stale target would pass without effect).
   - `patch('cozmonaute.robot.compile_program')` keeps working: `_command` stays in `robot.py`.
 - Imports through `cozmonaute.robot`: `RobotSession`, `RobotError`, `SITUATION_LABELS`,
   `PROVISIONAL_HAND_MOVE_MMPS`, `PROVISIONAL_HAND_MOVE_S`, `PROVISIONAL_CREATION_*`
-  (tests, [`__main__.py`](../../cozmonaute/__main__.py), [`simulateur/scenario.py`](../../cozmonaute/simulateur/scenario.py)).
-- `simulateur/scenario.py` replaces `session._start_lifecycle`; `tests/test_docking.py` assigns
+  (tests, [`__main__.py`](../../cozmonaute/__main__.py), [`simulator/scenario.py`](../../cozmonaute/simulator/scenario.py)).
+- `simulator/scenario.py` replaces `session._start_lifecycle`; `tests/test_docking.py` assigns
   `Session.CARRIED_HOME_FILE`. Every method stays reachable as `session.<name>` and
   `RobotSession.<name>`.
 - `RobotError.__module__` is now `cozmonaute.session.common`; nothing depends on it.
@@ -136,7 +136,7 @@ python scripts/split_session.py check --base REV --new NAME... --changed NAME...
    it loads exists in its module, and is the very object `cozmonaute.robot` binds under that name.
    This catches a missing import in a branch tests never reach.
 4. **Patch targets.** Every `patch('cozmonaute.robot.X...')` / `patch('cozmonaute.session.m.X...')`
-   in `tests/` and `cozmonaute/simulateur/` exists; if `X` is not a module, every session function
+   in `tests/` and `cozmonaute/simulator/` exists; if `X` is not a module, every session function
    reading `X` must live in the patched module, else it prints "retarget to ...". Every
    `from cozmonaute.robot import X` in `tests/` and `cozmonaute/` resolves.
 5. **Comments preserved** (as a multiset; added comments are listed).
@@ -211,18 +211,18 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 | Step | Scope | Allowed edits | Targeted tests | Status |
 |---|---|---|---|---|
 | PR-A | `tests/test_command_contract.py`: golden master of `command` | tests only | itself, `test_robot`, `test_http`, `test_protection_session` | done (#34) |
-| PR0 | script, package skeleton, `common.py`, `limits.py`, wiring, layout test, this plan | `RobotError`/`PROVISIONAL_*` moved and re-exported | `test_session_layout`, `test_robot`, `test_mains_session`, `test_voix_session`, `test_protection_session` | done |
-| PR1 | meeting, memory_views, world, navigating | retarget `test_navigation_session.py` to `cozmonaute.session.navigating.plan_navigation`; logger literal in `_refresh_memory_safely` | `test_rencontre_session`, `test_memoire_riche_session`, `test_memoire_session`, `test_monde*`, `test_navigation_session`, `test_docking`, `test_cubes_session` | done |
-| PR2 | life, lifecycle, mood, speaking | — | `test_vie_session`, `test_naissance`, `test_besoins_session`, `test_lifecycle`, `test_humeurs`, `test_personnes`, `test_voix_session`, `test_companion_always`, `test_connection` | done |
+| PR0 | script, package skeleton, `common.py`, `limits.py`, wiring, layout test, this plan | `RobotError`/`PROVISIONAL_*` moved and re-exported | `test_session_layout`, `test_robot`, `test_mains_session`, `test_voice_session`, `test_protection_session` | done |
+| PR1 | meeting, memory_views, world, navigating | retarget `test_navigation_session.py` to `cozmonaute.session.navigating.plan_navigation`; logger literal in `_refresh_memory_safely` | `test_meeting_session`, `test_rich_memory_session`, `test_memory_session`, `test_world_model*`, `test_navigation_session`, `test_docking`, `test_cubes_session` | done |
+| PR2 | life, lifecycle, mood, speaking | — | `test_life_session`, `test_birth`, `test_needs_session`, `test_lifecycle`, `test_moods`, `test_people`, `test_voice_session`, `test_companion_always`, `test_connection` | done |
 | PR3 | charger (+`volts`, `duration`), righting | re-export `volts`, `duration` (automatic) | `test_robot`, `test_charger_exit`, `test_docking`, `test_edge_raw`, `test_self_righting`, `test_camera_effects`, `test_companion_always` | done |
 | PR4 | docking | — | `test_docking`, `test_lifecycle`, `test_expression_session`, `test_cubes_session`, `test_edge_raw`, `test_camera_effects` | done |
-| PR5 | cubes, games, program_runs | — | `test_robot`, `test_cubes_session`, `test_jeux_session`, `test_game_session`, `test_monde_radio`, `test_studio_cubes`, `test_program_*`, `test_simulateur_cubes3` | done |
-| PR6 | gaze, hands, hand_actions | retarget the two `PROVISIONAL_*` patches (the checker names the modules) | `test_regard_session`, `test_mains_session`, `test_protection_session`, `test_histoire_secousses`, `test_companion_always`, `test_voix_session` | done |
-| PR7 | body_learning, faces, status, edge_safety | — | `test_corps_session`, `test_robot`, `test_regard_session`, `test_personnes`, `test_http`, `test_firmware`, `test_caress_praise`, `test_cubes_session`, `test_mains_session` | done |
-| PR8 | cube_activities, fw_dock | — | `test_besoins_session`, `test_jeux_session`, `test_monde`, `test_robot`, `test_protection_session`, `test_docking` | done |
-| PR9 | companion, brain_loop, clips (+`SITUATION_LABELS`) | re-export `SITUATION_LABELS` (automatic) | `test_companion_always`, `test_secousses`, `test_caress_praise`, `test_regard_session`, `test_expression_session`, `test_cubes_session`, `test_histoire_secousses`, `test_rencontre_session`, `test_scenarios_vie` | done |
-| PR10 | command registry | `_command` and new `_cmd_*` (substitution check) | `test_command_contract`, `test_http`, `test_robot`, `test_protection_session`, `test_voix_session`, `test_game_session`, `test_program_session` | done |
-| PR11 | `__init__` split and header constants | `__init__` and `_init_*_state` (snapshot and order checks) | `test_robot`, `test_connection`, `test_lifecycle`, `test_monde`, `test_corps_session`, `test_docking` | done |
+| PR5 | cubes, games, program_runs | — | `test_robot`, `test_cubes_session`, `test_games_session`, `test_game_session`, `test_world_radio`, `test_studio_cubes`, `test_program_*`, `test_simulator_cubes3` | done |
+| PR6 | gaze, hands, hand_actions | retarget the two `PROVISIONAL_*` patches (the checker names the modules) | `test_regard_session`, `test_mains_session`, `test_protection_session`, `test_histoire_secousses`, `test_companion_always`, `test_voice_session` | done |
+| PR7 | body_learning, faces, status, edge_safety | — | `test_body_session`, `test_robot`, `test_regard_session`, `test_people`, `test_http`, `test_firmware`, `test_caress_praise`, `test_cubes_session`, `test_mains_session` | done |
+| PR8 | cube_activities, fw_dock | — | `test_needs_session`, `test_games_session`, `test_world_model`, `test_robot`, `test_protection_session`, `test_docking` | done |
+| PR9 | companion, brain_loop, clips (+`SITUATION_LABELS`) | re-export `SITUATION_LABELS` (automatic) | `test_companion_always`, `test_secousses`, `test_caress_praise`, `test_regard_session`, `test_expression_session`, `test_cubes_session`, `test_histoire_secousses`, `test_meeting_session`, `test_scenarios_vie` | done |
+| PR10 | command registry | `_command` and new `_cmd_*` (substitution check) | `test_command_contract`, `test_http`, `test_robot`, `test_protection_session`, `test_voice_session`, `test_game_session`, `test_program_session` | done |
+| PR11 | `__init__` split and header constants | `__init__` and `_init_*_state` (snapshot and order checks) | `test_robot`, `test_connection`, `test_lifecycle`, `test_world_model`, `test_body_session`, `test_docking` | done |
 | PR12 | cleanup and docs | see below | full | done |
 
 ### Recipe for a move step

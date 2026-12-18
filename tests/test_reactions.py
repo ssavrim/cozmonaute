@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cozmonaute.reactions import REACTIONS, TapDetector, TriggerLibrary, body_gravity, choose, orientation
+from cozmonaute.reactions import ImpactDetector, REACTIONS, TapDetector, TriggerLibrary, body_gravity, choose, orientation
 
 
 class OrientationTests(unittest.TestCase):
@@ -29,6 +29,20 @@ class OrientationTests(unittest.TestCase):
         tilted = (0, 6500, 7300)           # ~42° roll: still upright when coming from upright
         self.assertEqual(orientation(tilted, 0, 0.0, 'upright'), 'upright')
         self.assertEqual(orientation(tilted, 0, 0.0, 'on_left'), 'on_left')
+
+
+class ImpactTests(unittest.TestCase):
+    def test_threshold_refractory_and_exclusions(self):
+        detector = ImpactDetector()
+        knock, zero = (0, 0, 13310), (0, 0, 0)
+        self.assertFalse(detector.update(0, (0, 0, 13309), zero))
+        self.assertFalse(detector.update(0, knock, (0, 0, 1.5)))
+        for exclusion in ('held', 'falling', 'shaking', 'driving'):
+            with self.subTest(exclusion=exclusion):
+                self.assertFalse(detector.update(0, knock, zero, **{exclusion: True}))
+        self.assertTrue(detector.update(0, knock, zero))
+        self.assertFalse(detector.update(1.99, knock, zero))
+        self.assertTrue(detector.update(2, (0, 0, 6310), zero))
 
 
 class TapTests(unittest.TestCase):

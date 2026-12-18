@@ -17,7 +17,7 @@ class MeetingMixin:
     MEETING_RETRY_S = .75
 
     def _init_meeting(self):
-        from ..rencontre import Meeting
+        from ..peer_meeting import Meeting
         self.meeting_transport = None
         self.meeting_pairing = None
         self.meeting_channel = None
@@ -32,7 +32,7 @@ class MeetingMixin:
         self.meeting_confirm_until = 0.0
 
     def _disable_meeting(self):
-        from ..rencontre import cancel_pairing, disable, meeting_step
+        from ..peer_meeting import cancel_pairing, disable, meeting_step
         if self.meeting_transport:
             self.meeting_transport.stop()
         self.meeting_transport = None
@@ -46,7 +46,7 @@ class MeetingMixin:
         self.meeting_last_greeting = self.meeting_final_confirm = None
 
     def _meeting_status(self):
-        from ..rencontre import ERRORS, channel_status
+        from ..peer_meeting import ERRORS, channel_status
         enabled = bool(self.meeting_transport and self.meeting_transport.enabled)
         error = self.meeting_error
         if enabled and self.meeting_channel:
@@ -63,7 +63,7 @@ class MeetingMixin:
                 'error': ERRORS.get(error), 'visual_detection': False}
 
     def _meeting_command(self, action, data, *, user=True):
-        from .. import rencontre as protocol
+        from .. import peer_meeting as protocol
         import hashlib
         import secrets
         now = time.monotonic()
@@ -129,13 +129,13 @@ class MeetingMixin:
         return self._meeting_status()
 
     def _meeting_send(self, kind, data, now):
-        from ..rencontre import encode
+        from ..peer_meeting import encode
         self.meeting_channel, raw = encode(self.meeting_channel, kind, data,
                                            wall_time=self.memoire.clock(), now=now)
         self.meeting_transport.send(raw)
 
     def _meeting_tick(self, now):
-        from .. import rencontre as protocol
+        from .. import peer_meeting as protocol
         if not self.meeting_transport or now < self.meeting_next_poll:
             return
         self.meeting_next_poll = now + self.MEETING_POLL_S

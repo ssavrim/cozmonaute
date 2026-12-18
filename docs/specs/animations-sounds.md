@@ -159,7 +159,7 @@ dependence on the application's resources for the library's reactions.
 
 ## Session wiring — wave 7
 
-`vocalises.py` (`vocalises` = vocalisations) synthesises seven emotions, with a maximum duration of 2.7 s, bounded level,
+`vocalizations.py` (`vocalises` = vocalisations) synthesises seven emotions, with a maximum duration of 2.7 s, bounded level,
 and start/peak/end metadata. The babble consonants only shape sound
 gestures; they are not a phonetic engine. Useful band, pitch limits,
 compression and gain are provisional constants, to be measured on the speaker.
@@ -187,7 +187,7 @@ writes; an unknown version of the voice identity is kept.
 Before playing a creation, a second measurement refuses pose changes exceeding
 3° of head or 3 mm of arm (provisional telemetry tolerances).
 
-Automatic speech uses the pure planner `parole.py` (`parole` = speech): effective age, life stage
+Automatic speech uses the pure planner `speech_development.py` (`parole` = speech): effective age, life stage
 and visits/games/skills determine the tier. The only words available come from
 factual exposures; a first name also requires an identity that is still enrolled.
 The sentences are short templates with no claim of understanding. Without Piper installed,

@@ -90,7 +90,7 @@ class SessionLayoutTests(unittest.TestCase):
                         self.assertNotIn('cozmonaute.robot', [a.name for a in node.names])
 
     def test_robot_keeps_patched_modules_and_reexports(self):
-        for name in ('time', 'threading', 'secrets', 'vocalises', 'expression', 'parole', 'couleurs',
+        for name in ('time', 'threading', 'secrets', 'vocalizations', 'expression', 'speech_development', 'colors',
                      'compile_program', 'RobotSession', 'RobotError', 'SITUATION_LABELS',
                      'PROVISIONAL_HAND_MOVE_MMPS', 'PROVISIONAL_HAND_MOVE_S', 'PROVISIONAL_COLOUR_MIN_CAMERA_FPS',
                      'PROVISIONAL_CREATION_HEAD_TOLERANCE_DEG', 'PROVISIONAL_CREATION_LIFT_TOLERANCE_MM'):
