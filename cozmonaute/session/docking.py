@@ -65,11 +65,16 @@ class DockingMixin:
         if self._marker_catalog is None:
             catalog = self.media.originals()
             path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
-            if path is None or not path.is_file():
-                return None
-            import json
             from ..markers import MarkerCatalog
-            self._marker_catalog = MarkerCatalog(json.loads(path.read_text(encoding='utf-8')))
+            if path is not None and path.is_file():
+                import json
+                self._marker_catalog = MarkerCatalog(json.loads(path.read_text(encoding='utf-8')))
+            else:
+                # The library that PyCozmo prepares from the application holds the same symbols.
+                library = self.media.marker_library()
+                if library is None:
+                    return None
+                self._marker_catalog = MarkerCatalog.from_library(library)
         return self._marker_catalog
 
     def _rest_home(self, c, now):

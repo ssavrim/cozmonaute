@@ -146,6 +146,31 @@ class MarkerCatalog:
         catalog.file_sha256 = hashlib.sha256(data).hexdigest()
         return catalog
 
+    @classmethod
+    def from_library(cls, library):
+        """Build the catalog from PyCozmo's marker library (``pycozmo.markers.MarkerLibrary``).
+
+        Same symbols as the JSON catalog: the library's corner orders follow its
+        native corner permutation, and each probe is sampled at its centre.
+        """
+        from pycozmo.markers import MarkerType
+        variants = []
+        for label, kind in enumerate(library.types):
+            kind = MarkerType(int(kind))
+            variant = {'variant': label, 'code': int(kind), 'name': 'MARKER_' + kind.name}
+            order = [int(n) for n in library.corner_orders[label]]
+            if sorted(order) == [0, 1, 2, 3]:           # the invalid symbol has no meaningful order
+                variant['native_corner_permutation'] = order
+            angle = float(library.orientations[label])
+            if angle in (0, 90, 180, 270):
+                variant['native_orientation_degrees'] = angle
+            variants.append(variant)
+        samples = [{'variant': int(label), 'values_base64': base64.b64encode(row.tobytes()).decode('ascii')}
+                   for label, row in zip(library.labels, library.probes)]
+        points = np.stack([library.centers_x, library.centers_y], axis=1).astype(float).tolist()
+        return cls({'format': 'cozmo-rea.marker-catalog.v1', 'points_xy': points,
+                    'variants': variants, 'samples': samples})
+
     def classify(self, values, max_error=.16, min_margin=.035):
         """Return a photometric hypothesis, including same-type orientation ties."""
         if (type(max_error) not in (int, float) or not 0 < max_error <= 1 or not math.isfinite(max_error)
