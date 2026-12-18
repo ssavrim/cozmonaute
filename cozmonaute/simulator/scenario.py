@@ -168,7 +168,7 @@ class _InjectedVision:
         self.closed = threading.Event()
         self.registry = _EmptyRegistry()
 
-    def submit(self, image):
+    def submit(self, image, captured_at=None):
         pass
 
 
