@@ -496,7 +496,7 @@ class MediaLibrary:
         cache = self.__dict__.setdefault('_cube_symbols', {})
         if cube not in cache:
             from .cube_symbols import cube_symbol_png, cube_symbol_png_from_library
-            library = self._marker_library()
+            library = self.marker_library()
             if library is not None:
                 cache[cube] = cube_symbol_png_from_library(library, cube)
                 return cache[cube]
@@ -508,7 +508,7 @@ class MediaLibrary:
             cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
         return cache[cube]
 
-    def _marker_library(self):
+    def marker_library(self):
         """The marker library of the prepared resources of PyCozmo, or None when it was not prepared."""
         try:
             from pycozmo import markers, util
