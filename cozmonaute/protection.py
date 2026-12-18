@@ -212,7 +212,7 @@ class MotionGate:
                 return False
             # Re-enter a live budget with body-only permissions, without renewal.
             if autonomous and self.learning_started_at is not None:
-                if (self.clock() - self.learning_started_at >= LEARNING_SESSION_S
+                if (self.clock() >= self.learning_started_at + LEARNING_SESSION_S
                         or self.learning_trials >= LEARNING_TRIALS):
                     return False
                 self.learning_autonomous = True
@@ -379,7 +379,7 @@ class MotionGate:
             allowed = state.get('learning_motion_allowed')
             if callable(allowed) and not allowed(now):
                 return 'learning_budget'
-            if (self.learning_started_at is None or now - self.learning_started_at >= LEARNING_SESSION_S
+            if (self.learning_started_at is None or now >= self.learning_started_at + LEARNING_SESSION_S
                     or self.learning_trials > LEARNING_TRIALS):
                 return 'learning_budget'
         return None
