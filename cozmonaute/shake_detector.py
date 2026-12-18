@@ -26,6 +26,12 @@ CONTINUATION_RMS_MMPS2_PROVISIONAL = 6000.0
 CONTINUATION_GYRO_RADPS_PROVISIONAL = 2.0
 FALL_SETTLE_SECONDS_PROVISIONAL = .35
 REACTION_ONSET_GYRO_AGE_PROVISIONAL = .12
+# The IMU sits in the head: a head track rotates it about the lateral (y)
+# axis only. During our own reaction tracks an onset therefore needs body
+# evidence: held by a person, or rotation outside the head-pitch axis.
+# Field failure 2026-12-18: a groggy head track (3<->34 deg in 375 ms) read
+# as a new shake and regenerated grogginess in a loop.
+PITCH_AXIS = 1
 MAX_SAMPLES = 128
 
 
@@ -69,6 +75,7 @@ class ShakeDetector:
         self.samples = deque(maxlen=MAX_SAMPLES)
         self.last_time = None
         self.last_spin_at = -math.inf
+        self.last_body_spin_at = -math.inf
         self.consecutive = 0
         self.quiet_since = None
         self.rms = self.gyro_peak = 0.0
@@ -99,8 +106,11 @@ class ShakeDetector:
             self.consecutive = 0
             self.quiet_since = None
 
-    def update(self, now, accel, gyro, *, own_motion=False, reaction_motion=False, falling=False):
-        """Return True on detection, including while held. Never retain input arrays."""
+    def update(self, now, accel, gyro, *, own_motion=False, reaction_motion=False, falling=False, held=False):
+        """Return True on detection, including while held. Never retain input arrays.
+
+        ``reaction_motion``: our own head/lift tracks are playing. Head-pitch
+        rotation alone then never starts an episode (see PITCH_AXIS)."""
         self.ended = False
         self.shaking_now = False
         try:
@@ -128,6 +138,9 @@ class ShakeDetector:
         spin = math.sqrt(sum(v * v for v in gyro))
         if spin > GYRO_RADPS_PROVISIONAL:
             self.last_spin_at = now
+            off_pitch = math.sqrt(sum(v * v for axis, v in enumerate(gyro) if axis != PITCH_AXIS))
+            if held or off_pitch > GYRO_RADPS_PROVISIONAL:
+                self.last_body_spin_at = now
         magnitude = math.sqrt(sum(v * v for v in accel))
         if self.gravity is None:
             # Do not let a connection-time knock become the gravity reference.
@@ -186,7 +199,8 @@ class ShakeDetector:
         # A draining RMS/gyro window after a put-down is not a new gesture.
         moving_sample = spin >= QUIET_GYRO_RADPS_PROVISIONAL or norm_delta >= QUIET_ACCEL_MMPS2_PROVISIONAL
         self.consecutive = self.consecutive + 1 if moving_sample else 0
-        if (moving_sample and (not reaction_motion or now - self.last_spin_at <= REACTION_ONSET_GYRO_AGE_PROVISIONAL)
+        if (moving_sample
+                and (not reaction_motion or now - self.last_body_spin_at <= REACTION_ONSET_GYRO_AGE_PROVISIONAL)
                 and self.consecutive >= CONSECUTIVE_SAMPLES_PROVISIONAL and not self.latched
                 and now - self.last_shake >= REFRACTORY_SECONDS_PROVISIONAL):
             self.latched = True

@@ -199,6 +199,109 @@ class PolicyTests(unittest.TestCase):
         self.assertGreaterEqual(groggy.hold, 1.5)
         self.assertLessEqual(groggy.hold, 3)
 
+    def test_groggy_aftermath_is_capped_per_window(self):
+        p = self.policy
+        # A refused aftermath does not use up the window: the counter moves at admission.
+        self.now = 0
+        p.groggy = 2
+        lost = p.recover()
+        p.pending.remove(lost)
+        p.refuse(lost, 'motion_gate:stop_latched')
+        events = []
+        for at in (1, 10, 20):
+            self.now = at
+            p.groggy = 2
+            events.append(p.recover())
+            if events[-1].state == 'pending':
+                self.run_event(events[-1])
+        self.assertEqual([e.state for e in events], ['done', 'done', 'refused'])
+        self.assertEqual(self.trace(events[2])[-1], ('refused', 'groggy_cap'))
+        self.assertEqual(p.groggy, 0)
+        self.now = 62
+        p.groggy = 1
+        self.assertEqual(p.recover().state, 'pending')
+        # One queued and one admitted already fill the window.
+        p.groggy = 1
+        self.assertEqual(p.recover().state, 'refused')
+
+    def test_capped_groggy_is_refused_before_a_full_queue_evicts(self):
+        p = self.policy
+        for at in (0, 5):
+            self.now = at
+            p.groggy = 2
+            self.run_event(p.recover())
+        queued = [p.receive('freeplay', source=i, situation='fun') for i in range(64)]
+        self.assertEqual(len(p.pending), 64)
+        p.groggy = 2
+        capped = p.recover()
+        self.assertEqual(self.trace(capped), [('received', None), ('refused', 'groggy_cap')])
+        self.assertEqual(p.pending, queued)
+        self.assertTrue(all(event.state == 'pending' for event in queued))
+        self.assertEqual(len(p.groggy_times), 2)
+
+    def test_charger_mode_is_calm_with_long_cooldowns_and_no_targetless_loop(self):
+        """Field 2026-12-18: maintenance/cube_inspect/game_encourage/fun every 7-15 s on the charger."""
+        p = self.policy
+        admitted = []
+        for tick in range(0, 2400):
+            self.now = tick / 10
+            p.advance()
+            p.background(False, True, feed_cube=True, on_charger=True)
+            event = p.reserve(wheels=True)
+            if event is not None:
+                admitted.append((self.now, event.kind, event.family))
+                p.admit(event, self.now + 2)
+        families = [(at, family) for at, kind, family in admitted if family]
+        self.assertTrue(families)
+        self.assertEqual({family for _, family in families}, {'calm'})
+        self.assertFalse([kind for _, kind, _ in admitted if kind in ('fallback', 'sing', 'trick',
+                                                                     'boredom_protest', 'boredom_activity')])
+        starts = [at for at, _ in families]
+        self.assertTrue(all(b - a >= 60 for a, b in zip(starts, starts[1:])), starts)
+        self.assertEqual(p.sparks.balance, 0)
+        # Boredom still measures the missing interaction.
+        self.assertEqual(p.boredom, 1)
+        self.assertFalse(p.freeplay.CHARGER_FAMILIES & {'objects', 'games', 'idle'})
+
+    def test_freeplay_earns_sparks_only_after_real_interaction(self):
+        p = self.policy
+        for at in (0, 10):
+            self.now = at
+            self.run_event(p.receive('freeplay', situation='fun', family='idle'))
+        self.assertEqual(p.sparks.balance, 0)
+        p.receive('pet')
+        p.pending.clear()
+        self.run_event(p.receive('freeplay', situation='fun', family='idle'))
+        self.run_event(p.receive('freeplay', situation='maintenance', family='calm'))
+        self.assertEqual(p.sparks.balance, 1)
+
+    def test_objects_family_inspects_only_a_fresh_cube(self):
+        p = self.policy
+        for fresh, situation in ((False, 'look_for_cube'), (True, 'cube_inspect')):
+            p.pending.clear()
+            p._schedule_family('objects', None, cube_seen_fresh=fresh)
+            self.assertEqual(p.pending[0].situation, situation)
+
+    def test_scored_chooser_is_what_background_freeplay_uses(self):
+        p = self.policy
+        p.next_hiccup = math.inf
+        p.next_freeplay = 0
+        p.next_sing = p.next_trick = math.inf
+        scoring = p.freeplay.scoring
+        original = type(scoring).choose
+        calls = []
+
+        def choose(chooser, *args):
+            result = original(chooser, *args)
+            calls.append((chooser, result))
+            return result
+
+        with patch.object(type(scoring), 'choose', autospec=True, side_effect=choose):
+            p.background(False, False)
+        # Strict priority first (needs are fine: nothing), then the scored chooser decides.
+        self.assertEqual([chooser for chooser, _ in calls], [p.freeplay.priority, scoring])
+        self.assertEqual((p.pending[-1].kind, p.pending[-1].family), ('freeplay', calls[-1][1]))
+
     def test_probabilistic_triggers(self):
         p = self.policy
         for kind in ('fist_bump', 'hiccup'):
@@ -337,12 +440,105 @@ class PolicyTests(unittest.TestCase):
     def test_waiting_reaction_does_not_silence_freeplay(self):
         p = self.policy
         p.next_hiccup = math.inf
-        p.receive('face')
+        p.receive('cube_moved', source=1)
         self.now = 4
         p.background(True, False)
-        self.assertEqual([event.kind for event in p.pending], ['face', 'freeplay'])
+        self.assertEqual([event.kind for event in p.pending], ['cube_moved', 'freeplay'])
         p.background(True, False)
         self.assertEqual(len(p.pending), 2)
+
+    def test_waiting_face_outranks_and_holds_freeplay(self):
+        """Field 2026-12-18: greetings expired behind a continuous freeplay loop."""
+        p = self.policy
+        p.next_hiccup = math.inf
+        queued = p.receive('freeplay', situation='fun', family='idle')
+        self.now = 1
+        face = p.receive('face')
+        self.assertEqual(face.expires - self.now, Policy.FACE_EXPIRY_S)
+        # Not ready yet (e.g. ordinary handling): freeplay is held, not reserved.
+        self.assertIsNone(p.reserve(wheels=True, ready=lambda event: event.kind != 'face'))
+        self.assertEqual(queued.state, 'pending')
+        self.now = 1.2
+        p.background(True, False)
+        self.assertEqual([event.kind for event in p.pending], ['freeplay', 'face'])
+        self.now = 1.5
+        self.assertIs(p.reserve(wheels=True), face)
+        p.admit(face, self.now + 1)
+        self.assertEqual(self.journal[-1], (face.id, 'admitted', 'latency_ms=500'))
+        # A lost face is refused explicitly, never left to expire silently.
+        lost = p.receive('face', source='other')
+        p.drop('face', 'face_lost')
+        self.assertEqual(self.trace(lost)[-1], ('refused', 'face_lost'))
+
+    def test_face_preempts_an_active_background_clip_within_two_seconds(self):
+        p = self.policy
+        p.next_hiccup = math.inf
+        for kind, family, situation in (('freeplay', 'idle', 'fun'), ('freeplay', 'objects', 'look_for_cube'),
+                                        ('sing', None, 'sing'), ('trick', None, 'fun')):
+            with self.subTest(kind=kind, situation=situation):
+                self.now += 100
+                clip = p.receive(kind, family=family, situation=situation)
+                self.assertIs(p.reserve(wheels=True), clip)
+                p.admit(clip, self.now + 8)
+                self.now += .1
+                face = p.receive('face', source=self.now)
+                p.cooldowns.clear()
+                self.now += .1
+                # Channel busy with the background clip: the greeting still goes now.
+                self.assertIs(p.reserve(wheels=True, busy=True), face)
+                p.admit(face, self.now + 1)
+                self.assertEqual(self.trace(clip)[-1], ('interrupted', 'interrupted_by_face'))
+                self.assertLessEqual(self.now - face.received_at, 2)
+                self.assertEqual(self.journal[-1], (face.id, 'admitted', 'latency_ms=100'))
+                p.finish()
+        # Never an urgent reaction or the cube game.
+        for kind, family, situation in (('landing', None, None), ('freeplay', 'cube_play', 'carry')):
+            with self.subTest(kind=kind, family=family):
+                self.now += 100
+                p.cooldowns.clear()
+                active = p.receive(kind, family=family, situation=situation)
+                self.assertIs(p.reserve(wheels=True), active)
+                p.admit(active, self.now + 8)
+                face = p.receive('face', source=self.now)
+                p.cooldowns.clear()
+                self.assertFalse(p.can_preempt(face))
+                self.assertIsNone(p.reserve(wheels=True, busy=True))
+                p.pending.clear()
+                p.finish()
+
+    def test_charger_refuses_queued_background_and_rests_peekaboo_with_social(self):
+        p = self.policy
+        p.next_hiccup = math.inf
+        song = p.receive('sing')
+        idle = p.receive('freeplay', situation='fun', family='idle')
+        calm = p.receive('freeplay', situation='maintenance', family='calm')
+        p.set_charger(True)
+        self.assertIs(p.reserve(wheels=True), calm)
+        self.assertEqual(self.trace(song)[-1], ('refused', 'on_charger'))
+        self.assertEqual(self.trace(idle)[-1], ('refused', 'on_charger'))
+        # A refusal for docking is no family failure: idle keeps no penalty.
+        self.assertFalse(p.freeplay.cooling_down('idle'))
+        # A social clip just ran on the charger: peekaboo waits out its long cooldown.
+        p.pending.clear()
+        social = p.receive('freeplay', situation='social_glance', family='social')
+        self.assertIs(p.reserve(wheels=True), social)
+        p.admit(social, self.now + 2)
+        self.now += 3
+        p.advance()
+        p.next_peekaboo = p.next_freeplay = 0
+        p.background(True, False, on_charger=True)
+        self.assertFalse([event for event in p.pending if event.kind == 'peekaboo'])
+        p.pending.clear()
+        queued = p.receive('peekaboo', family='social')
+        p.reserve(wheels=True)
+        self.assertEqual(self.trace(queued)[-1], ('refused', 'charger_social_rest'))
+        self.assertTrue(p.freeplay.cooling_down('social'))
+        cooldown = p.freeplay.cooldowns['social'].until
+        self.assertGreaterEqual(cooldown - self.now, 60 - 3)
+        self.now = cooldown
+        p.next_peekaboo = p.next_freeplay = 0
+        p.background(True, False, on_charger=True)
+        self.assertEqual([event.kind for event in p.pending], ['peekaboo'])
 
     def test_urgent_event_outlives_a_busy_media_channel(self):
         p = self.policy
@@ -474,6 +670,7 @@ class SessionTests(unittest.TestCase):
                     self.assertEqual(play.call_args.args[0], 'secousse')
                     self.assertEqual(pickup.state, 'admitted')
                     self.assertEqual(s.moteur.active.kind, 'pickup')
+                    s.last_face_seen_at = now
                     pending = s.moteur.receive('face')
                     wheels = s.moteur.receive('freeplay', family='exploration', situation='explore_look', wheels=True)
                     s._brain_tick(now)
@@ -1090,6 +1287,7 @@ class OriginalRegressionTests(unittest.TestCase):
         with patch.object(s, '_mood_event') as mood:
             for severity, expected in ((1, 'secoue_apres'), (2, 'secoue_fort')):
                 with self.subTest(severity=severity):
+                    s._moteur_groggy_mood_at = -math.inf
                     s.moteur.groggy = severity
                     event = s.moteur.recover()
                     self.tick()
@@ -1098,6 +1296,139 @@ class OriginalRegressionTests(unittest.TestCase):
                     mood.reset_mock()
                     s.moteur.finish()
                     s.companion_busy_until = 0
+
+    def test_own_groggy_head_track_never_regenerates_grogginess(self):
+        """Field 2026-12-18: the groggy head track read as a shake; 82 severe dizzy spells."""
+        from types import SimpleNamespace
+        from test_shake_detector import head_track
+        s, c = self.s, self.c
+        for flags, label in ((0x1000 | 0x2000, 'on charger'), (0, 'on the table')):
+            with self.subTest(label):
+                s.shake_detector.reset()
+                s.robot_shaken_at = None
+                s._shake_motion_until = s._companion_body_until = self.now + 10
+                c.robot_status = flags
+                for at, accel, gyro in head_track(self.now):
+                    c.accel = SimpleNamespace(**dict(zip('xyz', accel)))
+                    c.gyro = SimpleNamespace(**dict(zip('xyz', gyro)))
+                    s._detect_robot_shake(c, at)
+                self.assertIsNone(s.robot_shaken_at)
+                self.assertFalse(s.shake_detector.still_shaking)
+
+    def test_charger_blinds_shake_onset_until_lifted(self):
+        from types import SimpleNamespace
+        s, c = self.s, self.c
+        s._shake_motion_until = s._companion_body_until = 0
+        s.motion.body_until = -math.inf
+
+        def shake(flags):
+            s.shake_detector.reset()
+            s.robot_shaken_at = None
+            c.robot_status = flags
+            for i in range(50):
+                quiet = i < 10  # seeds the gravity reference
+                c.accel = SimpleNamespace(x=0 if quiet else (-1) ** i * 18000, y=0, z=9810)
+                c.gyro = SimpleNamespace(x=0 if quiet else 5, y=0, z=0)
+                with patch.object(s, '_brain_tick'):
+                    s._detect_robot_shake(c, self.now + i * .03)
+            return s.robot_shaken_at
+
+        self.assertIsNotNone(shake(0))
+        self.assertIsNone(shake(0x1000))
+        self.assertIsNotNone(shake(0x1000 | 0x8))
+
+    def test_groggy_mood_hit_at_most_once_per_minute(self):
+        s = self.s
+        with patch.object(s, '_mood_event') as mood, \
+                patch('cozmonaute.session.engine.time.monotonic', return_value=self.now):
+            for _ in range(2):
+                s.moteur.groggy = 2
+                s.moteur.recover()
+                self.tick()
+                s.moteur.finish()
+                s.companion_busy_until = 0
+        self.assertEqual([call.args[0] for call in mood.call_args_list if call.args[0].startswith('secoue')],
+                         ['secoue_fort'])
+
+    def test_look_for_cube_lowers_the_head_and_requests_a_look(self):
+        from types import SimpleNamespace
+        s, c = self.s, self.c
+        c.head_angle = SimpleNamespace(radians=math.radians(-6.6))
+        event = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
+        s.moteur.pending.remove(event)
+        with patch.object(s.motion, 'head', return_value=None) as head:
+            s._moteur_look_for_cube(event, c, self.now)
+        self.assertAlmostEqual(head.call_args.args[2], math.radians(-12))
+        self.assertEqual(event.state, 'admitted')
+        self.assertTrue(s.cube_look_wanted)
+        self.assertGreater(s.cube_glance_until, self.now)
+        refused = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
+        s.moteur.pending.remove(refused)
+        with patch.object(s.motion, 'head', return_value=Refusal('stop_latched', 'test')):
+            s._moteur_look_for_cube(refused, c, self.now)
+        self.assertEqual(refused.state, 'refused')
+
+    def test_session_schedules_look_for_cube_without_fresh_sighting(self):
+        s = self.s
+        s.cube_seen = {'at': self.now - 263, 'xy': (100, 0), 'name': 'x', 'distance': 134, 'normals': ()}
+        with patch.object(s.moteur, 'background', wraps=s.moteur.background) as background:
+            self.tick()
+        self.assertFalse(background.call_args.kwargs['cube_seen_fresh'])
+        s.cube_seen['at'] = self.now - 5
+        with patch.object(s.moteur, 'background') as background:
+            self.tick()
+        self.assertTrue(background.call_args.kwargs['cube_seen_fresh'])
+
+    def test_slow_detection_of_a_fresh_frame_is_not_stale(self):
+        """Field 2026-12-18: 20/20 'stale_image' while image_age_s was 0.02."""
+        from types import SimpleNamespace
+        s = self.s
+        image = SimpleNamespace(width=320, height=240)
+        with patch('cozmonaute.perception.detect_markers', return_value={'observations': []}), \
+                patch('cozmonaute.perception.sightings', return_value=[]), \
+                patch('cozmonaute.session.cube_activities.time.monotonic', return_value=self.now + 1.5):
+            # Fresh at dispatch, 1.5 s of detection on a small CPU.
+            s._watch_cubes(image, (0, 0, 0), -12, False, observed_at=self.now - .02, dispatched_at=self.now)
+            self.assertEqual(s.look_recent[-1], 'no_marker_candidate')
+            self.assertEqual(s.cube_look_timing, {'frame_age_s': .02, 'detect_s': 1.5})
+            # Already old when handed to the detector: that one is stale.
+            s._watch_cubes(image, (0, 0, 0), -12, False, observed_at=self.now - 1, dispatched_at=self.now)
+            self.assertEqual(s.look_recent[-1], 'stale_image')
+
+    def test_glance_lowers_a_mid_head_to_the_table_target(self):
+        from types import SimpleNamespace
+        s = self.s
+        place(self.c)
+        self.c.head_angle = SimpleNamespace(radians=math.radians(-6.6))
+        s.camera_enabled = True
+        s.raw_image = object()
+        s.raw_image_at = self.now
+        s.cube_glance_next = s.cube_watch_next = 0.0
+        with patch.object(s, '_marker_catalog_loaded', return_value=object()), \
+                patch.object(s.motion, 'head', return_value=None) as head:
+            s._cube_watch_tick(self.now)
+        self.assertAlmostEqual(head.call_args.args[2], math.radians(-12))
+        # Already at the target: no glance, a normal look instead.
+        self.c.head_angle.radians = math.radians(-12)
+        s.cube_glance_next = s.cube_watch_next = 0.0
+        with patch.object(s, '_marker_catalog_loaded', return_value=object()), \
+                patch.object(s.motion, 'head', return_value=None) as head, \
+                patch('cozmonaute.session.cube_activities.threading.Thread') as thread:
+            s._cube_watch_tick(self.now)
+        head.assert_not_called()
+        thread.assert_called_once()
+
+    def test_charger_calm_status(self):
+        s = self.s
+        self.sample_body(0, (0, 0, 9810), flags=0x1000)
+        self.sample_body(.5, (0, 0, 9810), flags=0x1000)
+        status = s._moteur_charger_status(self.now + 2)
+        self.assertTrue(status['active'])
+        self.assertEqual(status['families'], ['calm', 'social'])
+        self.assertFalse(status['auto_exit'])
+        self.sample_body(1, (0, 0, 9810), flags=0)
+        self.sample_body(1.5, (0, 0, 9810), flags=0)
+        self.assertFalse(s._moteur_charger_status(self.now + 2)['active'])
 
     def test_retreat_completion_merges_with_recent_cliff_expression(self):
         s, c = self.s, self.c
@@ -1189,19 +1520,202 @@ class OriginalRegressionTests(unittest.TestCase):
             thread.assert_not_called()
             self.assertFalse(s.moteur.pending)
 
-    def test_stale_face_and_fist_bump_wait_and_expire(self):
+    def test_stale_face_is_refused_fast_and_fist_bump_waits_and_expires(self):
         s = self.s
         face = s.moteur.receive('face')
         with patch.object(s.moteur, '_probable', return_value=True):
             bump = s.moteur.receive('fist_bump')
         with patch('cozmonaute.session.engine.threading.Thread') as thread:
             self.tick()
-            self.assertEqual([face.state, bump.state], ['pending', 'pending'])
+            # No face seen recently: the greeting is refused now, not after 35 s.
+            self.assertEqual([face.state, bump.state], ['refused', 'pending'])
             with patch.object(s.moteur, 'clock', return_value=self.now + 36), \
                     patch.object(s.moteur, 'background'):
                 self.tick(36)
-            self.assertEqual([face.state, bump.state], ['expired', 'expired'])
+            self.assertEqual(bump.state, 'expired')
             thread.assert_not_called()
+
+    def test_recent_face_admitted_after_glimpse_and_preempts_unstarted_freeplay(self):
+        s = self.s
+        build = s.moteur.receive('freeplay', situation='fun', family='idle')
+        s.moteur.pending.remove(build)
+        s.moteur.transition(build, 'reserved')
+        s._moteur_build = build
+        # Glimpsed 2 s ago: out of the 1.2 s in-view window, still greeted.
+        s.last_face_seen_at = self.now - 2
+        face = s.moteur.receive('face')
+        with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                patch.object(s.moteur, 'background'):
+            self.tick()
+        self.assertEqual(build.state, 'refused')
+        self.assertIs(s._moteur_build, face)
+        self.assertEqual(thread.call_args.kwargs['args'][0], face)
+
+    def _admit_background(self, kind='freeplay', family='idle', situation='fun'):
+        s = self.s
+        clip = s.moteur.receive(kind, family=family, situation=situation)
+        self.assertIs(s.moteur.reserve(wheels=True), clip)
+        s.moteur.admit(clip, time.monotonic() + 8, media_grace=s.MOTEUR_MEDIA_GRACE_S)
+        s.companion_busy_until = time.monotonic() + 8     # the clip holds the media channel
+        return clip
+
+    def test_face_just_after_freeplay_starts_is_admitted_within_two_seconds(self):
+        """Review 2026-12-18: an active freeplay clip (or a 3.4 s look_for_cube) held the greeting back."""
+        from pycozmo.anim import PreprocessedClip
+        s, c = self.s, self.c
+        c.cancel_anim = Mock()
+        for situation, family in (('fun', 'idle'), ('look_for_cube', 'objects')):
+            with self.subTest(situation=situation):
+                s.moteur.cooldowns.clear()
+                s._moteur_face_due = 0
+                clip = self._admit_background(family=family, situation=situation)
+                # A face appears just after the clip started.
+                s.last_face_seen_at = time.monotonic()
+                with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                        patch.object(s.moteur, 'background'):
+                    self.tick(time.monotonic() - self.now)
+                face = thread.call_args.kwargs['args'][0]
+                self.assertEqual((face.kind, face.state), ('face', 'reserved'))
+                with patch.object(s, '_build_expression_clip', return_value=PreprocessedClip({0: []})), \
+                        patch.object(s.motion, 'play_clip', return_value=None):
+                    s._moteur_play(*thread.call_args.kwargs['args'])
+                self.assertEqual(face.state, 'admitted')
+                self.assertEqual(clip.state, 'interrupted')
+                c.cancel_anim.assert_called()
+                self.assertLess(face.admitted_at - face.received_at, 2)
+                s.moteur.finish()
+                s.companion_busy_until = 0
+                c.cancel_anim.reset_mock()
+
+    def test_face_waits_behind_an_urgent_reaction_clip(self):
+        s = self.s
+        landing = s.moteur.receive('landing')
+        self.assertIs(s.moteur.reserve(wheels=True), landing)
+        s.moteur.admit(landing, time.monotonic() + 8)
+        s.companion_busy_until = time.monotonic() + 8
+        s.last_face_seen_at = time.monotonic()
+        with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                patch.object(s.moteur, 'background'):
+            self.tick(time.monotonic() - self.now)
+        thread.assert_not_called()
+        self.assertIs(s.moteur.active, landing)
+        self.assertEqual([event.kind for event in s.moteur.pending], ['face'])
+
+    def test_cube_inspect_rechecks_freshness_at_reservation_and_playback(self):
+        s, c = self.s, self.c
+        from types import SimpleNamespace
+        c.head_angle = SimpleNamespace(radians=0.0)
+        s.cube_seen = {'at': time.monotonic(), 'xy': (100, 0), 'name': 'x', 'distance': 134, 'normals': ()}
+        # Queued fresh, reserved after the sighting expired: look for the cube.
+        queued = s.moteur.receive('freeplay', situation='cube_inspect', family='objects')
+        s.cube_seen['at'] = time.monotonic() - 30
+        with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                patch.object(s.moteur, 'background'), \
+                patch.object(s.motion, 'head', return_value=None) as head:
+            self.tick(time.monotonic() - self.now)
+        thread.assert_not_called()
+        self.assertEqual((queued.situation, queued.state), ('look_for_cube', 'admitted'))
+        self.assertAlmostEqual(head.call_args.args[2], math.radians(s.CUBE_GLANCE_HEAD_DEG))
+        s.moteur.finish()
+        s.moteur.cooldowns.clear()
+        s.cube_seen['at'] = time.monotonic()
+        # Reserved fresh, invalidated while the clip was being built.
+        built = s.moteur.receive('freeplay', situation='cube_inspect', family='objects')
+        with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                patch.object(s.moteur, 'background'):
+            self.tick(time.monotonic() - self.now)
+        self.assertIs(thread.call_args.kwargs['args'][0], built)
+        s.cube_seen = None
+        with patch.object(s, '_build_expression_clip') as build, \
+                patch.object(s.motion, 'play_clip') as play:
+            s._moteur_play(*thread.call_args.kwargs['args'])
+        play.assert_not_called()
+        self.assertEqual((built.state, built.situation), ('pending', 'cube_inspect'))
+        built.retry_at = -math.inf
+        with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                patch.object(s.moteur, 'background'), \
+                patch.object(s.motion, 'head', return_value=None):
+            self.tick(time.monotonic() - self.now)
+        thread.assert_not_called()
+        self.assertEqual((built.situation, built.state), ('look_for_cube', 'admitted'))
+
+    def test_docked_with_face_refuses_pre_queued_song_and_rests_peekaboo(self):
+        s, c = self.s, self.c
+        s.moteur.next_sing = s.moteur.next_trick = math.inf
+        song = s.moteur.receive('sing')
+        building = s.moteur.receive('trick', situation='fun')
+        s.moteur.pending.remove(building)
+        s.moteur.transition(building, 'reserved')
+        s._moteur_build = building
+        # A social clip just played: social is resting.
+        s.moteur.freeplay.admitted('social')
+        s.moteur.next_peekaboo = s.moteur.next_freeplay = 0
+        s.last_face_seen_at = time.monotonic()
+        s._moteur_face_due = math.inf
+        c.robot_status = 0x1000
+        with patch('cozmonaute.session.engine.threading.Thread') as thread, \
+                patch.object(s, '_event') as journal:
+            self.tick(time.monotonic() - self.now)
+            self.tick(time.monotonic() - self.now + .5)
+        self.assertEqual(song.state, 'refused')
+        self.assertEqual(building.state, 'refused')
+        # Only calm-mode work may be in flight now (a calm family clip).
+        self.assertIn(getattr(s._moteur_build, 'family', None), (None, 'calm'))
+        lines = [call.args[0] for call in journal.call_args_list]
+        self.assertIn(f'{song.id} sing/sing refused (on_charger)', lines)
+        self.assertIn(f'{building.id} trick/fun refused (on_charger)', lines)
+        self.assertFalse([event for event in s.moteur.pending if event.kind == 'peekaboo'])
+        started = [call.kwargs['args'][0] for call in thread.call_args_list]
+        self.assertFalse([event for event in started if event.kind in ('sing', 'trick', 'peekaboo')])
+        # Playback recheck: a song reserved before docking never starts after it.
+        late = s.moteur.receive('sing')
+        s.moteur.pending.remove(late)
+        s.moteur.transition(late, 'reserved')
+        s._moteur_build = late
+        with patch.object(s, '_build_expression_clip'), patch.object(s.motion, 'play_clip') as play:
+            s._moteur_play(late, c, s.brain_generation, True)
+        play.assert_not_called()
+        self.assertEqual(late.state, 'pending')
+
+    def test_look_for_cube_detects_only_a_frame_taken_after_the_head_lowered(self):
+        from types import SimpleNamespace
+        s, c = self.s, self.c
+        place(c)
+        c.head_angle = SimpleNamespace(radians=math.radians(20))
+        s.camera_enabled = True
+        s.raw_image = object()
+        s.raw_image_at = self.now
+        s.raw_image_head = math.radians(20)
+        event = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
+        s.moteur.pending.remove(event)
+        with patch.object(s.motion, 'head', return_value=None):
+            s._moteur_look_for_cube(event, c, self.now)
+        with patch.object(s, '_marker_catalog_loaded', return_value=object()), \
+                patch.object(s.motion, 'head', return_value=None), \
+                patch.object(s, '_camera_activity'), \
+                patch('cozmonaute.session.cube_activities.threading.Thread') as thread:
+            # Head still travelling: no look yet, the request stays armed.
+            s._cube_watch_tick(self.now + .1)
+            # Settled, but the newest frame predates the lowering.
+            s._cube_watch_tick(self.now + .9)
+            thread.assert_not_called()
+            self.assertTrue(s.cube_look_wanted)
+            # A frame captured after the head came down: detected.
+            c.head_angle.radians = s.raw_image_head = math.radians(-12)
+            s.raw_image_at = self.now + .85
+            s._cube_watch_tick(self.now + .9)
+            thread.assert_called_once()
+            self.assertAlmostEqual(thread.call_args.kwargs['args'][2], -12)
+            self.assertTrue(thread.call_args.kwargs['args'][3])
+            # A frame that never comes gives up explicitly, not with a head-up look.
+            thread.reset_mock()
+            s.cube_watch_worker = None
+            s._moteur_look_for_cube(event, c, self.now + 10)
+            c.head_angle.radians = s.raw_image_head = math.radians(20)
+            s._cube_watch_tick(self.now + 11.9)
+            thread.assert_not_called()
+            self.assertEqual(s.look_recent[-1], 'stale_image')
+            self.assertFalse(s.cube_look_wanted)
 
     def test_session_events_replenish_needs_without_changing_battery(self):
         s = self.s

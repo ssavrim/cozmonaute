@@ -380,13 +380,20 @@ class CompanionMixin:
         self._enable_companion(c, resumed=True)
 
     def _detect_robot_shake(self, client, now):
+        flags = client.robot_status if type(client.robot_status) is int else 0
         own_motion = (self.motion.own_body_motion(client, now)
                       or now < self._companion_body_until)
+        # Sitting on the charger contacts the robot cannot be shaken: only our
+        # own head tracks move the IMU there (field loop, 2026-12-18). Blind
+        # the detector as for own body motion; lifting it off re-arms it.
+        on_charger = bool(flags & 0x1000) and not flags & 0x8
         onset = self.shake_detector.update(now, self._accel(client), self._gyro(client),
-                                           own_motion=own_motion,
-                                           falling=bool(client.robot_status & 0x20),
-                                           reaction_motion=(now < self._shake_motion_until
-                                                            or now < self._companion_body_until))
+                                           own_motion=own_motion or on_charger,
+                                           falling=bool(flags & 0x20),
+                                           held=bool(flags & 0x8),
+                                           reaction_motion=not on_charger and (
+                                               now < self._shake_motion_until
+                                               or now < self._companion_body_until))
         if not onset:
             if (self.brain.enabled and not self.game.active and not self.motion.stop_latched
                     and (self.shake_detector.ended or self.moteur is None and self.shake_detector.still_shaking

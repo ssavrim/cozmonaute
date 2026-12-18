@@ -33,6 +33,11 @@ class MoteurMixin:
     MOTEUR_IDLE_MEDIA_TIMEOUT_S = 20
     MOTEUR_LIFE_REACTIONS = frozenset({'first_face', 'reunion', 'reunion_known'})
     MOTEUR_HIKING_LOOK_BACK_S = 15.0   # Cozmonaute calibration; the run lasts FAMILIES['hiking'][3]
+    MOTEUR_GROGGY_MOOD_SPACING_S = 60.0  # Cozmonaute calibration: at most one groggy mood hit per minute
+    # A face glimpsed this recently still gets its greeting once the current
+    # clip ends; _face_in_view's 1.2 s window starved it behind freeplay.
+    MOTEUR_FACE_RECENT_S = 3.0
+    MOTEUR_CUBE_INSPECT_FRESH_S = 10.0
 
     @staticmethod
     def _sparks_path():
@@ -96,6 +101,8 @@ class MoteurMixin:
             self._moteur_feed = None
             self._moteur_interaction_at = 0.0
             self._moteur_face_present = False
+            self._moteur_groggy_mood_at = -math.inf
+            self._moteur_docked_at = None
 
     def _moteur_journal(self, event, state, reason):
         detail = f' ({reason})' if reason else ''
@@ -194,6 +201,49 @@ class MoteurMixin:
         self._event(_('Freeplay {family} not started: {reason}', family=event.family, reason=reason),
                     category='robot.engine')
         self.moteur.refuse(event, reason)
+
+    def _moteur_look_for_cube(self, event, client, now):
+        """Objects family without a fresh sighting: lower the head and look, head only.
+
+        Uses the shared cube glance (same gate origin and hold), and asks the
+        cube watch for a detection as soon as the head is down."""
+        result = self.motion.head('compagnon', client, math.radians(self.CUBE_GLANCE_HEAD_DEG))
+        if result is not None and not result:
+            self.moteur.refuse(event, 'motion_gate:' + result.code)
+            return
+        self.cube_glance_from = client.head_angle.radians
+        self.cube_glance_until = now + self.CUBE_GLANCE_HOLD_S
+        self.cube_glance_next = now + self.CUBE_GLANCE_PERIOD_ORIGINAL
+        self.cube_watch_next = now + self.CUBE_GLANCE_SETTLE_S
+        # The wanted look must not bypass the settle delay: it waits for a
+        # frame captured after the head is down (see _cube_watch_tick).
+        self.cube_look_not_before = now + self.CUBE_GLANCE_SETTLE_S
+        self.cube_look_wanted = True
+        self.moteur.admit(event, now + self.CUBE_GLANCE_HOLD_S)
+
+    def _moteur_cube_inspect_fresh(self, now):
+        return bool(self.cube_seen and 0 <= now - self.cube_seen['at'] <= self.MOTEUR_CUBE_INSPECT_FRESH_S)
+
+    def _moteur_inspect_stale(self, event, now):
+        """A cube inspection whose sighting expired or was invalidated since it was queued."""
+        return event.situation == 'cube_inspect' and not self._moteur_cube_inspect_fresh(now)
+
+    def _moteur_charger_ineligible(self, event, client, now):
+        """Docked (live contact flags) and ``event`` is not allowed in calm mode."""
+        return bool(self._edge_flags(client, now) & 0x3000) and not self.moteur.charger_eligible(event)
+
+    def _moteur_charger_status(self, now):
+        """Original mode on the charger: calm mode and why it does not leave by itself."""
+        if self.moteur is None:
+            return None
+        since = self._moteur_docked_at
+        return {'active': since is not None,
+                'families': sorted(self.moteur.freeplay.CHARGER_FAMILIES) if since is not None else None,
+                'boredom': self.moteur.boredom,
+                'on_charger_s': round(now - since, 1) if since is not None else None,
+                # The original engine has no charger-exit behaviour wired yet:
+                # leaving is manual (interface) in this mode.
+                'auto_exit': False}
 
     def _moteur_cube_motion(self, result):
         event = self._moteur_cube
@@ -323,9 +373,14 @@ class MoteurMixin:
         )
 
     def _moteur_face_missing(self, event, now):
-        needs_face = event.kind in ('face', 'fist_bump') or event.situation in self.MOTEUR_LIFE_REACTIONS
+        if event.kind == 'face':
+            return not self._moteur_face_recent(now)
+        needs_face = event.kind == 'fist_bump' or event.situation in self.MOTEUR_LIFE_REACTIONS
         needs_face |= event.situation in ('peekaboo', 'face_play')
         return needs_face and not self._face_in_view(now)
+
+    def _moteur_face_recent(self, now):
+        return bool(self.last_face_seen_at and now - self.last_face_seen_at < self.MOTEUR_FACE_RECENT_S)
 
     def _moteur_contact_blocked(self, event, client, now):
         if event.kind not in ('orientation', 'impact'):
@@ -342,14 +397,18 @@ class MoteurMixin:
         preempt_cube = urgent and self._moteur_cube is not None and self.moteur.can_interrupt(event)
         return (now >= event.expires
                 or self._moteur_contact_blocked(event, client, now)
+                # Rechecked at playback: a build can outlive its sighting or start after docking.
+                or self._moteur_inspect_stale(event, now)
+                or self._moteur_charger_ineligible(event, client, now)
                 or self._moteur_activity_busy(now, interruptible=urgent, exclude_cube=preempt_cube)
                 or self._moteur_face_missing(event, now)
                 or event.kind == 'needs_request' and not self.moteur.need_request_valid(event)
                 or event.kind == 'feed_request' and not (self.cube_connections and self.moteur.feeding_needed())
                 # An interruptive reaction interrupts whatever clip is
-                # playing, including a greeting no moteur event owns; only
-                # ordinary events wait for the media channel.
-                or not urgent
+                # playing, including a greeting no moteur event owns; a
+                # greeting cuts a background clip; other ordinary events
+                # wait for the media channel.
+                or not urgent and not self.moteur.can_preempt(event)
                 and self._moteur_media_blocks_scheduling(now, self._moteur_media_busy(now, client)))
 
     def _moteur_body(self, c, now):
@@ -370,6 +429,10 @@ class MoteurMixin:
             stable_charger = charger
             self._moteur_charger_since = None
         self._moteur_flags = (falling, held, cliff, stable_charger)
+        if not stable_charger:
+            self._moteur_docked_at = None
+        elif self._moteur_docked_at is None:
+            self._moteur_docked_at = sample_at
         if not self.shake_detector.latched:
             head = getattr(getattr(c, 'head_angle', None), 'radians', 0.0)
             pitch = getattr(getattr(c, 'pose_pitch', None), 'radians', None)
@@ -476,7 +539,8 @@ class MoteurMixin:
             self.robot_shaken_at = None
             self._moteur_shake_next = now + shake.cooldown
             self._moteur_shake_repeats = 0
-        elif (not falling and self.shake_detector.shaking_now and now >= self._moteur_shake_next
+        elif (not falling and not charger and self.shake_detector.still_shaking
+              and self.shake_detector.shaking_now and now >= self._moteur_shake_next
               and self._moteur_shake_repeats < 2):
             shake = engine.receive('shake', grade=self.shake_detector.grade)
             self._moteur_shake_repeats += 1
@@ -569,7 +633,7 @@ class MoteurMixin:
             preempt_cube = self._moteur_cube is not None and engine.can_interrupt(event)
             if (hard_blocked_no_cube if preempt_cube else hard_blocked if urgent else blocked):
                 return False
-            if media_busy and not urgent or self._moteur_face_missing(event, now):
+            if media_busy and not engine.can_preempt(event) or self._moteur_face_missing(event, now):
                 return False
             if event.kind == 'groggy' and (held or falling or cliff or self.shake_detector.still_shaking):
                 return False
@@ -600,15 +664,35 @@ class MoteurMixin:
                 return False
             return event.rank >= 65 or not ordinary_blocked
 
-        busy = media_busy or self._moteur_build is not None or self._moteur_exploration is not None or self._moteur_cube is not None
+        if engine.face_waiting() and not self._moteur_face_recent(now):
+            # Explicit, fast refusal instead of a silent 35 s expiry.
+            engine.drop('face', 'face_lost')
+        from ..engine.policy import BACKGROUND_KINDS
+
+        engine.set_charger(charger)
+        build = self._moteur_build
+        if charger and build is not None and not engine.charger_eligible(build):
+            # Reserved before docking, not started: calm mode refuses it.
+            engine.transition(build, 'refused', engine.charger_refusal(build))
+            self._moteur_build = build = None
+        # A greeting preempts a background clip that is still being built
+        # (reserved, not started); a started clip always plays whole.
+        preempt_build = build is not None and build.kind in BACKGROUND_KINDS and engine.face_waiting()
+        busy = (media_busy or build is not None and not preempt_build
+                or self._moteur_exploration is not None or self._moteur_cube is not None)
         if not blocked and not ordinary_blocked and not busy:
             engine.background(face, cube_fresh or ready_feed, cube_game=cube_game,
                               feed_cube=ready_feed, exploration_wheels=self.companion_wheels,
-                              localized_cubes=len(localized), hiking=hiking_ok,
+                              localized_cubes=len(localized), hiking=hiking_ok, on_charger=charger,
+                              cube_seen_fresh=self._moteur_cube_inspect_fresh(now),
                               unavailable=('exploration',) if exploration_blocked and self.companion_wheels else ())
         event = engine.reserve(wheels=self.companion_wheels, busy=busy, ready=ready)
         if event is None:
             return
+        if self._moteur_inspect_stale(event, now):
+            # Queued with a fresh sighting that has since expired: look for
+            # the cube instead of inspecting nothing.
+            engine.retarget(event, 'look_for_cube', 'cube_not_fresh:look_for_cube')
         build = self._moteur_build
         if build is not None:
             engine.refuse(build, 'superseded_by_' + event.kind)
@@ -633,6 +717,9 @@ class MoteurMixin:
             return
         if event.family in ('pyramid', 'gather'):
             self._moteur_refuse_cube_activity(event, localized, now)
+            return
+        if event.situation == 'look_for_cube':
+            self._moteur_look_for_cube(event, c, now)
             return
         if event.wheels:
             try:
@@ -700,7 +787,12 @@ class MoteurMixin:
             if event.kind == 'feed_request':
                 self._moteur_open_feed(event, time.monotonic())
             if situation in GROGGY_MOODS:
-                self._mood_event(GROGGY_MOODS[situation], apply_needs=False)
+                # One mood hit per grogginess episode window: repeated
+                # aftermaths must not drive calm to the floor (2026-12-18).
+                at = time.monotonic()
+                if at - self._moteur_groggy_mood_at >= self.MOTEUR_GROGGY_MOOD_SPACING_S:
+                    self._moteur_groggy_mood_at = at
+                    self._mood_event(GROGGY_MOODS[situation], apply_needs=False)
             if situation in self.MOTEUR_LIFE_REACTIONS:
                 self._life_met(situation)
 
@@ -735,6 +827,9 @@ class MoteurMixin:
                 return
             self._moteur_build = None
             if retry:
-                engine.requeue(event, 'temporarily_blocked')
+                now = time.monotonic()
+                engine.requeue(event, 'cube_not_fresh' if self._moteur_inspect_stale(event, now)
+                               else 'on_charger' if self._moteur_charger_ineligible(event, client, now)
+                               else 'temporarily_blocked')
             else:
                 engine.refuse(event, reason)

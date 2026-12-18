@@ -28,7 +28,9 @@ class CubeActivitiesMixin:
     # back down before that, low enough for a cube close to the lift.
     CUBE_GLANCE_PERIOD_ORIGINAL = 6.0
     CUBE_GLANCE_HEAD_DEG = -12.0
+    CUBE_GLANCE_TOLERANCE_DEG = 4.0
     CUBE_GLANCE_HOLD_S = 3.4
+    CUBE_GLANCE_SETTLE_S = .8          # head travel before a lowered look
     CUBE_FRAME_MAX_AGE_S = 1.0
     CUBE_SIDE_FACES = ('_FRONT', '_BACK', '_LEFT', '_RIGHT')
     CUBE_HALF_MM = 22.0
@@ -39,6 +41,7 @@ class CubeActivitiesMixin:
         self.cube_watch_worker = None
         self.cube_watch_next = 0.0
         self.cube_look_wanted = False      # the cube game asks for a look now
+        self.cube_look_not_before = 0.0    # a wanted look waits for a frame taken after this
         self.cube_play = None
         self.cube_play_last_game = None
         self.cube_play_nav = None          # navigation run id started by the cube game
@@ -55,6 +58,7 @@ class CubeActivitiesMixin:
         self.cube_looks = 0
         self.cube_search = None            # turning in place looking for a cube
         self.cube_look_error = None
+        self.cube_look_timing = None       # {'frame_age_s', 'detect_s'} of the latest detection
 
     def _look_code(self, code):
         self.look_counts[code] += 1
@@ -87,15 +91,19 @@ class CubeActivitiesMixin:
             return self._look_code('pose_mismatch')
         # Head raised (following a face): cubes on the table are out of view. Glance down now and then.
         # At 8 degrees a cube closer than ~19 cm is already below the frame;
-        # original freeplay therefore glances from 2 degrees, every 6 s, and
-        # refreshes a sighting before its 8 s freshness window closes.
+        # original freeplay therefore glances whenever the head is above the
+        # glance target, every 6 s, and refreshes a sighting before its 8 s
+        # freshness window closes.
         original = self.moteur is not None
         # With a face in view the glance stays occasional, as in Socialize;
         # alone, original freeplay scans the table at full cadence.
         social = original and self._face_in_view(now)
         head_deg = math.degrees(c.head_angle.radians)
         glance_due = now >= self.cube_glance_next
-        if (self.learning_mode is None and head_deg > (2 if original and not social else 8) and glance_due
+        # Original mode: anything clearly above the glance target is lowered;
+        # at -6.6 degrees a cube by the lift stayed cut at the frame edge (2026-12-18).
+        glance_above = self.CUBE_GLANCE_HEAD_DEG + self.CUBE_GLANCE_TOLERANCE_DEG if original and not social else 8
+        if (self.learning_mode is None and head_deg > glance_above and glance_due
                 and self.cube_play is None and self.explore is None
                 and now >= self.object_follow_until
                 and (self.cube_seen is None or now - self.cube_seen['at'] > (4 if original else 12))):
@@ -121,6 +129,27 @@ class CubeActivitiesMixin:
             self.cube_watch_next = max(now + 0.5, min(self.cube_glance_next, now + 3.0))
             self.cube_look_wanted = False
             return self._look_code('head_too_high')
+        if self.cube_look_not_before and now >= self.cube_look_not_before + self.CUBE_GLANCE_HOLD_S:
+            # Expired look_for_cube: disarm fully, never scan head-up later.
+            self.cube_look_not_before = 0.0
+            self.cube_look_wanted = False
+            self.cube_watch_next = now + 1.0
+            return self._look_code('stale_image')
+        if self.cube_look_wanted and self.cube_look_not_before:
+            settle = self.cube_look_not_before
+            lowered = (self.raw_image_head is not None and math.degrees(self.raw_image_head)
+                       <= self.CUBE_GLANCE_HEAD_DEG + self.CUBE_GLANCE_TOLERANCE_DEG)
+            if now < settle or not (self.raw_image_at and self.raw_image_at >= settle and lowered):
+                if now < settle + self.CUBE_FRAME_MAX_AGE_S:
+                    # look_for_cube: wait for the head to come down and for
+                    # a frame captured after it did; the request stays armed.
+                    return
+                self.cube_look_not_before = 0.0
+                self.cube_look_wanted = False
+                self.cube_watch_next = now + 1.0
+                self._camera_activity()
+                return self._look_code('stale_image')
+            self.cube_look_not_before = 0.0
         if self.raw_image_at and now - self.raw_image_at > self.CUBE_FRAME_MAX_AGE_S:
             # Never re-detect the same stale frame: its sighting would be
             # born expired. Wake the duty cycle and wait for a fresh frame.
@@ -137,14 +166,14 @@ class CubeActivitiesMixin:
         worker = threading.Thread(target=self._watch_cubes, daemon=True,
                                   args=(image, (pose.x_mm, pose.y_mm, pose.heading_rad), head, wanted),
                                   kwargs={'origin': pose.origin_id, 'still': still,
-                                          'observed_at': self.raw_image_at,
+                                          'observed_at': self.raw_image_at, 'dispatched_at': now,
                                           'generation': self.connection_generation, 'client': c,
                                           'reference': self.pose_reference})
         self.cube_watch_worker = worker
         worker.start()
 
     def _watch_cubes(self, image, pose, head, wanted, origin=None, still=False, generation=None, client=None,
-                     observed_at=None, reference=None):
+                     observed_at=None, reference=None, dispatched_at=None):
         from ..perception import detect_markers, sightings
         try:
             detection = detect_markers(self._marker_catalog, image)
@@ -177,9 +206,16 @@ class CubeActivitiesMixin:
             self.cube_look_error = error
             rows = () if error or not isinstance(detection, dict) else detection.get('observations', ())
             matches = [r['match']['name'] for r in rows if (r.get('match') or {}).get('accepted')]
-            stale = observed_at is not None and now - observed_at >= self.GAZE_FRAME_MAX_AGE_S
-            # A slow detection on a small CPU makes every sighting "stale";
-            # a found cube must still read as seen in the diagnostics.
+            # "Stale" describes the frame handed to the detector, not how long a
+            # small CPU took to scan it: measured after detection, every look on
+            # the robot host read stale while the image was 0.02 s old
+            # (2026-12-18), hiding the real outcome (no marker in frame).
+            started = dispatched_at if dispatched_at is not None else now
+            frame_age = started - observed_at if observed_at is not None else None
+            stale = frame_age is not None and frame_age >= self.GAZE_FRAME_MAX_AGE_S
+            self.cube_look_timing = {'frame_age_s': None if frame_age is None else round(frame_age, 2),
+                                     'detect_s': round(now - started, 2)}
+            # A found cube must still read as seen in the diagnostics.
             self._look_code('detection_error' if error else
                             'seen_top' if top else 'seen' if found else 'stale_image' if stale else
                             'head_too_high' if head > 8 else

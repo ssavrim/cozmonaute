@@ -84,9 +84,16 @@ class Freeplay:
 
     COOLDOWN_BASE_S = 3
     COOLDOWN_RANGE_S = 6
+    # On the charger only calm and face-directed families run, each at most
+    # once per 60-120 s (Cozmonaute calibration after the 2026-12-18 capture,
+    # where targetless families looped every 7-15 s on the charger).
+    CHARGER_FAMILIES = frozenset(('calm', 'social'))
+    CHARGER_COOLDOWN_BASE_S = 60
+    CHARGER_COOLDOWN_RANGE_S = 60
 
     def __init__(self, clock, rng, needs):
         self.clock, self.rng, self.needs = clock, rng, needs
+        self.on_charger = False
         self.activity = FreeplayActivity('cube', 'face', 'both', 'alone', None,
                                         'freeplay', 'Freeplay', 'Scoring')
         self.routes = {
@@ -127,7 +134,11 @@ class Freeplay:
         # Refresh an expired cooldown before using its duration again.
         self.cooling_down(family)
         state = self.cooldowns.setdefault(family, _ActivityCooldown(self.COOLDOWN_BASE_S))
-        state.until = self.clock() + state.duration
+        duration = state.duration
+        if self.on_charger:
+            duration = max(duration, self._half_open_rng.uniform(
+                self.CHARGER_COOLDOWN_BASE_S, self.CHARGER_COOLDOWN_BASE_S + self.CHARGER_COOLDOWN_RANGE_S))
+        state.until = self.clock() + duration
 
     def end(self, clean=False):
         if self.current is not None:
@@ -173,13 +184,18 @@ class Freeplay:
                  else (activity.cube_only_activity if cube else activity.no_face_no_cube_activity))
         eligible = {key for key in sorted(self.routes[route])
                     if key not in unavailable and key != self.excluded and not self.cooling_down(key)
-                    and (key not in OPT_IN or key in available)}
+                    and (key not in OPT_IN or key in available)
+                    and (not self.on_charger or key in self.CHARGER_FAMILIES)}
         brackets = {need: self.needs.model.bracket(need) for need in NeedId}
         critical = Bracket.CRITICAL in brackets.values()
         if brackets[NeedId.ENERGY] in (Bracket.WARNING, Bracket.CRITICAL):
             eligible.difference_update(WHEEL_FAMILIES)
         winner = self.priority.choose(SelectionContext(
             clock=self.clock, rng=self.rng, runnable=lambda key: critical and key in eligible))
+        if self.current is not None and self.on_charger:
+            # On the charger a family runs one clip, then rests in its long cooldown.
+            eligible.discard(self.current)
+            self.end(clean=True)
         if self.current is not None:
             age = now - self.started_at
             _, _, minimum, maximum = FAMILIES[self.current]
@@ -214,6 +230,14 @@ class Event:
     retry_at: float = -math.inf
     admitted_at: float | None = None
     media_deadline: float | None = None
+    received_at: float = 0.0
+
+
+# Self-scheduled background expressions: never reserved while a face waits,
+# and preempted by a greeting (see Policy.can_preempt).
+BACKGROUND_KINDS = ('fallback', 'freeplay', 'boredom_activity', 'boredom_protest', 'sing', 'peekaboo', 'trick')
+# Background families a greeting never cuts: the cube game owns the cube and wheels.
+FACE_PROOF_FAMILIES = ('cube_play',)
 
 
 class Policy:
@@ -230,6 +254,12 @@ class Policy:
     STRUCTURAL_REFUSALS = (activities.HIGH_PLACEMENT_REFUSAL, activities.GATHER_REFUSAL)
     STRUCTURAL_BACKOFF_S = 300
     LOW_BRACKETS = (Bracket.WARNING, Bracket.CRITICAL)
+    # Cozmonaute calibration after the 2026-12-18 groggy loop, not original values.
+    GROGGY_CAP = 2
+    GROGGY_WINDOW_S = 60
+    # A greeting waits for the current clip at most this long, never 35 s.
+    FACE_EXPIRY_S = 10
+    BORED_AFTER_S = 30
 
     def __init__(self, clock, rng, journal, *, sparks=None, on_sparks=None, sparks_enabled=True):
         """``sparks``: an activities.Sparks to resume (else a fresh one). ``on_sparks(sparks, change)``
@@ -254,11 +284,15 @@ class Policy:
         self.failures = deque()
         self.shakes = deque()
         self.groggy = 0
+        self.groggy_times = deque()       # admissions of groggy aftermaths (GROGGY_WINDOW_S)
+        self.on_charger = False
         self.next_hiccup = clock() + 15
         self.next_freeplay = clock() + 4
         self.next_fallback = -math.inf
         self.last_cliff = None
         self.last_interaction = clock()
+        # Freeplay earns Sparks once per real interaction, never by itself.
+        self.interaction_unrewarded = False
         self.boredom = 0
         self.need_brackets = {}
         self.need_brackets_since = {}
@@ -280,6 +314,7 @@ class Policy:
 
     def interacted(self):
         self.last_interaction = self.clock()
+        self.interaction_unrewarded = True
         self.boredom = 0
         for event in self.pending[:]:
             if event.kind.startswith('boredom') or event.kind == 'fallback' and event.situation == 'bored':
@@ -332,16 +367,7 @@ class Policy:
         now = self.clock()
         if kind in ('face', 'cube_moved', 'cube_tap', 'tap', 'pet'):
             self.interacted()
-        spec = TRIGGERS.get(kind, Trigger(rank, situation or kind))
-        self.serial += 1
-        # Interruptive reactions must outlive a clip build or a busy media
-        # channel; 4 s expired them before they could ever interrupt.
-        event = Event(self.serial, kind, situation or spec.situation, spec.rank,
-                      now + (10 if spec.rank >= 65 else 35), (kind, source), spec.cooldown,
-                      wheels, family, words)
-        if kind == 'groggy':
-            event.hold = self.rng.uniform(1.5, 3)
-        self.transition(event, 'received')
+        event, spec = self._create(kind, source, situation, rank, wheels, family, words)
         if kind == 'cliff':
             duplicate = next((queued for queued in self.pending if queued.kind == 'cliff'), None)
             if duplicate is None and self.active and self.active.kind == 'cliff':
@@ -380,6 +406,21 @@ class Policy:
         self.transition(event, 'pending')
         return event
 
+    def _create(self, kind, source=None, situation=None, rank=10, wheels=False, family=None, words=None):
+        """A new event, journaled as received but not queued."""
+        now = self.clock()
+        spec = TRIGGERS.get(kind, Trigger(rank, situation or kind))
+        self.serial += 1
+        # Interruptive reactions must outlive a clip build or a busy media
+        # channel; 4 s expired them before they could ever interrupt.
+        event = Event(self.serial, kind, situation or spec.situation, spec.rank,
+                      now + (10 if spec.rank >= 65 else self.FACE_EXPIRY_S if kind == 'face' else 35),
+                      (kind, source), spec.cooldown, wheels, family, words, received_at=now)
+        if kind == 'groggy':
+            event.hold = self.rng.uniform(1.5, 3)
+        self.transition(event, 'received')
+        return event, spec
+
     def _probable(self, kind, spec):
         trigger = ReactionTrigger(kind, spec.situation, objective_triggers=[
             ObjectiveTriggerParams(kind, 0, spec.probability, 1)])
@@ -396,8 +437,30 @@ class Policy:
         return False
 
     def recover(self):
+        """Queue the groggy aftermath, at most GROGGY_CAP times per GROGGY_WINDOW_S.
+
+        Past the cap the aftermath is refused ('groggy_cap'): a loop that keeps
+        regenerating grogginess (field failure 2026-12-18) ends in calm instead."""
         severity, self.groggy = self.groggy, 0
-        return self.receive('groggy', rank=70, situation='robot_groggy_strong' if severity == 2 else 'robot_groggy')
+        situation = 'robot_groggy_strong' if severity == 2 else 'robot_groggy'
+        if self._groggy_capped():
+            # Refused before insertion: a capped aftermath never displaces a
+            # queued reaction from a full queue.
+            event, _ = self._create('groggy', rank=70, situation=situation)
+            self.refuse(event, 'groggy_cap')
+            return event
+        return self.receive('groggy', rank=70, situation=situation)
+
+    def _groggy_capped(self):
+        """Admitted aftermaths in the window plus live queued ones reach the cap.
+
+        The counter moves at admission only (see admit), so a refused, merged
+        or expired aftermath never uses up the window."""
+        now = self.clock()
+        while self.groggy_times and now - self.groggy_times[0] > self.GROGGY_WINDOW_S:
+            self.groggy_times.popleft()
+        queued = sum(1 for event in self.pending if event.kind == 'groggy' and now < event.expires)
+        return len(self.groggy_times) + queued >= self.GROGGY_CAP
 
     def outcome(self, success):
         now = self.clock()
@@ -427,9 +490,60 @@ class Policy:
     def can_interrupt(self, event):
         return event.rank >= 65 and (self.active is None or event.rank > self.active.rank)
 
+    def can_preempt(self, event):
+        """``can_interrupt``, plus a greeting cutting a background clip.
+
+        A face never waits behind freeplay, fallback, boredom, song, peekaboo
+        or trick (admission within 2 s, field 2026-12-18). It still waits for
+        urgent reactions and the cube game; game, docking, safety and Stop
+        owners are checked by the caller and never yield to it."""
+        if self.can_interrupt(event):
+            return True
+        active = self.active
+        return (event.kind == 'face' and active is not None and active.kind in BACKGROUND_KINDS
+                and active.family not in FACE_PROOF_FAMILIES)
+
+    def set_charger(self, on_charger):
+        self.on_charger = self.freeplay.on_charger = bool(on_charger)
+
+    def social_resting(self):
+        """On the charger, a face-directed expression just ran or is cooling down."""
+        return self.freeplay.current == 'social' or self.freeplay.cooling_down('social')
+
+    def charger_eligible(self, event):
+        """Whether ``event`` may still start on the charger (calm mode).
+
+        Reactions are always eligible. Of the background expressions only
+        peekaboo (outside the social cooldown) and the charger freeplay
+        families, outside their own cooldown, remain."""
+        if event.kind not in BACKGROUND_KINDS:
+            return True
+        if event.kind == 'peekaboo':
+            return not self.social_resting()
+        return (event.kind == 'freeplay' and event.family in self.freeplay.CHARGER_FAMILIES
+                and event.situation != 'look_for_cube' and not self.freeplay.cooling_down(event.family))
+
+    def charger_refusal(self, event):
+        return 'charger_social_rest' if event.kind == 'peekaboo' else 'on_charger'
+
+    def retarget(self, event, situation, reason):
+        """Change what a reserved event will play, with the reason journaled."""
+        event.situation = situation
+        self.transition(event, event.state, reason)
+
+    def face_waiting(self):
+        return any(event.kind == 'face' for event in self.pending)
+
+    def drop(self, kind, reason):
+        """Refuse every pending event of ``kind`` now, with an explicit reason."""
+        for event in [event for event in self.pending if event.kind == kind]:
+            self.pending.remove(event)
+            self.refuse(event, reason)
+
     def reserve(self, *, wheels, busy=False, ready=lambda event: True):
         self.advance()
         now = self.clock()
+        face_waiting = self.face_waiting()
         for event in sorted(self.pending, key=lambda item: (-item.rank, item.id)):
             if self._merge_recent_cliff(event, now):
                 self.pending.remove(event)
@@ -442,8 +556,17 @@ class Policy:
             if reason:
                 self.pending.remove(event)
                 self.refuse(event, reason)
+            elif self.on_charger and not self.charger_eligible(event):
+                # Queued before docking: calm mode applies to the queue too.
+                # No family penalty: the family did not fail, the robot docked.
+                self.pending.remove(event)
+                self.transition(event, 'refused', self.charger_refusal(event))
+            elif face_waiting and event.kind in BACKGROUND_KINDS:
+                # The greeting outranks freeplay: never hand the channel to a
+                # background expression while it waits (field 2026-12-18).
+                continue
             elif (now >= event.retry_at
-                  and (not busy and self.active is None or self.can_interrupt(event)) and ready(event)):
+                  and (not busy and self.active is None or self.can_preempt(event)) and ready(event)):
                 self.pending.remove(event)
                 self.transition(event, 'reserved')
                 return event
@@ -469,6 +592,8 @@ class Policy:
         self.active = event
         if event.kind == 'cliff':
             self.last_cliff = event.id, now
+        if event.kind == 'groggy':
+            self.groggy_times.append(now)
         event.ends = ends
         event.admitted_at = now
         event.media_deadline = max(now, ends) + media_grace if media_grace is not None else None
@@ -476,7 +601,11 @@ class Policy:
         if event.kind == 'trick':
             self._spend('trick')
         elif event.family and event.kind in ('freeplay', 'boredom_activity'):
-            self._earn('freeplay')
+            # A self-sustaining loop must not inflate the economy (92 -> 100
+            # in two idle minutes on 2026-12-18): credit only after interaction.
+            if self.interaction_unrewarded:
+                self.interaction_unrewarded = False
+                self._earn('freeplay')
         elif event.kind == 'face':
             self._earn('face')
         elif event.kind == 'cube_moved':
@@ -493,7 +622,8 @@ class Policy:
             self.boredom = 2
         if event.kind == 'boredom_protest':
             self.boredom = 3
-        self.transition(event, 'admitted')
+        latency = f'latency_ms={round((now - event.received_at) * 1000)}' if event.kind == 'face' else None
+        self.transition(event, 'admitted', latency)
 
     def refuse(self, event, reason):
         self.transition(event, 'refused', reason)
@@ -522,21 +652,33 @@ class Policy:
         self.freeplay.end()
 
     def background(self, face, cube, *, unavailable=(), cube_game=None, feed_cube=False,
-                   exploration_wheels=True, localized_cubes=0, hiking=False):
+                   exploration_wheels=True, localized_cubes=0, hiking=False, on_charger=False,
+                   cube_seen_fresh=True):
         """``localized_cubes``: distinct cubes localized within the freshness window (pyramid
         needs 3, gather 2); ``hiking``: exploration is allowed. The defaults keep both opt-in
-        families out of scheduling, so callers that do not report them are unchanged."""
+        families out of scheduling, so callers that do not report them are unchanged.
+
+        ``on_charger``: calm mode, only calm/face families with long cooldowns and
+        no self-started background expressions (boredom still counts).
+        ``cube_seen_fresh``: the camera saw a cube recently; otherwise the objects
+        family looks for one instead of inspecting nothing."""
         now = self.clock()
+        self.set_charger(on_charger)
         if self.active:
             return
         self._request_needs(face, feed_cube, now)
-        # A waiting reaction (face gone, needs, cube moved) must not silence
-        # freeplay for its whole 35 s expiry; only an already queued
-        # background event does.
-        if any(event.kind in ('fallback', 'freeplay', 'boredom_activity', 'boredom_protest',
-                              'sing', 'peekaboo') for event in self.pending):
+        # A waiting reaction (needs, cube moved) must not silence freeplay for
+        # its whole 35 s expiry; an already queued background event or a
+        # waiting greeting does (the face outranks freeplay).
+        if any(event.kind in BACKGROUND_KINDS for event in self.pending) or self.face_waiting():
             return
         ignored = now - self.last_interaction
+        if on_charger:
+            # Boredom measures missing interaction, not missing activity.
+            if self.boredom == 0 and not face and ignored >= self.BORED_AFTER_S:
+                self.boredom = 1
+            self._charger_background(face, cube, now, unavailable, cube_seen_fresh)
+            return
         if self.boredom == 1 and ignored >= 60 and now >= self.next_freeplay:
             family = 'cube_play' if cube_game else 'exploration'
             if (family not in unavailable and (cube_game or exploration_wheels)
@@ -548,7 +690,7 @@ class Policy:
             self.next_fallback = now + 30
             self.receive('boredom_protest', situation='bored_protest')
             return
-        if self.boredom == 0 and not face and ignored >= 30 and now >= self.next_fallback:
+        if self.boredom == 0 and not face and ignored >= self.BORED_AFTER_S and now >= self.next_fallback:
             self.receive('fallback', situation='bored')
             self.next_freeplay = now + 4
             return
@@ -580,7 +722,7 @@ class Policy:
                                                ('hiking', hiking)) if ok}
             family = self.freeplay.choose(face, cube, unavailable=unavailable, available=available)
             if family:
-                self._schedule_family(family, cube_game)
+                self._schedule_family(family, cube_game, cube_seen_fresh=cube_seen_fresh)
                 return
             # Every family cooling down or excluded: retry in 1 s, not
             # after a full cadence of silence.
@@ -591,6 +733,29 @@ class Policy:
             self.receive('fallback', situation='social_glance' if face else 'bored')
             self.next_freeplay = now + 4
 
-    def _schedule_family(self, family, cube_game, kind='freeplay'):
-        self.receive(kind, situation=cube_game if family == 'cube_play' else FAMILIES[family][0],
-                     family=family, wheels=family in WHEEL_FAMILIES)
+    def _charger_background(self, face, cube, now, unavailable, cube_seen_fresh):
+        """Calm on the charger: hiccups, face play and rare calm/social families only.
+
+        No anti-silence fallback, song, trick or boredom expression: a quiet
+        charging robot is the intended state, not a silence to fill."""
+        if now >= self.next_hiccup:
+            self.next_hiccup = now + 15
+            if self.receive('hiccup').state == 'pending':
+                return
+        if now < self.next_freeplay:
+            return
+        self.next_freeplay = now + self.rng.uniform(2, 4)
+        if face and now >= self.next_peekaboo and not self.social_resting():
+            self.next_peekaboo = now + self.PEEKABOO_COOLDOWN_S
+            self.receive('peekaboo', family='social')
+            return
+        family = self.freeplay.choose(face, cube, unavailable=set(unavailable) | {'cube_play'})
+        if family:
+            self._schedule_family(family, None, cube_seen_fresh=cube_seen_fresh)
+
+    def _schedule_family(self, family, cube_game, kind='freeplay', cube_seen_fresh=True):
+        situation = cube_game if family == 'cube_play' else FAMILIES[family][0]
+        if family == 'objects' and not cube_seen_fresh:
+            # Never inspect a cube the camera has not seen recently: look for it.
+            situation = 'look_for_cube'
+        self.receive(kind, situation=situation, family=family, wheels=family in WHEEL_FAMILIES)

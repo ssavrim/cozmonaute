@@ -684,7 +684,8 @@ class ClipsMixin:
                     return False
                 if self._moteur_playback_blocked(original_event, client, time.monotonic()):
                     return _RETRY_LANDING
-            if urgent:
+            # A greeting cuts a background clip like an urgent reaction does.
+            if urgent or original_event is not None and self.moteur.can_preempt(original_event):
                 if original_event is not None:
                     self.moteur.finish('interrupted_by_' + original_event.kind)
                     if self.motion.origin == 'secousse':

@@ -400,7 +400,7 @@ planners and the Sparks economy live in `cozmonaute/engine/activities.py`.
 | Gather (`gather`, cube routes) | Offered with at least two cubes localized within 3 s. `plan_gather` orders the fresh cubes outside an 80 mm zone radius nearest first, then the step is **refused** (`gather_carry_navigation_unvalidated`). Navigating to a zone while carrying a cube is not validated. | Planner only; execution refused |
 | Pyramid (`pyramid`, cube routes) | Offered with at least three localized cubes. `plan_pyramid` needs three distinct cubes, each seen within 3 s and at least 65 mm apart (refusals: `pyramid_needs_3_seen_cubes`, `pyramid_cubes_stale`, `pyramid_cubes_too_close`), then the attempt is **refused** (`high_placement_identity_not_guaranteed`). | Planner only; execution refused |
 | Stack command | `CubePlay` has a pure `stack` controller, but the session refuses it with the same reason and a message naming the cause. | Refused |
-| Sparks | Virtual balance (cap 100). Earned at admission only: +1 freeplay family, +2 face reaction, +1 qualified cube movement. Spent at admission of an occasional `trick` (10 Sparks, at most every 240 s, first after 90 s) played as a `fun` idle expression. A `sing` cost exists but singing is not gated by it. | Implemented; no hardware needed |
+| Sparks | Virtual balance (cap 100). Earned at admission only: +1 freeplay family (once per real interaction), +2 face reaction, +1 qualified cube movement. Spent at admission of an occasional `trick` (10 Sparks, at most every 240 s, first after 90 s) played as a `fun` idle expression. A `sing` cost exists but singing is not gated by it. | Implemented; no hardware needed |
 
 Why high placement is refused: the shared firmware docking worker
 re-detects the nearest cube marker each run, so it is not locked to the cube
@@ -438,7 +438,7 @@ earning, spending and the file. Sparks hold no personal data.
 | Impact | 75 | Grounded IMU knock, 2 s detector refractory period, 5 s reaction cooldown |
 | Landing | 70 | Put-down or stable charger contact, may merge into ground grogginess |
 | Cube moved | 45 | Qualified movement, 8 s per cube |
-| Face | 40 | Current presence, 45 s after admission before resubmission |
+| Face | 40 | Presence within 3 s, 45 s after admission before resubmission; holds background scheduling while pending and preempts a background clip |
 | Pet | 35 | Detected contact, 8 s shared cooldown across touch expressions |
 | Fist bump | 30 | Probabilistic after a successful outcome |
 | Hiccup | 20 | Probabilistic during idle opportunities |
@@ -472,6 +472,62 @@ acceleration threshold clears the measured gentle-contact bound of 2500 mm/s².
 The gyro limit uses the shake detector's onset threshold. Impact detection
 excludes handling, falling, active shaking and the robot's own body motion.
 Orientation and impact can interrupt freeplay, while pet waits for admission.
+
+### Field fixes, 18 December 2026
+
+A capture on the charger (firmware 2381) showed four failures. The fixes use
+Cozmonaute-calibrated values, not original-app values, and still need
+hardware validation.
+
+- **Self-sustained grogginess.** The IMU sits in the head, so our own groggy
+  head track (3°↔34° every 375 ms) was detected as a new shake. The shake
+  detector is blind on the charger contacts unless the robot is held. During
+  our own reaction tracks it starts an episode only with body evidence: the
+  robot is held or rotates outside the head-pitch axis. A shake repeat also
+  requires an episode in progress. At most two groggy aftermaths are admitted
+  per 60 s. The window counts admitted aftermaths plus queued ones still
+  live, so a refused or expired aftermath does not use it up. Later ones are
+  refused with `groggy_cap` before they enter the queue, so they never evict
+  a queued reaction from a full queue. The groggy mood applies at most once
+  per minute.
+- **Cube perception.** `stale_image` now uses the frame age when detection is
+  dispatched, not the age after detection finishes on a slow host. Every
+  detection records `last_look` (`frame_age_s`, `detect_s`) in the cube watch
+  status. In original mode, the glance lowers the head to −12° whenever it is
+  above −8°. The objects family plays `cube_inspect` only if the camera saw a
+  cube within 10 s. Freshness is checked when the event is queued, again at
+  reservation and again at playback. If the sighting expired or was
+  invalidated at reservation, the event becomes `look_for_cube`
+  (`cube_not_fresh:look_for_cube`). If it expired at playback, the event is
+  requeued with `cube_not_fresh` and becomes `look_for_cube` at its next
+  reservation. `look_for_cube` lowers the head and requests a detection
+  without using the wheels. The detection waits 0.8 s for the head to come
+  down and uses only a frame captured after that, with the head at most −8°.
+  If no such frame arrives within 1 s, the look ends with `stale_image`.
+- **Face starvation.** A pending face greeting blocks scheduling and
+  reservation of background expressions. Background expressions are
+  freeplay, fallback, boredom, song, peekaboo and trick. The greeting
+  preempts a background clip, whether it is still being built or already
+  playing (including the 3.4 s `look_for_cube`). The interrupted clip is
+  journaled `interrupted_by_face`. The greeting still waits for urgent
+  reactions and the cube game. It never overrides game, docking, safety or
+  Stop owners. A face seen within the last 3 s is still greeted. If no
+  face has been seen for 3 s, the greeting is refused with `face_lost`. Face
+  events expire after 10 s instead of 35 s. Admission logs `latency_ms`.
+- **Charger calm.** On the charger, freeplay offers only `calm` and `social`.
+  Each family plays one clip, then cools down for 60–120 s. Peekaboo is
+  face-directed: it waits while `social` cools down. There is no
+  anti-silence fallback, song, trick, boredom expression or cube game.
+  The rules also apply to work started before docking. A queued expression
+  that is no longer eligible is refused at reservation with `on_charger`
+  (`charger_social_rest` for peekaboo), without a family penalty. A clip
+  still being built is refused the same way. Playback rechecks the live
+  charger contact.
+  Hiccups, face reactions and contact reactions remain. Boredom still rises
+  after 30 s without interaction. Freeplay admissions earn Sparks only once
+  after each real interaction. The `companion.charger_calm` status reports this
+  mode. It also reports `auto_exit: false` because the original engine has no
+  automatic charger exit. Leaving the charger is manual in this mode.
 
 The first body sample after startup, Stop, a link interruption or a Companion
 pause seeds edge detection. Charger contact changes require 300 ms of stable

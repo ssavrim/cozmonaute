@@ -131,6 +131,46 @@ class DetectorTests(unittest.TestCase):
                                     for i in range(245, 255)))
 
 
+def head_track(start=0.0, seconds=3.0, low=3.0, high=34.0, swing=.375, axis=1, step=.03):
+    """Head-mounted IMU during our own head track: gravity rotates in the x-z plane.
+
+    Synthetic signature of the 2026-12-18 groggy loop (head 3<->34 deg every
+    375 ms). ``axis`` carries the rotation rate: 1 is the head-pitch axis."""
+    import math
+    rows = []
+    for i in range(round(seconds / step)):
+        t = i * step
+        phase = math.pi * t / swing
+        angle = math.radians(low + (high - low) * (1 - math.cos(phase)) / 2)
+        rate = math.radians(high - low) / 2 * math.sin(phase) * math.pi / swing
+        gyro = [0.0, 0.0, 0.0]
+        gyro[axis] = rate
+        rows.append((round(start + t, 3), (-9810 * math.sin(angle), 0.0, 9810 * math.cos(angle)), tuple(gyro)))
+    return rows
+
+
+class OwnHeadTrackTests(unittest.TestCase):
+    """Regression: our own groggy head track must never start a shake episode."""
+
+    def replay(self, rows, **flags):
+        detector = ShakeDetector()
+        detector.update(-.03, (0, 0, 9810), (0, 0, 0))
+        return detector, [at for at, accel, gyro in rows
+                          if detector.update(at, accel, gyro, own_motion=True, reaction_motion=True, **flags)]
+
+    def test_head_pitch_track_is_not_a_shake(self):
+        detector, onsets = self.replay(head_track())
+        self.assertEqual(onsets, [])
+        self.assertFalse(detector.still_shaking)
+        self.assertFalse(detector.shaking_now)
+
+    def test_same_energy_off_the_pitch_axis_or_held_still_counts(self):
+        # Control: the signal is strong enough to start an episode once the
+        # rotation is outside head pitch, or a person holds the robot.
+        self.assertTrue(self.replay(head_track(axis=0))[1])
+        self.assertTrue(self.replay(head_track(), held=True)[1])
+
+
 class RearmTests(unittest.TestCase):
     def test_a_new_shake_counts_after_the_episode_even_without_perfect_calm(self):
         detector, onsets = ShakeDetector(), []
