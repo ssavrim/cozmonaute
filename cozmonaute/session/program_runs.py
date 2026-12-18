@@ -227,7 +227,8 @@ class ProgramRunsMixin:
             elif op == 'face':
                 c.enable_animations(True)
                 c.enable_procedural_face(False)
-                self._require_motion(self.media.play_animation(c, step['name'], gate=self.motion, origin='sequence'))
+                clip = self.media.build_animation(step['name'], motion=False, **self.media.measured_pose(c))
+                self._require_motion(self.motion.play_clip('sequence', c, self._charger_calm_clip(c, clip)))
                 self.program.deadline = now + 2.5
             elif op == 'sound':
                 c.enable_animations(True)

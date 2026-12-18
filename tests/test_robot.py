@@ -199,10 +199,19 @@ class SessionTests(unittest.TestCase):
         s.cube_seen = None
         now = time.monotonic()
         words = {'nom': 'Alice', 'jeu': 'Feu vert'}
-        with patch.object(s.brain, 'step', return_value=[('react', 'face_known_replay', words)]), \
-                patch.object(s, '_companion_react') as react:
-            s._brain_tick(now)
+        with patch.object(s, '_companion_react') as react:
+            s._social_reaction('face_known_replay', self.client, now, words)
         react.assert_called_once_with('face_known_replay', self.client, now, words)
+        # Requesting the greeting does not arm the tap: only its vocal clip,
+        # admitted and playing, does (see test_single_engine).
+        self.assertIsNone(s.game_invitation)
+        from pycozmo.anim import PreprocessedClip
+        from pycozmo.protocol_encoder import OutputAudio
+        vocal = PreprocessedClip({0: [OutputAudio(samples=[0] * 744)]})
+        with patch('cozmonaute.robot.time.monotonic', return_value=now):
+            self.assertTrue(s._arm_invitation_if_played(
+                'face_known_replay', words, vocal, s.brain_generation, self.client))
+        self.assertEqual(s.game_invitation[0], 'feu_vert')
         with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=now + 1):
             s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
         prepare.assert_called_once_with('feu_vert', now + 1)
@@ -476,6 +485,8 @@ class SessionTests(unittest.TestCase):
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
             self.session.brain.start(now - 20)
+            self.session.moteur.receive('freeplay', family='exploration',
+                                         situation='explore_look', wheels=True)
             self.session._brain_tick(now)
             self.assertIsNotNone(self.session.explore)
             self.assertTrue(self.session.status()['companion']['exploring'])
@@ -496,7 +507,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(250.0)
             self.client.robot_status = 0x3000
-            self.assertAlmostEqual(s._brain_observation(self.client, 400.0).charger_for, 300.0)
+            self.assertAlmostEqual(400.0 - s.charger_since, 300.0)
         s._track_charge_time(False, 500.0)
         s._track_charge_time(False, 501.6)
         self.assertIsNone(s.charger_since)
@@ -518,7 +529,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(131.0)
             self.client.robot_status = 0x1000
-            self.assertIsNone(s._brain_observation(self.client, 131.0).battery_filtered)
+            self.assertIsNone(s._filtered_battery())
 
     def test_a_charge_seen_then_over_and_the_departure_are_told(self):
         s = self.session
@@ -531,8 +542,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(1340.0)
             self.client.robot_status = 0x1000
-            o = s._brain_observation(self.client, 1340.0)
-        self.assertEqual((o.charge_seen, o.charge_ended_for, o.weak_stay), (True, 40.0, False))
+        self.assertEqual((s.charge_seen, 1340.0 - s.charge_ended_at, s.weak_stay), (True, 40.0, False))
         s._track_charge_time(False, 1400.0)
         s._track_charge_time(False, 1401.6)
         self.assertEqual(s.departure['stay_s'], 1300.0)
@@ -544,43 +554,41 @@ class SessionTests(unittest.TestCase):
         self.assertIn('Battery 60 s after leaving the charger: 3.72 V (filtered voltage)', self.messages())
         with s.lock:
             self.client.robot_status = 0
-            o = s._brain_observation(self.client, 1430.0)
-        self.assertAlmostEqual(o.off_charger_for, 30.0)
-        self.assertAlmostEqual(o.battery_filtered, 3.72)
-        self.assertIsNone(o.charge_ended_for)
+        self.assertAlmostEqual(s._off_charger_for(1430.0), 30.0)
+        self.assertAlmostEqual(s._filtered_battery(), 3.72)
+        self.assertIsNone(s.charge_ended_at)
 
     def test_leaving_the_charger_with_a_weak_battery_does_not_send_it_straight_back(self):
         """2026-11-27: 3.73 V at rest after leaving, dips under load; it went straight back onto its charger."""
-        from dataclasses import replace
         s = self.session
         # Synthetic battery time must not interleave with the real-time watchdog.
         s.closed.set()
         s.watchdog.join(1)
         s._track_charge_time(True, 0.0, charging=True)
         s._track_charge_time(True, 1000.0)
-        actions = []
 
         def tick(t, voltage, status=0):
             self.client.robot_status = status
+            self.client.battery_voltage = voltage
             s.state_at = t                            # telemetry on the same synthetic clock
             s._track_charge_time(bool(status), t, charging=bool(status & 0x2000))
             s._track_battery(bool(status), voltage, t)
-            o = replace(s._brain_observation(self.client, t), charger_known=not status)
-            actions.extend(s.brain.step(o))
         with s.lock:
             s.brain.start(1000.0)
-            s.brain.next_idle_at = 1e9
             for i in range(40):
                 tick(1000.0 + i * .25, 4.6, 0x1000)
             for i in range(800):                      # 200 s: driving off, animations, a little wandering
                 t = 1010.0 + i * .25
                 tick(t, 3.45 if t < 1013 else 3.55 if i % 12 < 4 else 3.728)
-        self.assertNotIn(('recharge',), actions)
+            s._brain_tick(1210.0)
+        self.assertIsNone(s.docking, 'no autonomous return in the single engine')
         self.assertEqual(s.departure['voltages']['tension_60s_v'], 3.728)
-        with s.lock:                                  # a really empty battery still brings it back
+        with s.lock:                                  # a really empty battery only tires the eyes
             for i in range(120):
                 tick(1210.0 + i * .25, 3.5)
-        self.assertIn(('recharge',), actions)
+            s._brain_tick(1240.0)
+        self.assertIsNone(s.docking)
+        self.assertEqual(s._tiredness(), 2)
 
     def test_a_quick_return_for_a_low_battery_makes_the_next_stay_longer(self):
         s = self.session
@@ -600,7 +608,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(1950.0)
             self.client.robot_status = 0x3000
-            self.assertTrue(s._brain_observation(self.client, 1960.0).weak_stay)
+            self.assertTrue(s.weak_stay)
         # Neither a brief contact nor a reconnection shortens it; leaving the charger ends it.
         s._track_charge_time(False, 1960.0)
         s._track_charge_time(False, 1962.0)
@@ -682,7 +690,6 @@ class SessionTests(unittest.TestCase):
             # This controller test advances timestamps without running the monitor.
             s.motion.clock = lambda: now
             s.brain.start(now)
-            s.brain.next_idle_at = s.brain.next_explore_at = float('inf')
             s.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
             s.autonomy = True
             s._companion_react = Mock()
@@ -911,17 +918,16 @@ class SessionTests(unittest.TestCase):
             s._back_away(self.client, now)              # never off the charger backwards
             self.assertEqual(len(self.client.commands), count)
 
-    def test_companion_search_is_rotation_only_and_manual_control_preempts(self):
+    def test_explicit_search_is_rotation_only_and_manual_control_preempts(self):
         self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         self.session.camera_enabled = self.session.autonomy = True
         self.session.companion_explore = False
         with self.session.lock:
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
-            self.session.brain.start(now - self.session.brain.FACE_LOST_DELAY - 1)
-            self.session.brain.next_idle_at = now + 1000
+            self.session.brain.start(now)
             place(self.client)
-            self.session._brain_tick(now)
+            self.session.command('search', {'enabled': True})
             self.assertTrue(self.session.searching)
             self.session.table.note_edge(0, 0, 0, 1, now)       # a known edge just ahead: head only
             self.session._search_tick(time.monotonic())
@@ -937,17 +943,18 @@ class SessionTests(unittest.TestCase):
     def test_companion_reacts_when_picked_up_and_stops_its_wheels(self):
         self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         self.session.camera_enabled = self.session.autonomy = True
-        reactions = []
-        self.session._companion_react = lambda situation, client, now: reactions.append(situation)
         with self.session.lock:
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
             self.session.brain.start(now)
             self.session.searching = self.session.search_wheels_active = True
+            self.client.robot_status = 0
+            self.session._moteur_body(self.client, now)
             self.client.robot_status = 0x8
             self.session._brain_tick(now)
             self.assertTrue(self.session.brain.enabled)
-            self.assertEqual(reactions, ['picked_up'])
+            messages = [r['message'] for r in self.session.event_journal.records()]
+            self.assertTrue(any('picked_up' in m for m in messages), messages[-8:])
             self.assertFalse(self.session.searching)
             self.assertIn(('drive', 0, 0), self.client.commands)
 

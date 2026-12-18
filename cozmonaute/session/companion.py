@@ -56,6 +56,7 @@ class CompanionMixin:
         self.robot_shake_times = deque(maxlen=16)
         self._companion_body_until = 0.0
         self._shake_motion_until = -math.inf
+        self._shake_hold_until = -math.inf   # the groggy clip's end plus its recovery margin
         self._shake_face_hold = None
 
     def _on_poked(self, client, _packet):
@@ -121,8 +122,6 @@ class CompanionMixin:
             start, self.escape_probe = self.escape_probe, None
             if start.origin_id == pose.origin_id and math.hypot(pose.x_mm - start.x_mm, pose.y_mm - start.y_mm) >= 8:
                 return self._companion_react('fun', c, now)
-            if self.brain.alive:
-                self.brain.freeplay.outcome(now, 'escape', False)
             return self._start_escape(c, now)
         move = self.escape.steps.pop(0)
         if not self.escape.steps:
@@ -134,7 +133,7 @@ class CompanionMixin:
         self.escape_lease = result
 
     def _shake_priority(self, now):
-        return self.shake_detector.still_shaking or now < self.brain.memory.shake_until
+        return self.shake_detector.still_shaking or now < self._shake_hold_until
 
     def _note_touch(self, now, *, gentle=False):
         if self._shake_priority(now):
@@ -150,18 +149,11 @@ class CompanionMixin:
         self.touch_times.append(now)
         while self.touch_times and now - self.touch_times[0] > self.brain.TOUCH_WINDOW_S:
             self.touch_times.popleft()
-        if self.moteur is not None:
-            if (self.brain.enabled and self.phase == 'connected' and self.lifecycle == 'awake'
-                    and not self.motion.stop_latched and not (self.enrolling or self.hand_enrollment)):
-                count = len(self.touch_times)
-                situation = 'touch_annoyed' if count >= 3 else 'touch_happy' if gentle and count == 1 else 'poked'
-                self.moteur.receive('pet', situation=situation)
-        elif now < self.companion_busy_until and self.brain.enabled:
-            if self.enrolling or self.hand_enrollment:
-                self._reaction_result('poked', 'refused:enrollment')
-            else:
-                self._companion_react('poked', self.client, now)
-            self.brain.memory.last['poke'] = now
+        if (self.brain.enabled and self.phase == 'connected' and self.lifecycle == 'awake'
+                and not self.motion.stop_latched and not (self.enrolling or self.hand_enrollment)):
+            count = len(self.touch_times)
+            situation = 'touch_annoyed' if count >= 3 else 'touch_happy' if gentle and count == 1 else 'poked'
+            self.moteur.receive('pet', situation=situation)
         self._event(_('Contact detected'))
         self._mood_event('touche')
 
@@ -195,7 +187,6 @@ class CompanionMixin:
         self._cancel_moteur('stop' if self.motion.stop_latched else 'companion_stopped')
         self._cancel_escape()
         self.escape.last_bump = -math.inf
-        self._interrupt_goals('companion_stopped')
         self._end_shake_reaction()
         if self.self_righting.active or self.self_righting.phase == 'announcing':
             self.self_righting.interrupt()
@@ -210,7 +201,6 @@ class CompanionMixin:
         self.name_called_at = None
         self.name_look_until = 0.0
         self.name_focus_until = 0.0
-        self._restore_gift_lights()
         # Activities pause the companion; only the Stop latch requires a user resume.
         if not keep_wanted:
             self.companion_wanted = False
@@ -303,10 +293,8 @@ class CompanionMixin:
             reason = _('Woken: no longer on the charger')
         elif self.poked_at and now - self.poked_at < 1.0:
             reason = _('Woken: touched')
-            self.brain.called(now)
         elif self.cube_signal_at and now - self.cube_signal_at < 1.0:
             reason = _('Woken: cube handled')
-            self.brain.called(now)
         elif (not self._rest_sleep_held() and self.companion_sleep_full_since is not None
               and now - self.companion_sleep_full_since >= self.COMPANION_WAKE_FULL_FOR):
             reason = _('Woken: charge complete')
@@ -315,7 +303,6 @@ class CompanionMixin:
             reason = _('Woken: long charge complete')
         if reason:
             self._event(reason)
-            self.brain.woke(now)
             self._start_lifecycle('wake', c)
 
     def _rest_sleep_held(self):
@@ -396,8 +383,7 @@ class CompanionMixin:
                                                or now < self._companion_body_until))
         if not onset:
             if (self.brain.enabled and not self.game.active and not self.motion.stop_latched
-                    and (self.shake_detector.ended or self.moteur is None and self.shake_detector.still_shaking
-                         and now >= self.brain.memory.shake_next)):
+                    and self.shake_detector.ended):
                 self._brain_tick(now)
             return
         self.poked_at = 0.0
@@ -451,7 +437,7 @@ class CompanionMixin:
             return
         if self.tap_detector.update(now, accel, gyro, still):
             # A grounded impact already owns this IMU sample in original mode.
-            if self.moteur is None or self._moteur_impact.last_impact != now:
+            if self._moteur_impact.last_impact != now:
                 self._note_touch(now, gentle=gentle_touch(accel, gyro))
         blocked = (bool(flags & (0x8 | 0x20 | 0x40)) or wheels >= 1.0
                    or bool(self.drive_deadline) or self.game.active or self.program.active
@@ -471,14 +457,9 @@ class CompanionMixin:
         if self._trigger_library is None:
             from ..reactions import TriggerLibrary
             self._trigger_library = TriggerLibrary(catalog.root, self.media.animation_names())
-        if self.brain.alive:
-            from ..moods import simple_mood
-            self._trigger_library.alive = True
-            self._trigger_library.mood = simple_mood(self.humeurs.values(), self._trigger_library.mood)
         return self._trigger_library
 
     def _stop_search(self, reason):
-        self._end_goal('searching', 'stopped', 'search_stopped')
         self._stop_explore(reason)
         self.searching = False
         self.search_reason = reason
@@ -512,9 +493,7 @@ class CompanionMixin:
     def _stop_explore(self, reason):
         if self.explore is None:
             return
-        self._end_goal('explore', 'stopped', 'exploration_stopped')
-        if self.moteur is not None:
-            self._moteur_end_explore('exploration_stopped')
+        self._moteur_end_explore('exploration_stopped')
         self.explore = None
         self.drive_deadline = 0
         if self.client:
@@ -528,7 +507,7 @@ class CompanionMixin:
         run, c = self.explore, self.client
         if run is None:
             return
-        if (self.moteur is not None and self._moteur_exploration is not None
+        if (self._moteur_exploration is not None
                 and now >= self._moteur_exploration.ends):
             self._moteur_end_explore()
             self._stop_explore(_('Exploration finished'))
@@ -554,7 +533,7 @@ class CompanionMixin:
             kind = command[0]
             if kind == 'wheels':
                 result = self.motion.wheels('compagnon', c, command[1], command[2])
-                if self.moteur is not None and (command[1] or command[2]):
+                if (command[1] or command[2]):
                     self._moteur_explore_result(result, now)
                     if self.explore is None:
                         return
@@ -569,11 +548,9 @@ class CompanionMixin:
             elif kind == 'done':
                 self._event(command[1])
                 blocked = run.escapes > run.MAX_ESCAPES
-                self._end_goal('explore', 'failed' if blocked else 'completed',
-                               'obstacles' if blocked else 'route_finished')
                 self.explore = None
                 self.drive_deadline = 0
-                if self.moteur is not None and self._moteur_exploration is not None:
+                if self._moteur_exploration is not None:
                     self._moteur_end_explore('obstacles' if blocked else None)
                     self.moteur.outcome(not blocked)
 
@@ -591,11 +568,9 @@ class CompanionMixin:
             return
         if now - self.search_started >= self.SEARCH_LIMIT:
             self._mood_event('recherche_visage_vaine')
-            self._end_goal('searching', 'failed', 'timeout')
             self._stop_search(_('Search finished without a face'))
             return
         if self.faces and now - self.face_time < 2:
-            self._end_goal('searching', 'completed', 'face_detected')
             self._stop_search(_('Face found'))
             return
         if not self.search_head_raised:

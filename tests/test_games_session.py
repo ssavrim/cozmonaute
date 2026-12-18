@@ -49,14 +49,11 @@ class JeuxSessionTests(unittest.TestCase):
         self.assertEqual(snapshot['max_length'], snapshot['total_rounds'])
         self.assertEqual(snapshot['max_length'], 3)
 
-    def test_game_started_during_gift_restores_original_colour_without_saved_preference(self):
+    def test_game_restores_temporary_colour_without_saved_preference(self):
         self.connect()
         self.assertFalse(self.s.cube_colors)
         self.s._cube_light(7, 'blue', temporary=True)
-        self.s.gift_lights = {'cubes': [(7, 123, 'blue')], 'until': self.now + 5}
-        self.s._cube_light(7, 'green', temporary=True)
         self.s.command('game_start', {'game': 'suite_couleurs', 'object_id': 7})
-        self.assertIsNone(self.s.gift_lights)
         self.assertEqual(self.s.game_saved_light, (7, 'blue'))
         self.s.command('game_stop', {})
         self.assertEqual(self.s.cube_connections[7]['color'], 'blue')

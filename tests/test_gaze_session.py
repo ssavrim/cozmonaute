@@ -12,7 +12,6 @@ from pycozmo.anim_controller import AnimationController
 from pycozmo.protocol_encoder import DisplayImage, OutputAudio, AnimHead, AnimLift
 
 from cozmonaute import gaze_decisions, sequences
-from cozmonaute.brain import Observation
 from cozmonaute.robot import RobotSession, RobotError
 from cozmonaute.reactive_face import ReactiveFace
 from test_robot import FakeRobot, place
@@ -45,7 +44,6 @@ class RegardSessionTests(unittest.TestCase):
         self.now = 100.0
         self.s.state_at = self.now
         self.s.brain.start(self.now)
-        self.s.brain.next_idle_at = self.s.brain.next_explore_at = 1e9
         self.moods = {'confiance': 0., 'calme': 0., 'sociabilite': 0., 'envie_de_jouer': 0.}
         self.s.humeurs.values = Mock(side_effect=lambda: dict(self.moods))
         self.s.reactive_face = ReactiveFace(self.c, clock=lambda: self.now)
@@ -196,11 +194,11 @@ class RegardSessionTests(unittest.TestCase):
                 self.frame(100.8, 10)
                 self.assertIsNotNone(self.s.gaze_motion)
 
-    def test_small_motion_only_moves_gaze_and_brain_motion_keeps_legacy_criterion(self):
+    def test_small_motion_only_moves_gaze_and_motion_freshness_keeps_legacy_criterion(self):
         self.frame(100)
         self.frame(100.1, 70)
         self.assertIsNotNone(self.s.gaze_motion)
-        self.assertFalse(self.s._brain_observation(self.c, 100.1).motion)
+        self.assertFalse(bool(self.s.motion_at and 100.1 - self.s.motion_at < 1.0))
         for at, motion, flags, last_move, expected in (
                 (101, .10, 0x300, 0, False),
                 (102, .11, 0x100, 0, False),
@@ -210,7 +208,7 @@ class RegardSessionTests(unittest.TestCase):
             self.c.robot_status, self.s.last_auto_move = flags, last_move
             with patch('cozmonaute.robot.time.monotonic', return_value=at):
                 self.s._on_detection([], 100, 100, at, motion=motion)
-            self.assertEqual(self.s._brain_observation(self.c, at).motion, expected)
+            self.assertEqual(bool(self.s.motion_at and at - self.s.motion_at < 1.0), expected)
 
     def test_slow_face_recognition_keeps_presence_greeting_and_memory_but_not_gaze(self):
         self.s.memoire.open(1234)
@@ -218,11 +216,15 @@ class RegardSessionTests(unittest.TestCase):
         self.s.state_at = self.now = 102
         with patch('cozmonaute.robot.time.monotonic', return_value=102):
             self.s._on_detection([[25, 25, 20, 20]], 100, 100, 100, 'Léa', names=['Léa'])
-            self.assertTrue(self.s._brain_observation(self.c, 102).face)
+            self.assertTrue(self.s._face_in_view(102))
             self.s._brain_tick(102)
         self.assertEqual(self.s.people_seen['Léa'], 102)
         self.assertFalse(self.s.gaze_faces)
-        self.assertTrue(self.s._companion_react.call_args.args[0].startswith('face_known'))
+        situations = [e.situation for e in self.s.moteur.pending]
+        for event in (self.s.moteur.active, self.s._moteur_build):
+            if event is not None:
+                situations.append(event.situation)
+        self.assertIn('face', situations)
         self.assertIn('Léa', self.s._labels_in_view(102))
         self.s.memoire.flush()
         self.assertEqual(self.s.memoire.events(kind='visage_vu')[0]['sujet'], 'personne:Léa')
@@ -308,13 +310,11 @@ class RegardSessionTests(unittest.TestCase):
                     self.s._on_detection([[85, 30, 10, 40]], 100, 100, captured_at)
                 self.assertFalse(any(c[0] == 'drive' for c in self.c.commands))
 
-    def test_requested_face_follow_cannot_move_wheels_during_gift_or_name_reply(self):
-        for owner in ('gift_show', 'gift_wait', 'name_search', 'name_focus'):
+    def test_requested_face_follow_cannot_move_wheels_during_name_reply(self):
+        for owner in ('name_search', 'name_focus'):
             with self.subTest(owner=owner):
                 self.s._clear_gaze()
                 self.s.face_follow_until = 105
-                self.s.gift_lights = {'until': 104, 'cubes': []} if owner == 'gift_show' else None
-                self.s.brain.gift_wait_until = 104 if owner == 'gift_wait' else None
                 self.s.name_look_until = 104 if owner == 'name_search' else 0
                 self.s.name_focus_until = 104 if owner == 'name_focus' else 0
                 self.s.companion_busy_until = 104
@@ -355,13 +355,11 @@ class RegardSessionTests(unittest.TestCase):
         self.s.media.lifecycle_clip = Mock(return_value=PreprocessedClip({0: []}))
         self.s.media.lifecycle_audio = Mock(return_value=[])
         self.s.lifecycle = 'asleep'
-        self.s.brain.sleep_ready_at = 1
         with patch('cozmonaute.robot.threading.Thread') as worker, \
                 patch('cozmonaute.robot.time.monotonic', return_value=100):
             self.s.command('called_by_name', {})
         self.assertEqual(self.s.lifecycle, 'waking')
         self.assertEqual(worker.call_args.kwargs['args'][0], 'wake')
-        self.assertEqual(self.s.brain.sleep_ready_at, 100 + self.s.brain.SLEEP_AFTER)
         self.s.state_at = 101
         with patch('cozmonaute.robot.time.monotonic', return_value=101):
             self.s._run_lifecycle(*worker.call_args.kwargs['args'])
@@ -371,6 +369,10 @@ class RegardSessionTests(unittest.TestCase):
         self.c.enable_procedural_face.assert_called_with(True)
         self.s._companion_react.assert_called_once_with('called_by_name', self.c, 101)
         self.assertFalse(any(c[0] == 'drive' for c in self.c.commands))
+        self.s.state_at = 130
+        with patch('cozmonaute.robot.time.monotonic', return_value=130):
+            self.s._brain_tick(130)
+        self.assertEqual(self.s.lifecycle, 'awake', 'no resleep after answering')
 
     def test_name_search_and_face_focus_clear_each_others_deadlines(self):
         self.s._answer_name(self.c, 100)
@@ -423,21 +425,16 @@ class RegardSessionTests(unittest.TestCase):
         self.faces(106.1, boxes[::-1])
         self.assertEqual([t.id for t, _ in self.s.gaze_faces], ids[::-1])
 
-    def test_sustained_motion_starts_following_and_mutes_spontaneous_actions(self):
+    def test_sustained_motion_starts_following_and_blocks_background(self):
         self.s._note_object_motion(100)
         self.s._note_object_motion(100.2)
         self.assertEqual(self.s.object_follow_until, 0.)
         self.s._note_object_motion(100.4)
         self.assertEqual(self.s.object_follow_until, 100.4 + self.s.OBJECT_FOLLOW_HOLD_S)
-        self.s._companion_react = Mock()
-        self.s.brain.step = Mock(return_value=[('react', 'bored'), ('react', 'picked_up')])
-        self.now = 101
+        self.now = self.s.state_at = 101
         self.s._brain_tick(101)
-        self.assertEqual([c.args[0] for c in self.s._companion_react.call_args_list], ['picked_up'])
-        self.s._companion_react.reset_mock()
-        self.now = 120
-        self.s._brain_tick(120)
-        self.assertEqual([c.args[0] for c in self.s._companion_react.call_args_list], ['bored', 'picked_up'])
+        self.assertIsNone(self.s.moteur.active)
+        self.assertFalse([e for e in self.s.moteur.pending if e.family])
         self.s._clear_gaze()
         self.assertEqual(self.s.object_follow_until, 0.)
 
@@ -476,9 +473,10 @@ class RegardSessionTests(unittest.TestCase):
         self.s.reactive_face = Mock()
         self.s._update_gaze(self.c, 100, 100)
         self.s.reactive_face.set_gaze.assert_not_called()
-        for level, since in ((1, 'low_since'), (2, 'critical_since')):
-            setattr(self.s.brain.memory, since, 80.)
-            self.assertEqual(self.s.brain.tiredness(100), level)
+        for level, voltage in ((1, self.s.brain.battery_low - .01),
+                               (2, self.s.brain.battery_critical - .01)):
+            self.s._filtered_battery = Mock(return_value=voltage)
+            self.assertEqual(self.s._tiredness(), level)
             self.s._update_gaze(self.c, 100, 100)
             expected = gaze_decisions.face_parameters(self.s.TIRED_GAZE, face_params(**self.s.TIRED_FACES[level]))
             self.assertEqual(self.s.reactive_face.set_gaze.call_args.args[0], {'parameters': expected})
@@ -556,26 +554,24 @@ class RegardSessionTests(unittest.TestCase):
         for seen in (False, True):
             with self.subTest(seen=seen):
                 self.s.brain.start(100)
-                self.s.brain.next_idle_at = self.s.brain.next_explore_at = 1e9
                 self.c.commands.clear()
                 self.s._companion_react.reset_mock()
                 if seen:
                     self.faces(100, [[20, 10, 20, 20]], ['Léa'])
                 with patch('cozmonaute.robot.time.monotonic', return_value=100):
                     self.s.command('called_by_name', {})
-                self.assertIn('visible face' if seen else 'I see no one', self.s.brain.reason)
+                self.assertGreater(self.s.name_focus_until if seen else self.s.name_look_until, 100)
                 self.s._companion_react.assert_called_once_with('called_by_name', self.c, 100)
                 self.assertTrue(any(c[0] == 'head' for c in self.c.commands))
                 self.assertFalse(any(c[0] == 'drive' for c in self.c.commands))
 
-    def test_repeated_real_taps_are_passed_to_the_pure_brain(self):
+    def test_repeated_real_taps_reach_the_engine_as_pet_events(self):
         self.c.robot_status = 0x300
         for at in (100, 100.2, 100.4):
             with patch('cozmonaute.robot.time.monotonic', return_value=at):
                 self.s._on_poked(self.c.conn, None)
-        observation = self.s._brain_observation(self.c, 100.4)
-        self.assertEqual(observation.touch_count, 3)
-        self.assertIn(('react', 'touch_annoyed'), self.s.brain.step(observation))
+        self.assertEqual(len(self.s.touch_times), 3)
+        self.assertIn('touch_annoyed', [e.situation for e in self.s.moteur.pending])
 
     def test_cube_image_centre_is_fresh_candidate_then_expires(self):
         detection = {'observations': [{'match': {'accepted': True, 'name': 'MARKER_LIGHTCUBE1_FRONT'},
@@ -628,120 +624,6 @@ class RegardSessionTests(unittest.TestCase):
         reply = sequences.animation('rea:reponse')
         self.assertTrue(any(isinstance(p, OutputAudio) for frame in reply.keyframes.values() for p in frame))
 
-    def test_gift_records_only_when_played_and_restores_cube_colour(self):
-        self.s.memoire.open(1234)
-        self.s.gift_person = 'Léa'
-        self.s.cube_connections = {7: {'factory_id': 123, 'type': 'Block_LIGHTCUBE1', 'color': 'blue'}}
-        self.moods['calme'] = .8
-        self.s.media.speech_available = Mock(return_value=False)
-        self.s._build_expression_clip = Mock(return_value=PreprocessedClip({0: [], 2400: []}))
-        with patch('cozmonaute.robot.time.monotonic', return_value=100):
-            RobotSession._play_companion_clip(self.s, 'rea:cadeau', None, self.s.brain_generation,
-                                              self.c, False, 'gift_show')
-        self.s.memoire.flush()
-        events = self.s.memoire.events(kind='humeur')
-        self.assertEqual(events[0]['sujet'], 'personne:Léa')
-        self.assertEqual(events[0]['donnees']['spectacle'], 'cadeau')
-        self.assertEqual(self.s.cube_connections[7]['color'], 'green')
-        self.assertEqual(self.s.brain.gift_wait_until, 114.9)
-        self.s._gaze_maintenance(103)
-        self.assertEqual(self.s.cube_connections[7]['color'], 'blue')
-        self.s.command('stop', {})
-        self.c.play_anim_ppclip.reset_mock()
-        with patch('cozmonaute.robot.time.monotonic', return_value=103):
-            RobotSession._play_companion_clip(self.s, 'rea:cadeau', None, self.s.brain_generation - 1,
-                                              self.c, False, 'gift_show')
-        self.c.play_anim_ppclip.assert_not_called()
-
-    def test_gift_prepared_before_night_low_calm_pickup_or_edge_is_discarded(self):
-        self.s.memoire.open(1234)
-        self.s.gift_person = 'Léa'
-        self.s.media.speech_available = Mock(return_value=False)
-        self.s._build_expression_clip = Mock(return_value=PreprocessedClip({0: []}))
-        for cause in ('night', 'calm', 'pickup', 'edge'):
-            with self.subTest(cause=cause):
-                self.moods['calme'] = 0 if cause == 'calm' else .8
-                self.c.robot_status = 8 if cause == 'pickup' else 0
-                self.s._turn_safe.return_value = cause != 'edge'
-                self.s.day_phase = SimpleNamespace(phase='nuit', quiet_reactions=True) if cause == 'night' else None
-                self.s.brain.gift_wait_until = 112
-                with patch('cozmonaute.robot.time.monotonic', return_value=100):
-                    RobotSession._play_companion_clip(self.s, 'rea:cadeau', None, self.s.brain_generation,
-                                                      self.c, False, 'gift_show')
-                self.c.play_anim_ppclip.assert_not_called()
-                self.assertIsNone(self.s.gift_lights)
-                self.assertIsNone(self.s.brain.gift_wait_until)
-        self.s.memoire.flush()
-        self.assertFalse(self.s.memoire.events(kind='humeur'))
-
-    def test_every_discarded_gift_restores_previous_cooldown_and_clears_wait(self):
-        self.moods.update(calme=.8, sociabilite=.9)
-        self.s.media.speech_available = Mock(return_value=False)
-        changes = {
-            'build': {}, 'context': {}, 'asleep': {'lifecycle': 'asleep'},
-            'disabled': {}, 'generation': {}, 'client': {},
-            'no_telemetry': {'state_at': None}, 'stale': {'state_at': 80},
-            'program': {'program': SimpleNamespace(active=True)},
-            'game': {'game': SimpleNamespace(active=True)},
-            'navigation': {'navigation': SimpleNamespace(active=True)},
-            'drive': {'drive_deadline': 102}, 'calm': {},
-        }
-        for previous in (None, -600):
-            for cause, overrides in changes.items():
-                with self.subTest(cause=cause, previous=previous):
-                    self.s.brain.start(0)
-                    self.s.brain.GIFT_CHANCE = 1
-                    if previous is not None:
-                        self.s.brain.memory.last['gift'] = previous
-                    self.s.state_at = 100
-                    offer = self.s.brain._gift(Observation(now=100, link_ok=True, people=(('Léa', 8, None),),
-                                              mood=self.moods, positive_social_at=99), 100, [])
-                    self.assertEqual(offer, [('gift_show', 'Léa')])
-                    self.c.play_anim_ppclip.reset_mock()
-                    self.moods['calme'] = 0 if cause == 'calm' else .8
-                    builder = Mock(side_effect=ValueError('unavailable')) if cause == 'build' else Mock(
-                        return_value=PreprocessedClip({0: []}))
-                    with patch.multiple(self.s, **({'state_at': 100} | overrides)), \
-                            patch.object(self.s, '_build_expression_clip', builder), \
-                            patch.object(self.s.brain, 'enabled', cause != 'disabled'), \
-                            patch('cozmonaute.robot.time.monotonic', return_value=100):
-                        RobotSession._play_companion_clip(self.s, 'rea:cadeau', None,
-                            self.s.brain_generation - (cause == 'generation'),
-                            object() if cause == 'client' else self.c, False, 'gift_show',
-                            game_context=(-1, 'idle') if cause == 'context' else None)
-                    self.assertIsNone(self.s.brain.gift_wait_until)
-                    self.assertEqual(self.s.brain.memory.last.get('gift'), previous)
-                    self.c.play_anim_ppclip.assert_not_called()
-                    self.moods['calme'] = .8
-
-    def test_live_brain_gift_action_plays_authored_show_and_records_it(self):
-        self.s.memoire.open(1234)
-        self.moods.update(calme=.8, sociabilite=.9)
-        self.s.media.speech_available = Mock(return_value=False)
-        self.s._connect_available_cube = Mock()
-        self.s.brain.GIFT_CHANCE = 1.
-        self.faces(100, [[30, 30, 20, 20]], ['Léa'])
-        self.s.positive_social['Léa'] = 100
-
-        def run_thread(*args, **kwargs):
-            return SimpleNamespace(start=lambda: kwargs['target'](*kwargs.get('args', ()), **kwargs.get('kwargs', {})))
-
-        with patch('cozmonaute.robot.time.monotonic', return_value=100), \
-                patch('cozmonaute.robot.threading.Thread', side_effect=run_thread):
-            self.s._brain_tick(100)  # greet first
-            self.s.companion_busy_until = 0
-            self.s._companion_react = RobotSession._companion_react.__get__(self.s)
-            self.s._brain_tick(100.1)
-        self.c.play_anim_ppclip.assert_called_once()
-        packets = [p for frame in self.c.play_anim_ppclip.call_args.args[0].keyframes.values() for p in frame]
-        self.assertTrue(any(isinstance(p, OutputAudio) for p in packets))
-        self.assertTrue(any(isinstance(p, AnimHead) for p in packets))
-        self.assertFalse(any(c[0] == 'drive' and c[1] for c in self.c.commands))
-        self.s.memoire.flush()
-        self.assertTrue(any(event['donnees'].get('spectacle') == 'cadeau'
-                            for event in self.s.memoire.events(kind='humeur')))
-
-
 class SimulatorGazeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -772,7 +654,6 @@ class SimulatorGazeTests(unittest.TestCase):
         sim.place_cube(1, 220, -35)
         with session.lock:
             session.brain.start(time.monotonic())
-            session.brain.next_idle_at = session.brain.next_explore_at = float('inf')
             session.companion_wheels = False
             session.client.enable_camera(True)
             session.camera_enabled = True

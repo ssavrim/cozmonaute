@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from cozmonaute import world_brief
 from cozmonaute.needs import NEEDS
-from cozmonaute.brain import Observation
+from cozmonaute.world_brief import Observation
 from cozmonaute.moods import MOODS
 from cozmonaute.world_model import CUBES, CubeWorld
 from cozmonaute.world_brief import MAX_BRIEF_BYTES, brief_key, build_world_brief, canonical_json

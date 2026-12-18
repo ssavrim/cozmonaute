@@ -7,8 +7,6 @@ import threading
 import time
 from collections import deque
 from .brain import CompanionBrain
-from .curiosity import CubeCuriosity
-from .goal_bandit import GoalBandit
 from .protection import (Motion, MotionGate, Refusal, PROVISIONAL_FLOOR_STEP_MM, PROVISIONAL_FLOOR_STEP_DEG,
                          PROVISIONAL_TRACK_WIDTH_MM, BODY_PACKETS, WHEEL_PACKETS)
 from .cube_game import CubeReactionGame
@@ -21,7 +19,6 @@ from . import expression, speech_development, vocalizations
 from .memory import Memoire
 from .progress import LocalProgress
 from .event_journal import EventJournal, Level
-from .goal_reasons import GoalJournal
 from . import colors
 from .i18n import _
 from .navigation import angle
@@ -201,14 +198,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.carried_home = self._load_carried_home()   # charger relative to the robot when the link dropped
         # The robot's own memory (docs/specs/memory.md): RAM only unless the app gives a folder.
         self.memoire = memoire if memoire is not None else Memoire()
-        bandit = None
-        if os.getenv('COZMONAUTE_GOAL_BANDIT') == '1':
-            curiosity = None
-            if os.getenv('COZMONAUTE_CURIOSITY') == '1':
-                self.memoire.curiosity_limit = CubeCuriosity.DAY_BUDGET
-                curiosity = CubeCuriosity(source=self.memoire.curiosity_history)
-            bandit = GoalBandit(curiosity=curiosity)
-        self.brain = CompanionBrain(bandit=bandit, alive=os.getenv('COZMONAUTE_ALIVE_FREEPLAY') == '1')
+        self.brain = CompanionBrain()
         self.event_journal = EventJournal(events=self.events)
         self.game = CubeReactionGame()
         self.gesture_thresholds = os.environ.get('COZMONAUTE_CUBE_THRESHOLDS') or None
@@ -244,7 +234,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.motion = SessionMotionGate(lambda: self.client, state=self._motion_state,
                                  journal=self._motion_event, migration=True,
                                  migration_state=self._migration_motion_state)
-        self.goal_journal = GoalJournal(self.event_journal)
         self.motion.start_monitor(stop_event=self.closed)
         self.watchdog = threading.Thread(target=self._watchdog, daemon=True)
         self.watchdog.start()
@@ -271,7 +260,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self.closed = threading.Event()
 
     def _motion_event(self, entry):
-        self._goal_motion_event(entry)
         if (entry['stopped_by'] == 'stop_not_confirmed'
                 or entry.get('revoked') and entry['stopped_by'] not in
                 ('finished', 'lease_expired', 'stop_latched', 'preempted')):
@@ -559,8 +547,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 self.motion.state_updated()
                 pose = self._navigation_pose()
                 unsafe_pose = bool(client.robot_status & (0x8 | 0x20))
-                if unsafe_pose:
-                    self._interrupt_goals('picked_up' if client.robot_status & 0x8 else 'falling')
                 if ((pose and self._last_pose_origin is not None and pose.origin_id != self._last_pose_origin)
                         or unsafe_pose and not self._pose_was_unsafe):
                     self.pose_reference = secrets.token_hex(16)
@@ -584,7 +570,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 if home is not None:
                     self.world.charger(home, pose.origin_id)
                 self._detect_robot_shake(client, self.state_at)
-                if (self.moteur is not None and self.brain.enabled and self.phase == 'connected'
+                if (self.brain.enabled and self.phase == 'connected'
                         and self.lifecycle == 'awake' and not self.motion.stop_latched):
                     self._moteur_body(client, now)
                 self._detect_tap(client, self.state_at)
@@ -831,7 +817,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 self._dispatch_game_actions(now)
                 return
             if action == 'stop':
-                self._interrupt_goals('stop')
                 self.cube_connect_pending = None
                 self._finish_cubes_diagnostic(_('Three-cube check stopped.'))
                 self._release_cube_reservations()
@@ -913,7 +898,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
 
     def _drive_deadline_tick(self, now):
         if self.drive_deadline and now >= self.drive_deadline:
-            self._end_goal('drive_deadline', 'completed', 'movement_window_elapsed')
             self._stop_navigation('command_lease_expired', failed=True)
             self.drive_deadline = 0
             if self.client:
@@ -949,7 +933,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                         pass
                 self._voice_tick(time.monotonic())
                 self._drive_deadline_tick(time.monotonic())
-                self._goal_tick(time.monotonic())
                 if self.phase == 'connected':
                     self._save_moods()
                     self._save_world()
@@ -994,7 +977,6 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                     else:
                         self.companion_healthy_since = None
                 except Exception:
-                    self._interrupt_goals('controller_error')
                     self.companion_errors = min(self.companion_errors + 1, 6)
                     self.companion_healthy_since = None
                     retry = min(60.0, 2.0 ** self.companion_errors)
@@ -1078,14 +1060,12 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             self._disable_meeting()
             c = self.client
             self._clear_gaze(close=True)
-            self._restore_gift_lights()
             # Save the restored character before suspending life writes for teardown.
             # An erase already in progress keeps this save disabled.
             self._voice_pending = None
             self._save_voice()
             self._save_moods(force=True)
             self.life_generation += 1
-            self._interrupt_goals('disconnected')
             self.life_paused = True
             self.home_purpose = None
             self.rest_return_error = None
@@ -1227,5 +1207,4 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         worker = self.navigation_worker
         if worker and worker is not threading.current_thread() and worker.is_alive():
             worker.join(timeout=1)
-        self.goal_journal.close()
         self.event_journal.close()

@@ -221,7 +221,6 @@ class SessionWorldTests(unittest.TestCase):
         self.see()
         self.move()
         self.assertEqual((s.world_taken['count'], s.cube_tight_until), (1, 0.0))
-        self.assertEqual(s._brain_observation(self.client, time.monotonic()).cube_taken, 1)
         self.see()
         self.move()
         self.assertEqual(s.world_taken['count'], 2)

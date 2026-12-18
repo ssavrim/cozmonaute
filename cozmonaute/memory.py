@@ -52,11 +52,6 @@ FACT_SOURCES = ('robot', 'cozmonaute', 'personne', 'assistant')
 MILESTONE_TYPES = ('naissance', 'premier_visage', 'premier_cube', 'anniversaire', 'stade', 'competence', 'personne')
 LIFE_FIELDS = ('naissance_a', 'nom', 'stade', 'stade_depuis', 'vacances_depuis', 'heure_coucher', 'vacances_cumul_s',
                'oubli_avant', 'activite_vacances_cumul_s')
-LEARNING_SUBJECT = 'compagnon'       # curiosity and preference state of the companion (a personal learning)
-LEARNING_TTL_DAYS = 30               # a context nobody visited for this long is forgotten
-LEARNING_PREFIXES = ('bandit:', 'curiosite:')
-# Bound of the exported state: 512 bandit contexts + 72 curiosity visits + 144 skill predictions = 728. Above it, never refused.
-MAX_LEARNING_FACTS = 1024
 ERASE_SCOPES = ('tout', 'personne', 'personnes', 'avant')
 
 _HAND_SCHEMA = """
@@ -177,8 +172,6 @@ class Memoire:
         self._queue = None
         self._worker = None
         self.recent_outcomes = None
-        self.curiosity_limit = 0
-        self._curiosity_charges = ()
         self._opening = 0
         self._episodes_cache = None
         self._reflection_cache = None
@@ -335,7 +328,6 @@ class Memoire:
             q, worker = self._queue, self._worker
             self._queue = self._worker = None
             self.recent_outcomes = None
-            self._curiosity_charges = ()
             if q is None:
                 return
             q.put(None)
@@ -421,30 +413,14 @@ class Memoire:
         try:
             if inserted is None or self.recent_outcomes is None:
                 rows = self.events(limit=OUTCOME_WINDOW, kind='objectif_termine')
-                if self.curiosity_limit:
-                    # Keep the latest paid decisions even when unrelated reactions fill the window.
-                    paid = db.execute("SELECT id, a, donnees FROM evenements WHERE type='objectif_termine' "
-                                      "AND json_extract(donnees, '$.curiosity.curious') = 1 "
-                                      "ORDER BY a DESC, id DESC LIMIT ?", (self.curiosity_limit,))
-                    self._curiosity_charges = tuple({'id': key, 'a': at, 'donnees': json.loads(payload)}
-                                                    for key, at, payload in paid)
             else:
                 ident, at, payload = inserted
                 rows = [{'id': ident, 'a': at, 'donnees': json.loads(payload)}, *self.recent_outcomes]
-                if self.curiosity_limit and (rows[0]['donnees'].get('curiosity') or {}).get('curious'):
-                    self._curiosity_charges = (rows[0], *self._curiosity_charges)[:self.curiosity_limit]
                 rows.sort(key=lambda row: (row['a'], row['id']), reverse=True)
             self.recent_outcomes = tuple(rows[:OUTCOME_WINDOW])
         except Exception:
             # This optional projection must never fail a write or opening.
             self.recent_outcomes = None
-
-    def curiosity_history(self):
-        rows = self.recent_outcomes
-        if rows is None:
-            return None
-        ids = {row['id'] for row in rows}
-        return rows + tuple(dict(row, budget_only=True) for row in self._curiosity_charges if row['id'] not in ids)
 
     def events(self, limit=20, kind=None, since=None, subject=None):
         """The latest events, newest first."""
@@ -801,72 +777,6 @@ class Memoire:
         for row in rows:
             row['statistiques'] = json.loads(row['statistiques'])
         return rows
-
-    # Companion learning (goal bandit and curiosity)
-
-    def save_companion_learning(self, entries, prefixes=LEARNING_PREFIXES):
-        """Replace the learned companion state, {predicate: (value, confidence)}, in one transaction.
-
-        Only the predicates under `prefixes` are replaced: a part that is disabled keeps what it stored.
-
-        Facts of nature `deduction` and source `cozmonaute` (computed from recorded outcomes, never observed).
-        Only a changed entry is rewritten, so one that nobody revisits keeps its date and expires by itself."""
-        if len(entries) > MAX_LEARNING_FACTS:
-            raise ValueError(_('Data too large'))
-        rows = {}
-        for predicate, (value, confidence) in entries.items():
-            if (not isinstance(predicate, str) or not predicate.startswith(LEARNING_PREFIXES)
-                    or not 0 < len(predicate) <= MAX_SUBJECT or type(confidence) not in (int, float)
-                    or not 0 <= confidence <= 1):
-                raise ValueError(_('Invalid fact'))
-            rows[predicate] = (_json(value), float(confidence))
-        now = self.clock()
-
-        def write(db):
-            db.execute('BEGIN')
-            stored = {row[0]: row[1:] for row in db.execute(
-                'SELECT predicat, valeur, confiance FROM faits WHERE sujet = ?', (LEARNING_SUBJECT,))}
-            for predicate in stored.keys() - rows.keys():
-                if not predicate.startswith(tuple(prefixes)):
-                    continue
-                db.execute('DELETE FROM faits WHERE sujet = ? AND predicat = ?', (LEARNING_SUBJECT, predicate))
-            for predicate, (value, confidence) in rows.items():
-                if stored.get(predicate) == (value, confidence):
-                    continue
-                db.execute(
-                    'INSERT INTO faits (sujet, predicat, valeur, nature, source, confiance, cree_a, confirme_a,'
-                    " preuves, expire_a) VALUES (?, ?, ?, 'deduction', 'cozmonaute', ?, ?, ?, '[]', ?)"
-                    ' ON CONFLICT (sujet, predicat) DO UPDATE SET valeur = excluded.valeur, nature = excluded.nature,'
-                    ' source = excluded.source, confiance = excluded.confiance, confirme_a = excluded.confirme_a,'
-                    ' expire_a = excluded.expire_a',
-                    (LEARNING_SUBJECT, predicate, value, confidence, iso(now), iso(now),
-                     iso(now + LEARNING_TTL_DAYS * 86400)))
-            db.execute('COMMIT')
-        self._submit(write)
-
-    def load_companion_learning(self):
-        """{predicate: (value, confidence)} of the fresh learned companion state, or None when it cannot be trusted.
-
-        Expired entries are skipped. Anything but a deduction of Cozmonaute (other nature or source, dated in the future, unreadable)
-        makes the whole state untrusted: the caller starts from nothing, as without this memory."""
-        now = self.clock()
-        try:
-            rows = self._read('SELECT predicat, valeur, nature, source, confiance, confirme_a, expire_a FROM faits'
-                              ' WHERE sujet = ?', (LEARNING_SUBJECT,))
-            found = {}
-            for row in rows:
-                confirmed, expires = from_iso(row['confirme_a']), from_iso(row['expire_a'])
-                if (not row['predicat'].startswith(LEARNING_PREFIXES) or row['nature'] != 'deduction'
-                        or row['source'] != 'cozmonaute' or confirmed is None or expires is None
-                        or confirmed > now + 60 or expires > now + (LEARNING_TTL_DAYS + 1) * 86400
-                        or not 0 <= row['confiance'] <= 1):
-                    return None
-                if expires < now:
-                    continue            # stale: forgotten on its own
-                found[row['predicat']] = (json.loads(row['valeur']), row['confiance'])
-            return found
-        except (ValueError, TypeError):
-            return None
 
     # Character states
 

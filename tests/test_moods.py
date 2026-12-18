@@ -5,7 +5,6 @@ import time
 import unittest
 from unittest.mock import patch
 
-from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.moods import EVENTS, MOODS, NEUTRAL_AFTER, Humeurs
 from cozmonaute.memory import Memoire, iso
 
@@ -107,125 +106,6 @@ class HumeursTests(unittest.TestCase):
         other = Humeurs(clock=Clock(0.0), wall=self.wall)
         other.restore(memory.load_states())
         self.assertAlmostEqual(other.values()['calme'], -.2)
-
-
-def observe(now, **kw):
-    base = dict(now=now, link_ok=True, camera_ok=True, wheels_allowed=True, can_explore=True)
-    base.update(kw)
-    return Observation(**base)
-
-
-class BrainMoodTests(unittest.TestCase):
-    def brain(self, seed=1):
-        brain = CompanionBrain(rng=random.Random(seed))
-        brain.start(0.0)
-        return brain
-
-    def test_neutral_moods_change_nothing(self):
-        for seed in range(40):
-            traces = []
-            for mood in ({}, neutral()):
-                brain, gen, out, t = self.brain(seed), random.Random(seed), [], 0.0
-                for _ in range(300):
-                    t += gen.choice([.2, 1.0, 5.0, 30.0])
-                    obs = observe(t, face=gen.random() < .3, poked=gen.random() < .1, cube_seen=gen.random() < .2,
-                                  cube_tapped=gen.random() < .1, face_close=gen.random() < .05,
-                                  busy=gen.random() < .2, searching=gen.random() < .2, mood=mood)
-                    out.append((tuple(brain.step(obs)), brain.state, brain.reason))
-                traces.append(out)
-            self.assertEqual(traces[0], traces[1], seed)
-
-    def test_hesitates_before_playing_when_unsure(self):
-        brain = self.brain()
-        actions = brain.step(observe(1.0, cube_seen=True, mood={'confiance': -.4},
-                                     mood_cause={'confiance': '3 failed cube searches'}))
-        self.assertEqual(actions, [('react', 'hesitate'), ('play_cube',)])
-        self.assertEqual(brain.reason, 'I hesitate (3 failed cube searches)')
-
-    def test_gives_up_for_a_while_when_very_unsure(self):
-        brain = self.brain()
-        self.assertEqual(brain.step(observe(1.0, cube_seen=True, mood={'confiance': -.7})), [('react', 'hesitate')])
-        self.assertTrue(brain.reason.startswith("I don't dare"))
-        self.assertNotIn(('play_cube',), brain.step(observe(50.0, cube_seen=True)))
-        self.assertIn(('play_cube',), brain.step(observe(62.0, cube_seen=True)))
-
-    def test_hesitates_before_looking_for_a_moved_cube(self):
-        brain = self.brain()
-        self.assertEqual(brain.step(observe(1.0, cube_tapped=True, mood={'confiance': -.4})),
-                         [('react', 'hesitate'), ('look_for_cube',)])
-        brain = self.brain()
-        self.assertEqual(brain.step(observe(1.0, cube_tapped=True, mood={'confiance': -.9})),
-                         [('react', 'hesitate')])
-
-    def test_exploration_hesitation_and_postponement(self):
-        brain = self.brain()
-        brain.next_explore_at = 0.0
-        self.assertEqual(brain.step(observe(1.0, mood={'confiance': -.7})), [('react', 'hesitate')])
-        self.assertEqual(brain.next_explore_at, 61.0)
-
-    def test_over_solicited_calms_down_before_wandering_again(self):
-        brain = self.brain()
-        brain.next_explore_at, brain.next_idle_at = 0.0, 1e9
-        self.assertEqual(brain.step(observe(1.0, poked=True, mood={'calme': -.6})), [('react', 'too_close_annoyed')])
-        self.assertEqual(brain.step(observe(100.0, mood={'calme': -.4})), [])        # still agitated: no wandering
-        self.assertTrue(brain.reason.startswith("I'm calming down"))
-        self.assertEqual(brain.step(observe(200.0, mood={'calme': -.1})), [('explore',)])
-
-    def test_idle_moments_often_turn_into_a_stroll(self):
-        strolls = 0
-        for seed in range(40):
-            brain = self.brain(seed)
-            brain.next_explore_at, brain.next_idle_at = 1e9, 0.0
-            actions = brain.step(observe(1.0))
-            strolls += actions == [('explore',)]
-            self.assertTrue(actions == [('explore',)] or actions and actions[0][0] == 'react')
-        self.assertGreater(strolls, 10)
-
-    def test_agitation_stops_looking_for_people(self):
-        brain = self.brain()
-        brain.next_explore_at = 1e9
-        self.assertNotIn(('search',), brain.step(observe(30.0, mood={'calme': -.6})))
-        self.assertIn(('search',), brain.step(observe(60.0)))
-
-    def test_wanting_company_calls_people_back_more(self):
-        # 35 s between calls in a 150 s window: at most 4 calls, so wanting company adds one.
-        for mood, calls in ((neutral(), 3), ({'sociabilite': .7}, 4)):
-            brain = self.brain()
-            brain.next_explore_at = brain.next_idle_at = 1e9
-            brain.step(observe(1.0, face=True, busy=True))
-            brain.last_face_at = 1.0
-            made, t = 0, 1.0
-            while t < 150:
-                t += 1
-                made += ('react', 'attention') in brain.step(observe(t, camera_ok=True, wheels_allowed=False,
-                                                                         mood=mood))
-            self.assertEqual(made, calls)
-
-    def test_moods_tilt_the_face_variants_within_bounds(self):
-        def plays(mood):
-            brain, count = self.brain(3), 0
-            for i in range(2000):
-                brain.last_face_mode = None
-                count += brain._face_mode(observe(0, mood=mood)) == 'play'
-            return count
-        low, base, high = plays({'envie_de_jouer': -1}), plays({}), plays({'envie_de_jouer': 1})
-        self.assertLess(low, base)
-        self.assertLess(base, high)
-        self.assertGreater(low, 0)                  # never impossible
-
-    def test_play_delay_is_bounded(self):
-        for mood, delay in (({'envie_de_jouer': 1}, 25.0), ({'envie_de_jouer': -1}, 67.5), ({}, 45.0)):
-            brain = self.brain()
-            brain.step(observe(0.0, cube_seen=True, mood=mood))
-            self.assertNotIn(('play_cube',), brain.step(observe(delay - 1, cube_seen=True, mood=mood)))
-            self.assertIn(('play_cube',), brain.step(observe(delay, cube_seen=True, mood=mood)))
-
-    def test_bad_mood_values_are_ignored(self):
-        brain = self.brain()
-        for value in (float('nan'), 'x', None, float('inf')):
-            self.assertEqual(brain._mood(observe(0, mood={'confiance': value}), 'confiance'),
-                             0.0 if value != float('inf') else 0.0)
-        self.assertEqual(brain._mood(observe(0, mood={'confiance': 3}), 'confiance'), 1.0)
 
 
 class SessionMoodTests(unittest.TestCase):

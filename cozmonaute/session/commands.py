@@ -76,7 +76,6 @@ class CommandsMixin:
         now = time.monotonic()
         self.name_called_at = now
         if self.lifecycle == 'asleep':
-            self.brain.woke(now)
             self._start_lifecycle('wake', c)
         self._brain_tick(now)
 
@@ -205,8 +204,7 @@ class CommandsMixin:
                 raise RobotError(_('Wait for a camera image before searching.'))
             if c.robot_status & self.SEARCH_UNSAFE_FLAGS:
                 raise RobotError(_('Put the robot on the floor, off the charger and away from edges.'))
-            if self.moteur is not None:
-                self._stop_explore(_('Exploration interrupted'))
+            self._stop_explore(_('Exploration interrupted'))
             self.motion.halt(c)
             self.drive_deadline = 0
             self.search_wheels_active = False
@@ -297,7 +295,7 @@ class CommandsMixin:
         # companion waits for its end before its next reaction.
         audio_until = time.monotonic() + len(ctx.audio) / 30 + .3
         self.companion_busy_until = max(self.companion_busy_until, audio_until)
-        if self.moteur is not None and ctx.user:
+        if ctx.user:
             self._moteur_user_audio_until = max(self._moteur_user_audio_until, audio_until)
 
     def _cmd_volume(self, action, c, data, ctx):
@@ -462,7 +460,9 @@ class CommandsMixin:
         self.motion.halt(c)
         self.drive_deadline = 0
         c.enable_animations(True)
-        self._require_motion(self.motion.play_clip('interface', c, ctx.clip))
+        # Studio/interface playback is not the formal charger exit: on the
+        # charger the wheel track is stripped, the rest plays whole.
+        self._require_motion(self.motion.play_clip('interface', c, self._charger_calm_clip(c, ctx.clip)))
         self.companion_resume_after = time.monotonic() + max(ctx.clip.keyframes, default=0) / 1000.0 + .3
 
     def _cmd_lights(self, action, c, data, ctx):

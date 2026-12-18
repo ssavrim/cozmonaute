@@ -10,7 +10,6 @@ console: only the user's local files are read.
 import json
 import math
 import random
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from .resource_install import assets_root
@@ -58,7 +57,6 @@ REACTIONS = {
     'sign_yes': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Oui !'),
     'sign_no': Reaction(('AcknowledgeFaceUnnamed',), 'rea:curieux', 'D’accord.'),
     'colour_found': Reaction(('CodeLabCurious',), 'rea:ravi', 'Je reconnais le {couleur} !'),
-    'gift_show': Reaction((), 'rea:joie', 'Un petit spectacle pour toi !', sequence='rea:cadeau'),
     'called_by_name': Reaction((), 'rea:bonjour', 'Oui ?', sequence='rea:reponse'),
     'touch_happy': Reaction(('OnWiggle',), 'rea:ravi', 'Hihi !'),
     'touch_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', 'Doucement, s’il te plaît.'),
@@ -191,10 +189,6 @@ class TriggerLibrary:
         self.rng = rng or random.Random()
         self._groups = None
         self.mood = 'default'
-        self.cooldowns = {}
-        self._durations = {}
-        self.last_clip = None
-        self.alive = False
 
     def _load(self):
         assets = assets_root(self.root) / 'assets'
@@ -247,14 +241,7 @@ class TriggerLibrary:
         weights = self.variants(trigger, head_deg)
         if not weights:
             return None
-        name = self.rng.choices(list(weights), list(weights.values()))[0]
-        self.remember(name)
-        return name
-
-    def remember(self, name):
-        if self.alive:
-            self.last_clip = name
-            self.cooldowns[name] = time.monotonic() + self._durations.get(name, 60.)
+        return self.rng.choices(list(weights), list(weights.values()))[0]
 
     def variants(self, trigger, head_deg=None):
         """Playable clip weights, so the session can avoid repeats across trigger groups."""
@@ -267,14 +254,6 @@ class TriggerLibrary:
             entries = fitting or entries
         entries = ([e for e in entries if e.get('Mood', 'Default').lower() == self.mood]
                    or [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries)
-        if self.alive:
-            for entry in entries:
-                seconds = entry.get('CooldownTime_Sec', entry.get('Cooldown_s', 60))
-                if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
-                    self._durations[entry['Name']] = seconds
-            entries = [e for e in entries if e['Name'] != self.last_clip] or entries
-            now = time.monotonic()
-            entries = [e for e in entries if self.cooldowns.get(e['Name'], 0) <= now] or entries
         return {e['Name']: max(float(e.get('Weight', 1.0)), .001) for e in entries}
 
 
@@ -299,13 +278,7 @@ def choose(situation, library=None, head_deg=None, *, chooser=None, moods=None, 
                              else 'affectueux' if any(word in lower for word in ('greet', 'face', 'bonjour'))
                              else 'curieux')
                     variants[name] *= (traits or {}).get(trait, 1.0)
-                if isinstance(library, TriggerLibrary) and library.alive:
-                    now = time.monotonic()
-                    variants = {k: v for k, v in variants.items() if k != library.last_clip} or variants
-                    variants = {k: v for k, v in variants.items() if library.cooldowns.get(k, 0) <= now} or variants
                 name = chooser.choose(situation + ':clip', variants, moods, stage)
-                if isinstance(library, TriggerLibrary):
-                    library.remember(name)
                 return name, reaction.fallback, spoken
         triggers = list(reaction.triggers)
         if reaction.vary:
@@ -470,7 +443,7 @@ SPEECH_SITUATIONS = {
                      'face_known_calm', 'acquainted'), 'greeting'),
     **dict.fromkeys(('game_win', 'game_finish_win', 'cube_win', 'sign_praise', 'high_five_happy'), 'game_won'),
     **dict.fromkeys(('game_encourage', 'game_finish_lose', 'cube_sad'), 'game_lost'),
-    **dict.fromkeys(('game_invite', 'sign_play', 'fun', 'gift_show', 'face_play', 'face_known_play',
+    **dict.fromkeys(('game_invite', 'sign_play', 'fun', 'face_play', 'face_known_play',
                      'face_known_replay', 'cube_invite'), 'hungry_for_play'),
     **dict.fromkeys(('sleep', 'tired', 'game_sleep', 'battery_low', 'battery_critical', 'idle_on_charger'), 'tired'),
     **dict.fromkeys(('falling', 'picked_up', 'upside_down', 'on_back', 'on_face', 'on_left', 'on_right',
@@ -487,7 +460,7 @@ def voice_emotion(situation):
     emotion = EMOTIONS.get(SPEECH_SITUATIONS.get(situation, situation), 'curiosité')
     if situation == 'first_face':
         emotion = 'surprise'
-    if situation in ('touch_happy', 'gift_show', 'fun', 'cube_colour', 'put_down'):
+    if situation in ('touch_happy', 'fun', 'cube_colour', 'put_down'):
         emotion = 'joie'
     return {'curiosité': 'curiosite', 'colère': 'colere'}.get(emotion, emotion)
 

@@ -1,9 +1,13 @@
 # Original Companion engine
 
-Set `COZMONAUTE_MOTEUR=original` before starting Cozmonaute. The selector is
-read once per RobotSession. An unset variable or any other value uses the
-existing Companion policy. Both modes share the session, telemetry, Stop and
-Resume, and the transport. The original policy works with procedural expressions
+> **Superseded selector (2026-12-18):** `COZMONAUTE_MOTEUR` no longer exists.
+> This engine is the Companion's single decision engine; the legacy policy it
+> used to be compared against was removed. See
+> [single-engine-companion.md](single-engine-companion.md). The rest of this
+> document describes the engine itself; passages that still talk about the
+> selector, the legacy default or a future promotion are historical.
+
+The original policy works with procedural expressions
 and can read locally installed animation groups when available.
 
 ## Ownership boundary

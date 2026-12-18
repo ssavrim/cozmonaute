@@ -412,13 +412,13 @@ class SelfRightingSessionTests(DockingFixture, unittest.TestCase):
 
     def test_noisy_hand_keeps_brain_and_nonmotor_help_running_without_attempt(self):
         self.client.gyro.x = .2
-        with patch.object(self.session.brain, 'step', wraps=self.session.brain.step) as step:
+        with patch.object(self.session, '_brain_tick', wraps=self.session._brain_tick) as tick:
             self.watchdog_samples(350)
-            self.assertGreaterEqual(step.call_count, 350)
+            self.assertGreaterEqual(tick.call_count, 350)
         self.assertEqual(self.session.self_righting.attempts, 0)
         self.assertIsNone(self.session.motion.active)
         clips = [call.args[0] for call in self.client.play_anim_ppclip.call_args_list]
-        self.assertGreaterEqual(len(clips), 2)  # orientation and the usual stuck reminder
+        self.assertGreaterEqual(len(clips), 1)  # stuck reminder, non-motor help clip only
         self.assertTrue(all(clip is self.session._self_right_help_clip for clip in clips))
 
     def test_orientation_and_blockers_truthful_under_stop(self):

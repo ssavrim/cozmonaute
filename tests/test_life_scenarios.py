@@ -140,35 +140,35 @@ class LifeScenarios(unittest.TestCase):
         for name, value in self.needs(session).items():
             self.assertTrue(0 < value < initial[name], (name, initial, self.needs(session)))
 
-    def test_evening_is_quieter_then_night_sleeps_on_charger(self):
-        """Evening reduces energy; at night he prefers sleep even with a full battery."""
+    def test_evening_is_quieter_then_night_stays_calm_on_charger(self):
+        """Evening reduces energy; at night on the charger he stays calm and awake."""
         self.seed_birth()
         session = self.connect()
         with session.lock:
-            daytime = session._brain_observation(session.client, time.monotonic())
+            daytime_energy = session.day_phase.energy_factor
         self.wall = datetime.datetime(2026, 11, 20, 21).astimezone().timestamp()
         self.refresh(session)
         self.assertEqual(session.status()['vie']['phase'], 'soiree')
         with session.lock:
-            evening = session._brain_observation(session.client, time.monotonic())
-        self.assertLess(evening.day_energy, daytime.day_energy)
-        self.assertTrue(evening.sleepy)
-        for name, value in evening.needs.items():
-            self.assertAlmostEqual(value, self.needs(session)[name], delta=.001)
+            evening_energy = session.day_phase.energy_factor
+            evening_sleepy = session.day_phase.sleepy
+        self.assertLess(evening_energy, daytime_energy)
+        self.assertTrue(evening_sleepy)
 
         self.wall += 2 * 3600
         self.refresh(session)
         with session.lock:
-            self.assertTrue(session._brain_observation(session.client, time.monotonic()).quiet)
+            self.assertTrue(session.day_phase.quiet_reactions)
         self.sim.set_charge_duration(0)
         self.assertTrue(wait_until(lambda: not session.status()['telemetry']['charging'], 3))
-        session.brain.SLEEP_AFTER = .2
         self.companion(session)
         started = time.monotonic()
-        self.assertTrue(wait_until(lambda: session.lifecycle == 'asleep', 15), session.status()['events'])
+        # Single engine: no autonomous night sleep or charger exit.
+        self.assertTrue(wait_until(lambda: session.brain.enabled, 3))
+        time.sleep(2)
+        self.assertEqual(session.lifecycle, 'awake')
         self.assertEqual(session.status()['vie']['phase'], 'nuit')
         self.assertTrue(self.sim.world.on_charger())
-        self.assertTrue(self.sim.commands('StartAnimation', since=started))
         self.assertFalse(self.sim.commands('DriveWheels', since=started))
         self.assertTrue(session._rest_sleep_held())
 
@@ -187,19 +187,25 @@ class LifeScenarios(unittest.TestCase):
         for value in self.needs(session).values():
             self.assertAlmostEqual(value, .7, delta=.01)
         started = time.monotonic()
-        with patch.object(session, '_companion_react', wraps=session._companion_react) as react:
+        situations = []
+        orig_journal = session.moteur.journal
+        def journal(event, state, reason=None):
+            if state in ('pending', 'admitted'):
+                situations.append(event.situation)
+            return orig_journal(event, state, reason)
+        session.moteur.journal = journal
+        try:
             self.companion(session)
 
             def reunited():
                 inject_faces(session, [(120, 60, 60, 60)])
-                return any(call.args[0] == 'reunion' for call in react.call_args_list)
+                return any(name.startswith('reunion') for name in situations)
 
             self.assertTrue(wait_until(reunited, 8), session.status()['events'])
-            situations = [call.args[0] for call in react.call_args_list]
             self.assertFalse(any('sad' in name or 'frustrat' in name for name in situations), situations)
             self.assertTrue(wait_until(lambda: self.sim.commands('DisplayImage', since=started), 5))
-            self.assertTrue(wait_until(lambda: any('reaction: reunion' in e['message'].lower()
-                                                   for e in session.status()['events']), 5))
+        finally:
+            session.moteur.journal = orig_journal
         self.assertTrue(session.memoire.flush())
         self.assertEqual(session.memoire.events(kind='retrouvailles')[0]['donnees']['jours'], 3)
 

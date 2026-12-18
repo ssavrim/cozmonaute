@@ -70,39 +70,37 @@ class MoteurMixin:
             self._event(f'sparks not saved: {type(exc).__name__}', category='robot.engine')
 
     def _init_moteur_state(self):
-        from ..engine import original_enabled
+        from ..engine.policy import Policy
 
-        self.moteur = None
-        if original_enabled():
-            from ..engine.policy import Policy
-
-            enabled = os.environ.get('COZMONAUTE_SPARKS') != '0'
-            self.moteur = Policy(time.monotonic, random.Random(), self._moteur_journal,
-                                 sparks=self._load_sparks(enabled), on_sparks=self._save_sparks,
-                                 sparks_enabled=enabled)
-            self._moteur_build = None
-            self._moteur_media_busy_since = None
-            self._moteur_media_timed_out = False
-            self._moteur_flags = None
-            self._moteur_body_sample_at = None
-            self._moteur_orientation_candidate = None
-            self._moteur_orientation_armed = True
-            self._moteur_impact = ImpactDetector()
-            self._moteur_charger_since = None
-            self._moteur_put_down = False
-            self._moteur_landing_due = -math.inf
-            self._moteur_charge_due = None
-            self._moteur_user_audio_until = 0.0
-            self._moteur_face_due = 0
-            self._moteur_shake_next = math.inf
-            self._moteur_shake_repeats = 0
-            self._moteur_exploration = None
-            self._moteur_cube = None
-            self._moteur_feed = None
-            self._moteur_interaction_at = 0.0
-            self._moteur_face_present = False
-            self._moteur_groggy_mood_at = -math.inf
-            self._moteur_docked_at = None
+        enabled = os.environ.get('COZMONAUTE_SPARKS') != '0'
+        self.moteur = Policy(time.monotonic, random.Random(), self._moteur_journal,
+                             sparks=self._load_sparks(enabled), on_sparks=self._save_sparks,
+                             sparks_enabled=enabled)
+        self._moteur_build = None
+        self._moteur_media_busy_since = None
+        self._moteur_media_timed_out = False
+        self._moteur_flags = None
+        self._moteur_body_sample_at = None
+        self._moteur_orientation_candidate = None
+        self._moteur_orientation_armed = True
+        self._moteur_impact = ImpactDetector()
+        self._moteur_charger_since = None
+        self._moteur_put_down = False
+        self._moteur_landing_due = -math.inf
+        self._moteur_charge_due = None
+        self._moteur_user_audio_until = 0.0
+        self._moteur_face_due = 0
+        self._moteur_shake_next = math.inf
+        self._moteur_shake_repeats = 0
+        self._moteur_exploration = None
+        self._moteur_cube = None
+        self._moteur_feed = None
+        self._moteur_interaction_at = 0.0
+        self._moteur_face_present = False
+        self._moteur_groggy_mood_at = -math.inf
+        self._moteur_docked_at = None
+        self._moteur_notice_next = -math.inf
+        self._moteur_cube_search_due = None   # (due, generation): look for a moved cube after its reaction
 
     def _moteur_journal(self, event, state, reason):
         detail = f' ({reason})' if reason else ''
@@ -119,10 +117,12 @@ class MoteurMixin:
         if reason in ('stop', 'companion_unavailable'):
             self._moteur_user_audio_until = 0.0
         self._moteur_close_feed(reason)
+        self._moteur_cube_search_due = None
         if self._moteur_cube is not None:
             self._moteur_end_cube(reason)
             self._stop_cube_play(_('Cube game interrupted'))
-        self.moteur.cancel(reason)
+        if self.moteur is not None and hasattr(self.moteur, 'cancel'):
+            self.moteur.cancel(reason)
         if self._moteur_build is not None:
             self.moteur.refuse(self._moteur_build, reason)
             self._moteur_build = None
@@ -234,8 +234,6 @@ class MoteurMixin:
 
     def _moteur_charger_status(self, now):
         """Original mode on the charger: calm mode and why it does not leave by itself."""
-        if self.moteur is None:
-            return None
         since = self._moteur_docked_at
         return {'active': since is not None,
                 'families': sorted(self.moteur.freeplay.CHARGER_FAMILIES) if since is not None else None,
@@ -369,7 +367,6 @@ class MoteurMixin:
             or self.searching
             or self.explore is not None and self._moteur_exploration is None
             or self.follow_lease
-            or now < max(self.face_follow_until, self.object_follow_until)
         )
 
     def _moteur_face_missing(self, event, now):
@@ -462,6 +459,9 @@ class MoteurMixin:
         for kind, onset in (('fall', falling and not was_falling), ('pickup', held and not was_held),
                             ('cliff', cliff and not was_cliff and not held and not charger)):
             if onset:
+                if kind == 'fall':
+                    # A real fall ends the held shake expression at once.
+                    self._release_shake_face()
                 self._moteur_receive(kind)
         grounded = not held and not falling
         # Wait out uncertain charger contact without losing a real release edge.
@@ -489,6 +489,192 @@ class MoteurMixin:
             elif self._moteur_orientation_armed:
                 self._moteur_orientation_armed = False
                 self._moteur_receive('orientation', situation=situation)
+
+    def _moteur_interrupt_for_controller(self, reason):
+        """An explicit controller (hand, sign) takes the robot: close the
+        engine's current event with a journaled reason instead of leaving it
+        thinking a cancelled clip or activity is still running."""
+        if self._moteur_build is not None:
+            self.moteur.refuse(self._moteur_build, reason)
+            self._moteur_build = None
+        if self._moteur_exploration is not None:
+            self._moteur_end_explore(reason)
+        if self._moteur_cube is not None:
+            self._moteur_end_cube(reason)
+        self._moteur_close_feed(reason)
+        if self.moteur.active is not None:
+            self.moteur.finish(reason)
+
+    def _moteur_hand_dispatch(self, c, now, hands):
+        """Hands/signs are preserved controllers: they execute through their
+        own guarded actions, they do not choose free play. Stop was already
+        handled before this. True when an input was dispatched."""
+        if not hands or self._shake_priority(now):
+            return False
+        voltage = c.battery_voltage if type(c.battery_voltage) in (int, float) else 0.0
+        if 0 < voltage < self.brain.battery_critical:
+            return False
+        if 'colour_found' in hands:
+            if now < self.companion_busy_until:
+                return False
+            self._companion_react('colour_found', c, now, {'couleur': hands['colour_found']})
+            return True
+        self._moteur_interrupt_for_controller('interrupted_by_hand')
+        if 'sign' in hands:
+            self._sign_action(c, now, hands['sign'])
+        elif hands.get('gesture') in ('viens', 'tourne'):
+            if self.companion_wheels and not c.robot_status & (0x1000 | 0x2000):
+                self._hand_move(c, now, hands['gesture'])
+        elif hands.get('high_five_ready'):
+            self._start_high_five(c, now)
+        elif 'hand_approach' in hands:
+            self._hand_offer(c, now, hands['hand_approach'])
+        elif hands.get('signing_noticed'):
+            self._sign_attention(c, now)
+        elif hands.get('signing_candidate'):
+            self._sign_pause(c, now)
+        else:
+            return False
+        return True
+
+    def _moteur_name_dispatch(self, c, now):
+        """A pending called-by-name command answers as soon as the robot is
+        free and awake; it expires after NAME_VALID_S. Stop clears it."""
+        if self.name_called_at is None:
+            return False
+        if now - self.name_called_at >= self.NAME_VALID_S:
+            self.name_called_at = None
+            return False
+        if self._answer_name(c, now):
+            self.name_called_at = None
+            return True
+        return False
+
+    def _moteur_relocalisation_blocked(self, c, now):
+        """An owner automatic relocalisation must not halt or cancel."""
+        return bool(
+            self._moteur_activity_busy(now)          # navigation/program/game/leases/hands/docking/...
+            or self.moteur.active is not None or self._moteur_build is not None
+            # A reserved exploration/cube has not moved yet and yields below;
+            # an admitted one is a moving owner.
+            or self._moteur_exploration is not None and self._moteur_exploration.state != 'reserved'
+            or self._moteur_cube is not None and self._moteur_cube.state != 'reserved'
+            or self._moteur_feed is not None
+            or self.enrolling or self.hand_enrollment
+            or now < self.companion_resume_after     # manual/interface control just used
+            or self._moteur_media_busy(now, c))      # a clip/audio is playing or reserved
+
+    def _moteur_cube_moves(self, now):
+        """Cube movement is one engine event, always.
+
+        No direct reaction bypass: the engine arbitrates rank, cooldown and
+        shake priority (a shake outranks cube_moved and ordinary events wait
+        out shake/groggy). A move owned by a game, cube play, game
+        preparation or the feed window is that owner's input, not a
+        companion event, and is dropped rather than replayed stale.
+        """
+        for ident, deadline in list(self.cube_pending_moves.items()):
+            if now < deadline:
+                continue
+            self.cube_pending_moves.pop(ident, None)
+            if (self.game.active or self._preparing_game() or self.cube_play is not None
+                    or self._moteur_feed is not None):
+                continue
+            taken = self.world_taken or {}
+            reaction = 'cube_again' if taken.get('count', 0) >= 2 else 'cube'
+            self.brain.reason = _('Cube handled')
+            self._moteur_receive('cube_moved', source=ident, situation=reaction)
+
+    def _moteur_cube_search_tick(self, c, now):
+        """Look for a moved cube once its engine reaction has played whole.
+
+        Starting the search at admission would cut the reaction clip (the
+        search anticipation plays its own clip) and block the event behind
+        the search; sequential is the only order that keeps both.
+        """
+        due = self._moteur_cube_search_due
+        if due is None or now < due[0]:
+            return
+        if due[1] != self.brain_generation or now > due[0] + 15:
+            self._moteur_cube_search_due = None
+            return
+        flags = c.robot_status if type(c.robot_status) is int else 0
+        cube_recent = bool(self.cube_seen and now - self.cube_seen.get('at', -math.inf) < 8)
+        if (not self.companion_wheels or not self.camera_enabled or flags & 0x3000
+                or cube_recent or self.cube_search is not None):
+            self._moteur_cube_search_due = None
+            return
+        if (self.motion.stop_latched or self.game.active or self._preparing_game()
+                or self.cube_play is not None or self._moteur_feed is not None
+                or self.moteur.active is not None or self._moteur_build is not None
+                or self._shake_priority(now) or self._moteur_activity_busy(now)
+                or self._moteur_media_busy(now, c)):
+            return   # another owner first; retry until the deadline above
+        self._moteur_cube_search_due = None
+        self._start_cube_search(c, now)
+
+    def _moteur_world_dispatch(self, c, now):
+        """Explicit world/cube controllers: discovery, notice, cube shake/move,
+        relocalisation. These facts are session-owned; the engine arbitrates
+        free play, it does not invent or drop them. Returns True when this
+        tick is consumed."""
+        # Discovery deferred by memory opening/closed memory completes here.
+        for conn in list(self.cube_connections.values()):
+            name = self._cube_name(conn.get('type'))
+            if name:
+                self._discover_cube(name)
+        relocalising = bool(self.charger_search and self.charger_search.get('relocalise'))
+        if relocalising and self.poked_at and now - self.poked_at < 1.0:
+            self._finish_charger_search('stopped', _('Interrupted by an interaction'))
+            self._companion_react('poked', c, now)
+            return True
+        if self.cube_play is None and not self.game.active:
+            if self.cube_shaken_at is not None and now - self.cube_shaken_at < 8:
+                self.cube_shaken_at = None
+                self.brain.reason = _('The cube was shaken')
+                self._companion_react('cube_startle', c, now)
+                return True
+            # A greeting or an engine event already queued/active wins this
+            # tick; discovery/notice/move facts stay queued for the next one.
+            if self.moteur.pending or self.moteur.active is not None or self._face_in_view(now):
+                return False
+            if self.cube_discoveries:
+                self.cube_discoveries.popleft()
+                self.brain.reason = _("I'm discovering this cube for the first time")
+                self._companion_react('cube_discovery', c, now)
+                return True
+            if self.world_changes and now >= self._moteur_notice_next:
+                phrase = self.world_changes.popleft()
+                self._moteur_notice_next = now + 30.0
+                self.brain.reason = phrase
+                self._companion_react('notice', c, now)
+                return True
+        # Frame lost after a pickup: look for the charger to relocalise.
+        # Automatic relocalisation owns nothing yet: _start_charger_search
+        # halts motion and cancels animation, so it must never preempt an
+        # explicit owner (navigation, program, game, manual/interface or
+        # sequence motion lease, hands, docking, charger exit, ...) or a
+        # started engine event. It simply retries on a later tick; the
+        # lost-frame state persists until then.
+        if (self.companion_wheels and self.charger_search is None
+                and not self._moteur_relocalisation_blocked(c, now)
+                and self.world.relocalisation(now)['etat'] == 'perdu'
+                and not c.robot_status & (0x8 | 0x20 | 0x3000 | 0x4000)
+                and self._turn_safe(now)):
+            if self._moteur_exploration is not None:
+                # Reserved, not started: end it cleanly so its later stop
+                # cannot zero the relocalisation turn.
+                self._moteur_end_explore('interrupted_by_relocalisation')
+                self._stop_explore(_('Exploration interrupted'))
+            try:
+                self._start_charger_search(c, now, keep_companion=True)
+            except RobotError:
+                return False
+            if self.charger_search is not None:
+                self.charger_search['relocalise'] = True
+                self.world.start_relocalisation()
+                return True
+        return False
 
     def _moteur_tick(self, now):
         engine, c = self.moteur, self.client
@@ -519,7 +705,7 @@ class MoteurMixin:
 
         face = self._face_in_view(now)
         self._moteur_absorb_own_cube()
-        interaction_at = max(self.cube_signal_at, self.poked_at, self.cube_shaken_at or 0)
+        interaction_at = max(self.cube_signal_at or 0, self.poked_at or 0, self.cube_shaken_at or 0)
         if (face and not self._moteur_face_present) or interaction_at > self._moteur_interaction_at:
             engine.interacted()
         self._moteur_face_present = face
@@ -528,10 +714,11 @@ class MoteurMixin:
         self._mood_presence(face, now)
         self._world_changes_tick()
         self._cube_gesture_stream_tick()
-        for ident, deadline in list(self.cube_pending_moves.items()):
-            if now >= deadline:
-                self.cube_pending_moves.pop(ident, None)
-                self._moteur_receive('cube_moved', source=ident)
+        consumed = self._moteur_world_dispatch(c, now)
+        self._moteur_cube_moves(now)
+        self._moteur_cube_search_tick(c, now)
+        if consumed:
+            return
 
         falling, held, cliff, charger = self._moteur_body(c, now)
         if self.robot_shaken_at is not None:
@@ -561,6 +748,9 @@ class MoteurMixin:
                 situation = 'reunion_known' if known else 'reunion'
             self._moteur_face_due = now + 5
             engine.receive('face', situation=situation)
+            # The greeting turns the body toward the face (gaze controller
+            # keeps its own charger/edge/settle guards).
+            self.face_follow_until = now + 3.0
 
         moods = self.humeurs.values()
         engine.mood.emotion_types['Happy'].set(moods['envie_de_jouer'])
@@ -587,6 +777,10 @@ class MoteurMixin:
         engine.advance()
         if not raw_media_busy and not self.shake_detector.still_shaking:
             self._release_shake_face()
+        if self._moteur_hand_dispatch(c, now, hands):
+            return
+        if self._moteur_name_dispatch(c, now):
+            return
 
         if self._moteur_cube is not None and now >= self._moteur_cube.expires:
             if self._moteur_cube.state == 'reserved':
@@ -595,7 +789,8 @@ class MoteurMixin:
 
         blocked = self._moteur_activity_busy(now)
         ordinary_blocked = (held or falling or cliff or self.companion_orientation != 'upright'
-                            or self.shake_detector.still_shaking or self.enrolling)
+                            or self.shake_detector.still_shaking or now < self._shake_hold_until
+                            or self.enrolling)
         if not blocked and not ordinary_blocked and not media_busy and self._moteur_build is None:
             self._connect_available_cube(c, now)
         exploration_blocked = (charger or self.escape.blocked or not self.companion_explore or self.cube_carried
@@ -786,6 +981,8 @@ class MoteurMixin:
             self._moteur_build = None
             if event.kind == 'feed_request':
                 self._moteur_open_feed(event, time.monotonic())
+            if event.kind == 'cube_moved':
+                self._moteur_cube_search_due = (ends, generation)
             if situation in GROGGY_MOODS:
                 # One mood hit per grogginess episode window: repeated
                 # aftermaths must not drive calm to the floor (2026-12-18).

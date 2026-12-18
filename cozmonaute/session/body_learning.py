@@ -78,7 +78,6 @@ class BodyLearningMixin:
         now = time.monotonic() if now is None else now
         self._stop_following()
         trial = self.learning_trial
-        self._end_goal('learning_trial', 'stopped', 'trial_stopped')
         self.learning_trial = None
         self.learning_mode = None
         self.learning_reason = reason
@@ -222,7 +221,6 @@ class BodyLearningMixin:
             self.learning_budget.finish(now=now)
             self.learning_trial = None
             self.learning_next_at = now + self.LEARNING_PAUSE_S
-            self._end_goal('learning_trial', 'completed', 'measurement')
             self.learning_reason = _('Trial measured.')
             self._save_motor_learning()
             self.learning_mode = None
@@ -258,8 +256,7 @@ class BodyLearningMixin:
                 del self.follow_seen_at[key]
 
     def _follow_held(self, now):
-        return (self.gift_lights is not None or self.brain.gift_wait_until is not None
-                or now < self.name_look_until or now < self.name_focus_until
+        return (now < self.name_look_until or now < self.name_focus_until
                 or now < self.face_follow_until or now - self.last_auto_move < self.GAZE_SETTLE_S)
 
     def _following_tick(self, now):
@@ -319,7 +316,7 @@ class BodyLearningMixin:
                 or self.motion.active or self.drive_deadline
                 or not self.companion_wheels or not self._gaze_motor_safe(self.client, now)
                 or self.client.robot_status & (0x1000 | 0x2000) or self.learning_mode
-                or not self._turn_safe(now) or self.brain.state == 'resting' or self._follow_held(now)):
+                or not self._turn_safe(now) or self._follow_held(now)):
             return False
         baseline = samples[0][0]
         away = measure - baseline >= self.FOLLOW_AWAY_MM if target.kind == 'cube' else measure < baseline * .9

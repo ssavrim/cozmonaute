@@ -90,7 +90,7 @@ MODULES = {
     'cube_activities': ('CubeActivitiesMixin', 'Cube activities: watching cubes, cube search and cube play.'),
     'fw_dock': ('FirmwareDockMixin', 'Firmware cube docking, putting a cube down and lift checks.'),
     'companion': ('CompanionMixin', 'Companion mode: pokes and shakes, pause, resume, sleep, exploring.'),
-    'brain_loop': ('BrainLoopMixin', 'The companion brain loop: observations, brain tick and intentions.'),
+    'brain_loop': ('BrainLoopMixin', 'The companion loop: one tick into the original engine, and the intentions of explicit homing.'),
     'clips': ('ClipsMixin', 'Expression clips: building, fast reactions and companion clip playback.'),
     'commands': ('CommandsMixin', 'Handlers of the final command dispatch of RobotSession._command.'),
 }
@@ -242,7 +242,7 @@ STEPS = {
             _companion_resume_blockers _companion_resume_tick _detect_robot_shake _detect_tap _trigger_lib
             _stop_search _start_explore _stop_explore _explore_tick _search_tick''',
         'brain_loop': '''
-            _brain_observation _face_in_view _brain_tick URGENT_REACTIONS _announce_intention _intention_tick
+            _face_in_view _brain_tick URGENT_REACTIONS _announce_intention _intention_tick
             _finish_intention''',
         'clips': '''
             SITUATION_LABELS

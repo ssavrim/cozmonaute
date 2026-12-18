@@ -89,7 +89,6 @@ class HandsMixin:
         self.hand_tracker = hand_gestures.GestureTracker()
         self.hand_debounce = hand_gestures.HoldDebouncer(hand_gestures.PROVISIONAL_GESTURE_HOLD_S)
         self.sign_segmenter = sign_recognition.SigningSegmenter()
-        self._end_goal('high_five', 'stopped', 'hand_activity_cleared')
         self.high_five = None
         self.hand_move_until = self.hand_lift_until = 0.0
         self.mains_status.update(mains_vues=0, geste=None, confirmation=None, attention=False,
@@ -181,8 +180,7 @@ class HandsMixin:
                 # pending/active reaction or a connected cube not yet seen,
                 # unless the battery is low. Ordinary queued freeplay does
                 # not hold the camera awake on its own.
-                and not (self.moteur is not None
-                         and not 0 < self.client.battery_voltage < self.low_battery_voltage
+                and not (not 0 < self.client.battery_voltage < self.low_battery_voltage
                          and (self.moteur.active or self._moteur_build or self._moteur_cube
                               or any(event.rank >= 40 for event in self.moteur.pending)
                               or self.cube_connections and not (
@@ -571,7 +569,6 @@ class HandsMixin:
 
     def _cancel_hand_move(self, c):
         if self.hand_move_until:
-            self._end_goal('hand_move_until', 'stopped', 'move_cancelled')
             self.motion.wheels('compagnon', c, 0, 0)
             self.drive_deadline = self.hand_move_until = 0.0
             self.search_wheels_active = False
@@ -606,8 +603,6 @@ class HandsMixin:
             return
         fresh = now - self.hand_seen_at <= PROVISIONAL_HAND_FRESH_S
         if self.hand_move_until and (now >= self.hand_move_until or not fresh or not self._hand_motor_safe(c, now, owned=True)):
-            if now >= self.hand_move_until:
-                self._end_goal('hand_move_until', 'completed', 'movement_window_elapsed')
             self._cancel_hand_move(c)
         if self.hand_lift_until and (now >= self.hand_lift_until or not fresh
                 or not self._hand_motor_safe(c, now, wheels=False, owned=True)):

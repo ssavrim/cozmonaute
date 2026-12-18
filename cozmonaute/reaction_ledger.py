@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import ceil
 
 REASONS = frozenset('stop not_awake disconnected stale_telemetry companion_off game sequence '
-                    'enrollment gate_refused no_invitation game_locked edge quiet_night clip_unavailable superseded'.split())
+                    'enrollment gate_refused no_invitation game_locked edge quiet_night clip_unavailable superseded shake_priority'.split())
 
 
 OUTCOMES = {'played', 'deferred', 'merged', 'expired'} | {'refused:' + reason for reason in REASONS}

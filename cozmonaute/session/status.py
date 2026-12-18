@@ -193,10 +193,8 @@ class StatusMixin:
                                    'saved': ident in self.saved_cubes,
                                    'connected': any(cube['factory_id'] == ident for cube in self.cube_connections.values())}
                                   for ident, o in self.objects.items() if now-o['seen_at'] < 30],
-                      'freeplay': {'enabled': self.brain.alive, 'boredom': self.brain.freeplay.boredom,
-                                   'mood': getattr(self._trigger_library, 'mood', 'default'),
-                                   'frustration': self.brain.freeplay.frustration(self.humeurs.values()['confiance']),
-                                   'top': self.brain.freeplay.top},
+                      'freeplay': {'enabled': True, 'boredom': self.moteur.boredom,
+                                   'top': self.moteur.active.situation if self.moteur.active else None},
                       'escape': {'active': self.escape_lease is not None, 'help': self.escape.blocked,
                                  'attempts': sum(now - at < 60 for at in self.escape.attempts)},
                       'cube_states': self._cube_states(now),

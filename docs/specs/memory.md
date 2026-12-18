@@ -85,24 +85,10 @@ full erasure. No names, speech, images or free-form reasons are stored here.
 
 #### Journal reasons for goals
 
-Before each `brain.step()`, the session captures one reference to the latest
-committed window of up to 100 `objectif_termine` events across **all** goals,
-ordered by descending timestamp and ID. Opening memory, retention and erasure
-rebuild this window. The memory writer updates it after each outcome commit.
-Pending writes and results committed during the decision are excluded.
-
-For each unsuppressed goal, the session offers the snapshot, goal and reaction
-codes and observed cube count to a 32-entry queue without waiting for space.
-A separate worker [formats the console line](../../cozmonaute/goal_reasons.py)
-and emits it. No SQLite query, memory lock, translation or console write is
-needed on the control thread for this annotation. Overload, shutdown or errors
-can drop lines. They are not persisted. Free-form brain reasons and speech
-are never copied into them.
-
-Counts, latest status and cause refer only to the three newest matching
-records (same goal and, for reactions, same reaction code). The line cites
-their IDs. An empty store, no match in the window and unavailable history
-have distinct messages. A missing match says nothing about older records.
+The single engine does not read goal outcomes: legacy `objectif_termine`
+rows written by earlier versions remain in the database as history only, and
+no goal-reason annotation is produced any more
+(docs/specs/single-engine-companion.md).
 
 These citations describe **associated history**. Phase 0 does not use
 `objectif_termine` to rank or select actions. In

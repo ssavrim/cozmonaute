@@ -124,6 +124,11 @@ class DockingMixin:
         """Back to the charger: by odometry when it was left without being lifted
         (the app also trusts the remembered pose), otherwise find it by sight and mount."""
         self.rest_return_error = None
+        voltage = self._filtered_battery()
+        if purpose != 'rest' and voltage is not None and voltage < self.brain.battery_low:
+            # Explicit low-battery return: keep the weak-charge bookkeeping
+            # (a quick return makes the next stay longer).
+            self._low_battery_return(now)
         self.home_purpose = purpose
         if keep_companion and self.brain.enabled and self.life is not None:
             self._announce_intention('aller_chargeur', c, now,
@@ -188,7 +193,6 @@ class DockingMixin:
             pass
         self._event(_('Looking for the charger: {reason}', reason=reason))
         if run.get('relocalise'):
-            self._end_goal('charger_search', state, 'relocalisation_' + state)
             if state != 'completed':
                 self.world.relocalisation_failed()
             self.home_purpose = None
@@ -263,7 +267,8 @@ class DockingMixin:
             return
         if run.get('relocalise') and (self.lifecycle != 'awake' or self.besoins.values()['repos'] < .3
                 or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.sleepy)
-                or self.brain.agitated or self.humeurs.values()['calme'] < self.brain.AGITATED_BELOW):
+                or self.humeurs.values()['calme'] < self.brain.AGITATED_BELOW
+                or getattr(self.brain, 'agitated', False)):
             self._finish_charger_search('stopped', _('I need calm; I am waiting to see my charger again'))
             return
         if run.get('relocalise') and (not self.companion_wheels or not self._turn_safe(now) or c.robot_status & 0x4000):

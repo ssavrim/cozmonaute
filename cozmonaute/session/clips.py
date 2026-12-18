@@ -24,7 +24,7 @@ LANDING_FLAGS = 8 | 32 | 0x4000
 SITUATION_LABELS = {
     'bored_protest': N_('bored'), 'frustrated': N_('frustrated'), 'frustrated_strong': N_('very frustrated'),
     'escape_help': N_('asking for help'), 'social_glance': N_('quick look'),
-    'gift_show': N_('little show'), 'called_by_name': N_('called by my name'),
+    'called_by_name': N_('called by my name'),
     'game_body_wake': N_('woken by a body shake'),
     'touch_happy': N_('touched, happy'), 'touch_annoyed': N_('gently'),
     'robot_shaken': N_('shaken'), 'robot_dizzy': N_('dizzy'), 'robot_annoyed': N_('annoyed by the shaking'), 'robot_recovery': N_('coming round'),
@@ -142,6 +142,20 @@ class ClipsMixin:
 
     SHAKE_REACTIONS = frozenset({'robot_shaken', 'robot_dizzy', 'robot_annoyed', 'robot_recovery',
                                   'robot_stunned', 'robot_groggy', 'robot_groggy_strong'})
+    # Reactions an explicit controller has already decided (enrollment, name
+    # call, hands/signs, games, colour, escape, intention outcomes) and the
+    # immediate body/startle reactions play directly: queueing them behind
+    # free play would delay or drop the controller's own answer. Everything
+    # else is a free-play event and belongs to the engine alone. The engine's
+    # own body events never come through here, so nothing plays twice.
+    DIRECT_REACTIONS = frozenset({
+        'robot_greeting', 'cube_colour', 'acquaintance_study', 'acquainted',
+        'called_by_name', 'colour_found', 'escape_help', 'fun', 'invite_game',
+        'placed_on_charger', 'cube_seen', 'cube_lost', 'hesitate',
+        'falling', 'picked_up', 'held', 'put_down', 'startle', 'cube_startle',
+        'cube_discovery', 'notice', 'poked', 'cube', 'cube_again',
+    }) | SHAKE_REACTIONS
+    DIRECT_REACTION_PREFIXES = ('game_', 'hand_', 'high_five_', 'sign_', 'stuck_')
     FAST_REACTIONS = {'picked_up': 'startle', 'held': 'recovery', 'robot_shaken': 'startle', 'robot_dizzy': 'dizzy',
                       'robot_annoyed': 'annoyed', 'robot_recovery': 'recovery',
                       'robot_stunned': 'stunned', 'robot_groggy': 'groggy', 'robot_groggy_strong': 'groggy_strong', 'cube_startle': 'startle',
@@ -280,7 +294,9 @@ class ClipsMixin:
             # Catalog and ground playback never inherit an outstanding handling lease.
             if (shake_motion or ground) and self.motion.active and self.motion.origin == 'secousse':
                 self.motion.finish(self.motion.active)
-            result = self.motion.play_clip('secousse' if shake_motion else 'compagnon', client, clip)
+            clip = self._charger_calm_clip(client, clip)
+            result = self.motion.play_clip('secousse' if shake_motion else 'compagnon', client,
+                                           self._charger_calm_clip(client, clip))
             if (result is not None and not result) or self.motion.stop_latched:
                 if not held_face:
                     self._release_shake_face()
@@ -309,6 +325,24 @@ class ClipsMixin:
                                    'texte': '', 'emotion': 'colere' if kind == 'annoyed' else 'surprise'}
             self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
             return True
+
+    CHARGER_FLAGS = 0x1000 | 0x2000
+
+    def _charger_calm_clip(self, client, clip):
+        """On the charger a clip never carries a wheel track.
+
+        A catalog clip may drive the wheels; sitting on the charger that advances the robot off it and the cliff
+        reflex then retreats it. The only way off the charger is the formal charger exit (session/charger.py).
+        Keyframe times are kept, so the expression is not shortened."""
+        flags = client.robot_status if type(client.robot_status) is int else 0
+        if not flags & self.CHARGER_FLAGS or not self.motion.has_wheels(clip):
+            return clip
+        from ..protection import WHEEL_PACKETS
+        from pycozmo.anim import PreprocessedClip
+        calm = PreprocessedClip({at: [p for p in packets if type(p).__name__ not in WHEEL_PACKETS]
+                                 for at, packets in clip.keyframes.items()})
+        self._event(_('Wheel tracks removed: on the charger'), category='robot.engine')
+        return calm
 
     def _reaction_eyes(self, situation, client, detected, kind='startle'):
         """Send one prepared, motor-free face before slower catalog or speech work."""
@@ -358,16 +392,13 @@ class ClipsMixin:
         queue = self.reactions.pending
         for _ in range(len(queue)):
             item = queue.popleft()
-            if self.moteur is None:
-                reason = self._reaction_block(self.client, now)
-            else:
-                game_cue = item.game_context is not None
-                if game_cue and item.game_context != (self.game_generation, self.game.state):
-                    self._reaction_result(item.situation, 'refused:superseded')
-                    continue
-                reason = self._reaction_block(
-                    self.client, now, allow_game=game_cue,
-                    allow_companion_off=game_cue or item.situation in ('cube_colour', 'robot_greeting'))
+            game_cue = item.game_context is not None
+            if game_cue and item.game_context != (self.game_generation, self.game.state):
+                self._reaction_result(item.situation, 'refused:superseded')
+                continue
+            reason = self._reaction_block(
+                self.client, now, allow_game=game_cue,
+                allow_companion_off=game_cue or item.situation in ('cube_colour', 'robot_greeting'))
             if reason or item.generation != self.brain_generation:
                 self._reaction_result(item.situation, 'refused:' + (reason or 'superseded'))
             elif now >= item.expires:
@@ -389,9 +420,16 @@ class ClipsMixin:
                         category='robot.reaction')
         if self.motion.stop_latched:
             return self._reaction_result(situation, 'refused:stop')
-        if (self.moteur is not None and pending is None and self.brain.enabled and not self.game.active
+        direct = (situation in self.DIRECT_REACTIONS
+                  or situation.startswith(self.DIRECT_REACTION_PREFIXES))
+        if (pending is None and not direct and self._shake_priority(now)
+                and situation not in ('falling', 'game_wake', 'game_body_wake')):
+            # Slow reactions neither queue nor apply their mood while the
+            # shake/groggy story owns the robot.
+            return self._reaction_result(situation, 'refused:shake_priority')
+        if (pending is None and self.brain.enabled and not self.game.active
                 and not (self.cube_play is not None and situation in ('cube_win', 'cube_sad'))
-                and situation not in ('robot_greeting', 'cube_colour')):
+                and not direct):
             return self._moteur_receive(situation, words=words)
         if (self.enrolling or self.hand_enrollment) and situation not in (
                 'acquaintance_study', 'acquainted', 'falling', 'picked_up', 'put_down', 'held'
@@ -426,7 +464,7 @@ class ClipsMixin:
                     return self._reaction_result(situation, 'refused:superseded')
                 ttl = 3 if situation.startswith(('face', 'sign_', 'hand_', 'robot_greeting')) else PHYSICAL_RETRY_S
                 game_context = ((self.game_generation, self.game.state)
-                                if self.moteur is not None and situation.startswith('game_')
+                                if situation.startswith('game_')
                                 and self.game.active else None)
                 pending = Pending(situation, now, now + ttl, words, self.brain_generation, game_context, from_cube)
                 self._reaction_result(situation, 'deferred')
@@ -526,9 +564,7 @@ class ClipsMixin:
                 elif played:
                     if situation in GROGGY:
                         # Recovery must wait for the entire clip, including any delayed start.
-                        memory = self.brain.memory
-                        memory.shake_finish_at = max(memory.shake_finish_at, self.companion_busy_until)
-                        memory.shake_until = max(memory.shake_until, memory.shake_finish_at + 2)
+                        self._shake_hold_until = max(self._shake_hold_until, self.companion_busy_until + 2)
                         self._mood_event(GROGGY_MOODS[situation], apply_needs=False)
                     self._reaction_result(situation, 'played')
                 else:
@@ -536,9 +572,6 @@ class ClipsMixin:
                         'superseded' if generation != self.brain_generation else
                         'gate_refused' if played is False else 'clip_unavailable')
                     self._reaction_result(situation, 'refused:' + reason)
-            if situation == 'gift_show' and not played:
-                with self.lock:
-                    self.brain.discard_gift()
 
     def _try_play_companion_clip(self, name, phrase, generation, client, urgent, situation, still=False, game_context=None, words=None, detected_at=None,
                                  original_event=None, on_admitted=None):
@@ -665,16 +698,6 @@ class ClipsMixin:
                        (current[key].person_id not in people or current[key].text not in spoken_text)
                        for key in utterance.word_keys):
                     return False
-            if situation == 'gift_show':
-                moods = self.humeurs.values()
-                flags = client.robot_status if type(client.robot_status) is int else 0
-                if (flags & (0x8 | 0x20 | 0x4000) or self.enrolling or self.drive_deadline
-                        or self.companion_orientation != 'upright' or not self._turn_safe(time.monotonic())
-                        or self.explore is not None or self.searching or self.cube_play is not None
-                        or self.cube_search is not None or self.docking is not None or self.charger_search is not None
-                        or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.quiet_reactions)
-                        or moods['calme'] <= self.brain.GIFT_CALM_ABOVE):
-                    return
             if (vocal or original_event is not None and original_event.kind == 'frustration') and not self.vocalizations_enabled:
                 clip = original_clip
                 vocal = None
@@ -699,7 +722,8 @@ class ClipsMixin:
                 type(p).__name__ in ('AnimHead', 'AnimLift')
                 for ps in clip.keyframes.values() for p in ps) and not self.motion.has_wheels(clip) else 0.0)
             client.enable_animations(True)
-            played = self.motion.play_clip('compagnon', client, clip)
+            clip = self._charger_calm_clip(client, clip)
+            played = self.motion.play_clip('compagnon', client, self._charger_calm_clip(client, clip))
             if played is not None and not played:
                 self._companion_body_until = 0.0
                 self.companion_busy_until = time.monotonic()
@@ -715,20 +739,10 @@ class ClipsMixin:
                 self.name_look_until = time.monotonic() + duration + self.NAME_LOOK_S
             if situation == 'called_by_name' and self.name_focus_until:
                 self.name_focus_until = time.monotonic() + duration + self.NAME_LOOK_S
-            if situation == 'gift_show':
-                at = time.monotonic()
-                self.gift_lights = {'until': at + duration, 'cubes': []}
-                for ident, cube in self.cube_connections.items():
-                    self.gift_lights['cubes'].append((ident, cube['factory_id'], cube.get('color', 'off')))
-                    try:
-                        self._cube_light(ident, 'green', temporary=True)
-                    except Exception:
-                        self._event(_('Cube light unavailable for the show'))
-                self.brain.gift_wait_until = at + duration + self.brain.GIFT_WAIT_S
-                # Reuse the existing mood event vocabulary; this is no game result.
-                self._remember('humeur', subject=self._person(self.gift_person),
-                               data={'spectacle': 'cadeau', 'sequence': 'rea:cadeau'})
             self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
+            # The vocal invitation is admitted and playing: only now may a
+            # cube tap accept it (direct, queued and engine paths alike).
+            self._arm_invitation_if_played(situation, words, clip, generation, client)
             if on_admitted is not None:
                 on_admitted()
             return True

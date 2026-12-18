@@ -77,7 +77,7 @@ class CubeActivitiesMixin:
         if not self.camera_enabled or self.raw_image is None or self._marker_catalog_loaded() is None:
             self.cube_watch_next = now + self.CUBE_WATCH_PERIOD
             self.cube_look_wanted = False
-            if self.moteur is not None and self.cube_connections and self.camera_paused_until is not None:
+            if self.cube_connections and self.camera_paused_until is not None:
                 # A connected cube that was never seen is exactly what the
                 # camera duty cycle must not sleep through; this only undoes
                 # a pause we initiated, never a user camera-off.
@@ -354,7 +354,6 @@ class CubeActivitiesMixin:
         if self.cube_search is None:
             return
         self.intentions.discard('chercher_cube')
-        self._end_goal('cube_search', 'stopped', 'search_stopped')
         self.cube_search = None
         self.cube_glance_until = 0.0
         self.drive_deadline = 0
@@ -509,11 +508,9 @@ class CubeActivitiesMixin:
     def _stop_cube_play(self, reason):
         if self.cube_play is None:
             return
-        if self.moteur is not None:
-            self._moteur_end_cube('cube_controller_stopped')
-            self._moteur_absorb_own_cube()
-            self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
-        self._end_goal('cube_play', 'stopped', 'game_stopped')
+        self._moteur_end_cube('cube_controller_stopped')
+        self._moteur_absorb_own_cube()
+        self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
         self.cube_play = None
         self.cube_play_pickup_at = None
         self._stop_put_down()
@@ -570,7 +567,7 @@ class CubeActivitiesMixin:
         if pose is None:
             return
         nav = 'idle'
-        if self.moteur is not None and self._moteur_cube is not None and self.fw_dock and self.fw_dock['sent']:
+        if self._moteur_cube is not None and self.fw_dock and self.fw_dock['sent']:
             if self.fw_dock['lease'].active:
                 self._moteur_cube_motion(self.fw_dock['lease'])
         if self.cube_play_nav is not None:
@@ -619,10 +616,9 @@ class CubeActivitiesMixin:
                 self.cube_play_nav = None
                 result = self.motion.wheels('compagnon', c, command[1], command[2])
                 self.drive_deadline = now + 0.6
-                if self.moteur is not None:
-                    self._moteur_cube_motion(result)
-                    if self.cube_play is None:
-                        return
+                self._moteur_cube_motion(result)
+                if self.cube_play is None:
+                    return
             elif kind == 'stop':
                 self.motion.wheels('compagnon', c, 0, 0)
                 self.drive_deadline = 0
@@ -653,7 +649,7 @@ class CubeActivitiesMixin:
                                             'method': 2 if kind == 'pickup' else 0,
                                             'speed': self.CUBE_DOCK_MMPS}, keep_companion=True)
                     self.cube_play_pickup_attempted = True
-                    self.cube_carried = self.moteur is not None
+                    self.cube_carried = True
                 except (ValueError, RobotError) as exc:
                     self._event(_('Cannot pick up the cube: {error}', error=str(exc)))
                     self._stop_cube_play(_('Cube game interrupted before the pickup'))
@@ -668,8 +664,6 @@ class CubeActivitiesMixin:
                 # These compare the 'done' reasons cube_play.py emits: keep them in step with that module.
                 completed = (command[1] in (_('Cube play finished'), _("The cube isn't moving"))
                              or command[1] == _('Cube pickup took too long') and self.cube_play_pickup_attempted)
-                self._end_goal('cube_play', 'completed' if completed and self.cube_play_success else 'failed',
-                               'game_finished' if completed else 'game_aborted')
                 if completed:
                     self.besoins.apply('partie_jouee' if self.cube_play_success else 'jeu_perdu')
                     self.besoins.record_activity('play_cube', now=now)
@@ -681,9 +675,8 @@ class CubeActivitiesMixin:
                 self.cube_play = None
                 self.cube_play_nav = None
                 self.drive_deadline = 0
-                if self.moteur is not None:
-                    if completed and self._moteur_cube is None:
-                        self.moteur.outcome(self.cube_play_success)
-                    self._moteur_end_cube(success=completed and self.cube_play_success, clean=completed)
-                    self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
+                if completed and self._moteur_cube is None:
+                    self.moteur.outcome(self.cube_play_success)
+                self._moteur_end_cube(success=completed and self.cube_play_success, clean=completed)
+                self.cube_put_down_due = self.cube_carried and not self.motion.stop_latched
                 self._event(command[1])

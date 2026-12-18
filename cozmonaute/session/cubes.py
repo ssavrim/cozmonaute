@@ -280,8 +280,11 @@ class CubesMixin:
                 if now - self.cube_signal_at > 2:
                     self._event(_('Cube handled'))
                 if isinstance(packet, ObjectMoved):
-                    # Repeated moves cannot postpone E4 forever.
-                    if now >= self.cube_shake_until.get(ident, 0):
+                    # Moves owned by feed/game preparation never enter free play,
+                    # even if that activity ends during the grace period.
+                    owned = (self._moteur_feed is not None or self._preparing_game()
+                             or self.cube_play is not None)
+                    if not owned and now >= self.cube_shake_until.get(ident, 0):
                         self.cube_pending_moves.setdefault(ident, now + self.CUBE_SHAKE_GRACE_S)
                 else:
                     self.cube_signal_at = now
@@ -297,7 +300,7 @@ class CubesMixin:
             if isinstance(packet, ObjectTapped):
                 if not game_input:
                     # During the feed window a tap is part of shaking the cube.
-                    if self.moteur is None or self._moteur_feed is None:
+                    if self._moteur_feed is None:
                         self._accept_game_invitation(now)
                 else:
                     self._game_input('tap', ident, now)

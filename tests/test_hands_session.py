@@ -9,7 +9,6 @@ from unittest.mock import Mock, patch
 import numpy as np
 from PIL import Image
 
-from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.hand_landmarks import HandObservation
 from cozmonaute.robot import (RobotSession, RobotError, PROVISIONAL_HAND_MOVE_MMPS,
                               PROVISIONAL_HAND_MOVE_S)
@@ -44,7 +43,6 @@ class HandSessionTests(unittest.TestCase):
         self.s.motion.clock = lambda: self.now
         self.s.camera_enabled = True
         self.s.brain.start(self.now)
-        self.s.brain.next_idle_at = self.s.brain.next_explore_at = 1e9
         self.s.memoire.open(1234)
         self.s.faces, self.s.face_count = [[40, 10, 20, 20]], 1
         self.s.face_width, self.s.hand_image_height = 100, 100
@@ -839,63 +837,6 @@ class HandSessionTests(unittest.TestCase):
             self.assertIsNone(sample.call_args.args[1])
 
 
-class HandBrainTests(unittest.TestCase):
-    def decide(self, **kwargs):
-        brain = CompanionBrain()
-        brain.start(100.)
-        return brain, brain.step(Observation(100., True, **kwargs))
-
-    def test_stop_wins_over_all_other_hand_inputs_and_busy(self):
-        brain, actions = self.decide(gesture='stop', sign='JOUER', signing_noticed=True, busy=True, docking=True)
-        self.assertEqual(actions, [('hand_stop',)])
-        self.assertFalse(brain.enabled)
-        self.assertEqual(brain.step(Observation(101., True, gesture='viens')), [])
-
-    def test_neutral_inputs_preserve_decisions(self):
-        import random
-        a, b = CompanionBrain(random.Random(42)), CompanionBrain(random.Random(42))
-        a.start(100.)
-        b.start(100.)
-        b._hand_interactions = lambda obs: None
-        for at, fields in ((100., {}), (101., {'busy': True}),
-                           (121., {'face': True}), (145., {'battery_voltage': 3.0}),
-                           (155., {'battery_voltage': 3.0}), (185., {'battery_voltage': 3.0})):
-            self.assertEqual(a.step(Observation(at, True, **fields)), b.step(Observation(at, True, **fields)))
-
-    def test_hand_decisions_are_pure_and_guard_wheels(self):
-        for fields, expected in (({'sign': 'BONJOUR'}, ('sign_action', 'BONJOUR')),
-                                 ({'gesture': 'viens'}, ('hand_move', 'viens')),
-                                 ({'high_five_ready': True}, ('high_five',)),
-                                 ({'hand_approach': 'wary'}, ('hand_offer', 'wary')),
-                                 ({'signing_noticed': True, 'busy': True}, ('sign_attention',)),
-                                 ({'signing_candidate': True, 'busy': True, 'exploring': True}, ('sign_pause',)),
-                                 ({'colour_found': 'rouge'}, ('react', 'colour_found', {'couleur': 'rouge'}))):
-            brain, actions = self.decide(**fields)
-            self.assertEqual(actions, [expected])
-            self.assertTrue(brain.reason)
-        self.assertEqual(self.decide(gesture='viens', wheels_allowed=False)[1], [])
-
-    def test_critical_battery_precedes_movement_gestures_and_signs(self):
-        for fields in ({'gesture': 'viens'}, {'gesture': 'tourne'}, {'sign': 'VIENS'},
-                       {'hand_approach': 'curious'}, {'high_five_ready': True}):
-            brain = CompanionBrain()
-            brain.start(100.)
-            brain.step(Observation(100., True, battery_voltage=3.0, **fields))
-            actions = brain.step(Observation(111., True, battery_voltage=3.0, **fields))
-            self.assertFalse(any(action[0] in ('hand_move', 'hand_offer', 'sign_action', 'high_five') for action in actions))
-            self.assertIn('Very low battery', brain.reason)
-
-    def test_disallowed_gesture_falls_through_like_neutral_input(self):
-        import random
-        for fields in ({'wheels_allowed': False}, {'on_charger': True}):
-            a, b = CompanionBrain(random.Random(42)), CompanionBrain(random.Random(42))
-            a.start(100.)
-            b.start(100.)
-            self.assertIsNone(a._hand_interactions(Observation(100., True, gesture='viens', **fields)))
-            self.assertEqual(a.step(Observation(100., True, gesture='viens', **fields)),
-                             b.step(Observation(100., True, **fields)))
-
-
 class HandSimulatorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -937,7 +878,6 @@ class HandSimulatorTests(unittest.TestCase):
             session.mains_status['disponible'] = True
             session.newborn = False
             session.brain.start(now)
-            session.brain.next_idle_at = session.brain.next_explore_at = now + 3600
             session.companion_wanted = True
             session.camera_enabled = True
             session.last_face_seen_at = now

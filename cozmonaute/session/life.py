@@ -115,7 +115,6 @@ class LifeMixin:
             if snapshot_current:
                 self._restore_hand_learning()
                 self._restore_motor_learning()
-                self._restore_companion_learning()
                 self._restore_world(places)
                 self.discovered_cubes.update(discoveries)
                 self.cube_discoveries = deque((n for n in self.cube_discoveries
@@ -340,8 +339,6 @@ class LifeMixin:
                 raise ValueError(_('Connect Cozmo to praise him.'))
             self.besoins.tick(time.monotonic())
             boost = self.besoins.praise(activity)
-            if self.brain.alive:
-                self.brain.freeplay.outcome(time.monotonic(), 'praise', True)
             self._mood_event('felicitation', apply_needs=False)
             self._positive_social(time.monotonic())
             self._save_moods(force=True)

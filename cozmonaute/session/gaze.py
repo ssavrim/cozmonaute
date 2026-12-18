@@ -79,7 +79,6 @@ class GazeMixin:
         self.name_look_until = 0.0
         self.name_look_step = None
         self.name_focus_until = 0.0
-        self.gift_lights = None            # temporary colours, restored after the authored show
         self.last_auto_move = 0.0
 
     def _clear_gaze(self, close=False):
@@ -230,8 +229,15 @@ class GazeMixin:
         parameters = gaze_decisions.face_parameters(self.TIRED_GAZE, face_params(**self.TIRED_FACES[tiredness]))
         self.reactive_face.set_gaze({'parameters': parameters}, captured_at)
 
+    def _tiredness(self):
+        """0, 1 (low battery) or 2 (very low): the median of the recent off-charger samples against the thresholds."""
+        voltage = self._filtered_battery()
+        if not voltage or self.charger_since is not None:
+            return 0
+        return 2 if voltage < self.brain.battery_critical else 1 if voltage < self.brain.battery_low else 0
+
     def _update_gaze(self, c, now, captured_at):
-        tiredness = self.brain.tiredness(now)
+        tiredness = self._tiredness()
         if not self._gaze_motor_safe(c, now):
             # Reset dwell while another activity owns the head/body.
             self.gaze_state = gaze_decisions.GazeState()
@@ -301,9 +307,8 @@ class GazeMixin:
         """
         moved_at = self.last_auto_move if moved_at is None else moved_at
         if (self._shake_priority(now) or self.drive_deadline or self.gaze_body_at == now or not self._gaze_available(c, now, camera=False)
-                or self.brain.state == 'resting' or self.companion_orientation != 'upright'
+                or self.companion_orientation != 'upright'
                 or self.enrolling or self._hand_owns_motion() or self.program.active or self.game.active
-                or self.gift_lights is not None or self.brain.gift_wait_until is not None
                 or now < self.name_look_until or now < self.name_focus_until
                 or self.cube_play is not None or self.cube_search is not None or self.fw_dock is not None
                 or self.put_down_run is not None or now < self.edge_quiet_until or now < self.cube_glance_until
@@ -363,8 +368,6 @@ class GazeMixin:
         self.regard_status['follower'] = self._current_gaze_follower(
             now, self.reactive_face is not None and self.regard_status['follower'] is not None
             and (self.regard_status['target_kind'] is not None or now < self.name_look_until))
-        if self.gift_lights is not None and now >= self.gift_lights['until']:
-            self._restore_gift_lights()
         if self.gaze_frame_at and ((now - self.gaze_frame_at >= self.GAZE_FRAME_MAX_AGE_S
                                     and now >= self.name_look_until)
                                    or not self._gaze_available(self.client, now)):

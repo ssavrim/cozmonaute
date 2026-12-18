@@ -35,9 +35,8 @@ class CompanionStartupTests(unittest.TestCase):
                 self.assertIs(status['wheels'], allowed)
                 self.assertIs(status['explore'], allowed)
                 self.assertTrue(session.companion_wanted)
-                observation = session._brain_observation(ProgramClient(), time.monotonic())
-                self.assertIs(observation.wheels_allowed, allowed)
-                self.assertIs(observation.can_explore, allowed)
+                self.assertIs(session.companion_wheels, allowed)
+                self.assertIs(session.companion_explore, allowed)
 
 
 class ProtectionSessionTests(unittest.TestCase):

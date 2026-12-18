@@ -67,7 +67,6 @@ class FacesMixin:
                 self.motion_at = detected_at
             if faces and self.searching and c:
                 # Detection can stop the search before _search_tick sees the face.
-                self._end_goal('searching', 'completed', 'face_detected')
                 self._stop_search(_('Face found'))
             if ((not self.brain.enabled and self.autonomy or self.brain.enabled and detected_at < self.face_follow_until)
                     and self.lifecycle == 'awake' and faces and c and c.conn.state == c.conn.CONNECTED and self.state_at is not None
@@ -137,7 +136,6 @@ class FacesMixin:
                 # Looking down for cubes: back to where the face was.
                 self.motion.head('interface', c, lowered_from)
                 head = lowered_from
-            self.brain.studying(now)
             self._companion_react('acquaintance_study', c, now)
             self.companion_busy_until = max(self.companion_busy_until, now + self.ENROLL_STUDY)
         return staged, self.brain_generation, None if head is None else math.degrees(head)
@@ -209,8 +207,6 @@ class FacesMixin:
             if len(crops) < self.ENROLL_SAMPLES:
                 with self.lock:
                     self._check_enrollment(vision, connection_generation, face_generation)
-                    if staged and self._still_studying(generation):
-                        self.brain.study_failed()
                     self._event(_('Face not learned: {name}', name=name))
                 raise ValueError(i18n._(self.ENROLL_INCOMPLETE))
         # Let the study end before the joy (bounded: the study clip sets how long Cozmo is busy).
@@ -227,8 +223,6 @@ class FacesMixin:
                 else:
                     vision.enroll(name)
             except ValueError:
-                if staged and self._still_studying(generation):
-                    self.brain.study_failed()
                 raise
             # Making acquaintance (B3): a person Cozmo now knows, in its life journal too.
             person = self._person(name)
@@ -243,5 +237,4 @@ class FacesMixin:
                 self.people_seen[name] = now
             self._event(_('Face learned: {name}', name=name))
             if staged and self._still_studying(generation):
-                self.brain.acquainted(now, name)
                 self._companion_react('acquainted', self.client, now, {'nom': name})

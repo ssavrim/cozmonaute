@@ -138,7 +138,6 @@ class GamesMixin:
         self.autonomy, self.drive_deadline = False, 0
         self.client.cancel_anim()
         self.motion.halt(self.client)
-        self._restore_gift_lights()
         self.cube_connect_pending = None
         self._release_cube_reservations()
         self.game_light_error = None
@@ -255,7 +254,6 @@ class GamesMixin:
         self.game_people = self._people_present(now)
         self.game_shared = bool(self.game_people or self._face_in_view(now))
         self.game_had_input = False
-        self._restore_gift_lights()
         self.game_cubes = {}
         self.game_saved_lights = []
         if name == 'memoire_cubes':
@@ -331,8 +329,6 @@ class GamesMixin:
         self.game_recorded = True
         snapshot = self.game.snapshot()
         score = snapshot['score']
-        if self.brain.alive:
-            self.brain.freeplay.outcome(now, 'game', score > 0)
         people = self.game_people | self._people_present(now)
         data = {'jeu': self.game_name, 'score': score, 'manches': len(self.game.results),
                 'niveau': snapshot['level'], 'gagne': score > 0}
@@ -404,22 +400,6 @@ class GamesMixin:
         if self._face_in_view(now):
             for label in self._labels_in_view(now):
                 self.positive_social[label] = now
-
-    def _gift_show(self, c, now, person):
-        self.gift_person = person
-        self._companion_react('gift_show', c, now, {'nom': person})
-
-    def _restore_gift_lights(self):
-        saved, self.gift_lights = self.gift_lights, None
-        if saved is None or self.client is None:
-            return
-        for ident, factory, color in saved['cubes']:
-            if self.cube_connections.get(ident, {}).get('factory_id') == factory:
-                name = self._cube_name(self.cube_connections[ident]['type'])
-                try:
-                    self._cube_light(ident, self.cube_colors.get(name, color), temporary=True)
-                except Exception:
-                    self._event(_('Cube colour unavailable after the show'))
 
     def _answer_name(self, c, now):
         if not self._gaze_motor_safe(c, now):

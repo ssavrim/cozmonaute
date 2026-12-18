@@ -12,7 +12,6 @@ from pycozmo.anim import AnimationGroupMember
 from pycozmo.emotions import DecayGraph, Node
 from pycozmo.needs import Bracket, NeedId
 
-from cozmonaute.engine import original_enabled
 from cozmonaute.engine.policy import FAMILIES, Freeplay, Policy, TRIGGERS
 from cozmonaute.protection import Refusal
 from cozmonaute.reactions import TriggerLibrary
@@ -618,31 +617,27 @@ class PolicyTests(unittest.TestCase):
 
 
 class SessionTests(unittest.TestCase):
-    def test_selector_routes_exactly_one_policy(self):
-        for value in (None, '', 'ORIGINAL', 'other', 'original'):
-            environ = {} if value is None else {'COZMONAUTE_MOTEUR': value}
-            with self.subTest(value=value), patch.dict('os.environ', environ, clear=True):
-                self.assertEqual(original_enabled(), value == 'original')
-                s = RobotSession()
-                try:
-                    with patch.object(s, '_moteur_tick') as original, patch.object(s, '_retry_reactions') as legacy:
-                        s._brain_tick(0)
-                        self.assertEqual(original.call_count, int(value == 'original'))
-                        legacy.assert_called_once_with(0)
-                finally:
-                    s.close()
+    def test_one_decision_point_always_runs_the_engine(self):
+        s = RobotSession()
+        try:
+            self.assertIsNotNone(s.moteur)
+            with patch.object(s, '_moteur_tick') as original, patch.object(s, '_retry_reactions') as retry:
+                s._brain_tick(0)
+                retry.assert_called_once_with(0)
+                original.assert_called_once_with(0)
+        finally:
+            s.close()
 
     def test_no_reference_to_client_driving_brain(self):
         root = Path(__file__).resolve().parents[1] / 'cozmonaute'
-        integration = ('robot.py', 'session/engine.py', 'session/brain_loop.py', 'session/clips.py')
-        for path in [*(root / 'moteur').glob('*.py'), *(root / name for name in integration)]:
+        for path in root.rglob('*.py'):
             source = path.read_text()
             self.assertNotIn('pycozmo.brain', source)
             for node in ast.walk(ast.parse(source)):
                 if isinstance(node, ast.ImportFrom) and node.module == 'pycozmo':
                     self.assertNotIn('brain', [alias.name for alias in node.names])
 
-    @patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original', 'COZMONAUTE_SPARKS': '0'})
+    @patch.dict('os.environ', {'COZMONAUTE_SPARKS': '0'})
     def test_original_uses_gate_and_stop_cancels_queue(self):
         s = RobotSession(companion_wheels=False)
         try:
@@ -658,8 +653,8 @@ class SessionTests(unittest.TestCase):
                 voltage = c.battery_voltage
                 s.moteur.needs.feed()
                 self.assertEqual(c.battery_voltage, voltage)
-                with patch.object(s.brain, 'step', side_effect=AssertionError('legacy policy ran')), \
-                        patch.object(s.motion, 'play_clip', wraps=s.motion.play_clip) as play:
+                self.assertFalse(hasattr(s.brain, 'step'), 'legacy policy must not exist')
+                with patch.object(s.motion, 'play_clip', wraps=s.motion.play_clip) as play:
                     with patch.object(s.motion, 'play_clip', return_value=Refusal('cliff', 'test')):
                         s._brain_tick(now)
                     self.assertIsNone(s.moteur.active)
@@ -688,7 +683,7 @@ class SessionTests(unittest.TestCase):
 
 class OriginalRegressionTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original', 'COZMONAUTE_SPARKS': '0'})
+        self.env = patch.dict('os.environ', {'COZMONAUTE_SPARKS': '0'})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.s = s = RobotSession()

@@ -273,13 +273,12 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
             clip = self.s._build_expression_clip(name)
             self.assertFalse(any(isinstance(p, OutputAudio) for frame in clip.keyframes.values() for p in frame))
 
-    def test_successful_intentions_consume_the_brain_transition_and_clear_return_purpose(self):
+    def test_successful_intentions_react_once_and_clear_return_purpose(self):
         self.born()
         s, now = self.s, time.monotonic()
         s.brain.start(now)
         s.intentions.update(('aller_chargeur', 'chercher_cube'))
         s.home_purpose = 'rest'
-        s.brain.memory.on_charger = False
         s.client.robot_status = 0x1000
         with patch.object(s, '_companion_react') as react:
             s._finish_intention('aller_chargeur', 'completed', s.client)
@@ -296,15 +295,16 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
         s._close_connection()
         self.assertIsNone(s.home_purpose)
 
-    def test_successful_outcome_does_not_repeat_a_transition_the_brain_already_handled(self):
+    def test_successful_outcome_does_not_repeat_an_engine_owned_event(self):
         self.born()
         s, now = self.s, time.monotonic()
         s.brain.start(now)
         s.intentions.update(('aller_chargeur', 'chercher_cube'))
         s.home_purpose = 'rest'
-        s.brain.memory.on_charger = True
         s.cube_search = {'started': now}
-        s.brain.memory.last['cube_seen'] = now + 1
+        # The engine already owns both outcome situations.
+        s.moteur.receive('landing', situation='placed_on_charger')
+        s.moteur.receive('cube_seen')
         with patch.object(s, '_companion_react') as react, patch.object(s, '_mood_event') as mood:
             s._finish_intention('aller_chargeur', 'completed', s.client)
             s._finish_intention('chercher_cube', 'completed', s.client)

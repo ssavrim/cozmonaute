@@ -115,8 +115,10 @@ class SpeakingMixin:
         known = labels.values() if isinstance(labels, dict) else ()
         people = tuple(self._person(name) for name in known if self._person(name))
         game = None
-        if situation in self.INVITATIONS and self.game_invitation:
-            game = self.game_invitation[0]
+        if situation in self.INVITATIONS:
+            # The game this invitation will arm at admission, named from its
+            # own words: a previously armed invitation must not rename it.
+            game = self._invitation_game(words)
         elif situation.startswith('game_') and (self.game.active or self.game_recorded):
             game = self.game_name
         elif situation.startswith('cube_') and self.cube_play is not None:

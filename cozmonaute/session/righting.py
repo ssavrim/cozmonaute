@@ -17,6 +17,7 @@ class RightingMixin:
         self._self_right_preparation = None
         self._self_right_help_clip = None
         self._self_right_help_at = None
+        self._self_right_back_since = None
 
     @staticmethod
     def _gyro(c):
@@ -109,10 +110,10 @@ class RightingMixin:
         return controller.active or (preparing or ready) and on_back(
             self._accel(c), getattr(getattr(c, 'pose_pitch', None), 'radians', None))
 
-    def _self_right_help(self):
+    def _self_right_help(self, now=None):
         self._event(_('Turn me over please: I need help.'), category='robot.redressement')
         self.brain.reason = _('Turn me over please!')
-        self._self_right_help_at = time.monotonic()
+        self._self_right_help_at = time.monotonic() if now is None else now
         self._self_right_signal()
 
     def _self_right_signal(self):
@@ -130,7 +131,7 @@ class RightingMixin:
             self._self_right_help_clip = PreprocessedClip({at: [p for p in packets
                 if type(p).__name__ in ('DisplayImage', 'OutputAudio')]
                 for at, packets in clip.keyframes.items()})
-        self.motion.play_clip('compagnon', c, self._self_right_help_clip)
+        self.motion.play_clip('compagnon', c, self._charger_calm_clip(c, self._self_right_help_clip))
 
     def _prepare_self_righting(self, prepared):
         """Decode assets off the state callback; publish data, never motion."""
@@ -166,6 +167,9 @@ class RightingMixin:
                 self._accel(c), math.degrees(head), pitch, self.companion_orientation)
         if not back and not controller.active:
             self.self_right_back = False
+            self._self_right_back_since = None
+        if back and self._self_right_back_since is None:
+            self._self_right_back_since = now
         if back and self.brain.enabled and not self.self_right_back:
             # Clear ordinary activities before measuring stillness, and invalidate
             # prepared reactions so they cannot replace the recovery animation.
@@ -181,7 +185,7 @@ class RightingMixin:
             controller.interrupt()
             if self.self_right_lease:
                 self.motion.finish(self.self_right_lease)
-            self._self_right_help()
+            self._self_right_help(now)
         prepared = self._self_right_preparation
         if (controller.phase == 'announcing' and controller.announced_at is None
                 and prepared is not None and prepared['done'].is_set()
@@ -191,7 +195,7 @@ class RightingMixin:
                 self.motion.prepare_self_right_clip(SELF_RIGHT_CLIP, clip)
                 self._event(_('I will try to get back on my treads.'), category='robot.redressement')
                 self.brain.reason = _('I will try to turn over.')
-                self.motion.play_clip('compagnon', c, signal)
+                self.motion.play_clip('compagnon', c, self._charger_calm_clip(c, signal))
                 controller.announced_at = now
             except Exception:
                 controller.interrupt()
@@ -204,6 +208,16 @@ class RightingMixin:
             else:
                 controller.interrupt()
                 self._self_right_help()
+        if self.motion.stop_latched:
+            # Stop silences help; the repeat clock restarts from here.
+            self._self_right_help_at = now
+        help_due = (now - self._self_right_help_at >= self.brain.STUCK_REPEAT
+                    if self._self_right_help_at is not None
+                    else self._self_right_back_since is not None
+                    and now - self._self_right_back_since >= self.brain.STUCK_REPEAT)
+        if (back and self.brain.enabled and not controller.active
+                and controller.phase in ('help', 'waiting') and help_due):
+            self._self_right_help(now)
         pose = self._navigation_pose()
         action = controller.update(now, accel=self._accel(c), gyro=self._gyro(c),
             pitch=getattr(getattr(c, 'pose_pitch', None), 'radians', None),
@@ -231,7 +245,8 @@ class RightingMixin:
                                  daemon=True, name='self-right-assets').start()
         elif action == 'attempt':
             try:
-                result = self.motion.play_clip('redressement', c, self.motion._self_right_clip)
+                result = self.motion.play_clip('redressement', c,
+                                               self._charger_calm_clip(c, self.motion._self_right_clip))
             except Exception:
                 result = None
             if not result:

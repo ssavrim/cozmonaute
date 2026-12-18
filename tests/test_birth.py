@@ -9,55 +9,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.memory import Memoire, iso
 from cozmonaute.robot import RobotError, RobotSession
 from test_lifecycle import Robot
 
 DAY = 86400.0
-
-
-def obs(now, **kw):
-    return Observation(now=now, link_ok=True, **kw)
-
-
-class LifeBrainTests(unittest.TestCase):
-    def setUp(self):
-        self.brain = CompanionBrain(random.Random(1))
-        self.brain.start(0)
-        self.brain.next_idle_at = 1e9
-
-    def test_the_first_face_of_its_life_startles_then_is_stared_at(self):
-        self.assertEqual(self.brain.step(obs(1, face=True, first_face=True)),
-                         [('react', 'first_face'), ('track_face', CompanionBrain.TRACK_MAX)])
-        # Even close: the start is the reaction, not fear.
-        self.brain.memory.last.clear()
-        self.assertEqual(self.brain.step(obs(2, face=True, face_close=True, first_face=True))[0],
-                         ('react', 'first_face'))
-
-    def test_a_reunion_with_someone_remembered_is_strong_joy_then_an_invitation_to_play(self):
-        self.assertEqual(self.brain.step(obs(1, face=True, reunion_days=4.2, reunion_known=True)),
-                         [('turn_to_face',), ('react', 'reunion_known')])
-        self.assertIn('4 days', self.brain.reason)
-        self.assertNotIn('?', self.brain.reason)
-        # No other greeting right after; then the next meeting is an invitation to play.
-        self.assertEqual(self.brain.step(obs(5, face=True)), [])
-        later = 1 + CompanionBrain.REUNION_PLAY_AFTER
-        self.assertEqual(self.brain.step(obs(later, face=True)), [('turn_to_face',), ('react', 'face_play')])
-
-    def test_an_unknown_face_gets_a_moment_to_be_recognized_then_joy(self):
-        self.assertEqual(self.brain.step(obs(1, face=True, reunion_days=3)), [])
-        self.assertEqual(self.brain.step(obs(1.5, face=True, reunion_days=3)), [])
-        self.assertEqual(self.brain.step(obs(2.6, face=True, reunion_days=3)), [('turn_to_face',), ('react', 'reunion')])
-
-    def test_a_cube_in_view_after_a_reunion_is_played_with_at_once(self):
-        self.brain.memory.last['cube_seen'] = 0
-        self.brain.step(obs(1, face=True, reunion_days=3, reunion_known=True))
-        self.assertIn(('play_cube',), self.brain.step(obs(5, cube_seen=True)))
-
-    def test_without_birth_nor_absence_a_face_is_met_as_before(self):
-        self.assertEqual(self.brain.step(obs(1, face=True))[-1][0], 'react')
-        self.assertNotIn(self.brain.step(obs(1, face=True)), ([('react', 'first_face')],))
 
 
 class LifeSessionTests(unittest.TestCase):
@@ -353,8 +309,7 @@ class LifeSessionTests(unittest.TestCase):
         s = self.session
         s._play_companion_clip = lambda *args: None
         s.face_name, s.face_time = None, time.monotonic()
-        observation = s._brain_observation(self.robot, time.monotonic())
-        self.assertTrue(observation.first_face)
+        self.assertTrue(s.first_face_pending)
         s._companion_react('first_face', self.robot, time.monotonic())
         self.assertFalse(s.first_face_pending)
         s.memoire.flush()
@@ -385,9 +340,8 @@ class LifeSessionTests(unittest.TestCase):
         played = []
         s._play_companion_clip = lambda *args: played.append(args)
         s.face_name, s.face_time = 'Alice', time.monotonic()
-        observation = s._brain_observation(self.robot, time.monotonic())
-        self.assertGreater(observation.reunion_days, 2)
-        self.assertTrue(observation.reunion_known)
+        self.assertGreater(s.reunion['days'], 2)
+        self.assertIn(s._person('Alice'), s.reunion['people'])
         before = s.humeurs.values()['envie_de_jouer']
         s._companion_react('reunion_known', self.robot, time.monotonic())
         self.assertIn('Alice', played[0][1])
@@ -397,7 +351,7 @@ class LifeSessionTests(unittest.TestCase):
         event = s.memoire.events(limit=1)[0]
         self.assertEqual((event['type'], event['sujet']), ('retrouvailles', 'personne:Alice'))
         self.assertEqual(event['donnees']['reconnu'], True)
-        self.assertEqual(s._brain_observation(self.robot, time.monotonic()).reunion_days, 0.0)
+        self.assertIsNone(s.reunion)
 
     def test_baby_reunion_with_someone_remembered_is_wordless(self):
         self.clock[0] = datetime(2026, 11, 20, 12).astimezone().timestamp()
@@ -419,7 +373,7 @@ class LifeSessionTests(unittest.TestCase):
         self.reconnect(after=5 * DAY)
         s = self.session
         s.face_name, s.face_time = 'Zoé', time.monotonic()
-        self.assertFalse(s._brain_observation(self.robot, time.monotonic()).reunion_known)
+        self.assertNotIn(s._person('Zoé'), s.reunion['people'])
 
     def test_a_short_absence_is_no_reunion(self):
         self.born()

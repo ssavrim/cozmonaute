@@ -167,7 +167,8 @@ class CorpsSessionTests(unittest.TestCase):
         self.s.brain.start(self.now)
         self.s._start_body_trial(self.now)
         self.assertIsNone(self.s.learning_trial)
-        self.assertFalse(self.s._brain_observation(self.c, self.now).body_discovery_ready)
+        for actuator in ('head', 'lift'):
+            self.assertGreaterEqual(self.s.learning.body.model(actuator)['essais'], 4)
 
     def test_body_readiness_includes_exhausted_and_expired_budget(self):
         from cozmonaute.body_learning import LearningSession
@@ -176,11 +177,11 @@ class CorpsSessionTests(unittest.TestCase):
         for _ in range(20):
             self.s.learning_budget.begin(BodyTrial('head', 0, 4, 1), now=self.now)
             self.s.learning_budget.finish(now=self.now)
-        self.assertFalse(self.s._brain_observation(self.c, self.now).body_discovery_ready)
+        self.assertIsNotNone(self.s.learning_budget.reason(self.now, duration_s=1.5))
         self.s.learning_budget = LearningSession(self.now)
-        self.assertTrue(self.s._brain_observation(self.c, self.now).body_discovery_ready)
+        self.assertIsNone(self.s.learning_budget.reason(self.now, duration_s=1.5))
         self.now += 601
-        self.assertFalse(self.s._brain_observation(self.c, self.now).body_discovery_ready)
+        self.assertIsNotNone(self.s.learning_budget.reason(self.now, duration_s=1.5))
 
     def test_unknown_floor_refuses_wheels_but_head_is_allowed(self):
         from cozmonaute.edges import TableMemory
@@ -342,11 +343,10 @@ class CorpsSessionTests(unittest.TestCase):
             self.assertFalse(self.s._follow_driving(decision, self.now))
         self.assertIsNone(self.s.motion.active)
 
-    def test_follow_pulses_wait_during_gift_name_face_and_settle_holds(self):
+    def test_follow_pulses_wait_during_name_face_and_settle_holds(self):
         self.s.brain.start(self.now)
         decision = self.cube_decision()
-        holds = ((self.s.brain, 'gift_wait_until'), (self.s, 'gift_lights'),
-                 (self.s, 'name_look_until'), (self.s, 'name_focus_until'),
+        holds = ((self.s, 'name_look_until'), (self.s, 'name_focus_until'),
                  (self.s, 'face_follow_until'), (self.s, 'last_auto_move'))
         for owner, field in holds:
             with self.subTest(field=field):

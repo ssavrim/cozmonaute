@@ -214,7 +214,7 @@ class SessionActivityTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.env = patch.dict('os.environ', {'COZMONAUTE_MOTEUR': 'original', 'XDG_DATA_HOME': self.tmp.name})
+        self.env = patch.dict('os.environ', {'XDG_DATA_HOME': self.tmp.name})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.s = s = RobotSession()

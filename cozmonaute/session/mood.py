@@ -33,13 +33,12 @@ class MoodMixin:
 
     def _mood_event(self, event, data=None, apply_needs=True, outcome=True):
         """Apply a mood event (humeurs.EVENTS) and note its effect in the journal; `data` goes with its memory."""
-        if self.moteur is not None:
-            if outcome and event in ('jeu_gagne', 'jeu_perdu'):
-                self.moteur.outcome(event == 'jeu_gagne')
-            elif event in ('visage_vu', 'interaction_longue', 'felicitation'):
-                self.moteur.needs.replenish('social')
-            elif event in ('entretien', 'nettoyage', 'etalonnage', 'reparation'):
-                self.moteur.needs.replenish('maintenance')
+        if outcome and event in ('jeu_gagne', 'jeu_perdu'):
+            self.moteur.outcome(event == 'jeu_gagne')
+        elif event in ('visage_vu', 'interaction_longue', 'felicitation'):
+            self.moteur.needs.replenish('social')
+        elif event in ('entretien', 'nettoyage', 'etalonnage', 'reparation'):
+            self.moteur.needs.replenish('maintenance')
         if event in self.MOOD_MEMORIES:
             self._remember(self.MOOD_MEMORIES[event], data=data)
         self.besoins.tick(time.monotonic())
@@ -83,8 +82,7 @@ class MoodMixin:
                 self._observe_speech({'type': 'person_met', 'person_id': subject,
                                       'name': subject.removeprefix(PERSON_PREFIX)})
         elif kind in ('jeu_fini', 'jeu_solo'):
-            if self.moteur is not None:
-                self.moteur.needs.feed()
+            self.moteur.needs.feed()
             self._observe_speech({'type': 'game_played', 'game': (data or {}).get('jeu', '')})
             if 'gagne' in (data or {}):
                 self._observe_speech({'type': 'game_won' if data['gagne'] else 'game_lost'})

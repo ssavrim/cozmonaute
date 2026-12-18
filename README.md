@@ -230,12 +230,8 @@ The choice of engine and voice is made in **Settings → Voice** and is remember
 
 3. Open <http://127.0.0.1:8766> and click **Connect Cozmo**.
 
-Try experimental freeplay with `COZMONAUTE_ALIVE_FREEPLAY=1 uv run cozmonaute`.
-It defaults off. It adds in-place activities during quiet gaps, with a
-10–20 s social schedule and 15–30 s idle schedule. These are decision
-intervals. Playing clips, rest and higher-priority activities can delay them.
-See the [implementation notes](docs/specs/alive-behavior.md#implementation-status)
-for provisional handling, obstacle and radio behavior.
+Free play is decided by one engine, the [original Companion engine](docs/specs/single-engine-companion.md).
+There is no selector or experimental freeplay flag.
 
 Useful options:
 
@@ -244,7 +240,6 @@ Useful options:
 | `--auto-connect` | Connects as soon as the robot responds, and after a loss of link. |
 | `--no-companion-wheels` | Keeps Companion active but disables autonomous driving and exploration across reconnects. Manual driving remains available. Equivalent to `COZMONAUTE_NO_COMPANION_WHEELS=1`. |
 | `--companion` | Legacy option, ignored: the companion always starts on its own. |
-| `COZMONAUTE_MOTEUR=original` | Selects the experimental [original Companion engine](docs/specs/original-engine.md) for this run. |
 | `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). The computer itself needs nothing; another device opens once a link carrying the access key, shown in Settings → Information and at startup. The connection is not encrypted: use a network you trust, and never expose it to the Internet. Delete `~/.config/cozmonaute/access-key` and restart to replace the key. The page also uses a WebSocket (`/api/live`) with the same key and an Origin check, and polls the HTTP API if it drops; see the [realtime channel](docs/specs/realtime-channel.md). |
 | `--no-access-key` | With `--host`, asks no key: anyone on the network can drive the robot, see its camera, read and erase its memory, and change settings and API keys. |
 | `--allow-host NAME` | Adds an accepted host name (repeatable). |

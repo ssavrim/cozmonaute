@@ -62,7 +62,7 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
         self.assertEqual(self.s.status()['vie']['stade'], 'adulte')
         self.assertEqual(self.s.status()['vie']['besoins_prochain_stade'], {})
 
-    def test_a_full_night_on_the_charger_has_one_sleep_and_no_wake_loop(self):
+    def test_a_full_night_on_the_charger_stays_calm_and_never_leaves(self):
         self.born()
         s, now = self.s, time.monotonic()
         self.wall[0] = datetime.datetime(2026, 11, 20, 22).astimezone().timestamp()
@@ -89,14 +89,15 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
                 s._needs_tick(tick)
                 s._companion_sleep_tick(tick)
                 s._brain_tick(tick)
-            self.assertEqual(transitions, ['sleep'])
+            self.assertEqual(transitions, [], 'no autonomous sleep in the single engine')
             leave.assert_not_called()
-            # Morning releases the charge-complete wake trigger.
+            self.assertEqual(s.lifecycle, 'awake')
+            self.assertFalse(any(c[0] == 'drive' and (c[1] or c[2]) for c in s.client.commands))
             self.wall[0] = wall_start + 9 * 3600
             s._life_tick(force=True)
             s.state_at = now + 9 * 3600
             s._companion_sleep_tick(s.state_at)
-            self.assertEqual(transitions, ['sleep', 'wake'])
+            self.assertEqual(transitions, [])
 
     def test_night_still_wakes_on_touch_and_respects_the_awake_delay(self):
         self.born()
@@ -110,12 +111,12 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
             s._companion_sleep_tick(now)
             lifecycle.assert_called_once_with('wake', s.client)
         s.lifecycle, s.poked_at = 'awake', None
-        s.brain.memory.called_at = None
         s.state_at = now + 1
-        observation = s._brain_observation(s.client, now + 1)
-        self.assertNotIn(('sleep',), s.brain.step(observation))
+        with patch.object(s, '_start_lifecycle') as lifecycle:
+            s._brain_tick(now + 1)
+            lifecycle.assert_not_called()
 
-    def test_night_return_budget_survives_a_companion_restart_and_midnight(self):
+    def test_night_does_not_return_home_by_itself(self):
         self.born()
         s, now = self.s, time.monotonic()
         self.wall[0] = datetime.datetime(2026, 11, 20, 23).astimezone().timestamp()
@@ -123,14 +124,14 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
         s.charger_home = (-100, 0, 0, 1)
         s.brain.start(now)
         with patch.object(s, '_go_home') as home:
+            s.state_at = now
             s._brain_tick(now)
-            home.assert_called_once()
             s.brain.start(now + 1)
             self.wall[0] += 3 * 3600
             s._life_tick(force=True)
             s.state_at = now + 2
             s._brain_tick(now + 2)
-            self.assertEqual(home.call_count, 1)
+            home.assert_not_called()
 
     def test_stage_progresses_with_real_experience_and_is_never_regressed(self):
         self.born(days=4)
@@ -163,7 +164,7 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
         self.assertIsNotNone(self.s.status()['vie']['prochain_anniversaire'])
         self.assertEqual(len(milestones), len({(m['type'], m['sujet']) for m in milestones}))
 
-    def test_periodic_refresh_and_local_bedtime_feed_the_observation(self):
+    def test_periodic_refresh_and_local_bedtime_feed_the_day_phase(self):
         self.born()
         self.s.memoire.set_life(heure_coucher='21:00')
         self.wall[0] = datetime.datetime(2026, 11, 20, 22).astimezone().timestamp()
@@ -173,11 +174,10 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
         self.s._life_tick(tick + self.s.LIFE_UPDATE_PERIOD - 1)
         self.assertEqual(self.s.status()['vie']['phase'], 'journee')
         self.s._life_tick(tick + self.s.LIFE_UPDATE_PERIOD)
-        observation = self.s._brain_observation(self.s.client, time.monotonic())
-        self.assertEqual(observation.day_phase, 'nuit')
-        self.assertTrue(observation.sleepy and observation.quiet)
-        self.assertEqual(observation.unlocked_games, ('inspect', 'tap'))
-        self.assertEqual(observation.activity_level, .5)
+        self.assertEqual(self.s.day_phase.phase, 'nuit')
+        self.assertTrue(self.s.day_phase.sleepy and self.s.day_phase.quiet_reactions)
+        self.assertEqual(self.s.stage_behavior.unlocked_games, ('inspect', 'tap'))
+        self.assertEqual(self.s.stage_behavior.activity_level, .5)
 
     def test_holidays_freeze_age_needs_and_moods_across_reconnection(self):
         self.born(days=5)
@@ -461,7 +461,7 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
         self.assertEqual(s.memoire.milestones(), [])
         self.assertIsNone(s.memoire.life()['naissance_a'])
 
-    def test_full_battery_and_long_stay_also_sleep_once_all_night(self):
+    def test_full_battery_and_long_stay_stay_calm_all_night(self):
         self.born(stage='adulte')
         s, now = self.s, time.monotonic()
         s.day_phase = life.compute_day_phase('23:00')
@@ -479,12 +479,14 @@ class LifeWiringTests(SessionFixture, unittest.TestCase):
                 s.state_at = tick
                 s._companion_sleep_tick(tick)
                 s._brain_tick(tick)
-            self.assertEqual(transitions, ['sleep'])
+            self.assertEqual(transitions, [], 'no autonomous sleep in the single engine')
             leave.assert_not_called()
-            # A real call wakes him even when the night is far advanced.
+            self.assertEqual(s.lifecycle, 'awake')
+            # A manually slept robot still wakes on touch.
+            s.lifecycle = 'asleep'
             s.poked_at, s.state_at = now + 8 * 3600, now + 8 * 3600
             s._companion_sleep_tick(s.state_at)
-            self.assertEqual(transitions, ['sleep', 'wake'])
+            self.assertEqual(transitions, ['wake'])
 
 
 class LifeSimulatorTests(unittest.TestCase):

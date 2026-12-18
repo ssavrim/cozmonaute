@@ -1,11 +1,9 @@
 """Needs events, persistence, praise, maintenance and optional refusals."""
-from dataclasses import replace
 import time
 import unittest
 from unittest.mock import patch
 
 from cozmonaute import i18n
-from cozmonaute.brain import Observation
 from test_life_session import SessionFixture
 
 
@@ -87,7 +85,7 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.assertGreater(needs.values()['entretien'], .5)
         self.s.praise()
         self.assertGreater(needs.activity_preference('play_cube'), 0)
-        self.assertGreater(self.s._brain_observation(self.s.client, now).mood['confiance'], .2)
+        self.assertGreater(self.s.humeurs.values()['confiance'] + needs.confidence(), .2)
         self.s.client.robot_status = 0
         self.s._needs_tick(now + 301)
         before = needs.values()['repos']
@@ -116,22 +114,11 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         s._needs_tick(now + 3 * s.NEEDS_ACTIVITY_WINDOW)
         self.assertEqual(list(s.needs_activity_intervals), [])
 
-    def test_session_whim_declines_a_voluntary_activity_and_stop_still_wins(self):
+    def test_stop_clears_a_pending_home_and_wins_over_the_companion(self):
         self.born(stage='enfant')
         s = self.s
         now = time.monotonic()
         s.brain.start(now)
-        s.besoins.needs['repos'] = .1
-        s.cube_seen = {'at': now, 'distance': 100, 'xy': (100, 0)}
-        observation = s._brain_observation(s.client, now)
-        self.assertTrue(observation.whims['play_cube']['refused'])
-        self.assertEqual(len(s.besoins.whim_history), 0)
-        with patch.object(s, '_companion_react') as react:
-            s._brain_tick(now)
-            self.assertEqual(react.call_args.args[0], 'hesitate')
-        self.assertIsNone(s.cube_play)
-        self.assertIn('rest', s.brain.reason)
-        self.assertEqual(len(s.besoins.whim_history), 1)
         s.pending_home = (s.client, now + 1, False, s.brain_generation)
         s.command('stop', {})
         self.assertIsNone(s.pending_home)
@@ -172,67 +159,27 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
             self.assertEqual(self.s.cube_play.game, game)
             self.s._stop_cube_play(i18n._('Finished'))
 
-    def test_low_play_does_not_turn_a_live_exploration_into_rest(self):
-        self.born(stage='adulte')
-        s, now = self.s, time.monotonic()
-        s.brain.start(now)
-        s.besoins.needs.update(repos=1, jeu=.1)
-        s.state_at = now + 20
-        observation = replace(s._brain_observation(s.client, now + 20), can_explore=True)
-        self.assertLess(observation.availability, .3)
-        self.assertEqual(observation.whims['explore']['preference'], 'jeu')
-        self.assertIn(('explore',), s.brain.step(observation))
-        self.assertEqual(s.brain.state, 'exploring')
-        self.assertIn('wanting to play', s.brain.reason)
-        self.assertEqual(len(s.besoins.whim_history), 0)
-
-    def test_cube_cooldown_and_safety_do_not_spend_a_pending_whim(self):
-        self.born(stage='enfant')
-        s, now = self.s, time.monotonic()
-        s.brain.start(now)
-        s.besoins.needs['repos'] = .1
-        s.cube_seen = {'at': now, 'distance': 100, 'xy': (100, 0)}
-        s.brain.memory.last['cube_seen'] = now
-        with patch.object(s, '_companion_react') as react:
-            s._brain_tick(now + 1)
-            self.assertEqual(len(s.besoins.whim_history), 0)
-            s.client.robot_status = 0x8
-            s.state_at = now + 2
-            s._brain_tick(now + 2)
-            self.assertEqual(len(s.besoins.whim_history), 0)
-            s.client.robot_status = 0
-            s.state_at = now + 3
-            s._brain_tick(now + 3)  # Put down: still a physical reaction.
-            self.assertEqual(len(s.besoins.whim_history), 0)
-            later = now + s.brain.CUBE_PLAY_COOLDOWN * 3
-            s.state_at = later
-            s.cube_seen['at'] = later
-            s._brain_tick(later)
-            self.assertEqual(react.call_args.args[0], 'hesitate')
-            self.assertEqual(len(s.besoins.whim_history), 1)
-
-    def test_fatigue_return_has_no_low_battery_side_effects_or_journal_claim(self):
+    def test_explicit_rest_return_has_no_low_battery_side_effects_or_journal_claim(self):
         self.born()
         s, now = self.s, time.monotonic()
         s.brain.start(now)
         s._track_charge_time(True, now - 600, charging=True)
         s._track_charge_time(False, now - 100)
         s._track_charge_time(False, now - 98)
-        with patch.object(s, '_brain_observation', return_value=Observation(now, link_ok=True, charger_known=True,
-                                                                          needs={'repos': .1})), \
-                patch.object(s, '_begin_home') as begin:
-            s._brain_tick(now)
+        with patch.object(s, '_begin_home') as begin:
+            s._go_home(s.client, now, keep_companion=True, purpose='rest')
             self.assertFalse(s.weak_return_pending)
             self.assertIsNone(s.departure['low_return'])
             self.assertIsNotNone(s.pending_home)
+            s.state_at = now + .6
             s._intention_tick(now + .6)
             begin.assert_called_once()
         data = s._return_data(now + 1)
         self.assertNotIn('batterie_faible', data)
         self.assertEqual(data['motif'], 'repos')
         messages = [entry['message'] for entry in s.event_journal.records()]
-        self.assertIn("I'm tired: I'm going home to rest", messages)
-        self.assertFalse(any('Low battery: return' in message for message in messages))
+        self.assertTrue(any('going back to rest' in message for message in messages), messages)
+        self.assertFalse(any('Low battery' in message for message in messages))
 
     def test_completed_games_count_once_and_aborted_starts_do_not_count(self):
         self.born()
@@ -286,23 +233,16 @@ class NeedsWiringTests(SessionFixture, unittest.TestCase):
         self.assertEqual(s.memoire.count('jeu_fini'), 0)
         self.assertEqual(s.status()['vie']['stade'], 'bebe')
 
-    def test_low_maintenance_is_only_a_gentle_suggestion_and_never_a_refusal(self):
+    def test_low_maintenance_is_recorded_and_never_blocks_the_companion(self):
         self.born(stage='adulte')
         s, now = self.s, time.monotonic()
         s.brain.start(now)
         s.besoins.needs['entretien'] = 0
-        observation = s._brain_observation(s.client, now)
-        self.assertEqual(observation.availability, 1)
-        self.assertEqual(observation.whims, {})
-        self.assertEqual(s.brain.step(observation), [('react', 'maintenance')])
-        self.assertIn('cleaning', s.brain.reason)
-        self.assertFalse(any('maintenance' in action for action in s.brain.step(observation)))
-        # Exploration remains available after the occasional request.
-        s.brain.next_explore_at = now
-        s.state_at = now + 1
-        observation = s._brain_observation(s.client, now + 1)
-        observation = replace(observation, can_explore=True, camera_ok=True)
-        self.assertIn(('explore',), s.brain.step(observation))
+        s.state_at = now
+        s._brain_tick(now)
+        self.assertTrue(s.brain.enabled)
+        s.declare_maintenance('nettoyage')
+        self.assertGreater(s.besoins.values()['entretien'], 0)
 
     def test_real_tap_timeout_and_failed_pickup_finish_as_played_losses(self):
         self.born(stage='adulte')

@@ -1,14 +1,12 @@
 """Episodic evidence through the session, including privacy and erasure."""
 import json
 from pathlib import Path
-import random
 import tempfile
 import threading
 import time
 import unittest
 from unittest.mock import patch
 
-from cozmonaute.brain import CompanionBrain, Observation
 from cozmonaute.episodes import daily_reflection, public_view
 from cozmonaute.memory import Memoire, person_subject, set_names_shared
 from cozmonaute.memory_mcp import MemoryReader
@@ -36,14 +34,6 @@ class RichMemorySessionTests(unittest.TestCase):
         self.memory.flush()
         self.now += 3600
 
-    def greeting(self, info):
-        brain = CompanionBrain(random.Random(1))
-        brain.start(0)
-        observation = Observation(now=1, link_ok=True, face=True, known_people=1,
-                                  people=(('Alice', info['visits'], info['last_game']),),
-                                  recall={'Alice': info['recall']})
-        return brain, brain.step(observation)
-
     def test_visit_reads_previous_evidence_before_recording_the_new_visit(self):
         self.record_visit_game()
         s = self.session
@@ -52,17 +42,16 @@ class RichMemorySessionTests(unittest.TestCase):
         info = s._familiar('Alice')
         self.assertEqual(info['visits'], 1)
         self.assertGreater(info['recall']['last_visit']['value']['ago_seconds'], 3600)
-        brain, actions = self.greeting(info)
-        self.assertIn(('react', 'face_known_replay', {'nom': 'Alice', 'jeu': 'Feu vert'}), actions)
-        self.assertIn('last visit', brain.reason)
-        self.assertIn('successful', brain.reason)
+        self.assertEqual(info['last_game'], 'Feu vert')
+        self.assertTrue(info['recall']['last_visit'])
 
-    def test_recent_loss_suppresses_legacy_replay_even_after_a_later_win(self):
+    def test_recent_loss_and_later_win_stay_in_the_recall_evidence(self):
         self.record_visit_game(won=False)
         self.record_visit_game(won=True)
-        brain, actions = self.greeting(self.session._read_familiarity('Alice'))
-        self.assertNotIn('face_known_replay', repr(actions))
-        self.assertIn('avoiding recently lost games', brain.reason)
+        info = self.session._read_familiarity('Alice')
+        self.assertEqual(info['visits'], 2)
+        self.assertEqual(info['last_game'], 'Feu vert')
+        self.assertTrue(info['recall']['last_visit'])
 
     def test_recall_reads_evidence_and_count_under_the_same_memory_lock(self):
         self.record_visit_game()
