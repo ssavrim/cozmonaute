@@ -33,6 +33,7 @@ class MoteurMixin:
     MOTEUR_IDLE_MEDIA_TIMEOUT_S = 20
     MOTEUR_LIFE_REACTIONS = frozenset({'first_face', 'reunion', 'reunion_known'})
     MOTEUR_HIKING_LOOK_BACK_S = 15.0   # Cozmonaute calibration; the run lasts FAMILIES['hiking'][3]
+    MOTEUR_RELOCALISE_RETRY_S = 5.0     # Cozmonaute calibration: at most one automatic relocalisation start per 5 s
     MOTEUR_GROGGY_MOOD_SPACING_S = 60.0  # Cozmonaute calibration: at most one groggy mood hit per minute
     # A face glimpsed this recently still gets its greeting once the current
     # clip ends; _face_in_view's 1.2 s window starved it behind freeplay.
@@ -102,6 +103,7 @@ class MoteurMixin:
         self._moteur_groggy_mood_at = -math.inf
         self._moteur_docked_at = None
         self._moteur_notice_next = -math.inf
+        self._moteur_relocalise_next = -math.inf
         self._moteur_cube_search_due = None   # (due, generation): look for a moved cube after its reaction
 
     def _moteur_journal(self, event, state, reason):
@@ -680,9 +682,14 @@ class MoteurMixin:
         # sequence motion lease, hands, docking, charger exit, ...) or a
         # started engine event. It simply retries on a later tick; the
         # lost-frame state persists until then.
+        # It also waits for the calm its search requires (the search would stop
+        # at once otherwise), and retries are spaced: never a start/stop loop
+        # at the tick rate (simulator, 2026-12-18).
         if (self.companion_wheels and self.charger_search is None
+                and now >= self._moteur_relocalise_next
                 and not self._moteur_relocalisation_blocked(c, now)
                 and self.world.relocalisation(now)['etat'] == 'perdu'
+                and not self._relocalisation_needs_calm()
                 and not c.robot_status & (0x8 | 0x20 | 0x3000 | 0x4000)
                 and self._turn_safe(now)):
             if self._moteur_exploration is not None:
@@ -690,6 +697,7 @@ class MoteurMixin:
                 # cannot zero the relocalisation turn.
                 self._moteur_end_explore('interrupted_by_relocalisation')
                 self._stop_explore(_('Exploration interrupted'))
+            self._moteur_relocalise_next = now + self.MOTEUR_RELOCALISE_RETRY_S
             try:
                 self._start_charger_search(c, now, keep_companion=True)
             except RobotError:

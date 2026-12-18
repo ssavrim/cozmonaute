@@ -421,6 +421,40 @@ class RelocalisationOwnershipTests(SessionCase):
         self.assertTrue(self.s.charger_search['relocalise'])
         self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'en cours')
 
+    def test_relocalisation_waits_for_the_calm_its_search_requires(self):
+        # The search stops at once without calm: starting it anyway looped at the tick rate.
+        needs = self.s.besoins.values()
+        contexts = {
+            'agitated': (self.s.brain, 'agitated', True),
+            'night': (self.s, 'day_phase', SimpleNamespace(phase='nuit', sleepy=True)),
+            'tired': (self.s.besoins, 'values', Mock(return_value=dict(needs, repos=.1))),
+        }
+        for name, (target, attr, value) in contexts.items():
+            with self.subTest(context=name):
+                previous = getattr(target, attr, None)
+                setattr(target, attr, value)
+                try:
+                    for step in range(3):
+                        self.assertFalse(self.s._moteur_world_dispatch(self.c, self.now + step * .1))
+                finally:
+                    setattr(target, attr, previous)
+                self.start.assert_not_called()
+                self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'perdu')
+        self.assertTrue(self.dispatch())
+        self.start.assert_called_once()
+
+    def test_relocalisation_retries_are_spaced(self):
+        self.assertTrue(self.dispatch())
+        # The search stopped (for any reason): the frame is still lost.
+        self.s.charger_search = None
+        self.s.world.relocalisation_failed()
+        retry = self.s.MOTEUR_RELOCALISE_RETRY_S
+        self.assertFalse(self.s._moteur_world_dispatch(self.c, self.now + .1))
+        self.assertFalse(self.s._moteur_world_dispatch(self.c, self.now + retry - .1))
+        self.assertEqual(self.start.call_count, 1)
+        self.assertTrue(self.s._moteur_world_dispatch(self.c, self.now + retry))
+        self.assertEqual(self.start.call_count, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

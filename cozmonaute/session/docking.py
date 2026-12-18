@@ -152,6 +152,13 @@ class DockingMixin:
         else:
             self._start_charger_search(c, now, keep_companion=keep_companion)
 
+    def _relocalisation_needs_calm(self):
+        """An automatic relocalisation (a turn to find the charger) waits for rest, day and calm."""
+        return bool(self.lifecycle != 'awake' or self.besoins.values()['repos'] < .3
+                    or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.sleepy)
+                    or self.humeurs.values()['calme'] < self.brain.AGITATED_BELOW
+                    or getattr(self.brain, 'agitated', False))
+
     def _start_charger_search(self, c, now, keep_companion=False):
         if problem := self._charger_motion_problem(c, now):
             raise RobotError(problem)
@@ -270,10 +277,7 @@ class DockingMixin:
         if pose is None or pose.origin_id != run['origin']:
             self._finish_charger_search('failed', _('Position frame changed'))
             return
-        if run.get('relocalise') and (self.lifecycle != 'awake' or self.besoins.values()['repos'] < .3
-                or self.day_phase and (self.day_phase.phase == 'nuit' or self.day_phase.sleepy)
-                or self.humeurs.values()['calme'] < self.brain.AGITATED_BELOW
-                or getattr(self.brain, 'agitated', False)):
+        if run.get('relocalise') and self._relocalisation_needs_calm():
             self._finish_charger_search('stopped', _('I need calm; I am waiting to see my charger again'))
             return
         if run.get('relocalise') and (not self.companion_wheels or not self._turn_safe(now) or c.robot_status & 0x4000):
