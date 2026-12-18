@@ -587,7 +587,8 @@ Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
 - `audio-index.csv`, `wwiser-candidate-media.json` and `wwise-media-params.json`:
   the indexes that link the animations to their sounds;
 - `marker-catalog-local.json` (optional): the visual markers of the charger and
-  the cubes (marker detection needs it). The cube symbols shown
+  the cubes. Without it, marker detection uses the marker library that PyCozmo
+  prepares from the APK, when there is one. The cube symbols shown
   in the interface come first from the marker library that PyCozmo
   prepares from the APK (`pycozmo_resources.py prepare`), and from this catalog otherwise;
 - and the [`vgmstream-cli`](https://github.com/vgmstream/vgmstream) decoder in
