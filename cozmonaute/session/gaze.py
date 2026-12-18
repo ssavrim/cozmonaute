@@ -200,7 +200,7 @@ class GazeMixin:
         self.gaze_faces = tracked
 
     def _gaze_motor_safe(self, c, now):
-        if c is None or self._shake_priority(now):
+        if c is None or self._shake_priority(now) or self._episode_live('peekaboo'):
             return False
         flags = self._edge_flags(c)
         controller = getattr(c, 'anim_controller', None)

@@ -130,18 +130,8 @@ Two kinds of values must never be confused:
 Fixed here, not engine defaults, so an engine upgrade cannot silently
 change them:
 
-- **Target, not yet implemented — cube taps never start a game.** Decision
-  by Sébastien: in every companion mode, default Companion and original
-  alike, a cube tap must not start any game, Feu vert included, with no
-  lamp-cube or invitation exception; games start only through the explicit
-  UI/game flow. Current code does the opposite: a lamp-cube tap starts
-  Feu vert and a tap during a game invitation accepts it, in both modes,
-  through the shared session cube handling. Removing that is a separate
-  chantier with its own change and tests; this document and the engine
-  migration do not remove it, and nothing here may be read as claiming the
-  removal has happened. This concerns game *starts* only: taps that are
-  input to a game already running — Feu vert green-light and ready taps,
-  and the equivalent inputs of other games — are unaffected.
+- **Current** — games start through the explicit Games interface. Cube taps
+  remain ordinary interactions or inputs to a running game, including Green Light.
 - **Current** — no broken parts and no illness state, whatever the needs
   model could express; Repair is maintenance only.
 - **Current** — hiccups and fist bumps are enabled in original mode, drawn
@@ -159,8 +149,9 @@ change them:
   following, exploration) yield to them; hard owners (game, program,
   docking, hands, safety) still block. They expire after 10 s, not 4 s.
   Anti-silence: freeplay cadence 2–4 s, a waiting reaction never blocks
-  background scheduling, and a fallback expression fires after 12 s with a
-  face or 15 s alone without an expression.
+  background scheduling, and a fallback expression fires after 20 s with a
+  face or 30 s alone without an expression (the procedural-expression
+  thresholds below; the fallback keeps its own admission and retry timing).
 - **Current** — in original mode the camera does not duty-cycle while a
   reaction is pending/active or a connected cube has not been seen within
   8 s. The head glances down to −12° every 6 s when raised, marker
@@ -277,12 +268,8 @@ available API.
 The session polls the original policy in place of the existing Companion brain
 step. Transport observations, cube gesture recognition, manual controls, game
 controllers, edge protection and lifecycle playback are shared. Game controller
-cues are part of their existing explicit sequences. Cube-tap game starts
-are governed by the target decision in the ownership boundary above: not
-yet implemented, scoped to every companion mode, and removed by a separate
-chantier, so current lamp-cube and invitation tap starts remain current
-behavior until then. Taps that are input to a game already running are
-unaffected in both states.
+cues are part of their existing explicit sequences. See [companion episodes](companion-episodes.md)
+for stationary search and social responses in the current single engine.
 
 The policy owns queue identity, rank, timing, cooldowns and activity state.
 It uses PyCozmo's ReactionTriggerManager for the objective probability draws
@@ -608,9 +595,8 @@ bounded surface with Companion wheels disabled, a supervisor within reach,
 and the console Stop control ready. Verify whole playback, pickup and ground
 recovery, Stop during playback, silence after Stop and explicit Resume.
 Compare two cubes and two face appearances against the journal. Verify
-that tapping either cube without an active invitation never starts Feu
-vert, that a tap during an active invitation may start it, and that games
-also start through the explicit UI flow. Then repeat with wheels enabled,
+that tapping either cube leaves game preparation unchanged, including during an
+invitation, and that the explicit Games interface starts preparation. Then repeat with wheels enabled,
 checking exploration and cube play admission, carry and roll outcomes, loss
 of telemetry, edge retreat and the wheel watchdog. Check peekaboo on face
 loss, the song, and feeding with both the selected and a different cube.

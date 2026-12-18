@@ -39,8 +39,9 @@ All robot acceptance tests remain open.
   reactions. Perception filters, cooldowns and controller vetoes before
   dispatch are not exhaustively instrumented. Worker refusals are terminal.
 - **A1**. Includes the local change from #88 with duplicate filtering ahead
-  of game preparation. A valid idle tap accepts a live invitation and starts
-  the offered game. A prepared face and a one-second blink acknowledge a ready cube.
+  of game preparation. Superseded by #91/#93: an idle cube tap never starts a
+  game and no invitation arms a tap window (§3.6). A prepared face and a
+  one-second blink acknowledge a ready cube.
   Voice still depends on the local speech settings and vocabulary.
 - **A2–A3**. Graded onset, strict prepared handling, held repeats every
   eight seconds, grounded grogginess and the release fallback are implemented.
@@ -304,15 +305,12 @@ Reaction (`brain.py` `_shake_story`, `session/clips.py`):
 
 - **Tapped** (connected cube), in order of precedence.
   1. A game that owns the cube handles the tap as game input.
-  2. A live invitation starts the offered game after cancelling cube search,
-     subject to the existing gates (including Stop, awake, and idle).
-     Gate refusals are recorded in the reaction ledger.
-  3. A tap without a live invitation feeds the ordinary `cube` reaction (look
-     toward the cube if its pose is known, eyes and sound otherwise). The
-     ledger records `refused:no_invitation` for game acceptance.
+  2. Any other tap is an ordinary interaction and feeds the `cube` reaction
+     (look toward the cube if its pose is known, eyes and sound otherwise).
+     It never starts a game, invitation or not (#91, #93); the ledger
+     records `refused:tap_never_starts` for game acceptance.
 
-  A game start under item 2 opens with a visible reaction (excited eyes,
-  head toward the cube, "Green Light!" phrase) so a tap is never silent.
+  Games start only from the interface (§3.6).
 - **Moved** (not tapped, not shaken): within 300 ms, turn head and eyes
   toward the cube's last known pose (or a quick look-around if unknown),
   then a short `notice` reaction. Throttle per cube (8 s, as
@@ -322,13 +320,15 @@ Reaction (`brain.py` `_shake_story`, `session/clips.py`):
   green when it wants an interaction (fact from the original app; exact
   colours remain local choices).
 
-### 3.6 Every game invitation arms the tap window
+### 3.6 Game invitations are display-only
 
-- Any reaction or utterance that invites a game arms `game_invitation` for
-  `GAME_INVITATION_TAP_S` (30 s): `invite_game`, `face_play`,
-  `face_known_play`, `face_known_replay`, `sign_play`, `game_invite`, and any
-  future invitation reaction. Implemented once, keyed by a set of invitation
-  situations in `session/brain_loop.py`, instead of per-call special cases.
+- The tap window is withdrawn (#91, #93): no invitation arms
+  `game_invitation` and no cube tap accepts one. An invitation reaction
+  (`invite_game`, `face_play`, `face_known_play`, `face_known_replay`,
+  `sign_play`, `game_invite`), once its audible clip is admitted, publishes an
+  18-second display-only offer (`companion.episode.offer`) that points to
+  the Games page. Stop, cancellation, interruption and a game started from
+  the interface clear it. The set is kept once in `session/brain_loop.py`.
 - The game offered is the one named in the phrase when there is one; Green
   Light otherwise.
 - `invite_game` is no longer gated on `needs.jeu < 0.3` alone: when a face is
@@ -405,8 +405,8 @@ after the robot acceptance of §6 with the maintainer.
   (`brain.py:709-710`) with a micro-activity scheduler: every 10–20 s with a
   face present, one of: gaze shift between faces or to an object and back,
   blink/squint, head tilt, short vocal comment, glance at a visible cube,
-  fist-bump offer (lift free, no cube held), invitation to play (arms the
-  tap window, §3.6), short "fun" animation.
+  fist-bump offer (lift free, no cube held), invitation to play
+  (display-only offer, §3.6), short "fun" animation.
 - Never the same micro-activity twice in a row; variants through the
   existing `VariantChooser`.
 - Agitated, night or quiet phase: only calm micro-activities (gaze, blink,
@@ -431,7 +431,7 @@ partly on interaction (−0.5) or success (−0.3).
 | Level | Expression |
 |---|---|
 | `b ≥ 0.3` | bored intro/outro animations, sighs, looking around for someone or a cube |
-| `b ≥ 0.6` | attention request toward the last face or around; game challenge if a cube is connected (arms the tap window); short "doodle" in the eyes |
+| `b ≥ 0.6` | attention request toward the last face or around; game challenge if a cube is connected (display-only offer, §3.6); short "doodle" in the eyes |
 | `b ≥ 0.85` and ignored ≥ 30 s | brief tantrum in place (≤ 3 s, head/lift/eyes/sound), then a sulk and a calmer activity; at most once per 10 min |
 
 Boredom feeds the freeplay boredom multiplier (§4.4). Wheel-based boredom
@@ -490,7 +490,7 @@ of sections 4–5 of `_step` (`brain.py:1209-1267`) when the flag is on.
 ### 4.7 Needs expressed
 
 - `jeu < 0.3`: play request (look at cube or person, request animation,
-  arms the tap window), at most every 5 min.
+  display-only offer), at most every 5 min.
 - `entretien < 0.3`: repair/maintenance request, at most hourly (already a
   suggestion at `brain.py:1251-1253`, made visible).
 - Energy keeps its battery reactions; low battery is expressed before the
@@ -534,7 +534,7 @@ Each needs its own spec update or issue before implementation.
 | `cozmonaute/protection.py` + [motion-protection.md](motion-protection.md) | Handling-reaction whitelist under the bounded exception (§3.3); no other new origin. |
 | `cozmonaute/session/clips.py` | Silent returns → ledger; `still` rule narrowed; groggy under `compagnon`; first-packet latency for all physical reactions. |
 | `cozmonaute/session/companion.py` | Shake routing outcomes when brain off or game active; held/put-down timing. |
-| `cozmonaute/session/brain_loop.py` | Invitation set arms the tap window; suppression → ledger; escape and freeplay dispatch. |
+| `cozmonaute/session/brain_loop.py` | Invitation set publishes the display-only offer (formerly armed the tap window); suppression → ledger; escape and freeplay dispatch. |
 | `cozmonaute/session/cubes.py` | PR #88; tap precedence; sleeping-cube state and immediate reconnect. |
 | `cozmonaute/session/cube_activities.py`, `session/hands.py` | Look classification, frame capture opt-in, fresh-frame guarantee. |
 | `cozmonaute/session/edge_safety.py` | Post-retreat cliff reaction. |
@@ -600,9 +600,9 @@ Suggested order: A1 → A0 → A2 → A3 → A4 → A5 → A6 → B2 → B1 → 
   test over `_companion_react` gates); deferral retries then expires; Stop
   clears deferred entries; status exposes counters; look codes for synthetic
   images (no image, stale pose, no marker, marker seen).
-- **A1**: PR #88 tests; each invitation situation arms the window; expired
-  vs live invitation; refusals journaled; tap during cube search cancels it;
-  `ObjectMoved` does not start a game.
+- **A1**: PR #88 tests; each invitation situation publishes the display-only
+  offer (superseded tap window: no tap starts a game); refusals journaled;
+  tap during cube search cancels it; `ObjectMoved` does not start a game.
 - **A2**: `test_shake_detector.py` with recorded traces (soft, medium, hard,
   carrying while walking, table tap, own animation) → onset/grade/no onset;
   `test_shake_story.py`: loop renewals capped, put-down inside episode
@@ -634,7 +634,7 @@ suite, interface tests and `npm run check:js` for frontend lots,
 |---|---|
 | A2 | Shake gently then hard: immediate, graded, distinguishable reaction; put-down gives a frank groggy then recovery; 10/10 trials. |
 | A3 | Pick up and put down 5 times: head, lift and sound each time, no silence; ledger shows 0 expired. |
-| A1 | Say or hear the invitation, then tap the connected cube: game starts < 2 s, 5/5; without a live invitation, taps on each cube feed the ordinary cube reaction without starting a game 5/5. |
+| A1 | Superseded (#91/#93): after an invitation, the offer is shown and a tap on any cube starts no game, 5/5; taps feed the ordinary cube reaction 5/5. |
 | A4 | Push the robot to an edge (held ready): retreat then visible reaction; move and tap the cube: head turns toward it each time. |
 | A5 | Cube asleep: state shown; moving it reconnects within 10 s; §3.8 detection criteria met or failure mode documented. |
 | A6 | Robot against the charger or a book: escape or clear help request within 10 s, no block > 10 s without visible recovery attempt. |
@@ -654,8 +654,8 @@ battery drop over the session and the maintainer's verdict.
   tire people and the battery (3.8 → 3.6 V in 30 min with constant activity,
   2026-11-14). Mitigated by in-place activities, quiet phases, calm
   variants, wheel cooldowns unchanged; measured per session.
-- **Tap ambiguity**: a tap on any cube during a live invitation accepts it.
-  Outside that window every cube, lamp included, remains an ordinary input.
+- **Tap ambiguity**: removed with the tap window (#91/#93); every cube, lamp
+  included, remains an ordinary input.
 - **Safety contract drift**: the handling-reaction whitelist widens what
   runs while carried. Mitigated by keeping the `secousse` strict profile,
   bounds and tests, and by amending the contract in the same PR.

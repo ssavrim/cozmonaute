@@ -137,6 +137,7 @@ class ProtectionSessionTests(unittest.TestCase):
                          'stop_latched')
 
     def test_autonomous_learning_ten_minute_deadline_cannot_be_reopened(self):
+        self.now = 100.0
         state = {'connected': True, 'state_at': self.now, 'edges_safe': True}
         gate = MotionGate(self.c, state=lambda: state, clock=lambda: self.now)
         self.assertTrue(gate.start_learning_session(autonomous=True))

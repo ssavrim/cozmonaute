@@ -177,6 +177,13 @@ class CubeWorld:
         cube.flipped_at = None
         cube.distance_mm, cube.reason = float(distance_mm), N_('seen by the camera')
 
+    def invalidate_cube_camera(self, name, now):
+        cube = self.cubes[name]
+        cube.radio_moved_at = now
+        cube.camera_current = False
+        self.camera_positions.pop(name, None)
+        self._supports = {pair for pair in self._supports if name not in pair}
+
     def moved(self, name, now, own=False):
         """The cube reports a movement. True when someone takes it from a known place, out of view; `own` tells
         that Cozmo is moving it."""

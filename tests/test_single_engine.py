@@ -192,7 +192,7 @@ class TapInvitationArmingTests(SessionCase):
     silent = PreprocessedClip({0: [DisplayImage()], 900: []})
 
     def arm(self, situation='face_play', words=None, clip=None, generation=None, client=None):
-        return self.s._arm_invitation_if_played(
+        return self.s._publish_invitation_offer(
             situation, words, self.vocal if clip is None else clip,
             self.s.brain_generation if generation is None else generation,
             self.c if client is None else client)
@@ -201,18 +201,18 @@ class TapInvitationArmingTests(SessionCase):
         with patch.object(self.s, '_companion_react') as react:
             self.s._social_reaction('face_known_replay', self.c, self.now, {'jeu': 'Feu vert'})
         react.assert_called_once()
-        self.assertIsNone(self.s.game_invitation)
+        self.assertIsNone(self.s.game_offer)
 
     def test_only_a_played_vocal_invitation_arms(self):
         self.assertFalse(self.arm(clip=self.silent))
-        self.assertIsNone(self.s.game_invitation)
+        self.assertIsNone(self.s.game_offer)
         self.assertFalse(self.arm(situation='face'))
         self.assertTrue(self.arm())
-        self.assertEqual(self.s.game_invitation[0], 'feu_vert')
-        self.s.game_invitation = None
+        self.assertEqual(self.s.game_offer['game'], 'feu_vert')
+        self.s.game_offer = None
         label = self.s.GAME_LABELS['memoire_cubes']
         self.assertTrue(self.arm('face_known_replay', {'jeu': label}))
-        self.assertEqual(self.s.game_invitation[0], 'memoire_cubes')
+        self.assertEqual(self.s.game_offer['game'], 'memoire_cubes')
 
     def test_generation_client_and_stop_are_rechecked_at_admission(self):
         self.assertFalse(self.arm(generation=self.s.brain_generation + 1))
@@ -220,7 +220,7 @@ class TapInvitationArmingTests(SessionCase):
         self.s.motion.stop(self.c)
         self.assertTrue(self.s.motion.stop_latched)
         self.assertFalse(self.arm())
-        self.assertIsNone(self.s.game_invitation)
+        self.assertIsNone(self.s.game_offer)
 
     def play_engine_invitation(self, clip, generation=None):
         event = self.s.moteur.receive('face_play', situation='face_play')
@@ -241,21 +241,15 @@ class TapInvitationArmingTests(SessionCase):
 
     def test_engine_invitation_arms_at_admission(self):
         self.assertTrue(self.play_engine_invitation(self.vocal))
-        self.assertEqual(self.s.game_invitation[0], 'feu_vert')
+        self.assertEqual(self.s.game_offer['game'], 'feu_vert')
 
     def test_engine_silent_or_superseded_invitation_never_arms(self):
         self.assertTrue(self.play_engine_invitation(self.silent))
-        self.assertIsNone(self.s.game_invitation)
+        self.assertIsNone(self.s.game_offer)
         self.s._moteur_build = None
         self.s.moteur.cancel('test')
         self.assertFalse(self.play_engine_invitation(self.vocal, self.s.brain_generation + 1))
-        self.assertIsNone(self.s.game_invitation)
-
-    def test_tap_without_invitation_never_starts_feu_vert(self):
-        self.s.game_invitation = None
-        with patch.object(self.s, '_prepare_game') as prepare:
-            self.s._accept_game_invitation(self.now)
-        prepare.assert_not_called()
+        self.assertIsNone(self.s.game_offer)
 
 
 class CubeMovementEngineTests(SessionCase):
@@ -263,7 +257,7 @@ class CubeMovementEngineTests(SessionCase):
         self.s.world_taken = {'count': 2}
         self.s.cube_pending_moves[7] = self.now
         with patch.object(self.s, '_companion_react') as react, \
-                patch.object(self.s, '_start_cube_search') as search:
+                patch.object(self.s, '_episode_start_search') as search:
             self.s._moteur_cube_moves(self.now)
         react.assert_not_called()
         search.assert_not_called()   # search waits for the reaction clip
@@ -299,18 +293,18 @@ class CubeMovementEngineTests(SessionCase):
         with patch.object(self.s, '_try_play_companion_clip', side_effect=play), \
                 patch.object(self.s, '_turn_safe', return_value=True):
             self.s._moteur_play(event, self.c, self.s.brain_generation, False)
-        self.assertEqual(self.s._moteur_cube_search_due, (self.now + 2, self.s.brain_generation))
+        self.assertEqual(self.s._moteur_cube_search_due, (self.now + 2, self.s.brain_generation, None))
         self.s.moteur.finish('test')
         self.s.companion_busy_until = 0
         self.s.camera_enabled = True
         self.s.cube_seen = None
-        with patch.object(self.s, '_start_cube_search') as search:
+        with patch.object(self.s, '_episode_start_search') as search:
             self.s._shake_hold_until = self.now + 10
             self.s._moteur_cube_search_tick(self.c, self.now + 2)
             search.assert_not_called()          # shake priority first
             self.s._shake_hold_until = 0
             self.s._moteur_cube_search_tick(self.c, self.now + 2)
-            search.assert_called_once_with(self.c, self.now + 2)
+            search.assert_called_once_with(self.c, self.now + 2, 'cube_moved', target=None)
         self.assertIsNone(self.s._moteur_cube_search_due)
 
 

@@ -36,7 +36,7 @@ class StatusMixin:
             # Docking needs every image quickly: no face detection meanwhile.
             detector = self.vision if client is self.client and self.fw_dock is None else None
         if detector:
-            detector.submit(image)
+            detector.submit(image, captured_at)
         self._gaze_image(client, image, captured_at)
         self._hands_image(client, image, captured_at)
         out = io.BytesIO()
@@ -44,7 +44,7 @@ class StatusMixin:
         with self.lock:
             # Frames still in flight when the camera is switched off must not
             # resurrect a stale image (hardware 2026-11-12: 2 of 3 off cycles).
-            if client is self.client and self.camera_enabled:
+            if client is self.client and self.camera_enabled and captured_at >= self.raw_image_at:
                 self.image = out.getvalue()
                 self.raw_image, self.raw_image_at = image, captured_at
                 self.raw_image_pose = captured_pose
@@ -180,6 +180,9 @@ class StatusMixin:
                                                    'last_look': self.cube_look_timing,
                                                    'glance_in_s': round(max(0.0, self.cube_glance_next - now), 1)},
                                     'charger_calm': self._moteur_charger_status(now),
+                                    # FP0/FP1: effective engine, owner and the bounded episode.
+                                    'engine': self._engine_status(now),
+                                    'episode': self._episode_status(now),
                                     'charger_known': self._valid_home() is not None,
                                     'battery_low_voltage': self.brain.battery_low,
                                     'battery_critical_voltage': self.brain.battery_critical,
@@ -198,6 +201,7 @@ class StatusMixin:
                       'escape': {'active': self.escape_lease is not None, 'help': self.escape.blocked,
                                  'attempts': sum(now - at < 60 for at in self.escape.attempts)},
                       'cube_states': self._cube_states(now),
+                      'cube_perception': self._cube_perception_status(now),
                       'reactions': self.reactions.snapshot(),
                       'saved_cubes': {'state': self.saved_cubes_state, 'count': len(self.saved_cubes)},
                       'world': {name[-5:].lower(): self.world.where(name, now) for name in CUBES},

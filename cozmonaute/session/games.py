@@ -18,7 +18,6 @@ class GamesMixin:
         self.game_cubes = {}             # reserved object_id -> physical factory_id
         self.game_saved_lights = []
         self.game_preparation = None
-        self.game_invitation = None         # (game, deadline): a spoken invitation a tap on a cube accepts
         self.game_name = 'feu_vert'
         self.game_recorded = False
         self.game_generation = 0
@@ -133,6 +132,8 @@ class GamesMixin:
             raise ValueError(_('Choose a difficulty from 0 to 3, or automatic.'))
         if self.game.active or self._preparing_game() or self.cube_play is not None or self.cube_search is not None:
             raise RobotError(_('A game is already running: stop it before playing again.'))
+        # A game started from the interface answers any display-only offer.
+        self.game_offer = None
         self._stop_search(_('Preparing the game'))
         self._stop_companion(_('Preparing the game'))
         self.autonomy, self.drive_deadline = False, 0
@@ -337,6 +338,8 @@ class GamesMixin:
         if score > 0:
             self._camera_reward('win', now)
         self._mood_event('jeu_gagne' if score > 0 else 'jeu_perdu')
+        if score > 0 and self.game_shared and self.game_had_input:
+            self._moteur_success('social_confirmed', f'game:{self.game_generation}')
         self._remember('jeu_fini' if self.game_shared and self.game_had_input else 'jeu_solo',
                        subject=next(iter(people)) if len(people) == 1 else None, data=data)
         if self.game_shared and self.game_had_input:
@@ -457,6 +460,8 @@ class GamesMixin:
                     if score >= 4:
                         self._camera_reward('win', now)
                     self._mood_event('jeu_gagne' if score >= 4 else 'jeu_perdu')
+                    if score >= 4 and self.game_shared and self.game_had_input:
+                        self._moteur_success('social_confirmed', f'game:{self.game_generation}')
                     # Who played (B1): the person as subject when one was recognized, their number, never names.
                     people = self.game_people | self._people_present(now)
                     data = {'jeu': 'feu_vert', 'score': score, 'manches': self.game.ROUNDS,

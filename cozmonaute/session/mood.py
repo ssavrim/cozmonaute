@@ -33,8 +33,8 @@ class MoodMixin:
 
     def _mood_event(self, event, data=None, apply_needs=True, outcome=True):
         """Apply a mood event (humeurs.EVENTS) and note its effect in the journal; `data` goes with its memory."""
-        if outcome and event in ('jeu_gagne', 'jeu_perdu'):
-            self.moteur.outcome(event == 'jeu_gagne')
+        if outcome and event == 'jeu_perdu':
+            self.moteur.outcome(False)
         elif event in ('visage_vu', 'interaction_longue', 'felicitation'):
             self.moteur.needs.replenish('social')
         elif event in ('entretien', 'nettoyage', 'etalonnage', 'reparation'):

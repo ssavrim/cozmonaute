@@ -86,6 +86,8 @@ class PolicyTests(unittest.TestCase):
         p.interacted()
         p.background(False, False)
         self.assertEqual(p.pending[0].kind, 'sing')
+        self.assertLess(p.next_sing, 645)
+        self.run_event(p.pending[0])
         self.assertEqual(p.next_sing, 645)
         song = SequenceCatalog().sequence(REACTIONS['sing'].fallback)
         self.assertEqual(set(song['tracks']), {'face', 'sound'})
@@ -407,7 +409,7 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(freeplay.cooldowns['idle'].duration, math.nextafter(9, 3))
 
     def test_anti_silence(self):
-        for face, threshold in [(True, 12), (False, 15)]:
+        for face, threshold in [(True, 20), (False, 30)]:
             self.now = 0
             p = Policy(lambda: self.now, random.Random(4), lambda *_: None)
             p.next_hiccup = p.next_freeplay = 100
@@ -1089,13 +1091,13 @@ class OriginalRegressionTests(unittest.TestCase):
 
         s = self.s
         s.cube_connections[1] = {'type': 'LIGHTCUBE2', 'color': 'blue'}
-        with patch.object(s, '_accept_game_invitation') as accept:
+        with patch.object(s, '_prepare_game') as prepare:
             s._moteur_feed = Mock()
             s._on_cube_signal(self.c, ObjectTapped(timestamp=1, object_id=1))
-            accept.assert_not_called()
+            prepare.assert_not_called()
             s._moteur_feed = None
             s._on_cube_signal(self.c, ObjectTapped(timestamp=2, object_id=1))
-            accept.assert_called_once()
+            prepare.assert_not_called()
 
     def test_interrupted_carry_puts_the_cube_down_but_not_after_stop(self):
         s = self.s
@@ -1348,7 +1350,10 @@ class OriginalRegressionTests(unittest.TestCase):
     def test_look_for_cube_lowers_the_head_and_requests_a_look(self):
         from types import SimpleNamespace
         s, c = self.s, self.c
+        s.camera_enabled = True
+        s._marker_catalog = object()
         c.head_angle = SimpleNamespace(radians=math.radians(-6.6))
+        s.cube_connections[7] = {'type': 'Block_LIGHTCUBE2'}
         event = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
         s.moteur.pending.remove(event)
         with patch.object(s.motion, 'head', return_value=None) as head:
@@ -1357,6 +1362,7 @@ class OriginalRegressionTests(unittest.TestCase):
         self.assertEqual(event.state, 'admitted')
         self.assertTrue(s.cube_look_wanted)
         self.assertGreater(s.cube_glance_until, self.now)
+        s._episode_cancel('test')
         refused = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
         s.moteur.pending.remove(refused)
         with patch.object(s.motion, 'head', return_value=Refusal('stop_latched', 'test')):
@@ -1437,7 +1443,7 @@ class OriginalRegressionTests(unittest.TestCase):
             s._run_retreat_commands(c, [('done', 'safe')], clock.return_value)
             self.assertFalse(s.moteur.pending)
             journal.assert_any_call('2 cliff/cliff merged (cliff_event_1)', category='robot.engine')
-            clock.return_value = self.now + s.moteur.CLIFF_MERGE_S
+            clock.return_value = self.now + s.moteur.CLIFF_MERGE_S + .001
             self.assertEqual(s.moteur.receive('cliff').state, 'pending')
 
     def test_charger_seed_stop_resume_and_flicker(self):
@@ -1563,6 +1569,7 @@ class OriginalRegressionTests(unittest.TestCase):
             with self.subTest(situation=situation):
                 s.moteur.cooldowns.clear()
                 s._moteur_face_due = 0
+                s._moteur_face_greeted = False   # each subtest starts with a new arrival
                 clip = self._admit_background(family=family, situation=situation)
                 # A face appears just after the clip started.
                 s.last_face_seen_at = time.monotonic()
@@ -1600,6 +1607,9 @@ class OriginalRegressionTests(unittest.TestCase):
         s, c = self.s, self.c
         from types import SimpleNamespace
         c.head_angle = SimpleNamespace(radians=0.0)
+        s.camera_enabled = True
+        s._marker_catalog = object()
+        s.cube_connections[7] = {'type': 'Block_LIGHTCUBE2'}
         s.cube_seen = {'at': time.monotonic(), 'xy': (100, 0), 'name': 'x', 'distance': 134, 'normals': ()}
         # Queued fresh, reserved after the sighting expired: look for the cube.
         queued = s.moteur.receive('freeplay', situation='cube_inspect', family='objects')
@@ -1610,8 +1620,8 @@ class OriginalRegressionTests(unittest.TestCase):
             self.tick(time.monotonic() - self.now)
         thread.assert_not_called()
         self.assertEqual((queued.situation, queued.state), ('look_for_cube', 'admitted'))
-        self.assertAlmostEqual(head.call_args.args[2], math.radians(s.CUBE_GLANCE_HEAD_DEG))
-        s.moteur.finish()
+        self.assertAlmostEqual(head.call_args.args[2], math.radians(-12))
+        s._episode_cancel('test')
         s.moteur.cooldowns.clear()
         s.cube_seen['at'] = time.monotonic()
         # Reserved fresh, invalidated while the clip was being built.
@@ -1681,6 +1691,8 @@ class OriginalRegressionTests(unittest.TestCase):
         s.raw_image = object()
         s.raw_image_at = self.now
         s.raw_image_head = math.radians(20)
+        s._marker_catalog = object()
+        s.cube_connections[7] = {'type': 'Block_LIGHTCUBE2'}
         event = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
         s.moteur.pending.remove(event)
         with patch.object(s.motion, 'head', return_value=None):
@@ -1705,7 +1717,10 @@ class OriginalRegressionTests(unittest.TestCase):
             # A frame that never comes gives up explicitly, not with a head-up look.
             thread.reset_mock()
             s.cube_watch_worker = None
-            s._moteur_look_for_cube(event, c, self.now + 10)
+            s._episode_cancel('test')
+            retry = s.moteur.receive('freeplay', situation='look_for_cube', family='objects')
+            s.moteur.pending.remove(retry)
+            s._moteur_look_for_cube(retry, c, self.now + 10)
             c.head_angle.radians = s.raw_image_head = math.radians(20)
             s._cube_watch_tick(self.now + 11.9)
             thread.assert_not_called()

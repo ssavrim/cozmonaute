@@ -194,6 +194,8 @@ class CubeSessionTests(unittest.TestCase):
         self.assertIn('notice', [call.args[5] for call in self.s._play_companion_clip.call_args_list])
 
     def test_frame_loss_after_pickup_and_protected_visual_relocalisation(self):
+        self.s.moteur.clock = lambda: self.s.state_at
+        self.s.moteur.next_hiccup = self.s.moteur.next_freeplay = math.inf
         self.s.charger_home = (0, 0, 0, 1)
         self.s.world.seen('LIGHTCUBE1', (200, 0), 1, 200, self.now, home=(0, 0, 0))
         self.s._world_changes_tick()
@@ -214,18 +216,27 @@ class CubeSessionTests(unittest.TestCase):
         self.s.companion_busy_until = 0
         _played, sync = self.sync_engine_playback()
         with sync:
-            self.s._brain_tick(self.now + .1)  # put-down interaction has priority
+            def tick(at):
+                self.s.state_at = at
+                with patch('cozmonaute.robot.time.monotonic', return_value=at):
+                    self.s._brain_tick(at)
+
+            tick(self.now + .1)
+            self.assertEqual(self.s.moteur.active.kind, 'landing')
+            landing_ends = self.s.moteur.active.ends
             self.s.companion_busy_until = 0
             self.s.cube_seen = None
-            # Automatic relocalisation must not halt the put-down owner.
-            self.s._brain_tick(self.now + .2)
+            tick(self.now + .2)
             self.assertIsNone(self.s.charger_search)
-            self.s._brain_tick(self.now + .3)
+            # The scheduler releases the landing expression at the end of its hold.
+            relocalise_at = max(self.now + .3, landing_ends + .1)
+            tick(relocalise_at)
+            tick(relocalise_at + .1)
         self.assertTrue(self.s.charger_search['relocalise'])
-        self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'en cours')
+        self.assertEqual(self.s.world.relocalisation(relocalise_at)['etat'], 'en cours')
         self.s.charger_search.update(phase='look', worker=None, sightings=[object()] * 3)
         with patch('cozmonaute.perception.charger_dock_pose', return_value=(100, 100, math.pi)):
-            self.s._charger_search_tick(self.now + .3)
+            self.s._charger_search_tick(relocalise_at + .1)
         self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'retrouvé')
         self.assertTrue(self.s.world.cubes['LIGHTCUBE1'].valid)
         self.assertFalse(any(cmd[0] == 'drive' and cmd[1] == cmd[2] != 0 for cmd in self.c.commands))
@@ -303,9 +314,11 @@ class CubeSessionTests(unittest.TestCase):
         self.s.cube_discoveries.clear()
         self.s.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         self.s.camera_enabled = True
+        self.s._marker_catalog = object()
         self.s._turn_safe = Mock(return_value=True)
         # Engine cooldowns/expiry run on the same offset clock as the ticks.
         self.s.moteur.clock = lambda: self.s.state_at
+        self.s.moteur.next_hiccup = self.s.moteur.next_freeplay = math.inf
         for count, reaction in ((1, 'cube'), (2, 'cube_again')):
             with self.subTest(count=count):
                 now = self.now + 20 * count
@@ -339,8 +352,8 @@ class CubeSessionTests(unittest.TestCase):
                 self.s.state_at = now
                 with sync, patch('cozmonaute.robot.time.monotonic', return_value=now):
                     self.s._brain_tick(now)
-                self.assertIsNotNone(self.s.cube_search)
-                self.s._stop_cube_search()
+                self.assertTrue(self.s._episode_live('reacquire_cube'))
+                self.s._episode_cancel('test')
                 self.s.memoire.flush()
 
     def test_object_moved_then_accel_shake_wins_over_move_and_search(self):

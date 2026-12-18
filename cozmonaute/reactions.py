@@ -30,7 +30,7 @@ class Reaction:
 REACTIONS = {
     'sing': Reaction((), 'rea:chant'),
     'peekaboo': Reaction(('PeekABooShort',), 'rea:ravi'),
-    'feed_request': Reaction(('FistBumpRequestOnce',), 'rea:curieux'),
+    'feed_request': Reaction((), 'rea:curieux'),
     'needs_energy_mild': Reaction(('NeedsMildLowEnergyRequest',), 'rea:curieux'),
     'needs_energy_severe': Reaction(('NeedsSevereLowEnergyRequest',), 'rea:sommeil'),
     'bored_protest': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', vary=True),
@@ -52,7 +52,7 @@ REACTIONS = {
     'high_five_happy': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Tape-m’en cinq !'),
     'high_five_timeout': Reaction(('Shiver',), 'rea:bonjour', 'Une autre fois !'),
     'sign_greet': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Bonjour !'),
-    'sign_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?'),
+    'sign_play': Reaction(('PeekABooShort',), 'rea:ravi', 'On joue ?'),
     'sign_praise': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Bravo !'),
     'sign_yes': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Oui !'),
     'sign_no': Reaction(('AcknowledgeFaceUnnamed',), 'rea:curieux', 'D’accord.'),
@@ -64,7 +64,7 @@ REACTIONS = {
     'cube_colour': Reaction(('CodeLabCurious',), 'rea:ravi', None),
     'cube_startle': Reaction(('Surprise',), 'rea:sursaut', 'Oh !'),
     'notice': Reaction(('ReactToNewBlockSmall',), 'rea:curieux', None),
-    'game_invite': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue à {jeu} ?'),
+    'game_invite': Reaction(('PeekABooShort',), 'rea:bonjour', 'On joue à {jeu} ?'),
     'game_sleep': Reaction(('IdleOnCharger',), 'rea:sommeil', None),
     'game_wake': Reaction(('Surprise',), 'rea:sursaut', None),
     'game_body_wake': Reaction(('Surprise',), 'rea:sursaut', None),
@@ -98,7 +98,7 @@ REACTIONS = {
     'face_greet': Reaction(('OnSawNewUnnamedFace', 'AcknowledgeFaceUnnamed'), 'rea:bonjour', 'Coucou !',
                            speak=('Coucou !', 'Coucou toi !', 'Salut !'), vary=True),
     'face_track': Reaction(('InteractWithFacesInitialUnnamed', 'InteractWithFaceTrackingIdle'), 'rea:curieux', None),
-    'face_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue ?',
+    'face_play': Reaction(('PeekABooShort',), 'rea:bonjour', 'On joue ?',
                           speak=('On joue ?', 'Tape-m’en cinq !'), vary=True),
     # Life (docs/use-cases/a-birth-daily-life.md): always our own sequences, the same with or without a catalog.
     # The very first face after the birth: a start, then a long curious stare; a newborn does not talk yet.
@@ -114,9 +114,9 @@ REACTIONS = {
     # Someone it knows (B1): eyes that widen, the name, an invitation to play, the last game played together.
     'face_known': Reaction(('AcknowledgeFaceNamed', 'NamedFaceInitialGreeting'), 'rea:ravi', 'Coucou !',
                            speak=('Coucou {nom} !', 'Salut {nom} !', 'Oh, {nom} !'), vary=True),
-    'face_known_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?',
+    'face_known_play': Reaction(('PeekABooShort',), 'rea:ravi', 'On joue ?',
                                 speak=('{nom} ! On joue ?', 'On joue, {nom} ?', 'Tape-m’en cinq, {nom} !'), vary=True),
-    'face_known_replay': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?',
+    'face_known_replay': Reaction(('PeekABooShort',), 'rea:ravi', 'On joue ?',
                                   speak=('{nom}, on rejoue au {jeu} ?', 'On rejoue au {jeu}, {nom} ?'), vary=True),
     # Calm is low: a quiet greeting, no invitation.
     'face_known_calm': Reaction(('AcknowledgeFaceNamed',), 'rea:bonjour', 'Bonjour.',

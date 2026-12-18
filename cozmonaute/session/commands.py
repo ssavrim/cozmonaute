@@ -59,13 +59,14 @@ class CommandsMixin:
         'cube_connect': '_cmd_cube_connect', 'program_start': '_cmd_program_start', 'game_play': '_cmd_game_play',
         'game_start': '_cmd_game_start', 'cube_lights': '_cmd_cube_colour', 'cube_color': '_cmd_cube_colour',
         'cube_blink': '_cmd_cube_blink', 'animation': '_cmd_animation', 'lights': '_cmd_lights',
+        'fist_bump_ack': '_cmd_fist_bump_ack',
     }
     # Refused while Stop is latched (with any action ending in _start, _enroll_sample or _enroll_finish,
     # and companion/autonomy/search unless they switch it off).
     STOP_LATCHED_ACTIONS = ('drive', 'head', 'lift', 'animation', 'creation_play', 'navigate', 'called_by_name',
                             'drive_off_charger', 'return_to_charger', 'find_charger', 'dock_cube', 'cube_play',
                             'put_down_cube', 'game_play', 'game_ready', 'game_color', 'enroll_face', 'cubes_diagnostic',
-                            'colour_learn')
+                            'colour_learn', 'fist_bump_ack')
     # Interrupt a wake or sleep transition (and cancel a pending wake or sleep after a put-down).
     INTERRUPTING_ACTIONS = ('drive', 'stop', 'head', 'lift', 'animation', 'speech', 'voice', 'search',
                             'drive_off_charger', 'return_to_charger', 'find_charger')

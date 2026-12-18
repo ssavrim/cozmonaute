@@ -717,6 +717,10 @@ class ClipsMixin:
             duration = (max(clip.keyframes) / 1000.0 if clip.keyframes else 1.0) + .5
             if audio:
                 duration = max(duration, len(audio) / 30.0 + .5)
+            if original_event is not None and original_event.episode is not None:
+                episode = self.episodes.current
+                if episode is None or time.monotonic() + duration > episode.deadline:
+                    return False
             self.companion_busy_until = time.monotonic() + duration
             self._companion_body_until = (time.monotonic() + duration if any(
                 type(p).__name__ in ('AnimHead', 'AnimLift')
@@ -740,9 +744,10 @@ class ClipsMixin:
             if situation == 'called_by_name' and self.name_focus_until:
                 self.name_focus_until = time.monotonic() + duration + self.NAME_LOOK_S
             self._event(_('Reaction: {label}', label=i18n._(SITUATION_LABELS[situation]) if situation in SITUATION_LABELS else situation))
-            # The vocal invitation is admitted and playing: only now may a
-            # cube tap accept it (direct, queued and engine paths alike).
-            self._arm_invitation_if_played(situation, words, clip, generation, client)
+            # The vocal invitation is admitted and playing: publish it as a
+            # display-only offer (direct, queued and engine paths alike). A
+            # cube tap never accepts it; games start from the interface.
+            self._publish_invitation_offer(situation, words, clip, generation, client)
             if on_admitted is not None:
                 on_admitted()
             return True

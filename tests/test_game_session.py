@@ -112,18 +112,10 @@ class GameSessionTests(unittest.TestCase):
         self.assertEqual(self.session.game.results[0]['outcome'], 'hit')
         self.assertEqual(self.session.game.results[0]['elapsed_ms'], 100)
 
-    def finish_tap_preparation(self):
-        self.now = self.session.state_at = self.session.game_preparation['blink_until']
-        with patch('cozmonaute.robot.time.monotonic', return_value=self.now):
-            self.session._game_preparation_tick(self.now)
-        self.assertTrue(self.session.game.active)
-        self.assertFalse(self.session.game.results)
-
     def test_duplicate_old_and_half_range_timestamps_do_not_start_new_rounds(self):
         self.session.brain.start(self.now)
-        self.session.game_invitation = ('feu_vert', self.now + 30)
         self.tap(timestamp=100)
-        self.finish_tap_preparation()
+        self.start()
         for timestamp in (100, 99, 100 + 2**31):
             self.tap(timestamp=timestamp)
         self.assertEqual(self.session.game.state, 'waiting')
@@ -132,9 +124,8 @@ class GameSessionTests(unittest.TestCase):
 
     def test_uint32_counter_wrap_is_accepted(self):
         self.session.brain.start(self.now)
-        self.session.game_invitation = ('feu_vert', self.now + 30)
         self.tap(timestamp=2**32 - 1)
-        self.finish_tap_preparation()
+        self.start()
         self.tap(timestamp=0)
         self.assertEqual(self.session.game.results[0]['outcome'], 'early')
 

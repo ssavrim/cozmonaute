@@ -77,13 +77,9 @@ The French catalog entries that only these messages used were pruned.
    [original-engine.md](original-engine.md#the-brain-exclusion)); it is not
    fixed in the pinned submodule from this repository.
 3. No Anki assets or code; no broken parts and no sickness; hiccups and fist bumps kept.
-4. A cube tap without a vocal invitation never starts Feu vert. The tap
-   invitation arms only at clip admission, when a vocal invitation clip
-   (audio track present) is actually admitted and playing
-   (`_arm_invitation_if_played`, generation/client/Stop rechecked) — for
-   direct, queued and engine-played invitations alike. Requesting, queueing
-   or refusing the reaction, or playing it silently, never arms it;
-   `_accept_game_invitation` only accepts an armed invitation.
+4. Only the explicit Games interface starts a game. A vocal invitation can
+   publish an 18-second display-only offer after admission. Cube taps remain
+   ordinary interactions or inputs to a running game. See [companion episodes](companion-episodes.md).
 5. Long animations are not truncated; only the wheel track of a clip is dropped on the
    charger.
 6. Firmware 2381 only.

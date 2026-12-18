@@ -114,66 +114,49 @@ class SessionTests(unittest.TestCase):
             s.command('cube_play', {'game': 'unknown'})
         self.assertIsNone(s.cube_play)
 
-    def test_non_lamp_tap_is_handled_and_only_accepts_a_live_invitation(self):
+    # Decision #91/#93: a cube tap never starts a game, invitation or not, in
+    # any state. These replace the former tap-to-accept tests.
+    def test_idle_tap_never_starts_a_game_with_or_without_an_offer(self):
         from pycozmo.protocol_encoder import ObjectTapped
         s = self.prepare_cube()
-        s.cube_connections[7]['type'] = 'Block_LIGHTCUBE3'
-        with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
-                patch('cozmonaute.robot.time.monotonic', return_value=15):
-            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=1))
-            prepare.assert_not_called()
-            self.assertEqual(s.cube_signal_at, 15)
-            event.assert_any_call('cube_tap refused:no_invitation', category='robot.reaction')
-            s.game_invitation = ('memoire_cubes', 20)
-            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=2))
-            prepare.assert_called_once_with('memoire_cubes', 15)
-            self.assertIsNone(s.game_invitation)
-
-    def test_tap_after_invitation_starts_the_game(self):
-        from pycozmo.protocol_encoder import ObjectTapped
-        s = self.prepare_cube()
-        s.game_invitation = ('feu_vert', 20.0)
-        with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=15):
-            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
-        prepare.assert_called_once_with('feu_vert', 15)
-        self.assertIsNone(s.game_invitation)
-
-    def test_lamp_tap_without_live_invitation_is_handled_without_starting_a_game(self):
-        from pycozmo.protocol_encoder import ObjectTapped
-        s = self.prepare_cube()
-        for timestamp, invitation in enumerate((None, ('memoire_cubes', 10.0))):
-            with self.subTest(invitation=invitation):
-                s.game_invitation = invitation
+        for timestamp, (kind, offer) in enumerate((('LIGHTCUBE3', None), ('LIGHTCUBE3', {'game': 'memoire_cubes', 'until': 20.0}),
+                                                   ('LIGHTCUBE1', None), ('LIGHTCUBE1', {'game': 'feu_vert', 'until': 20.0})), 1):
+            with self.subTest(kind=kind, offer=offer):
+                s.cube_connections[7]['type'] = 'Block_' + kind
+                s.game_offer = offer
                 s.cube_signal_at = 0.0
                 with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
                         patch('cozmonaute.robot.time.monotonic', return_value=15):
                     s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=timestamp))
                 prepare.assert_not_called()
-                event.assert_any_call('cube_tap refused:no_invitation', category='robot.reaction')
+                event.assert_any_call('cube_tap refused:tap_never_starts', category='robot.reaction')
+                # Still an ordinary interaction, and the offer stays display-only.
                 self.assertEqual(s.cube_signal_at, 15)
-                self.assertIsNone(s.game_invitation)
+                self.assertEqual(s.game_offer, offer)
+                self.assertFalse(s._preparing_game())
 
-    def test_tap_accepting_invitation_cancels_cube_search_first(self):
+    def test_tap_during_offer_leaves_cube_search_and_state_alone(self):
         from pycozmo.protocol_encoder import ObjectTapped
         s = self.prepare_cube()
         s.lifecycle = 'awake'
         s.cube_search = {'step': 0, 'phase': 'settle', 'until': 99, 'started': 0, 'game': False}
-        s.game_invitation = ('feu_vert', 20.0)
+        s.game_offer = {'game': 'feu_vert', 'until': 20.0}
         with patch('cozmonaute.robot.time.monotonic', return_value=15):
             s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
-        self.assertIsNone(s.cube_search)
-        self.assertTrue(s._preparing_game())
-        self.assertEqual(s.game_preparation['name'], 'feu_vert')
+        self.assertIsNotNone(s.cube_search)
+        self.assertFalse(s._preparing_game())
+        self.assertIsNone(s.game_preparation)
 
-    def test_tap_with_live_invitation_does_not_start_game_when_not_idle(self):
+    def test_tap_never_starts_a_game_in_any_state(self):
         from pycozmo.protocol_encoder import ObjectTapped
         cases = [
-            ('asleep', 'not_awake', lambda s: setattr(s, 'lifecycle', 'asleep')),
-            ('stop', 'stop', lambda s: s.motion.stop(self.client)),
-            ('cube_play', 'game', lambda s: setattr(s, 'cube_play', SimpleNamespace())),
-            ('preparing', 'game', lambda s: setattr(s, 'game_preparation', {'name': 'feu_vert', 'state': 'searching'})),
+            ('idle', lambda s: None),
+            ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep')),
+            ('stop', lambda s: s.motion.stop(self.client)),
+            ('cube_play', lambda s: setattr(s, 'cube_play', SimpleNamespace())),
+            ('preparing', lambda s: setattr(s, 'game_preparation', {'name': 'feu_vert', 'state': 'searching'})),
         ]
-        for index, (name, reason, change) in enumerate(cases):
+        for index, (name, change) in enumerate(cases):
             with self.subTest(name=name):
                 s = self.prepare_cube()
                 s.lifecycle = 'awake'
@@ -181,19 +164,18 @@ class SessionTests(unittest.TestCase):
                 s.game_preparation = None
                 s.motion.resume(user=True)
                 s.cube_tap_timestamps.clear()
-                s.game_invitation = ('feu_vert', 20.0)
+                s.game_offer = {'game': 'feu_vert', 'until': 20.0}
                 change(s)
-                self.assertTrue(name != 'stop' or s.motion.stop_latched)
                 with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
                         patch('cozmonaute.robot.time.monotonic', return_value=15):
                     s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=index + 1))
                 prepare.assert_not_called()
-                event.assert_any_call(f'cube_tap refused:{reason}', category='robot.reaction')
+                event.assert_any_call('cube_tap refused:tap_never_starts', category='robot.reaction')
                 s.cube_play = None
                 s.game_preparation = None
                 s.motion.resume(user=True)
 
-    def test_tap_after_replay_greeting_prepares_the_named_game(self):
+    def test_replay_greeting_publishes_a_display_only_offer_that_a_tap_never_accepts(self):
         from pycozmo.protocol_encoder import ObjectTapped
         s = self.prepare_cube()
         s.cube_seen = None
@@ -202,37 +184,28 @@ class SessionTests(unittest.TestCase):
         with patch.object(s, '_companion_react') as react:
             s._social_reaction('face_known_replay', self.client, now, words)
         react.assert_called_once_with('face_known_replay', self.client, now, words)
-        # Requesting the greeting does not arm the tap: only its vocal clip,
+        # Requesting the greeting publishes nothing: only its vocal clip,
         # admitted and playing, does (see test_single_engine).
-        self.assertIsNone(s.game_invitation)
+        self.assertIsNone(s.game_offer)
         from pycozmo.anim import PreprocessedClip
         from pycozmo.protocol_encoder import OutputAudio
         vocal = PreprocessedClip({0: [OutputAudio(samples=[0] * 744)]})
         with patch('cozmonaute.robot.time.monotonic', return_value=now):
-            self.assertTrue(s._arm_invitation_if_played(
+            self.assertTrue(s._publish_invitation_offer(
                 'face_known_replay', words, vocal, s.brain_generation, self.client))
-        self.assertEqual(s.game_invitation[0], 'feu_vert')
+        self.assertEqual(s.game_offer['game'], 'feu_vert')
         with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=now + 1):
             s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
-        prepare.assert_called_once_with('feu_vert', now + 1)
-        self.assertIsNone(s.game_invitation)
-
-    def test_refused_tap_reports_reason_and_allows_retry_until_original_deadline(self):
-        s = self.prepare_cube()
-        s.game_invitation = ('feu_vert', 20.0)
-        with patch.object(s, '_prepare_game', side_effect=[RobotError('busy'), None]), \
-                patch.object(s, '_event') as event:
-            s._accept_game_invitation(15)
-            self.assertIn('busy', event.call_args.args[0])
-            self.assertEqual(s.game_invitation, ('feu_vert', 20.0))
-            s._accept_game_invitation(16)
-            self.assertIsNone(s.game_invitation)
+        prepare.assert_not_called()
+        offer = s._episode_status(now + 1)['offer']
+        self.assertEqual((offer['game'], offer['display_only'], offer['accept']), ('feu_vert', True, 'interface'))
 
     def test_pickup_requires_target_motion_or_lift_load(self):
         from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
         s = self.prepare_cube()
         s.cube_play_pickup_at = 10.0
         s.cube_play = SimpleNamespace()
+        s.cube_play_target = 7
         result = {'at': 20.0, 'success': True}
         self.assertIsNone(s._pickup_verdict(result, 23.9))
         for packet in (ObjectTapped(object_id=7), ObjectMoved(object_id=8)):
@@ -246,28 +219,30 @@ class SessionTests(unittest.TestCase):
         with patch('cozmonaute.robot.time.monotonic', return_value=15):
             s._on_cube_signal(self.client.conn, ObjectMoved(object_id=7))
         self.assertEqual(s._pickup_verdict(result, 24), 'success')
-        for name in ('MARKER_LIGHTCUBE', 'unknown', 'MARKER_LIGHTCUBEK_FRONT'):
-            s.cube_seen['name'] = name
-            self.assertEqual(s._pickup_verdict(result, 24), 'failed')
+        self.assertIsNone(s.cube_seen)
+        s.cube_play_target = 8
+        s.cube_moved_at.pop(8)
+        self.assertEqual(s._pickup_verdict(result, 24), 'failed')
         s.lift_load = {'at': 21, 'has_load': True}
         self.assertEqual(s._pickup_verdict(result, 21), 'success')
-        s.cube_seen['name'] = 'MARKER_LIGHTCUBEJ_FRONT'
+        s.cube_play_target = 7
         s.lift_load['has_load'] = False
         self.assertEqual(s._pickup_verdict(result, 24), 'failed')
         s.cube_play = None
 
-    def test_manual_target_motion_invalidates_pose_only_when_idle(self):
+    def test_target_motion_invalidates_pose_even_during_owned_activity(self):
         from pycozmo.protocol_encoder import ObjectMoved, ObjectTapped
         s = self.prepare_cube()
         for active in (None, 'cube_play', 'fw_dock', 'put_down_run'):
             for packet in (ObjectMoved(object_id=7), ObjectMoved(object_id=8), ObjectTapped(object_id=7)):
+                s.cube_tap_timestamps.clear()
                 with self.subTest(active=active, packet=type(packet).__name__, object_id=packet.object_id):
                     seen = {'at': time.monotonic(), 'xy': (300, 0), 'name': 'MARKER_LIGHTCUBEJ_FRONT'}
                     s.cube_seen = seen
                     if active:
                         setattr(s, active, SimpleNamespace())
                     s._on_cube_signal(self.client.conn, packet)
-                    if active is None and isinstance(packet, ObjectMoved) and packet.object_id == 7:
+                    if packet.object_id == 7:
                         self.assertIsNone(s.cube_seen)
                     else:
                         self.assertIs(s.cube_seen, seen)

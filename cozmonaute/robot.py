@@ -67,6 +67,7 @@ from .session.fw_dock import FirmwareDockMixin
 from .session.companion import CompanionMixin
 from .session.brain_loop import BrainLoopMixin
 from .session.engine import MoteurMixin
+from .session.episodes import EpisodesMixin
 from .session.clips import ClipsMixin, SITUATION_LABELS
 from .session.commands import CommandsMixin, CommandContext
 
@@ -144,7 +145,7 @@ class SessionMotionGate(MotionGate):
 class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, SpeakingMixin, MeetingMixin,
                    MemoryViewsMixin, WorldMixin, NavigationMixin, ChargerMixin, RightingMixin, DockingMixin, CubesMixin,
                    GamesMixin, ProgramRunsMixin, GazeMixin, HandsMixin, HandActionsMixin, FacesMixin, StatusMixin,
-                   EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, MoteurMixin, ClipsMixin,
+                   EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, MoteurMixin, EpisodesMixin, ClipsMixin,
                    CommandsMixin):
     TELEMETRY_TIMEOUT = 3.0
     # Speaker volume sent at every connection: low by default (user request
@@ -168,6 +169,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
         self._init_gaze_state()
         self._init_brain_loop_state()
         self._init_moteur_state()
+        self._init_episodes_state()
         self._init_companion_state()
         self._init_edge_safety_state()
         self._init_docking_state()
@@ -785,7 +787,9 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 stop_confirmed = self.motion.stop(c) if _repeat_stop else early_stop_confirmed
                 while self.reactions.pending:
                     self._reaction_result(self.reactions.pending.popleft().situation, 'refused:stop')
-                self.game_invitation = None
+                self.game_offer = None
+                # Stop ends any live episode at once: new epoch, late callbacks ignored.
+                self._episode_cancel('stop', revoke=True)
                 self._disable_meeting()
             if action == 'navigation_stop':
                 self._stop_navigation('requested_stop')

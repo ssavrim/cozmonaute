@@ -10,6 +10,7 @@ from pycozmo.emotions import DecayGraph, EmotionType, Mood, Node
 from pycozmo.needs import Bracket, NeedId
 
 from . import activities
+from .episodes import FistBumpObjectives
 from .state import Needs, Variants
 
 
@@ -33,7 +34,7 @@ TRIGGERS = {
     'cube_moved': Trigger(45, 'cube', 8),
     'face': Trigger(40, 'face', 45),
     'pet': Trigger(35, 'poked', 8),
-    'fist_bump': Trigger(30, 'face_play', 45, .35),
+    'fist_bump': Trigger(30, 'social_glance', 45, .35),
     'hiccup': Trigger(20, 'startle', 60, .15),
 }
 
@@ -231,6 +232,8 @@ class Event:
     admitted_at: float | None = None
     media_deadline: float | None = None
     received_at: float = 0.0
+    # Token of the episode this event is a step of (engine/episodes.py), or None.
+    episode: tuple | None = None
 
 
 # Self-scheduled background expressions: never reserved while a face waits,
@@ -248,6 +251,9 @@ class Policy:
     FEED_REQUEST_COOLDOWN_S = 120
     SING_COOLDOWN_S = 600
     PEEKABOO_COOLDOWN_S = 90
+    # A proposed song or peekaboo that was not admitted retries this soon:
+    # its long cooldown is committed at admission only (spec section 4).
+    PROPOSAL_RETRY_S = 6
     TRICK_COOLDOWN_S = 240            # Cozmonaute calibration
     FIRST_TRICK_S = 90
     # Refusals that cannot clear within seconds: stay out of scheduling this long.
@@ -300,6 +306,7 @@ class Policy:
         self.next_feed_request = -math.inf
         self.next_sing = clock() + 45
         self.next_peekaboo = clock() + 12
+        self.objectives = FistBumpObjectives()
 
     def _earn(self, kind):
         if self.sparks.earn(kind) and self.on_sparks:
@@ -363,11 +370,12 @@ class Policy:
         self.journal(event, state, reason)
 
     def receive(self, kind, *, source=None, grade='soft', situation=None, rank=10, wheels=False,
-                family=None, words=None):
+                family=None, words=None, episode=None):
         now = self.clock()
         if kind in ('face', 'cube_moved', 'cube_tap', 'tap', 'pet'):
             self.interacted()
         event, spec = self._create(kind, source, situation, rank, wheels, family, words)
+        event.episode = episode
         if kind == 'cliff':
             duplicate = next((queued for queued in self.pending if queued.kind == 'cliff'), None)
             if duplicate is None and self.active and self.active.kind == 'cliff':
@@ -462,11 +470,30 @@ class Policy:
         queued = sum(1 for event in self.pending if event.kind == 'groggy' and now < event.expires)
         return len(self.groggy_times) + queued >= self.GROGGY_CAP
 
-    def outcome(self, success):
+    def outcome(self, success, *, objective=None, token=None, achieved_at=None, carrying=False,
+                unsafe=False, partner=True):
+        """A finished attempt. Only a typed success objective may offer a fist bump.
+
+        ``objective`` is one of episodes.FIST_BUMP_OBJECTIVES with a unique
+        ``token``; an untyped success (exploration, generic controller) offers
+        nothing. Duplicates, stale successes, a carried load, an unsafe posture
+        or an absent partner are refused with a journaled reason."""
         now = self.clock()
         if success:
-            self.receive('fist_bump')
-            return
+            if objective is None:
+                return None
+            reason = self.objectives.check(objective, token, now if achieved_at is None else achieved_at, now,
+                                           carrying=carrying, unsafe=unsafe, partner=partner)
+            if reason:
+                event, _ = self._create('fist_bump')
+                self.transition(event, 'refused', reason)
+                return event
+            event = self.receive('fist_bump', words={'objective': objective, 'objective_token': token,
+                                                    'achieved_at': now if achieved_at is None else achieved_at})
+            if event.state == 'pending':
+                # Burn the objective token only for an offer actually queued.
+                self.objectives.record(objective, token, now)
+            return event
         while self.failures and now - self.failures[0] > 300:
             self.failures.popleft()
         self.failures.append(now)
@@ -596,6 +623,11 @@ class Policy:
             self.groggy_times.append(now)
         event.ends = ends
         event.admitted_at = now
+        # Long proposal cooldowns commit at admission only (spec section 4).
+        if event.kind == 'peekaboo':
+            self.next_peekaboo = max(self.next_peekaboo, now + self.PEEKABOO_COOLDOWN_S)
+        elif event.kind == 'sing':
+            self.next_sing = max(self.next_sing, now + self.SING_COOLDOWN_S)
         event.media_deadline = max(now, ends) + media_grace if media_grace is not None else None
         # Sparks move at admission only: never on reservation, refusal or expiry.
         if event.kind == 'trick':
@@ -653,7 +685,7 @@ class Policy:
 
     def background(self, face, cube, *, unavailable=(), cube_game=None, feed_cube=False,
                    exploration_wheels=True, localized_cubes=0, hiking=False, on_charger=False,
-                   cube_seen_fresh=True):
+                   cube_seen_fresh=True, face_stable=True):
         """``localized_cubes``: distinct cubes localized within the freshness window (pyramid
         needs 3, gather 2); ``hiking``: exploration is allowed. The defaults keep both opt-in
         families out of scheduling, so callers that do not report them are unchanged.
@@ -661,7 +693,8 @@ class Policy:
         ``on_charger``: calm mode, only calm/face families with long cooldowns and
         no self-started background expressions (boredom still counts).
         ``cube_seen_fresh``: the camera saw a cube recently; otherwise the objects
-        family looks for one instead of inspecting nothing."""
+        family looks for one instead of inspecting nothing.
+        ``face_stable``: a stable face track exists (peekaboo admission evidence)."""
         now = self.clock()
         self.set_charger(on_charger)
         if self.active:
@@ -677,7 +710,7 @@ class Policy:
             # Boredom measures missing interaction, not missing activity.
             if self.boredom == 0 and not face and ignored >= self.BORED_AFTER_S:
                 self.boredom = 1
-            self._charger_background(face, cube, now, unavailable, cube_seen_fresh)
+            self._charger_background(face and face_stable, cube, now, unavailable, cube_seen_fresh)
             return
         if self.boredom == 1 and ignored >= 60 and now >= self.next_freeplay:
             family = 'cube_play' if cube_game else 'exploration'
@@ -702,12 +735,12 @@ class Policy:
                 return
         if now >= self.next_freeplay:
             self.next_freeplay = now + self.rng.uniform(2, 4)
-            if face and now >= self.next_peekaboo:
-                self.next_peekaboo = now + self.PEEKABOO_COOLDOWN_S
+            if face and face_stable and now >= self.next_peekaboo:
+                self.next_peekaboo = now + self.PROPOSAL_RETRY_S
                 self.receive('peekaboo', family='social')
                 return
             if now >= self.next_sing:
-                self.next_sing = now + self.SING_COOLDOWN_S
+                self.next_sing = now + self.PROPOSAL_RETRY_S
                 self.receive('sing', family='idle')
                 return
             if now >= self.next_trick and self.sparks.can_spend('trick') and not self.freeplay.cooling_down('idle'):
@@ -727,9 +760,8 @@ class Policy:
             # Every family cooling down or excluded: retry in 1 s, not
             # after a full cadence of silence.
             self.next_freeplay = now + 1
-        # Anti-silence safety net, after any due freeplay: never 12 s with a
-        # face, never 15 s alone, without an expression.
-        if now - self.last_expression >= (12 if face else 15) and now >= self.next_fallback:
+        # The fallback keeps its own admission and retry timing.
+        if now - self.last_expression >= (20 if face else 30) and now >= self.next_fallback:
             self.receive('fallback', situation='social_glance' if face else 'bored')
             self.next_freeplay = now + 4
 
@@ -746,7 +778,7 @@ class Policy:
             return
         self.next_freeplay = now + self.rng.uniform(2, 4)
         if face and now >= self.next_peekaboo and not self.social_resting():
-            self.next_peekaboo = now + self.PEEKABOO_COOLDOWN_S
+            self.next_peekaboo = now + self.PROPOSAL_RETRY_S
             self.receive('peekaboo', family='social')
             return
         family = self.freeplay.choose(face, cube, unavailable=set(unavailable) | {'cube_play'})

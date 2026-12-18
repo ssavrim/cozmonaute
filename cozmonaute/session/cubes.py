@@ -157,7 +157,10 @@ class CubesMixin:
                             or self.program.cube and self.program.cube[0] == int(packet.object_id)):
                         self._stop_program(_("The sequence's cube changed."))
                     self.cube_tap_timestamps.pop(int(packet.object_id), None)
-                    self.cube_moved_at.pop(int(packet.object_id), None)
+                    self.cube_moved_at.pop(ident, None)
+                    self.cube_radio_at.pop(ident, None)
+                    if self.cube_play is not None and self.cube_play_target == ident:
+                        self._stop_cube_play(_('Cube game interrupted'))
                     self.cube_gestures.forget(int(packet.object_id))
                 name = self._cube_name(packet.object_type.name)
                 color = self.cube_colors.get(name, self.cube_slot_colors.get(int(packet.object_id), 'off'))
@@ -185,8 +188,12 @@ class CubesMixin:
                                     if isinstance(self.game, MemoireCubesGame) else _('Cube disconnected.'))
                 if current and (name := self._cube_name(current['type'])) is not None:
                     self.world.connection(name, False)
-                self.cube_connections.pop(int(packet.object_id), None)
-                self.cube_moved_at.pop(int(packet.object_id), None)
+                self.cube_connections.pop(ident, None)
+                self.cube_radio_at.pop(ident, None)
+                self._episode_target_lost(name if current else None)
+                self.cube_moved_at.pop(ident, None)
+                if self.cube_play is not None and self.cube_play_target == ident:
+                    self._stop_cube_play(_('Cube game interrupted'))
                 self.cube_blinks.pop(int(packet.object_id), None)
                 self.cube_tap_timestamps.pop(int(packet.object_id), None)
                 self.cube_accel_streams.discard(int(packet.object_id))
@@ -275,6 +282,7 @@ class CubesMixin:
             self._feed_cube_gestures(packet, now)
             if isinstance(packet, (ObjectTapped, ObjectMoved)):
                 self._camera_activity()
+                self.cube_radio_at[ident] = now   # radio evidence only: never a pose
             game_input = self.game.active and self._game_owns_cube(ident)
             if isinstance(packet, (ObjectTapped, ObjectMoved)) and not game_input:
                 if now - self.cube_signal_at > 2:
@@ -288,12 +296,22 @@ class CubesMixin:
                         self.cube_pending_moves.setdefault(ident, now + self.CUBE_SHAKE_GRACE_S)
                 else:
                     self.cube_signal_at = now
-            if isinstance(packet, ObjectMoved):
-                self.cube_moved_at[int(packet.object_id)] = now
-                self._world_cube_moved(int(packet.object_id), now)
-                if (int(packet.object_id) == self._target_cube_id() and self.cube_play is None
-                        and self.fw_dock is None and self.put_down_run is None):
+                    play = self.cube_play
+                    if play is not None and self.cube_play_target in (None, ident):
+                        # Only the locked cube answers the game; a tap on another is ignored.
+                        self.cube_play_tap_at = now
+                        if getattr(play, 'phase', None) == 'tap_wait' and self.cube_play_target == ident:
+                            self.cube_play_verified = True
+            if isinstance(packet, (ObjectTapped, ObjectMoved)):
+                name = self._cube_name(self.cube_connections[ident].get('type'))
+                if isinstance(packet, ObjectMoved):
+                    self.cube_moved_at[ident] = now
+                    self._world_cube_moved(ident, now)
+                if self.cube_seen and name is not None and self._marker_cube(self.cube_seen['name']) == name:
                     self.cube_seen = None
+                if name is not None:
+                    self.world.invalidate_cube_camera(name, now)
+            if isinstance(packet, ObjectMoved):
                 if game_input:
                     self._game_input('cube_moved', ident, now)
                     # Wake Me Up (`reveille_moi`) uses the recognizer, not the unmeasured fallback.
@@ -301,7 +319,7 @@ class CubesMixin:
                 if not game_input:
                     # During the feed window a tap is part of shaking the cube.
                     if self._moteur_feed is None:
-                        self._accept_game_invitation(now)
+                        self._refuse_tap_start()
                 else:
                     self._game_input('tap', ident, now)
                 if self.program.active:
@@ -313,48 +331,14 @@ class CubesMixin:
             if self.brain.enabled and self.searching and not game_input and isinstance(packet, (ObjectTapped, ObjectMoved)):
                 self._stop_search(_('Cube handled'))
 
-    GAME_INVITATION_TAP_S = 30.0   # a tap on a cube this soon after "shall we play?" means yes
+    def _refuse_tap_start(self):
+        """An idle cube tap is an interaction, never a game start (#91, #93).
 
-    def _accept_game_invitation(self, now):
-        invitation = self.game_invitation
-        if invitation and now > invitation[1]:
-            self.game_invitation = invitation = None
-        if not invitation:
-            return self._reaction_result('cube_tap', 'refused:no_invitation')
-        game_key = invitation[0]
-        reason = ('stop' if self.motion.stop_latched else 'companion_off' if not self.brain.enabled else
-                  'game_locked' if self.stage_behavior is not None and game_key not in self.stage_behavior.unlocked_games else
-                  'disconnected' if not self.client else
-                  'not_awake' if self.lifecycle != 'awake' else
-                  'sequence' if self.program.active or self.navigation.active else
-                  'enrollment' if self.enrolling or self.hand_enrollment else
-                  'stale_telemetry' if self.state_at is None or now - self.state_at >= self.TELEMETRY_TIMEOUT else
-                  'edge' if self.cliff_retreat or self.client.robot_status & 0x4000 else
-                  'gate_refused' if self.client.robot_status & (8 | 32) else
-                  'game' if self.game.active or self._preparing_game() or self.cube_play is not None else None)
-        if reason:
-            if reason in ('disconnected', 'not_awake'):
-                message = _('Cozmo is disconnected.') if not self.client else _('Cozmo is not awake.')
-                self._event(_('Cannot start the game: {error}', error=message))
-            return self._reaction_result('cube_tap', 'refused:' + reason)
-        try:
-            self._stop_cube_search()
-            self._prepare_game(game_key, now)
-        except (ValueError, RobotError) as exc:
-            self._reaction_result('cube_tap', 'refused:gate_refused')
-            self._event(_('Cannot start the game: {error}', error=str(exc)))
-            return
-        self.game_invitation = None
-        if self.game_preparation and self.game_preparation['state'] == 'failed':
-            return self._reaction_result('cube_tap', 'refused:gate_refused')
-        if self.game_preparation and self.game_preparation['state'] == 'blinking':
-            # A radio tap identifies the player's intent. One second of confirmation suffices.
-            self.game_preparation['blink_until'] = now + 1.
-            visible = self._reaction_eyes('cube_tap', self.client, now)
-            self._reaction_result('cube_tap', 'played' if visible else 'merged')
-        else:
-            self._reaction_result('cube_tap', 'merged')
-        self._event(_('Game started by a tap on the cube'))
+        No invitation, offer, lamp cube or preparation state makes an exception:
+        games start only from the interface. The refusal is journaled; the tap
+        has already been recorded as an ordinary interaction (cube_signal_at).
+        """
+        return self._reaction_result('cube_tap', 'refused:tap_never_starts')
 
     def _make_cube_gestures(self):
         try:

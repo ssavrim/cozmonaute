@@ -31,36 +31,32 @@ class BrainLoopMixin:
         return next((key for key in self.PLAYABLE_GAMES
                      if label in (self.GAME_LABELS[key], self.GAME_NAMES[key], key)), 'feu_vert')
 
-    def _arm_game_invitation(self, game, now, *, generation=None, client=None):
-        if (game in self.PLAYABLE_GAMES and not self.motion.stop_latched
-                and (generation is None or generation == self.brain_generation)
-                and (client is None or client is self.client)):
-            self.game_invitation = (game, now + self.GAME_INVITATION_TAP_S)
-            self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[game])))
-            return True
-        return False
+    def _publish_invitation_offer(self, situation, words, clip, generation, client):
+        """Display a played vocal invitation as an offer; a cube tap never accepts it.
 
-    def _arm_invitation_if_played(self, situation, words, clip, generation, client):
-        """Arm tap-to-accept only once the vocal invitation is admitted.
-
-        Requesting, queueing or refusing an invitation reaction never arms
-        it: a cube tap without a played vocal invitation must not start
-        Feu vert. This is the single arming point, reached from clip
-        admission for direct, queued and engine-played invitations alike;
-        a silent clip (no audio track) does not arm either. Generation,
-        client and Stop are rechecked at admission, under the session lock.
+        Decision of #91/#93: a cube tap never starts a game, invitation or not.
+        The vocal invitation stays an expression and, once its clip is admitted
+        and audible, a display-only offer (``companion.episode.offer``) that
+        points to the interface. Requesting, queueing, refusing or playing it
+        silently publishes nothing. Generation, client and Stop are rechecked
+        at admission, under the session lock.
         """
         if situation not in self.INVITATIONS:
             return False
         if not any(type(packet).__name__ == 'OutputAudio'
                    for packets in clip.keyframes.values() for packet in packets):
             return False
-        return self._arm_game_invitation(self._invitation_game(words), time.monotonic(),
-                                         generation=generation, client=client)
+        game = self._invitation_game(words)
+        if (game not in self.PLAYABLE_GAMES or self.motion.stop_latched
+                or generation != self.brain_generation or client is not self.client):
+            return False
+        self.game_offer = {'game': game, 'until': time.monotonic() + self.GAME_OFFER_DISPLAY_S}
+        self._event(_('Invitation: {game}', game=i18n._(self.GAME_NAMES[game])))
+        return True
 
     def _social_reaction(self, situation, client, now, *args):
-        # Arming happens at clip admission (_arm_invitation_if_played), not
-        # here: this reaction may be queued, refused or routed to the engine.
+        # The display-only offer is published at clip admission
+        # (_publish_invitation_offer), never here, and no tap accepts it.
         self._companion_react(situation, client, now, *args)
 
     def _brain_tick(self, now):

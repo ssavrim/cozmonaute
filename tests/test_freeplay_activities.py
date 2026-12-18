@@ -205,7 +205,7 @@ class PolicyActivityTests(unittest.TestCase):
         p = self.policy
         p.next_freeplay = math.inf
         p.last_expression = 0
-        self.now = 16
+        self.now = 30
         p.background(False, True)
         self.assertTrue(any(e.kind == 'fallback' for e in p.pending))
 

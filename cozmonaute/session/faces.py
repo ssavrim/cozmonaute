@@ -48,6 +48,8 @@ class FacesMixin:
             self.hand_image_height = max(1, height)
             names = list(names) if names and len(names) == len(faces) else None
             self.face_names, self.face_width = names, max(1, width)
+            # Episodes judge peekaboo on capture time, frame by frame (FP3).
+            self._episode_face_frame(faces, names, identity, width, captured_at)
             if detected_at - captured_at <= self.GAZE_FACE_MAX_AGE_S:
                 self._gaze_face_candidates(faces, names or [identity] * len(faces), width, height, captured_at)
             for name in (names or [identity]) if faces else ():
@@ -75,6 +77,7 @@ class FacesMixin:
                     and detected_at - self.state_at < self.TELEMETRY_TIMEOUT
                     and detected_at - self.last_auto_move >= .35
                     and detected_at >= self.cube_glance_until and not self.enrolling
+                    and not self._episode_live('peekaboo')
                     and not self._shake_priority(detected_at)
                     and not self._hand_owns_motion()):
                 x, y, w, h = self._focus_face(faces, names)
