@@ -1,4 +1,5 @@
 """Deterministic event and drive scenarios, without a physical robot."""
+import os
 import random
 import time
 import unittest
@@ -107,16 +108,23 @@ class Scenarios(unittest.TestCase):
             self.assertTrue(s._motion_state()['companion_wheels'])
             self.assertTrue(s._migration_motion_state()['companion_wheels'])
 
-    def test_tap_refused_when_companion_off(self):
-        s = self.s
-        with s.lock, patch.object(s, '_event') as event:
-            s.brain.stop()
-            s.game_invitation = ('feu_vert', self.now + 30)
-            s._accept_game_invitation(self.now)
-            self.assertFalse(s.game.active)
-            self.assertIsNone(s.game_preparation)
-            event.assert_any_call('cube_tap refused:companion_off', category='robot.reaction')
-            self.assertEqual(s.reactions.snapshot()['cube_tap']['refused'], 1)
+    def test_freeplay_runtime_reports_effective_policy(self):
+        for selector, alive, engine in (('', '0', 'historical'), ('', '1', 'alive'),
+                                        ('original', '0', 'original'), ('original', '1', 'original')):
+            with self.subTest(engine=engine, alive=alive), patch.dict(os.environ, {
+                    'COZMONAUTE_MOTEUR': selector, 'COZMONAUTE_ALIVE_FREEPLAY': alive,
+                    'COZMONAUTE_EPISODES': '1', 'COZMONAUTE_GOAL_BANDIT': '1', 'COZMONAUTE_CURIOSITY': '1'}):
+                s = RobotSession(companion_wheels=False)
+                try:
+                    runtime = s.status()['freeplay']['runtime']
+                    self.assertEqual(runtime['engine'], engine)
+                    self.assertEqual(runtime['episodes'], 'unsupported')
+                    self.assertEqual(runtime['bandit_active'], engine != 'original')
+                    self.assertEqual(runtime['curiosity_active'], engine != 'original')
+                    self.assertFalse(runtime['wheels'])
+                    self.assertIsNone(runtime['motion_owner'])
+                finally:
+                    s.close()
 
     def test_escape_requires_wheels_and_safe_floor(self):
         s, c = self.s, self.c
@@ -129,22 +137,18 @@ class Scenarios(unittest.TestCase):
                 self.assertIsNone(s.escape_lease)
             self.assertFalse([x for x in c.commands if x[0] == 'drive' and any(x[1:])])
 
-    def test_duplicate_tap_and_prepare_latency(self):
+    def test_duplicate_tap_does_not_repeat_gesture_or_prepare_game(self):
         from pycozmo.protocol_encoder import ObjectTapped
-        s, now = self.s, self.now
-        with s.lock:
+        s = self.s
+        with s.lock, patch.object(s, '_feed_cube_gestures') as feed, patch.object(s, '_prepare_game') as prepare:
             s.cube_connections = {7: {'type': 'Block_LIGHTCUBE2', 'factory_id': 123}}
-            s.game_invitation = ('feu_vert', now + 30)
+            s.game_invitation = ('feu_vert', self.now + 30)
             packet = ObjectTapped(object_id=7, timestamp=123)
             s._on_cube_signal(self.c.conn, packet)
-            self.assertLess(time.monotonic() - now, 2)
-            self.assertEqual(s.game_preparation['name'], 'feu_vert')
             s._on_cube_signal(self.c.conn, packet)
-            self.assertEqual(s.reactions.snapshot()['cube_tap']['played'], 1)
-            with patch('time.monotonic', return_value=now + 1.1):
-                s.state_at = now + 1.1
-                s._game_preparation_tick(now + 1.1)
-                self.assertTrue(s.game.active)
+            feed.assert_called_once()
+            prepare.assert_not_called()
+            self.assertIsNone(s.game_preparation)
 
     def test_post_retreat_expression_once_and_no_early_pivot_expression(self):
         s, c = self.s, self.c
@@ -157,17 +161,15 @@ class Scenarios(unittest.TestCase):
             s._run_retreat_commands(c, [('done', 'safe')], self.now)
             react.assert_called_once_with('cliff', c, self.now)
 
-    def test_offer_memory_and_refuse_stale_tap(self):
+    def test_memory_suggestion_is_only_speech_context(self):
+        from pycozmo.protocol_encoder import ObjectTapped
         s = self.s
-        with s.lock, patch.object(s, '_companion_react'), patch.object(s, '_prepare_game') as prepare, \
-                patch.object(s, '_event') as event:
+        with s.lock, patch.object(s, '_companion_react'), patch.object(s, '_prepare_game') as prepare:
+            s.cube_connections = {7: {'type': 'Block_LIGHTCUBE2', 'factory_id': 123}}
             s._social_reaction('face_known_replay', self.c, self.now, {'jeu': 'Mémoire'})
             self.assertEqual(s.game_invitation[0], 'memoire_cubes')
-            s.state_at = None
-            s._accept_game_invitation(self.now)
+            s._on_cube_signal(self.c.conn, ObjectTapped(object_id=7, timestamp=1))
             prepare.assert_not_called()
-            event.assert_any_call('cube_tap refused:stale_telemetry', category='robot.reaction')
-            self.assertEqual(s.reactions.snapshot()['cube_tap']['refused'], 1)
 
     def test_escape_cancelled_by_stop(self):
         s = self.s

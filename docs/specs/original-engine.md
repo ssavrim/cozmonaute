@@ -126,18 +126,9 @@ Two kinds of values must never be confused:
 Fixed here, not engine defaults, so an engine upgrade cannot silently
 change them:
 
-- **Target, not yet implemented — cube taps never start a game.** Decision
-  by Sébastien: in every companion mode, default Companion and original
-  alike, a cube tap must not start any game, Feu vert included, with no
-  lamp-cube or invitation exception; games start only through the explicit
-  UI/game flow. Current code does the opposite: a lamp-cube tap starts
-  Feu vert and a tap during a game invitation accepts it, in both modes,
-  through the shared session cube handling. Removing that is a separate
-  chantier with its own change and tests; this document and the engine
-  migration do not remove it, and nothing here may be read as claiming the
-  removal has happened. This concerns game *starts* only: taps that are
-  input to a game already running — Feu vert green-light and ready taps,
-  and the equivalent inputs of other games — are unaffected.
+- **Current** — Cube taps never start a game. This includes the lamp cube
+  and taps during spoken invitations. Games start through explicit controls.
+  Existing games and Studio sequences keep their tap inputs.
 - **Current** — no broken parts and no illness state, whatever the needs
   model could express; Repair is maintenance only.
 - **Current** — hiccups and fist bumps are enabled in original mode, drawn
@@ -225,12 +216,16 @@ available API.
 The session polls the original policy in place of the existing Companion brain
 step. Transport observations, cube gesture recognition, manual controls, game
 controllers, edge protection and lifecycle playback are shared. Game controller
-cues are part of their existing explicit sequences. Cube-tap game starts
-are governed by the target decision in the ownership boundary above: not
-yet implemented, scoped to every companion mode, and removed by a separate
-chantier, so current lamp-cube and invitation tap starts remain current
-behavior until then. Taps that are input to a game already running are
-unaffected in both states.
+cues are part of their existing explicit sequences.
+
+Read `freeplay.runtime` in the status response to distinguish the selected
+engine (historical, alive or original) from legacy Alive metrics in
+`freeplay`. Check the companion enabled and stopped fields for availability.
+Runtime reports effective learning flags, wheel and exploration settings,
+the current MotionGate lease origin (null without a lease), external resource
+configuration and lazy catalog load state. An unloaded catalog may still be
+available on disk. A request for COZMONAUTE_EPISODES=1 reports unsupported
+until the episode driver ships. It never switches engines.
 
 The policy owns queue identity, rank, timing, cooldowns and activity state.
 It uses PyCozmo's ReactionTriggerManager for the objective probability draws
@@ -415,9 +410,8 @@ bounded surface with Companion wheels disabled, a supervisor within reach,
 and the console Stop control ready. Verify whole playback, pickup and ground
 recovery, Stop during playback, silence after Stop and explicit Resume.
 Compare two cubes and two face appearances against the journal. Verify
-that tapping either cube without an active invitation never starts Feu
-vert, that a tap during an active invitation may start it, and that games
-also start through the explicit UI flow. Then repeat with wheels enabled,
+that tapping any cube before or after a suggestion leaves games idle,
+then start games explicitly and verify in-game input. Then repeat with wheels enabled,
 checking exploration and cube play admission, carry and roll outcomes, loss
 of telemetry, edge retreat and the wheel watchdog. Check peekaboo on face
 loss, the song, and feeding with both the selected and a different cube.

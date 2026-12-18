@@ -148,10 +148,9 @@ The screenshots use simulated data, fictional names and an illustrated camera vi
   coming down from the charger and returning to the charger.
 - **Games**: tap a card to start the preparation and the game. The cubes connect automatically,
   during the companion's pause, then blink for two seconds to show which to use.
-  When awake and idle, tapping a connected cube within 30 seconds of a play
-  invitation accepts the offered game and uses a one-second confirmation blink.
-  Outside an invitation or an active game, a tap triggers the ordinary cube
-  reaction. Settings → Cubes identifies a silent saved
+  Cube taps never launch a game, even after a spoken invitation.
+  Use the Games page to start. Taps still work during play and in Studio.
+  Settings → Cubes identifies a silent saved
   cube. Tap or move it to make it advertise again.
   Two games: *Green Light* (tap on green) and *Memory* (replay the sequence on three cubes). Memory prepares and confirms the three slots
   without a manual diagnostic. Wake me is removed; its pure module and its old
