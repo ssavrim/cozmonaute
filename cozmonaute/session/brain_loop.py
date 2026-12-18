@@ -415,7 +415,7 @@ class BrainLoopMixin:
             if kind == 'discover_body':
                 self._start_body_trial(now)
             elif kind == 'hand_stop':
-                self.command('stop', {})
+                self.command('stop', {}, _stop_source='gesture_or_sign')
                 return
             elif kind == 'hand_move':
                 if not self._hand_move(c, now, action[1]):

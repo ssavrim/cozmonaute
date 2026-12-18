@@ -151,9 +151,19 @@ class RightingMixin:
             prepared['done'].set()
 
     def _self_right_tick(self, now):
+        from ..reactions import orientation
         from ..self_righting import SELF_RIGHT_CLIP, on_back
         controller, c = self.self_righting, self.client
-        back = on_back(self._accel(c), getattr(getattr(c, 'pose_pitch', None), 'radians', None))
+        pitch = getattr(getattr(c, 'pose_pitch', None), 'radians', None)
+        back = on_back(self._accel(c), pitch)
+        if c is not None and not self.shake_detector.latched:
+            # Orientation is telemetry, not consent: keep it truthful even
+            # while Stop/companion-off freezes the moteur body tick, or the
+            # status claims "upright" for a robot lying on his back.
+            import math
+            head = getattr(getattr(c, 'head_angle', None), 'radians', 0.0)
+            self.companion_orientation = orientation(
+                self._accel(c), math.degrees(head), pitch, self.companion_orientation)
         if not back and not controller.active:
             self.self_right_back = False
         if back and self.brain.enabled and not self.self_right_back:

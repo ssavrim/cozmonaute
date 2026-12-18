@@ -165,7 +165,9 @@ class StatusMixin:
                                                      'still_for': (round(now - self.self_righting.still_since, 1)
                                                                    if self.self_righting.still_since is not None else None),
                                                      'blockers': (self._self_right_diagnosis(now)
-                                                                  if self.self_right_back else [])},
+                                                                  if self.self_right_back
+                                                                  or self.self_righting.debug.get('on_back')
+                                                                  else [])},
                                     'reacting': now < self.companion_busy_until,
                                     'exploring': self.explore is not None, 'explore': self.companion_explore,
                                     'cube_game': self.cube_play.game if self.cube_play else None,

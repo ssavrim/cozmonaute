@@ -710,5 +710,6 @@
   "A charger manoeuvre is running.": "Une manœuvre liée au chargeur est en cours.",
   "Animation recovery failed: {error}": "Échec de la reprise des animations : {error}",
   "Sequence media released after robot idle confirmation": "Animation de séquence libérée après confirmation du repos du robot",
-  "Charge Cozmo before running this sequence.": "Recharge Cozmo avant de lancer cette séquence."
+  "Charge Cozmo before running this sequence.": "Recharge Cozmo avant de lancer cette séquence.",
+  "Stop requested (source: {source})": "Arrêt demandé (source : {source})"
 }

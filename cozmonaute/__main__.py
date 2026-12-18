@@ -165,7 +165,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
     def live_stop():
         # Same two steps as POST /api/command/stop.
         planner.cancel()
-        robot.command('stop', {})
+        robot.command('stop', {}, _stop_source='interface_live')
 
     live_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
     live_channels = set()

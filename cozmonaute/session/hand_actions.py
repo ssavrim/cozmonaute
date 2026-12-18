@@ -153,7 +153,7 @@ class HandActionsMixin:
             self.mains_status['dernier_signe'] = result.label
             self._observe_speech({'type': 'sign_learned', 'sign': result.label})
             if row['action'] in ('STOP', 'FINI'):
-                self.command('stop', {})
+                self.command('stop', {}, _stop_source='sign')
                 self.brain.reason = _('Stop requested by a sign')
             elif self._hand_cooldown('sign:' + result.label, now):
                 self.hand_events['sign'] = row['action']
@@ -164,7 +164,7 @@ class HandActionsMixin:
 
     def _sign_action(self, c, now, action):
         if action in ('STOP', 'FINI'):
-            self.command('stop', {})
+            self.command('stop', {}, _stop_source='sign')
             return
         if (action == 'recognize' or action in ('OUI', 'NON') and self.sign_question is None
                 or action == 'ENCORE' and self.hand_last_reaction is None):

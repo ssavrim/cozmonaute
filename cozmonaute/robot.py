@@ -626,23 +626,23 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
             callback()
         finally:
             try:
-                self.command('stop', {}, _cancel_planner=False)
+                self.command('stop', {}, _cancel_planner=False, _stop_source='planner')
             except RobotError:
                 pass  # Already disconnected; no motors remain under this session.
 
-    def command(self, action, data, *, _cancel_planner=True, _user=True):
+    def command(self, action, data, *, _cancel_planner=True, _user=True, _stop_source=None):
         # Keep an uncontended Stop atomic without sending it twice. A contended
         # Stop still runs before waiting, then silences the previous lock owner.
         stop_lock = (action == 'stop' and (not _cancel_planner or self.stop_callback is None)
                      and self.lock.acquire(blocking=False))
         try:
             return self._command(action, data, _cancel_planner=_cancel_planner, _user=_user,
-                                 _repeat_stop=not stop_lock)
+                                 _repeat_stop=not stop_lock, _stop_source=_stop_source)
         finally:
             if stop_lock:
                 self.lock.release()
 
-    def _command(self, action, data, *, _cancel_planner=True, _user=True, _repeat_stop=True):
+    def _command(self, action, data, *, _cancel_planner=True, _user=True, _repeat_stop=True, _stop_source=None):
         closing = action == 'stop' and self.phase == 'disconnecting'
         # Offline editor commands never touch the robot: they leave its reaction alone.
         if _user and action not in ('stop', 'creation_preview', 'creation_save', 'creation_load'):
@@ -696,8 +696,18 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 if action not in ('volume', 'companion_settings', 'voice_variant'):
                     self._voice_pending = None
         if action == 'stop':
+            was_latched = self.motion.stop_latched
             stopped_client = self.client
             early_stop_confirmed = self.motion.stop(stopped_client)
+            if not was_latched:
+                # Journal after the motor stop, never before it: logging must
+                # not delay Stop. Source distinguishes gesture/sign/interface.
+                source = _stop_source or ('interface' if _user else 'internal')
+                try:
+                    self._event(_('Stop requested (source: {source})', source=source),
+                                category='robot.stop')
+                except Exception:
+                    pass
             # Stop also cancels a wanted companion even when disconnected, so a
             # later reconnection never resumes it under the Stop latch.
             self.companion_wanted = False

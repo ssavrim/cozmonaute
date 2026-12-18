@@ -464,7 +464,7 @@ class HandsMixin:
                     self.hand_events.pop(key, None)
             # Only the deliberate held palm is built in; learned Stop remains explicit.
             if raw_stop or mapped == 'stop':
-                self.command('stop', {})
+                self.command('stop', {}, _stop_source='gesture')
                 self.brain.reason = _('Stop requested by a gesture')
                 return
             if (sign_result and sign_result.actionable and any(

@@ -451,7 +451,7 @@ class MoteurMixin:
         hands = self._hand_brain_inputs(now)
         self.hand_events.clear()
         if hands.get('gesture') == 'stop' or hands.get('sign') in ('STOP', 'FINI', 'stop'):
-            self.command('stop', {})
+            self.command('stop', {}, _stop_source='gesture_or_sign')
             return
 
         face = self._face_in_view(now)
