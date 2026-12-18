@@ -5,6 +5,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 
 from dataclasses import replace
 import random
+import time
 from .. import parole, vocalises
 from ..memoire import MemoryClosed
 from ..reactions import REACTIONS
@@ -115,7 +116,7 @@ class SpeakingMixin:
         known = labels.values() if isinstance(labels, dict) else ()
         people = tuple(self._person(name) for name in known if self._person(name))
         game = None
-        if situation in self.INVITATIONS and self.game_invitation:
+        if situation in self.INVITATIONS and self.game_invitation and time.monotonic() < self.game_invitation[1]:
             game = self.game_invitation[0]
         elif situation.startswith('game_') and (self.game.active or self.game_recorded):
             game = self.game_name

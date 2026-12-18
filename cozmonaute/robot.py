@@ -208,6 +208,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 self.memoire.curiosity_limit = CubeCuriosity.DAY_BUDGET
                 curiosity = CubeCuriosity(source=self.memoire.curiosity_history)
             bandit = GoalBandit(curiosity=curiosity)
+        self.episodes_requested = os.getenv('COZMONAUTE_EPISODES') == '1'
         self.brain = CompanionBrain(bandit=bandit, alive=os.getenv('COZMONAUTE_ALIVE_FREEPLAY') == '1')
         self.event_journal = EventJournal(events=self.events)
         self.game = CubeReactionGame()

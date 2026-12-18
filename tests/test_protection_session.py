@@ -1,4 +1,5 @@
 """Regression coverage for migration of the existing session controllers."""
+import math
 import os
 import threading
 import time
@@ -138,14 +139,23 @@ class ProtectionSessionTests(unittest.TestCase):
                          'stop_latched')
 
     def test_autonomous_learning_ten_minute_deadline_cannot_be_reopened(self):
-        state = {'connected': True, 'state_at': self.now, 'edges_safe': True}
-        gate = MotionGate(self.c, state=lambda: state, clock=lambda: self.now)
+        # Subtracting this start from its deadline rounds down to 599.9999999999999.
+        now = 1000.004
+        deadline = now + 600
+        gate = MotionGate(self.c, state=lambda: {'connected': True, 'state_at': now, 'edges_safe': True},
+                          clock=lambda: now)
         self.assertTrue(gate.start_learning_session(autonomous=True))
-        self.now += 600
-        state['state_at'] = self.now
-        self.assertEqual(gate.request('apprentissage', Motion(kind='head', value=.1)).code,
-                         'learning_budget')
-        self.assertFalse(gate.start_learning_session(autonomous=True))
+        now = math.nextafter(deadline, -math.inf)
+        self.assertTrue(gate.start_learning_session(autonomous=True))
+        lease = gate.request('apprentissage', Motion(kind='head', value=.1))
+        self.assertTrue(lease)
+        gate.finish(lease)
+        for now in (deadline, math.nextafter(deadline, math.inf)):
+            with self.subTest(now=now):
+                result = gate.request('apprentissage', Motion(kind='head', value=.1))
+                self.assertIsInstance(result, Refusal)
+                self.assertEqual(result.code, 'learning_budget')
+                self.assertFalse(gate.start_learning_session(autonomous=True))
 
     def advance(self, seconds, *, telemetry=True):
         self.now += seconds
