@@ -49,7 +49,7 @@ The screenshots use simulated data, fictional names and an illustrated camera vi
 
 - **Hands and signs**: in Companion → Teach him, see the availability of the models,
   the gesture seen and the last sign.
-  Local installation: `uv run python scripts/modeles_mains.py` (`modeles_mains` = hand models).
+  Local installation: `uv run python scripts/hand_models.py` (hand models).
   Teach a personal gesture or sign with a first name,
   an explicit consent and 3 to 5 demonstrations with a countdown.
   Signs require an additional self-check. Choose an action
@@ -148,10 +148,9 @@ The screenshots use simulated data, fictional names and an illustrated camera vi
   coming down from the charger and returning to the charger.
 - **Games**: tap a card to start the preparation and the game. The cubes connect automatically,
   during the companion's pause, then blink for two seconds to show which to use.
-  Cube taps never launch a game, even after a spoken invitation.
-  Use the Games page to start. Taps still work during play and in Studio.
-  Settings → Cubes identifies a silent saved
-  cube. Tap or move it to make it advertise again.
+  A cube tap never starts a game, even during a spoken invitation. Cube taps
+  remain available as ordinary interactions and as inputs to active games.
+  Settings → Cubes identifies a silent saved cube. Tap or move it to make it advertise again.
   Two games: *Green Light* (tap on green) and *Memory* (replay the sequence on three cubes). Memory prepares and confirms the three slots
   without a manual diagnostic. Wake me is removed; its pure module and its old
   memories remain readable. An absent cube receives a wake-up instruction that names it; the
@@ -229,12 +228,8 @@ The choice of engine and voice is made in **Settings → Voice** and is remember
 
 3. Open <http://127.0.0.1:8766> and click **Connect Cozmo**.
 
-Try experimental freeplay with `COZMONAUTE_ALIVE_FREEPLAY=1 uv run cozmonaute`.
-It defaults off. It adds in-place activities during quiet gaps, with a
-10–20 s social schedule and 15–30 s idle schedule. These are decision
-intervals. Playing clips, rest and higher-priority activities can delay them.
-See the [implementation notes](docs/specs/alive-behavior.md#implementation-status)
-for provisional handling, obstacle and radio behavior.
+Free play is decided by one engine, the [original Companion engine](docs/specs/single-engine-companion.md).
+There is no selector or experimental freeplay flag.
 
 Useful options:
 
@@ -243,7 +238,6 @@ Useful options:
 | `--auto-connect` | Connects as soon as the robot responds, and after a loss of link. |
 | `--no-companion-wheels` | Keeps Companion active but disables autonomous driving and exploration across reconnects. Manual driving remains available. Equivalent to `COZMONAUTE_NO_COMPANION_WHEELS=1`. |
 | `--companion` | Legacy option, ignored: the companion always starts on its own. |
-| `COZMONAUTE_MOTEUR=original` | Selects the experimental [original Companion engine](docs/specs/original-engine.md) for this run. |
 | `--host 0.0.0.0` | Opens the console to the local network (phone, tablet). The computer itself needs nothing; another device opens once a link carrying the access key, shown in Settings → Information and at startup. The connection is not encrypted: use a network you trust, and never expose it to the Internet. Delete `~/.config/cozmonaute/access-key` and restart to replace the key. The page also uses a WebSocket (`/api/live`) with the same key and an Origin check, and polls the HTTP API if it drops; see the [realtime channel](docs/specs/realtime-channel.md). |
 | `--no-access-key` | With `--host`, asks no key: anyone on the network can drive the robot, see its camera, read and erase its memory, and change settings and API keys. |
 | `--allow-host NAME` | Adds an accepted host name (repeatable). |
@@ -334,7 +328,7 @@ again after Stop, disconnection or restart of the network.
 ## Memory and assistant
 
 An MCP-compatible assistant (Claude Code, Claude Desktop...) can **read**
-Cozmo's memory, never write it: the `cozmonaute-memoire` server (`memoire` = memory) opens the
+Cozmo's memory, never write it: the `cozmonaute-memory` server (`memoire` = memory) opens the
 file read-only, does not connect to the robot and does not listen on the network
 (standard input and output). Tools: `memory_robots`, `memory_recent`,
 `memory_search` (full-text search, accents ignored), `memory_facts`,
@@ -346,7 +340,7 @@ interpretation), its confidence and its date. People appear there as `personne:1
 the assistant" is ticked in Settings › Memory.
 
 ```bash
-claude mcp add cozmonaute-memoire -- uv run --directory "$PWD" --extra mcp cozmonaute-memoire
+claude mcp add cozmonaute-memory -- uv run --directory "$PWD" --extra mcp cozmonaute-memory
 ```
 
 ## Natural-language sequences

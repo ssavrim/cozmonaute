@@ -67,16 +67,6 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(i18n._(_GAMES['memoire_cubes']), 'Mémoire')
         self.assertEqual(i18n._(_LOSS_PHRASES['memoire_cubes']), 'à la Mémoire')
 
-    def test_brain_memory_game_labels_are_bidirectional(self):
-        import random
-        from cozmonaute.brain import CompanionBrain, Observation
-        brain = CompanionBrain(random.Random(1))
-        brain.start(0)
-        brain.play_wish = True
-        actions = brain.step(Observation(now=1, link_ok=True, face=True,
-            people=(('Alice', 4, 'Mémoire'),), known_people=1, unlocked_games=('memoire_cubes',)))
-        self.assertIn(('react', 'face_known_replay', {'nom': 'Alice', 'jeu': 'Mémoire'}), actions)
-
     def test_cube_connection_details_only_log_changes_or_diagnostics(self):
         from unittest.mock import Mock
         from cozmonaute.robot import RobotSession

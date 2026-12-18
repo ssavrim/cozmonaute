@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 from pycozmo import protocol_encoder as pe
 
-from cozmonaute.memoire import Memoire
+from cozmonaute.memory import Memoire
 from cozmonaute.robot import RobotError, RobotSession
 from test_robot import FakeRobot, place
 
@@ -42,7 +42,6 @@ class CubeSessionTests(unittest.TestCase):
         # start() draws the idle and exploration timers from an unseeded RNG (30-60 s / 5-15 s). A test that
         # advances the brain clock by tens of seconds would otherwise hit a random idle 'bored'/'fun' reaction
         # or stroll that occupies the companion and swallows the reaction under test. Keep them out of reach.
-        self.s.brain.next_idle_at = self.s.brain.next_explore_at = float('inf')
         self.s._play_companion_clip = Mock()
         self.s._trigger_lib = Mock(return_value=None)
         original_react = self.s._companion_react
@@ -57,6 +56,22 @@ class CubeSessionTests(unittest.TestCase):
 
         self.s._companion_react = react
         self.addCleanup(self.s.close)
+
+    def sync_engine_playback(self):
+        """Engine clip playback admitted synchronously, recorded by situation."""
+        played = []
+        def try_play(name, phrase, generation, client, urgent, situation, **kwargs):
+            played.append(situation)
+            # Admission time on the test clock: the clip ends at state_at.
+            self.s.companion_busy_until = self.s.state_at
+            if kwargs.get('on_admitted'):
+                kwargs['on_admitted']()
+            return True
+        self.s._try_play_companion_clip = try_play
+        thread = Mock()
+        thread.return_value.start.side_effect = lambda: (
+            thread.call_args.kwargs['target'](*thread.call_args.kwargs.get('args', ())))
+        return played, patch('cozmonaute.session.engine.threading.Thread', thread)
 
     def connect(self, ident=7, kind=1, factory=123, connected=True):
         self.s._on_cube_connection(self.c.conn, pe.ObjectConnectionState(
@@ -179,6 +194,8 @@ class CubeSessionTests(unittest.TestCase):
         self.assertIn('notice', [call.args[5] for call in self.s._play_companion_clip.call_args_list])
 
     def test_frame_loss_after_pickup_and_protected_visual_relocalisation(self):
+        self.s.moteur.clock = lambda: self.s.state_at
+        self.s.moteur.next_hiccup = self.s.moteur.next_freeplay = math.inf
         self.s.charger_home = (0, 0, 0, 1)
         self.s.world.seen('LIGHTCUBE1', (200, 0), 1, 200, self.now, home=(0, 0, 0))
         self.s._world_changes_tick()
@@ -197,15 +214,29 @@ class CubeSessionTests(unittest.TestCase):
         self.s.media.originals = Mock(return_value=object())
         self.s._turn_safe = Mock(return_value=True)
         self.s.companion_busy_until = 0
-        self.s._brain_tick(self.now + .1)  # put-down interaction has priority
-        self.s.companion_busy_until = 0
-        self.s.cube_seen = None
-        self.s._brain_tick(self.now + .2)
+        _played, sync = self.sync_engine_playback()
+        with sync:
+            def tick(at):
+                self.s.state_at = at
+                with patch('cozmonaute.robot.time.monotonic', return_value=at):
+                    self.s._brain_tick(at)
+
+            tick(self.now + .1)
+            self.assertEqual(self.s.moteur.active.kind, 'landing')
+            landing_ends = self.s.moteur.active.ends
+            self.s.companion_busy_until = 0
+            self.s.cube_seen = None
+            tick(self.now + .2)
+            self.assertIsNone(self.s.charger_search)
+            # The scheduler releases the landing expression at the end of its hold.
+            relocalise_at = max(self.now + .3, landing_ends + .1)
+            tick(relocalise_at)
+            tick(relocalise_at + .1)
         self.assertTrue(self.s.charger_search['relocalise'])
-        self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'en cours')
+        self.assertEqual(self.s.world.relocalisation(relocalise_at)['etat'], 'en cours')
         self.s.charger_search.update(phase='look', worker=None, sightings=[object()] * 3)
         with patch('cozmonaute.perception.charger_dock_pose', return_value=(100, 100, math.pi)):
-            self.s._charger_search_tick(self.now + .2)
+            self.s._charger_search_tick(relocalise_at + .1)
         self.assertEqual(self.s.world.relocalisation(self.now)['etat'], 'retrouvé')
         self.assertTrue(self.s.world.cubes['LIGHTCUBE1'].valid)
         self.assertFalse(any(cmd[0] == 'drive' and cmd[1] == cmd[2] != 0 for cmd in self.c.commands))
@@ -283,7 +314,11 @@ class CubeSessionTests(unittest.TestCase):
         self.s.cube_discoveries.clear()
         self.s.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         self.s.camera_enabled = True
+        self.s._marker_catalog = object()
         self.s._turn_safe = Mock(return_value=True)
+        # Engine cooldowns/expiry run on the same offset clock as the ticks.
+        self.s.moteur.clock = lambda: self.s.state_at
+        self.s.moteur.next_hiccup = self.s.moteur.next_freeplay = math.inf
         for count, reaction in ((1, 'cube'), (2, 'cube_again')):
             with self.subTest(count=count):
                 now = self.now + 20 * count
@@ -299,12 +334,26 @@ class CubeSessionTests(unittest.TestCase):
                 self.assertFalse(self.s.world_changes)
                 now += self.s.CUBE_SHAKE_GRACE_S + .01
                 self.s.state_at = self.s.face_time = now
-                self.s._play_companion_clip.reset_mock()
-                with patch('cozmonaute.robot.time.monotonic', return_value=now):
+                played, sync = self.sync_engine_playback()
+                # One engine event: it waits out any background clip already
+                # admitted, then plays; the search waits for its clip.
+                for step in range(10):
+                    self.s.state_at = self.s.face_time = now + step
+                    with sync, patch('cozmonaute.robot.time.monotonic', return_value=now + step):
+                        self.s._brain_tick(now + step)
+                    if reaction in played:
+                        break
+                self.assertIn(reaction, played)
+                self.assertNotIn('notice', played)
+                self.assertIsNone(self.s.cube_search)
+                self.s.moteur.finish('clip_played')   # reaction clip has played whole
+                self.s.companion_busy_until = 0
+                now += step + .1
+                self.s.state_at = now
+                with sync, patch('cozmonaute.robot.time.monotonic', return_value=now):
                     self.s._brain_tick(now)
-                self.assertIn(reaction, [c.args[5] for c in self.s._play_companion_clip.call_args_list])
-                self.assertIsNotNone(self.s.cube_search)
-                self.s._stop_cube_search()
+                self.assertTrue(self.s._episode_live('reacquire_cube'))
+                self.s._episode_cancel('test')
                 self.s.memoire.flush()
 
     def test_object_moved_then_accel_shake_wins_over_move_and_search(self):

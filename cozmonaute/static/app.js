@@ -1371,6 +1371,13 @@ function renderHero(s) {
 }
 // The status comes from polling, or already fetched from the realtime channel.
 async function poll() { await renderStatus(null); }
+$('fist-bump-ack').onclick = () => {
+    const episode = lastStatus?.companion?.episode;
+    if (episode?.can_ack && episode.id) {
+        $button('fist-bump-ack').disabled = true;
+        report(post('/api/command/fist_bump_ack', { episode: episode.id }).finally(poll));
+    }
+};
 async function renderStatus(pushed) {
     try {
         const revision = languageRequest, requestedAt = Date.now();
@@ -1412,6 +1419,15 @@ async function renderStatus(pushed) {
         gameActive = !!s.game?.active || ['searching', 'connecting', 'blinking'].includes(s.game?.preparation?.state || '');
         programActive = !!s.program?.active;
         renderHero(s);
+        const canAck = connected && !s.companion?.stopped && !!s.companion?.episode?.can_ack;
+        $button('fist-bump-ack').hidden = !canAck;
+        $button('fist-bump-ack').disabled = !canAck;
+        // Display-only invitation: games start from the Games page, never from a cube tap.
+        const offer = connected && !s.companion?.stopped ? s.companion?.episode?.offer : null;
+        const offerGame = offer && gameRules()[offer.game] ? offer.game : null;
+        $('game-offer').hidden = !offerGame;
+        if (offerGame)
+            i18nText($('game-offer'), () => t("Cozmo invites you to play {game}: start it from the Games page.", { game: gameRules()[offerGame][0] }));
         if ((gameActive || programActive) && active !== null) {
             active = null;
             clearInterval(driveTimer ?? undefined);
@@ -1559,6 +1575,8 @@ async function renderStatus(pushed) {
         renderVoice({ phase: 'disconnected' });
         window.animationEditor?.renderStatus({ phase: 'disconnected' });
         window.animationEditor?.cancel();
+        $button('fist-bump-ack').hidden = true;
+        $('game-offer').hidden = true;
         window.sequenceStudio?.offline();
         window.connectionSettings?.renderStatus({ phase: 'disconnected' });
         i18nText($('status'), () => t("Console unreachable"));

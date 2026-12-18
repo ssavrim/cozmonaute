@@ -47,19 +47,19 @@ these modules; it does not replace them.
 |---|---|---|
 | Companion supervisor | `cozmonaute/brain.py:48` (`Observation`), `brain.py:166` (`CompanionBrain`), `brain.py:786` (`step`) | Pure decisions from a rich observation struct (body, cliff, faces, cubes, battery, moods, needs, stage, gestures, world changes) returning bounded action tuples (`react`, `explore`, `play_cube`, `look_for_cube`, `recharge`, …). No I/O; `RobotSession` owns execution. |
 | Shared motion protection | `cozmonaute/protection.py:133` (`MotionGate`), `protection.py:457` (`request`), `protection.py:639` (`stop`); contract in `docs/specs/motion-protection.md` | Every wheel/head/lift/clip command goes through one gate with origin priorities (`arret` 0 … `apprentissage` 5), leases renewed at least every 0.6 s, checks for Stop latch, link/state freshness, pickup/falling/overturn, cliff, known edges, battery, observation freshness (1.5 s for perception-guided motion) and learning budget. Stop is absolute, Resume is explicit and user-only. Historical controllers still carry documented migration deviations from the strict profile (`docs/specs/motion-protection.md`); planner-generated goals must meet the strict profile, not the deviations. |
-| Body learning | `cozmonaute/apprentissage.py:142` (`BodyLearner`), `apprentissage.py:157` (`plan`), `apprentissage.py:273` (`LearningSession`) | Autonomous head/lift trials, then bounded forward wheel trials on known floor only; affine gain/offset model per actuator with prequential prediction error; session budget 20 trials / 10 min; every accepted trial consumes budget, even on failure. This is already "learning by trying its senses", in miniature. |
-| Needs and temperament | `cozmonaute/besoins.py:268` (`Besoins`) | Rest/play/care needs with decay, whims, praise, activity preferences, confidence, traits. Pure, serializable, persisted via memory states. |
-| Moods | `cozmonaute/humeurs.py:73` (`Humeurs`) | Confidence, wish to play, sociability, calm; event-driven with decay graphs and repetition penalties; each mood can explain its cause. The brain only reads values. |
-| Life stages | `cozmonaute/vie.py:407` (`determine_stage`), `vie.py:588` (unlocked activities) | Age/experience stages gating activities and games; day phases, absence and holidays handling. |
+| Body learning | `cozmonaute/body_learning.py:142` (`BodyLearner`), `body_learning.py:157` (`plan`), `body_learning.py:273` (`LearningSession`) | Autonomous head/lift trials, then bounded forward wheel trials on known floor only; affine gain/offset model per actuator with prequential prediction error; session budget 20 trials / 10 min; every accepted trial consumes budget, even on failure. This is already "learning by trying its senses", in miniature. |
+| Needs and temperament | `cozmonaute/needs.py:268` (`Besoins`) | Rest/play/care needs with decay, whims, praise, activity preferences, confidence, traits. Pure, serializable, persisted via memory states. |
+| Moods | `cozmonaute/moods.py:73` (`Humeurs`) | Confidence, wish to play, sociability, calm; event-driven with decay graphs and repetition penalties; each mood can explain its cause. The brain only reads values. |
+| Life stages | `cozmonaute/life.py:407` (`determine_stage`), `life.py:588` (unlocked activities) | Age/experience stages gating activities and games; day phases, absence and holidays handling. |
 | Perception | `cozmonaute/perception.py:35` (`Sighting`), `perception.py:59` (`sightings`) | Charger/cube marker detections turned into odometry-frame poses with calibrated geometry (320×240 camera). Face, hand, gesture and colour perception live in their own modules. |
-| Cube world model | `cozmonaute/monde.py:94` (`CubeWorld`) | Observed vs last-known vs displaced cube places, radio movement/stopped/up-axis facts, frame loss and relocalisation, charger-relative memory surviving restart, uncertainty growing with driven distance. Nothing decays silently; absence must be observed. |
+| Cube world model | `cozmonaute/world_model.py:94` (`CubeWorld`) | Observed vs last-known vs displaced cube places, radio movement/stopped/up-axis facts, frame loss and relocalisation, charger-relative memory surviving restart, uncertainty growing with driven distance. Nothing decays silently; absence must be observed. |
 | Edge memory | `cozmonaute/edges.py:40` (`TableMemory`), `edges.py:136` (`CliffRetreat`) | Known edges, clear-ahead and backup-room queries, reflex retreat. Learning wheel trials require previously travelled floor and 150 mm clearance. |
 | Exploration | `cozmonaute/explore.py:43` (`ExploreRun`) | Pure wander decisions: look-around turns, short drives, pauses with head scans, cliff/stall reflexes, anchor range limit, escape budget. |
-| Gaze | `cozmonaute/regard.py:200` (`select_target`), `regard.py:415` (`step`) | Target selection with familiarity/dwell scoring, motion blobs, smooth gaze, eyes→head→body handoff. Explicitly requires session protections before execution. |
+| Gaze | `cozmonaute/gaze_decisions.py:200` (`select_target`), `gaze_decisions.py:415` (`step`) | Target selection with familiarity/dwell scoring, motion blobs, smooth gaze, eyes→head→body handoff. Explicitly requires session protections before execution. |
 | Reactions | `cozmonaute/reactions.py:18` (`Reaction`), `reactions.py:222` (`choose`) | Situation → animation trigger variants or local fallbacks, mood/stage/trait-aware choice, tap/touch detection. |
-| Local memory | `cozmonaute/memoire.py:157` (`Memoire`), `memoire.py:387` (`record`), `memoire.py:441` (`set_fact`), `memoire.py:487` (`episodic`) | One SQLite file per robot serial; closed event-type list with importance; facts carry nature (`observation`/`deduction`/`interpretation`), source, confidence, evidence and expiry; an interpretation can never replace an observation; assistant facts are forced to `interpretation`. Episodes and daily reflection in `cozmonaute/episodes.py:252` and `episodes.py:413`. |
+| Local memory | `cozmonaute/memory.py:157` (`Memoire`), `memory.py:387` (`record`), `memory.py:441` (`set_fact`), `memory.py:487` (`episodic`) | One SQLite file per robot serial; closed event-type list with importance; facts carry nature (`observation`/`deduction`/`interpretation`), source, confidence, evidence and expiry; an interpretation can never replace an observation; assistant facts are forced to `interpretation`. Episodes and daily reflection in `cozmonaute/episodes.py:252` and `episodes.py:413`. |
 | LLM sequence planning | `cozmonaute/llm.py:83` (`parse_plan`), `llm.py:98` (`SequencePlanner`), `llm.py:228` (`_api`) | Already the right shape: natural-language request → JSON program in a closed operation set (drive pulses ≤500 ms at ≤50 mm/s, head, lift, wait, search/wait face, speech, face, sound, lights, wait tap, bounded repeat), validated locally before anything reaches the robot; OpenAI- or Anthropic-compatible HTTP API, or local Claude/Codex CLI with a restricted environment; 90 s timeout, 64 KiB reply cap, no redirects, cancellation, Stop also cancels analysis. |
-| Simulator | `cozmonaute/simulateur/simulateur.py` (RobotState ≈30 Hz, camera 15 fps), `simulateur/monde.py`, `simulateur/scenario.py` | A simulated Cozmo speaking the real protocol: table, charger, cubes, cliff sensor, IMU, contacts, command log. Automated verification belongs here and on fakes. |
+| Simulator | `cozmonaute/simulator/simulator.py` (RobotState ≈30 Hz, camera 15 fps), `simulator/world.py`, `simulator/scenario.py` | A simulated Cozmo speaking the real protocol: table, charger, cubes, cliff sensor, IMU, contacts, command log. Automated verification belongs here and on fakes. |
 | Evaluation discipline | `docs/specs/evaluation-protocols.md`, `docs/ROADMAP-REALISM.md`, `docs/specs/continuity-loop.md` | Thresholds frozen before trials; offline vs on-robot results distinguished; the continuity loop (observe → react by state → remember → later decision changes, even after restart) is already the project's definition of "realistic". |
 
 ### 2.2 What is missing
@@ -71,8 +71,8 @@ environment, evolves in it, learns by trying its senses"):
    the session executes, moods/needs update — but there is no uniform
    record of *intention → predicted effect → observed effect → success/
    failure* that later choices consult. Body learning has this loop for
-   actuators (`apprentissage.py:185` `observe`, prequential error at
-   `apprentissage.py:209`); behavior choice does not.
+   actuators (`body_learning.py:185` `observe`, prequential error at
+   `body_learning.py:209`); behavior choice does not.
 2. **No curiosity drive.** Exploration is a timed wander with reflexes
    (`explore.py`); nothing scores *what is new or surprising here* —
    an unvisited zone, a cube whose place is uncertain, a face not yet
@@ -87,7 +87,7 @@ environment, evolves in it, learns by trying its senses"):
    compact, versioned, privacy-filtered *world brief* that a planner
    (LLM or bandit) can consume, with freshness and confidence per field.
 5. **Preferences are hand-weighted, not learned from outcomes.**
-   `besoins.py` activity preferences and praise exist; there is no
+   `needs.py` activity preferences and praise exist; there is no
    contextual statistics layer ("pushing the cube delights when someone
    watches; exploring alone near the edge ends in retreats").
 6. **"Natural" is not yet measured as such.** Evaluation protocols cover
@@ -154,12 +154,12 @@ the layers so new pieces slot in without a rewrite).
 | Layer | Role | Rate / trigger | Technology | Existing anchor |
 |---|---|---|---|---|
 | L0 Safety | Stop latch, cliff, pickup, falling, overturn, stale state, lease expiry | Every robot state (≈30 Hz) + 50 ms gate monitor | Deterministic rules | `protection.py`, `edges.py` |
-| L1 Body | Wheels, head, lift, clips, gaze, face | Command leases ≤0.6 s; gaze per camera frame | Classical controllers | `regard.py`, `reactions.py`, gate adapters in `robot.py` |
+| L1 Body | Wheels, head, lift, clips, gaze, face | Command leases ≤0.6 s; gaze per camera frame | Classical controllers | `gaze_decisions.py`, `reactions.py`, gate adapters in `robot.py` |
 | L2 Behavior | Arbitrate react / search / explore / play / recharge / sleep | Brain tick (session loop) | `CompanionBrain.step` over `Observation` | `brain.py:786` |
-| L3 Perception state | Faces, cubes, charger, hands, colours, motion → world brief with freshness/confidence | Event-driven; cube watch ≈1.5 s today | Existing detectors + `CubeWorld` | `perception.py`, `monde.py` |
+| L3 Perception state | Faces, cubes, charger, hands, colours, motion → world brief with freshness/confidence | Event-driven; cube watch ≈1.5 s today | Existing detectors + `CubeWorld` | `perception.py`, `world_model.py` |
 | L4 Curiosity & preference | Score candidate goals by novelty, predicted success, learned preference, cost | On goal completion, idleness, or salient event | Contextual bandit + novelty counts + prediction error | New, small, pure module |
 | L5 Deliberation | Interpret situation, propose one goal + rationale, replan on outcome | Event-driven, quota-limited, never blocking | Small LLM (OpenRouter free or local) behind a strict contract | Extends `llm.py` pattern |
-| L6 Memory & reflection | Episodes, facts, preferences, periodic summaries | Write on event; reflect while charging/idle | SQLite + existing episodic views | `memoire.py`, `episodes.py` |
+| L6 Memory & reflection | Episodes, facts, preferences, periodic summaries | Write on event; reflect while charging/idle | SQLite + existing episodic views | `memory.py`, `episodes.py` |
 
 Priority order at any tick: L0 > immediate interaction (touch, shake,
 close face, cube manipulated) > user command > current L5 goal while still
@@ -197,7 +197,7 @@ and L5. It is a *summary*, never raw video, audio or face images.
 Rules: every field carries or implies freshness; stale fields are omitted
 or marked, never silently presented as current (the world-model spec's
 rule). Names are included only if the user enabled name sharing (the
-memory already has this switch, `memoire.py:96`); otherwise people are
+memory already has this switch, `memory.py:96`); otherwise people are
 "known/unknown, N visits". No image leaves the machine in the default
 configuration (see §7).
 
@@ -328,7 +328,7 @@ The LLM is used for three things, and only three:
 2. **Interpretation/reflection**: while charging or idle, turn recent
    episodes into candidate preference statements ("seems to enjoy cube
    games when someone watches"), stored as `interpretation` facts with
-   evidence event IDs, exactly as `memoire.py:441` already enforces.
+   evidence event IDs, exactly as `memory.py:441` already enforces.
 3. **Wording**: short journal explanations and, if speech is enabled,
    occasional phrases within existing length/voice limits.
 
@@ -369,10 +369,10 @@ Three small, inspectable mechanisms, in order of value:
    This is curiosity-driven exploration reduced to what a tabletop robot
    can measure honestly.
 
-Body discovery continues as-is (`apprentissage.py`), with two extensions
+Body discovery continues as-is (`body_learning.py`), with two extensions
 proposed: cube-interaction trials (lift height vs cube displacement,
 measured by camera in a fixed frame — `CubeObservation` at
-`apprentissage.py:253` already anticipates this) and head-scan trials
+`body_learning.py:253` already anticipates this) and head-scan trials
 (which scan pattern finds a moved cube fastest). Both stay inside the
 existing learning session budget and gate origin; wheel trials remain
 known-floor-only.
@@ -661,7 +661,7 @@ Risks, stated plainly:
   requires account-settings review by the user.
 - **Confident false memory**: model interpretations retrieved later as
   facts. Mitigated by nature/evidence/expiry rules already in
-  `memoire.py`; reflection quality still needs longitudinal checking.
+  `memory.py`; reflection quality still needs longitudinal checking.
 - **Reward hacking / annoyance**: a bandit optimizing interaction can
   learn to beg or repeat. Mitigated by capped rewards, calm vetoes,
   habituation and repetition penalties; thresholds need robot tuning.

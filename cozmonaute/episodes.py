@@ -49,7 +49,7 @@ import hashlib
 import json
 import re
 
-from .memoire import MAX_DATA_BYTES
+from .memory import MAX_DATA_BYTES
 
 
 # Provisional association windows, to calibrate against visits on the robot.

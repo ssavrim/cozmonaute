@@ -137,7 +137,7 @@ class HttpTests(unittest.TestCase):
         return code
 
     def test_rich_memory_keeps_natures_and_erasure_result(self):
-        from cozmonaute.memoire import Memoire
+        from cozmonaute.memory import Memoire
         from cozmonaute.robot import RobotSession
         session = RobotSession(memoire=Memoire(Path(self.resources.name) / 'memoire'))
         session.closed.set(); session.watchdog.join(timeout=1)
@@ -180,7 +180,7 @@ class HttpTests(unittest.TestCase):
         with patch.object(self.robot, 'command') as command:
             self.assertEqual(self.json_request('POST', '/api/meeting/unknown', {})[0], 404)
             command.assert_not_called()
-        from cozmonaute.rencontre import ProtocolError
+        from cozmonaute.peer_meeting import ProtocolError
         from cozmonaute.robot import RobotError
         for error in (ProtocolError('code_mismatch'), RobotError('Arrêt actif.')):
             with patch.object(self.robot, 'command', side_effect=error):
@@ -213,7 +213,7 @@ class HttpTests(unittest.TestCase):
 
     def test_voice_status_has_only_sayable_words_with_persisted_dates(self):
         from types import SimpleNamespace
-        from cozmonaute.parole import Vocabulary, Word
+        from cozmonaute.speech_development import Vocabulary, Word
         self.robot.lock = threading.RLock()
         self.robot.vocabulary = Vocabulary((Word('bonjour', exposures=3),
             Word('Léa', category='name', person_id='personne:Léa', exposures=4),
@@ -428,7 +428,7 @@ class HttpTests(unittest.TestCase):
         return result
 
     def test_life_commands_and_memory_rhythm(self):
-        from cozmonaute.memoire import Memoire, iso
+        from cozmonaute.memory import Memoire, iso
         from cozmonaute.robot import RobotSession
         session = RobotSession(memoire=Memoire(Path(self.resources.name) / 'memoire'))
         session.closed.set(); session.watchdog.join(timeout=1)
@@ -504,7 +504,7 @@ class HttpTests(unittest.TestCase):
             connection.close()
 
     def test_studio_assets_prefill_valid_timelines(self):
-        from cozmonaute.editeur import parse_timeline
+        from cozmonaute.animation_editor import parse_timeline
         for name in ('rea:bonjour', 'rea:curieux', 'rea:reveil', 'rea:sommeil'):
             code, result = self.json_request('POST', '/api/studio/asset', {'name': name})
             self.assertEqual(code, 200, result)

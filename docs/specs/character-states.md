@@ -221,7 +221,7 @@ the temperament does not change. In holiday mode, everything is frozen until the
 
 - All the numerical values are initial and will be tuned by trial.
 - Show a simple mood (happy, sad) derived from the states?
-- Needs: perceptible rates and signs of the `besoins.py` model to be measured on the robot (PERS-04).
+- Needs: perceptible rates and signs of the `needs.py` model to be measured on the robot (PERS-04).
 - Temperament: perceived effect to be evaluated with the person after a few weeks (study
   [`personnage.md`](../feasibility/character.md)).
 

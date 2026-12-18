@@ -312,7 +312,7 @@ class PickerTests(unittest.TestCase):
 
 class StoreTests(unittest.TestCase):
     def test_versioned_timelines_and_legacy_documents_coexist(self):
-        from cozmonaute.editeur import Timeline, parse_timeline
+        from cozmonaute.animation_editor import Timeline, parse_timeline
         from pycozmo.anim import PreprocessedClip
         new = {'version': 2, 'kind': 'animation', 'name': 'timeline',
                'duration_ms': 800, 'tracks': {

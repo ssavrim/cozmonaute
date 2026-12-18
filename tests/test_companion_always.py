@@ -64,21 +64,18 @@ class CompanionAlwaysTests(unittest.TestCase):
             self.assertEqual(self.s.companion_errors, 0,
                              [event['message'] for event in self.s.event_journal.records()[-8:]])
 
-    def assert_resumes_sleeps_and_leaves(self):
+    def assert_resumes_and_stays_calm_on_charger(self):
         self.watchdog_tick(2.1)
         self.assertTrue(self.s.brain.enabled)
         self.assertTrue(self.s.camera_enabled)
         self.assertEqual(self.s.lifecycle, 'awake')
-        self.watchdog_tick(self.s.brain.SLEEP_AFTER + .1)
-        self.assertEqual(self.s.lifecycle, 'asleep')
-        self.assertFalse(self.s.camera_enabled)
+        # Single engine: no autonomous sleep, no autonomous charger exit.
         self.c.robot_status = 0x1000
-        self.watchdog_tick()
-        self.watchdog_tick(self.s.brain.MIN_CHARGE + .1)
+        self.watchdog_tick(600)
         self.assertEqual(self.s.lifecycle, 'awake')
-        self.assertTrue(self.s.camera_enabled)
-        self.assertIsNotNone(self.s.charger_exit)
-        self.assertEqual(self.s.charger_exit['motion_origin'], 'compagnon')
+        self.assertTrue(self.s.brain.enabled)
+        self.assertIsNone(self.s.charger_exit)
+        self.assertNotIn('sleep', self.transitions)
 
     def test_moon_return_keeps_companion_then_rests_and_resumes_after_arrival(self):
         self.prepare_live_companion()
@@ -93,9 +90,9 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.watchdog_tick()
         self.assertIsNone(self.s.docking)
         self.assertTrue(self.s.brain.enabled)
-        self.assert_resumes_sleeps_and_leaves()
+        self.assert_resumes_and_stays_calm_on_charger()
 
-    def test_manual_drive_onto_charger_debounces_during_pause_then_wakes_and_leaves(self):
+    def test_manual_drive_onto_charger_debounces_during_pause_then_resumes_calm(self):
         self.prepare_live_companion()
         self.watchdog_tick()
         self.s.command('drive', {'left':-15, 'right':-15})
@@ -107,9 +104,9 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.assertFalse(self.s.brain.enabled)
         self.assertEqual(self.s.lifecycle, 'awake')
         self.assertNotIn('sleep', self.transitions)
-        self.assert_resumes_sleeps_and_leaves()
+        self.assert_resumes_and_stays_calm_on_charger()
 
-    def test_manual_visual_return_finishes_before_charge_tick_then_resumes_and_leaves(self):
+    def test_manual_visual_return_finishes_before_charge_tick_then_resumes_calm(self):
         self.prepare_live_companion()
         self.watchdog_tick()
         self.s._marker_catalog = object()
@@ -128,9 +125,9 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.assertTrue(self.s.charger_present)
         self.assertFalse(self.s.brain.enabled)
         self.assertEqual(self.s.lifecycle, 'awake')
-        self.assert_resumes_sleeps_and_leaves()
+        self.assert_resumes_and_stays_calm_on_charger()
 
-    def test_connect_on_charger_activity_resume_exit_and_automatic_low_battery_return(self):
+    def test_connect_on_charger_activity_resume_explicit_exit_and_return(self):
         from pycozmo import event
         self.prepare_live_companion()
         self.c.robot_status = 0x3000
@@ -160,8 +157,10 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.watchdog_tick(.5)
         self.assertTrue(self.s.program.active)
         self.assertFalse(self.s.brain.enabled)
-        self.assert_resumes_sleeps_and_leaves()
+        self.assert_resumes_and_stays_calm_on_charger()
         self.assertEqual(self.s.program.state, 'finished')
+        self.s.command('drive_off_charger', {})
+        self.assertIsNotNone(self.s.charger_exit)
         self.c.place(20, 0, 0)
         self.watchdog_tick()
         self.c.place(85, 0, 0)
@@ -170,15 +169,14 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.assertIsNone(self.s.charger_exit)
         self.watchdog_tick()
         self.assertTrue(self.s.brain.enabled)
-        self.s.brain.next_idle_at = self.s.brain.next_explore_at = float('inf')
-        self.watchdog_tick(self.s.brain.SETTLE_AFTER_LEAVE + .1)
+        # Low battery alone does not send him back; the explicit return does.
         self.c.battery_voltage = 3.55
-        for _ in range(25):
+        for _ in range(5):
+            self.s._track_battery(False, 3.55, self.now)
             self.watchdog_tick(.5)
-            if self.s.docking is not None:
-                break
+        self.assertIsNone(self.s.docking)
+        self.s.command('return_to_charger', {})
         self.assertIsNotNone(self.s.docking)
-        self.assertEqual(self.s.docking['motion_origin'], 'compagnon')
         self.watchdog_tick()
         self.assertTrue(any(command[0] == 'drive' and command[1] < 0 and command[2] < 0
                             for command in self.c.commands))
@@ -189,7 +187,7 @@ class CompanionAlwaysTests(unittest.TestCase):
         self.assertFalse(self.s.motion.stop_latched)
 
     def test_skipping_simulator_wake_keeps_automatic_companionship(self):
-        from cozmonaute.simulateur.scenario import _skip_wake
+        from cozmonaute.simulator.scenario import _skip_wake
         _skip_wake(self.s)
         self.s._start_lifecycle('wake', self.c)
         self.assertTrue(self.s.companion_wanted)
@@ -256,7 +254,7 @@ class CompanionAlwaysTests(unittest.TestCase):
 
     def test_stop_allows_off_commands_deletions_lights_and_speech_without_motion(self):
         import numpy as np
-        from cozmonaute.couleurs import ColourVocabulary, sample_region
+        from cozmonaute.colors import ColourVocabulary, sample_region
         self.prepare_live_companion()
         self.s.memoire.open(1234)
         self.s._companion_resume_tick(self.now)

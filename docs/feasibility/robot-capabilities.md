@@ -23,7 +23,7 @@
 | Capability | Status | Source |
 |------------|--------|--------|
 | Wheels | speed per wheel, turning on the spot; odometry (pose in a frame that changes when the robot is lifted) | PyCozmo, Cozmonaute |
-| Head and arms | head angle, lift height; calibration | PyCozmo telemetry and standalone body model (`apprentissage.py`, `apprentissage` = learning) |
+| Head and arms | head angle, lift height; calibration | PyCozmo telemetry and standalone body model (`body_learning.py`, `apprentissage` = learning) |
 | Screen | 128×64, but only every other line at a time (128×32 effective, to limit wear); procedural face at 30 frames/s, with blinks and saccades, parameters for the position, scale and angle of the face and of each eye | PyCozmo documentation; `procedural_face.py` |
 | Sound | speaker, 8-bit, ≈ 22 kHz; eSpeak NG speech synthesis (stand-in voice); 7 frames of lead (14 cut sentences short) | audit (checked by ear) |
 | Lights | 3 back lights, 4 per cube, colours and patterns | PyCozmo |

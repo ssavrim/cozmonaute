@@ -5,10 +5,10 @@ from itertools import repeat
 from unittest.mock import patch
 
 from cozmonaute import world_brief
-from cozmonaute.besoins import NEEDS
-from cozmonaute.brain import Observation
-from cozmonaute.humeurs import MOODS
-from cozmonaute.monde import CUBES, CubeWorld
+from cozmonaute.needs import NEEDS
+from cozmonaute.world_brief import Observation
+from cozmonaute.moods import MOODS
+from cozmonaute.world_model import CUBES, CubeWorld
 from cozmonaute.world_brief import MAX_BRIEF_BYTES, brief_key, build_world_brief, canonical_json
 
 
@@ -21,7 +21,7 @@ class WorldBriefTests(unittest.TestCase):
     def test_cache_and_purity(self):
         rows = [{'goal': 'react', 'context': {'face': True}}]
         before = deepcopy((self.obs, self.world.snapshot(600), rows))
-        with patch('cozmonaute.monde._', side_effect=AssertionError):
+        with patch('cozmonaute.world_model._', side_effect=AssertionError):
             brief = build_world_brief(self.obs, self.world, outcomes=rows)
             again = build_world_brief(self.obs, self.world, outcomes=iter(rows))
         self.assertEqual(before, (self.obs, self.world.snapshot(600), rows))

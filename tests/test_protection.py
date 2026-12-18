@@ -660,7 +660,7 @@ class SourceGuardTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1] / 'cozmonaute'
         failures = {}
         for path in root.rglob('*.py'):
-            if path == root / 'protection.py' or 'simulateur' in path.parts:
+            if path == root / 'protection.py' or 'simulator' in path.parts:
                 continue
             lines = unguarded_motion(path.read_text())
             if lines:

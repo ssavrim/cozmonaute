@@ -17,8 +17,8 @@ import math
 import time
 from ..cube_game import CubeReactionGame
 from ..cube_slots import free_slot
-from .. import parole
-from ..memoire import MemoryClosed
+from .. import speech_development
+from ..memory import MemoryClosed
 from ..event_journal import Level
 from ..i18n import _
 from .common import RobotError
@@ -59,13 +59,14 @@ class CommandsMixin:
         'cube_connect': '_cmd_cube_connect', 'program_start': '_cmd_program_start', 'game_play': '_cmd_game_play',
         'game_start': '_cmd_game_start', 'cube_lights': '_cmd_cube_colour', 'cube_color': '_cmd_cube_colour',
         'cube_blink': '_cmd_cube_blink', 'animation': '_cmd_animation', 'lights': '_cmd_lights',
+        'fist_bump_ack': '_cmd_fist_bump_ack',
     }
     # Refused while Stop is latched (with any action ending in _start, _enroll_sample or _enroll_finish,
     # and companion/autonomy/search unless they switch it off).
     STOP_LATCHED_ACTIONS = ('drive', 'head', 'lift', 'animation', 'creation_play', 'navigate', 'called_by_name',
                             'drive_off_charger', 'return_to_charger', 'find_charger', 'dock_cube', 'cube_play',
                             'put_down_cube', 'game_play', 'game_ready', 'game_color', 'enroll_face', 'cubes_diagnostic',
-                            'colour_learn')
+                            'colour_learn', 'fist_bump_ack')
     # Interrupt a wake or sleep transition (and cancel a pending wake or sleep after a put-down).
     INTERRUPTING_ACTIONS = ('drive', 'stop', 'head', 'lift', 'animation', 'speech', 'voice', 'search',
                             'drive_off_charger', 'return_to_charger', 'find_charger')
@@ -76,7 +77,6 @@ class CommandsMixin:
         now = time.monotonic()
         self.name_called_at = now
         if self.lifecycle == 'asleep':
-            self.brain.woke(now)
             self._start_lifecycle('wake', c)
         self._brain_tick(now)
 
@@ -205,8 +205,7 @@ class CommandsMixin:
                 raise RobotError(_('Wait for a camera image before searching.'))
             if c.robot_status & self.SEARCH_UNSAFE_FLAGS:
                 raise RobotError(_('Put the robot on the floor, off the charger and away from edges.'))
-            if self.moteur is not None:
-                self._stop_explore(_('Exploration interrupted'))
+            self._stop_explore(_('Exploration interrupted'))
             self.motion.halt(c)
             self.drive_deadline = 0
             self.search_wheels_active = False
@@ -274,7 +273,7 @@ class CommandsMixin:
         self.face_registry_generation += 1
         self._forget_hand_people()
         registry.clear()
-        self.vocabulary = parole.Vocabulary(tuple(word for word in self.vocabulary.words
+        self.vocabulary = speech_development.Vocabulary(tuple(word for word in self.vocabulary.words
                                                  if word.category != 'name'))
         self._speech_new_word = None
         self.last_utterance = None
@@ -297,7 +296,7 @@ class CommandsMixin:
         # companion waits for its end before its next reaction.
         audio_until = time.monotonic() + len(ctx.audio) / 30 + .3
         self.companion_busy_until = max(self.companion_busy_until, audio_until)
-        if self.moteur is not None and ctx.user:
+        if ctx.user:
             self._moteur_user_audio_until = max(self._moteur_user_audio_until, audio_until)
 
     def _cmd_volume(self, action, c, data, ctx):
@@ -462,7 +461,9 @@ class CommandsMixin:
         self.motion.halt(c)
         self.drive_deadline = 0
         c.enable_animations(True)
-        self._require_motion(self.motion.play_clip('interface', c, ctx.clip))
+        # Studio/interface playback is not the formal charger exit: on the
+        # charger the wheel track is stripped, the rest plays whole.
+        self._require_motion(self.motion.play_clip('interface', c, self._charger_calm_clip(c, ctx.clip)))
         self.companion_resume_after = time.monotonic() + max(ctx.clip.keyframes, default=0) / 1000.0 + .3
 
     def _cmd_lights(self, action, c, data, ctx):

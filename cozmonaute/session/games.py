@@ -4,8 +4,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import math
-from ..jeux import CacheCacheGame, SuiteCouleursGame, MemoireCubesGame
-from .. import regard
+from ..games import CacheCacheGame, SuiteCouleursGame, MemoireCubesGame
+from .. import gaze_decisions
 from .. import i18n
 from ..i18n import _
 from .common import RobotError
@@ -18,7 +18,6 @@ class GamesMixin:
         self.game_cubes = {}             # reserved object_id -> physical factory_id
         self.game_saved_lights = []
         self.game_preparation = None
-        self.game_invitation = None         # (game, deadline): speech context only, never a game start
         self.game_name = 'feu_vert'
         self.game_recorded = False
         self.game_generation = 0
@@ -133,12 +132,13 @@ class GamesMixin:
             raise ValueError(_('Choose a difficulty from 0 to 3, or automatic.'))
         if self.game.active or self._preparing_game() or self.cube_play is not None or self.cube_search is not None:
             raise RobotError(_('A game is already running: stop it before playing again.'))
+        # A game started from the interface answers any display-only offer.
+        self.game_offer = None
         self._stop_search(_('Preparing the game'))
         self._stop_companion(_('Preparing the game'))
         self.autonomy, self.drive_deadline = False, 0
         self.client.cancel_anim()
         self.motion.halt(self.client)
-        self._restore_gift_lights()
         self.cube_connect_pending = None
         self._release_cube_reservations()
         self.game_light_error = None
@@ -255,7 +255,6 @@ class GamesMixin:
         self.game_people = self._people_present(now)
         self.game_shared = bool(self.game_people or self._face_in_view(now))
         self.game_had_input = False
-        self._restore_gift_lights()
         self.game_cubes = {}
         self.game_saved_lights = []
         if name == 'memoire_cubes':
@@ -331,8 +330,6 @@ class GamesMixin:
         self.game_recorded = True
         snapshot = self.game.snapshot()
         score = snapshot['score']
-        if self.brain.alive:
-            self.brain.freeplay.outcome(now, 'game', score > 0)
         people = self.game_people | self._people_present(now)
         data = {'jeu': self.game_name, 'score': score, 'manches': len(self.game.results),
                 'niveau': snapshot['level'], 'gagne': score > 0}
@@ -341,6 +338,8 @@ class GamesMixin:
         if score > 0:
             self._camera_reward('win', now)
         self._mood_event('jeu_gagne' if score > 0 else 'jeu_perdu')
+        if score > 0 and self.game_shared and self.game_had_input:
+            self._moteur_success('social_confirmed', f'game:{self.game_generation}')
         self._remember('jeu_fini' if self.game_shared and self.game_had_input else 'jeu_solo',
                        subject=next(iter(people)) if len(people) == 1 else None, data=data)
         if self.game_shared and self.game_had_input:
@@ -405,33 +404,17 @@ class GamesMixin:
             for label in self._labels_in_view(now):
                 self.positive_social[label] = now
 
-    def _gift_show(self, c, now, person):
-        self.gift_person = person
-        self._companion_react('gift_show', c, now, {'nom': person})
-
-    def _restore_gift_lights(self):
-        saved, self.gift_lights = self.gift_lights, None
-        if saved is None or self.client is None:
-            return
-        for ident, factory, color in saved['cubes']:
-            if self.cube_connections.get(ident, {}).get('factory_id') == factory:
-                name = self._cube_name(self.cube_connections[ident]['type'])
-                try:
-                    self._cube_light(ident, self.cube_colors.get(name, color), temporary=True)
-                except Exception:
-                    self._event(_('Cube colour unavailable after the show'))
-
     def _answer_name(self, c, now):
         if not self._gaze_motor_safe(c, now):
             return False
         faces = [t for t, at in self.gaze_faces if now - at <= self.GAZE_FACE_MAX_AGE_S]
         point = max(faces, key=lambda t: (t.familiarity, bool(t.name))).point if faces else (.3, .5)
         if self.reactive_face is not None:
-            self.reactive_face.set_gaze({'parameters': regard.face_parameters(point)}, now)
+            self.reactive_face.set_gaze({'parameters': gaze_decisions.face_parameters(point)}, now)
         if self._turn_safe(now):
             current = math.degrees(c.head_angle.radians)
-            offset = max(-regard.MAX_HEAD_DEG, min(regard.MAX_HEAD_DEG,
-                         (1 - 2 * point[1]) * regard.MAX_HEAD_DEG)) if faces else self.NAME_HEAD_NUDGE_DEG
+            offset = max(-gaze_decisions.MAX_HEAD_DEG, min(gaze_decisions.MAX_HEAD_DEG,
+                         (1 - 2 * point[1]) * gaze_decisions.MAX_HEAD_DEG)) if faces else self.NAME_HEAD_NUDGE_DEG
             self.motion.head('compagnon', c, math.radians(max(self.GAZE_HEAD_MIN_DEG, min(self.GAZE_HEAD_MAX_DEG, current + offset))))
             self._note_gaze_follower('head', now)
             self.last_auto_move = now
@@ -441,7 +424,7 @@ class GamesMixin:
         else:
             self.name_look_until, self.name_look_step = 0.0, None
             self.name_focus_until = now + self.NAME_LOOK_S
-            self.gaze_state = regard.GazeState()
+            self.gaze_state = gaze_decisions.GazeState()
         self._companion_react('called_by_name', c, now)
         return True
 
@@ -477,6 +460,8 @@ class GamesMixin:
                     if score >= 4:
                         self._camera_reward('win', now)
                     self._mood_event('jeu_gagne' if score >= 4 else 'jeu_perdu')
+                    if score >= 4 and self.game_shared and self.game_had_input:
+                        self._moteur_success('social_confirmed', f'game:{self.game_generation}')
                     # Who played (B1): the person as subject when one was recognized, their number, never names.
                     people = self.game_people | self._people_present(now)
                     data = {'jeu': 'feu_vert', 'score': score, 'manches': self.game.ROUNDS,

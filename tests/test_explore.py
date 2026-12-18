@@ -41,12 +41,12 @@ class World:
         return Snapshot(now, self.x, self.y, self.h, cliff=cliff)
 
 
-def run(world, seconds=200.0, seed=1, dt=.05, memory=None):
+def run(world, seconds=200.0, seed=1, dt=.05, memory=None, **options):
     rng = random.Random(seed)
     clear = None
     if memory is not None:
         clear = lambda x, y, h: memory.clear_ahead(x, y, h, 1, now)
-    explore = ExploreRun(world.snapshot(0.0), rng=rng, clear=clear)
+    explore = ExploreRun(world.snapshot(0.0), rng=rng, clear=clear, **options)
     reactions, now, far = [], 0.0, 0.0
     while now < seconds and explore.phase != 'done':
         snapshot = world.snapshot(now)
@@ -71,6 +71,39 @@ class ExploreTests(unittest.TestCase):
         self.assertLessEqual(far, ExploreRun.MAX_RANGE_MM + 60)
         self.assertEqual(set(reactions) - {'explore_look'}, set())
         self.assertIn('explore_look', reactions)
+
+    def test_fixed_duration_bounds_the_run_and_defaults_stay_random(self):
+        self.assertEqual(ExploreRun(Snapshot(5.0, 0, 0, 0), duration=40).ends_at, 45.0)
+        random_run = ExploreRun(Snapshot(0.0, 0, 0, 0), rng=random.Random(1))
+        self.assertTrue(ExploreRun.DURATION_MIN_S <= random_run.ends_at <= ExploreRun.DURATION_MAX_S)
+        self.assertEqual(random_run.look_backs, 0)
+        self.assertEqual(random_run.next_look_back, math.inf)
+        explore, _, _ = run(World(), seconds=300, duration=30.0)
+        self.assertEqual(explore.phase, 'done')
+
+    def test_hiking_looks_back_toward_the_anchor_periodically(self):
+        counts = []
+        for seed in range(4):
+            explore, _, _ = run(World(), seconds=300, seed=seed, duration=60.0, look_back_s=10.0)
+            self.assertEqual(explore.phase, 'done')
+            counts.append(explore.look_backs)
+        self.assertTrue(any(counts), counts)
+        # The turn aims at the anchor: from (300, 0) the anchor (0, 0) is straight behind.
+        explore = ExploreRun(Snapshot(0.0, 300, 0, 0), anchor=(0, 0), rng=random.Random(2), look_back_s=1.0)
+        commands = []
+        for t in (1.0, 2.0, 3.0, 4.0):
+            commands += explore.step(Snapshot(t, 300, 0, 0))
+            if explore.look_backs:
+                break
+        self.assertEqual(explore.look_backs, 1)
+        self.assertAlmostEqual(abs(explore.target_heading), math.pi)
+        self.assertEqual(explore.after_turn, 'pause')
+
+    def test_no_look_back_close_to_the_anchor(self):
+        explore = ExploreRun(Snapshot(0.0, 10, 0, 0), anchor=(0, 0), rng=random.Random(2), look_back_s=1.0)
+        for t in (1.0, 2.0, 3.0, 4.0):
+            explore.step(Snapshot(t, 10, 0, 0))
+        self.assertEqual(explore.look_backs, 0)
 
     def test_backs_off_an_edge_without_falling(self):
         met = 0
