@@ -37,6 +37,22 @@ class MemoireTests(unittest.TestCase):
 
     # Opening
 
+    def test_opening_erases_what_the_removed_bandit_and_curiosity_learned(self):
+        memory = self.memory()
+        memory.close()
+        path = self.root / '0201abcd.sqlite'
+        when = iso(self.clock.now)
+        with sqlite3.connect(path) as db:
+            for subject, predicate in (('compagnon', 'bandit:jouer|calme'), ('compagnon', 'curiosite:visite:jeu'),
+                                       ('compagnon', 'curiosite:competence:jeu|cube'), ('compagnon', 'autre'),
+                                       ('cube:1', 'bandit:couleur')):
+                db.execute("INSERT INTO faits (sujet, predicat, valeur, nature, source, confiance, cree_a, confirme_a)"
+                           " VALUES (?, ?, '1', 'deduction', 'compagnon', .5, ?, ?)", (subject, predicate, when, when))
+        memory.open(SERIAL)
+        kept = sorted(tuple(row) for row in memory.db.execute('SELECT sujet, predicat FROM faits'))
+        self.assertEqual(kept, [('compagnon', 'autre'), ('cube:1', 'bandit:couleur')])
+        self.assertEqual(sorted(p.name for p in self.root.iterdir() if p.suffix == '.sqlite'), ['0201abcd.sqlite'])
+
     def create_version_one(self):
         self.root.mkdir()
         path = self.root / '0201abcd.sqlite'

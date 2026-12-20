@@ -19,6 +19,7 @@ import time
 
 OUTCOME_WINDOW = 100
 SCHEMA_VERSION = 4
+LEGACY_LEARNING_SUBJECT = 'compagnon'   # subject of the removed goal bandit and curiosity facts
 MAX_DATA_BYTES = 4096
 MAX_SUBJECT = 100
 MAX_TEXT = 500
@@ -277,6 +278,7 @@ class Memoire:
                 raise UnsupportedMemory('version {}'.format(version))
             elif db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                 raise sqlite3.DatabaseError('quick_check')
+            self._forget_legacy_learning(db)
             db.execute('PRAGMA foreign_keys = ON')
             # With the WAL journal, a sync at each write is not needed to keep the file sound: a power cut may lose
             # the last events. A sync at each write took 50 ms on a slow disk.
@@ -307,6 +309,15 @@ class Memoire:
             if statement.strip():
                 db.execute(statement)
         db.execute('PRAGMA user_version = 4')
+
+    @staticmethod
+    def _forget_legacy_learning(db):
+        """Erase what the removed goal bandit and curiosity learned (a personal learning nothing reads any more).
+
+        Not a schema migration: a migration first copies the file to a backup, which would keep the data.
+        Idempotent and cheap, so it runs at each opening."""
+        db.execute("DELETE FROM faits WHERE sujet = ? AND (predicat LIKE 'bandit:%' OR predicat LIKE 'curiosite:%')",
+                   (LEGACY_LEARNING_SUBJECT,))
 
     @staticmethod
     def _note_activity(db, at):
