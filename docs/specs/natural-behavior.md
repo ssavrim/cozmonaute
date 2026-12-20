@@ -5,6 +5,10 @@ Repository state read on 2026-12-10 at `d1e72ae`. Web facts are dated
 2026-12-10 and must be re-checked before implementation, especially the
 OpenRouter free catalogue, which rotates quickly.*
 
+*Status, 2026-12-20: the contextual bandit over goals and the curiosity of phase 1 were
+implemented, then removed with the legacy companion cascade (see the [single-engine companion](single-engine-companion.md)).
+What they had learned is erased when the memory opens.*
+
 ## 1. Verdict
 
 Cozmo should not become "an LLM driving a robot". It should become a

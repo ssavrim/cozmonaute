@@ -6,6 +6,10 @@ Repository state read on 2026-12-15 at `c9d42dc` (`main`, including PR #83
 study cited below used `ba465cc`, so some of its line numbers differ by a few
 lines.*
 
+*Status, 2026-12-20: superseded for free-play choice by the [single-engine companion](single-engine-companion.md).
+Its `cozmonaute/freeplay.py` chooser, the goal bandit and cube curiosity it combined were removed; the original
+engine (`cozmonaute/engine/`) is the only place that decides free-play activity.*
+
 *Origin: written by Muse (Kodama, Claude Code, Opus model) at the
 maintainer's request, after the supervised field validation of 2026-12-15
 evening. It relies on behavioral reverse-engineering **facts only** (public

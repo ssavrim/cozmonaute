@@ -31,7 +31,7 @@ The field run showed two decision systems stacked on one session:
 | `CompanionBrain.step` and its ~70 helpers, `Observation` building (`_brain_observation`), the action dispatcher in `_brain_tick` | the legacy cascade |
 | `COZMONAUTE_MOTEUR` selector (`engine.original_enabled`), every `moteur is None` branch | the dual mode |
 | `freeplay.py`, `COZMONAUTE_ALIVE_FREEPLAY`, `TriggerLibrary.alive` (anti-repeat and cooldown filter) | alive-freeplay planner |
-| `goal_bandit.py`, `curiosity.py`, `COZMONAUTE_GOAL_BANDIT`, `COZMONAUTE_CURIOSITY`, memory persistence of their state (`save/load_companion_learning`, curiosity charges) | learning planners |
+| `goal_bandit.py`, `curiosity.py`, `COZMONAUTE_GOAL_BANDIT`, `COZMONAUTE_CURIOSITY`, memory persistence of their state (`save/load_companion_learning`, curiosity charges); the facts they had stored are erased at each memory opening (`Memoire._forget_legacy_learning`) | learning planners |
 | goal slots (`_begin_goal`, `_end_goal`, `_goal_tick`, `GOAL_CONTROLLERS`) and `goal_reasons.py` (goal journal) | bookkeeping of the legacy actions |
 | gift show (`gift_show` reaction, `gift_lights`, `_gift_show`) | legacy-only offer after greetings |
 | brain-only state: `brain.memory`, `tiredness`, `called`/`woke`/`studying`/`acquainted`, `agitated` | legacy memory |
