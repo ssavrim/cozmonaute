@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 from cozmonaute.protocol_client import AcknowledgedWindow
 from cozmonaute.robot import RobotError, RobotSession
 from pycozmo.window import SendWindow
-from test_docking import DockRobot
-from test_programs import document
+from support.docking import DockRobot
+from support.programs import document
 
 
 class CompanionAlwaysTests(unittest.TestCase):

@@ -11,7 +11,7 @@ from unittest.mock import Mock, PropertyMock, patch
 
 from cozmonaute.__main__ import make_handler
 from cozmonaute.robot import RobotError
-from test_docking import DockingFixture
+from support.docking import DockingFixture
 
 
 class ScreenshotServerTests(unittest.TestCase):

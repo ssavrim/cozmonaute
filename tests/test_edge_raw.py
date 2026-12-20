@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from cozmonaute.edge_sensor import ChargerEdgeSensor
 from cozmonaute.robot import RobotError
-from test_docking import DockingFixture
+from support.docking import DockingFixture
 
 
 class RawRuleTests(unittest.TestCase):

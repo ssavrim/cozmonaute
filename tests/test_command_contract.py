@@ -28,7 +28,7 @@ from unittest.mock import ANY, Mock, patch
 if __name__ == '__main__':
     sys.path.insert(1, str(Path(__file__).resolve().parents[1]))   # this checkout's package, not an installed one
 from cozmonaute.robot import RobotSession, RobotError
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 class ContractRobot(FakeRobot):

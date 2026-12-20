@@ -25,8 +25,8 @@ from cozmonaute.robot import (RobotError, RobotSession, PROVISIONAL_CREATION_HEA
                               PROVISIONAL_CREATION_LIFT_TOLERANCE_MM)
 from cozmonaute.memory import MemoryClosed
 from cozmonaute.sequences import MAX_VOICE_VISUAL_DELAY_MS, with_voice
-from test_robot import FakeRobot, place
-from test_life_session import SessionFixture
+from support.robot import FakeRobot, place
+from support.life_session import SessionFixture
 
 
 def timeline(sound=True):

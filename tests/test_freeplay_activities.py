@@ -14,7 +14,7 @@ from cozmonaute.engine import activities
 from cozmonaute.engine.activities import CubeObservation, Sparks, plan_gather, plan_pyramid
 from cozmonaute.engine.policy import FAMILIES, OPT_IN, Policy
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 def cubes(now, *points, age=0.0):

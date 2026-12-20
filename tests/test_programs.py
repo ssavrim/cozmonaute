@@ -2,10 +2,7 @@ from copy import deepcopy
 import unittest
 
 from cozmonaute.programs import ProgramRun, compile_program
-
-
-def document(steps):
-    return {'format': 'cozmo-rea.program', 'version': 1, 'name': 'Test', 'steps': steps}
+from support.programs import document
 
 
 class ProgramValidationTests(unittest.TestCase):

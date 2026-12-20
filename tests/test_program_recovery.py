@@ -8,7 +8,7 @@ from pycozmo.protocol_encoder import DisplayImage
 from cozmonaute import i18n
 from cozmonaute.robot import RobotError
 import test_companion_always as companion_tests
-from test_programs import document
+from support.programs import document
 
 
 class ProgramRecoveryTests(unittest.TestCase):

@@ -9,7 +9,7 @@ from pycozmo.anim import PreprocessedClip
 from pycozmo.protocol_encoder import AnimBody, AnimHead
 from cozmonaute.protection import Motion, MotionGate
 from cozmonaute.self_righting import SelfRighting, SELF_RIGHT_CLIP, SELF_RIGHT_MAX_S
-from test_docking import DockingFixture
+from support.docking import DockingFixture
 
 
 def turtle_clip(duration=1200):

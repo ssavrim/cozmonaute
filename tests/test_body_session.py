@@ -9,7 +9,7 @@ from cozmonaute.body_learning import BodyTrial
 from cozmonaute.cube_stacks import CubePosition
 from cozmonaute.protection import Motion
 from cozmonaute.robot import RobotError, RobotSession
-from test_robot import FakeRobot, drive_path, place
+from support.robot import FakeRobot, drive_path, place
 
 
 class BodyRobot(FakeRobot):

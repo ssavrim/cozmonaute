@@ -17,7 +17,7 @@ from cozmonaute.protection import Refusal
 from cozmonaute.reactions import TriggerLibrary
 from cozmonaute.reaction_ledger import Pending
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 class PolicyTests(unittest.TestCase):

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 
 from cozmonaute.robot import RobotError, RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 class Vision:
     """A camera with a face in view; samples come a little apart."""

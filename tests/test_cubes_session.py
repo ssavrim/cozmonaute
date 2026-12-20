@@ -14,7 +14,7 @@ from pycozmo import protocol_encoder as pe
 
 from cozmonaute.memory import Memoire
 from cozmonaute.robot import RobotError, RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 class CubeSessionTests(unittest.TestCase):

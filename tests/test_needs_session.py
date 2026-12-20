@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from cozmonaute import i18n
-from test_life_session import SessionFixture
+from support.life_session import SessionFixture
 
 
 class NeedsWiringTests(SessionFixture, unittest.TestCase):

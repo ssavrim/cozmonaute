@@ -11,7 +11,7 @@ from cozmonaute.sign_recognition import (
     FRAME_FEATURE_SIZE, SignClassifier, SignFrame, SigningSegmenter,
     addressed_to_cozmo, dtw_distance, frame_features,
 )
-from test_hand_gestures import demonstrations, hand
+from support.hands import demonstrations, hand
 
 
 def sign(direction="right", *, count=12, noise=0.0, seed=0, offset=0.0,

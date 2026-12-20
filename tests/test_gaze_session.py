@@ -14,7 +14,7 @@ from pycozmo.protocol_encoder import DisplayImage, OutputAudio, AnimHead, AnimLi
 from cozmonaute import gaze_decisions, sequences
 from cozmonaute.robot import RobotSession, RobotError
 from cozmonaute.reactive_face import ReactiveFace
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 class RegardSessionTests(unittest.TestCase):

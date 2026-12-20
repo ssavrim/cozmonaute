@@ -9,7 +9,7 @@ import unittest
 
 from cozmonaute.memory import Memoire, names_shared
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 class SessionMemoryTests(unittest.TestCase):

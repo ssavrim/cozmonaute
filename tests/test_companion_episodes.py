@@ -8,7 +8,7 @@ from cozmonaute.engine.episodes import (
     EpisodeDriver, FaceSeen, FaceStreak, FistBumpObjectives, PeekabooEvidence, SearchRest,
 )
 from cozmonaute.robot import RobotError, RobotSession
-from test_robot import FakeRobot
+from support.robot import FakeRobot
 
 
 class EpisodeDriverTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 """Pure isolation and rate limiting; no sensor or motor side effects."""
 import unittest
 from unittest.mock import patch, PropertyMock
-from test_life_session import SessionFixture
+from support.life_session import SessionFixture
 from cozmonaute.reactions import CaressPraise, gentle_touch, PROVISIONAL_CARESS_PRAISE_INTERVAL_S
 
 

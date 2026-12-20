@@ -13,8 +13,8 @@ from cozmonaute.hand_landmarks import HandObservation
 from cozmonaute.robot import (RobotSession, RobotError, PROVISIONAL_HAND_MOVE_MMPS,
                               PROVISIONAL_HAND_MOVE_S)
 from cozmonaute import hand_gestures, sign_recognition, colors
-from test_hand_gestures import hand as geometry_hand
-from test_robot import FakeRobot, place
+from support.hands import hand as geometry_hand
+from support.robot import FakeRobot, place
 
 
 def hand(shape='fist', at=100., **kwargs):

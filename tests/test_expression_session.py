@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from cozmonaute import expression, life
 from cozmonaute.reactions import TriggerLibrary, choose
-from test_life_session import SessionFixture
+from support.life_session import SessionFixture
 
 
 class ExpressionWiringTests(SessionFixture, unittest.TestCase):

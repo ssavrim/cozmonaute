@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot
+from support.robot import FakeRobot
 
 
 class CameraDutyTests(unittest.TestCase):

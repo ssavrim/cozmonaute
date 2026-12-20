@@ -13,7 +13,7 @@ from pycozmo.anim import PreprocessedClip
 
 from cozmonaute.brain import CompanionBrain
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 class DriveWheels:

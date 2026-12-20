@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from cozmonaute.programs import ProgramRun, compile_program
 from cozmonaute.robot import RobotError, RobotSession
-from test_program_session import ProgramClient
+from support.program_session import ProgramClient
 
 
 def document(steps, variables=None):

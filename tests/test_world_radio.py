@@ -5,7 +5,7 @@ import unittest
 from pycozmo import protocol_encoder as pe
 
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot
+from support.robot import FakeRobot
 
 
 class WorldRadioFactsTests(unittest.TestCase):

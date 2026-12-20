@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from cozmonaute.memory import Memoire, iso
 from cozmonaute.robot import RobotError, RobotSession
-from test_lifecycle import Robot
+from support.lifecycle import Robot
 
 DAY = 86400.0
 

@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from cozmonaute import peer_meeting
 from cozmonaute.robot import RobotSession
 from cozmonaute.memory import Memoire
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 
 # Separate concurrent test processes while retaining the assigned port range.

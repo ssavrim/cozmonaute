@@ -8,9 +8,9 @@ from unittest.mock import Mock, patch
 
 from cozmonaute.robot import RobotError, RobotSession
 from cozmonaute.protection import Motion, MotionGate, Refusal, REASONS
-from test_robot import FakeRobot, place
-from test_program_session import ProgramClient
-from test_programs import document
+from support.robot import FakeRobot, place
+from support.program_session import ProgramClient
+from support.programs import document
 
 
 class CompanionStartupTests(unittest.TestCase):

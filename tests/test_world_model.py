@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from cozmonaute.memory import Memoire
 from cozmonaute.world_model import CubeWorld, from_relative, to_relative
 from cozmonaute.robot import RobotSession
-from test_robot import FakeRobot, place
+from support.robot import FakeRobot, place
 
 CUBE = 'LIGHTCUBE1'
 AHEAD = (0.0, 0.0, 0.0)

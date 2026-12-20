@@ -13,7 +13,7 @@ from pycozmo import resources
 from cozmonaute import resource_install as installer
 from cozmonaute.__main__ import make_handler
 from cozmonaute.media import MediaLibrary
-from test_original_media import build_catalog
+from support.original_media import build_catalog
 
 
 def archive(entries):
