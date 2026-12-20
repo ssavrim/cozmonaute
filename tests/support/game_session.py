@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_game_session.py."""
+"""Test helpers shared by several test files (first written for test_game_session)."""
 from types import SimpleNamespace
 
 

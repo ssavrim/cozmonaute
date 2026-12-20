@@ -158,7 +158,7 @@ with simulated_robot(markers=False) as sim, connected_session(sim) as session:
 - Environment checks: `loopback_available()` says whether UDP on the loopback is allowed (the tests are
   skipped otherwise, with the reason).
 
-Tests: `tests/test_simulator_world.py` (world, rendering, encoding, no network) and `tests/test_simulator.py` (real
+Tests: `tests/unit/test_simulator_world.py` (world, rendering, encoding, no network) and `tests/system/test_simulator.py` (real
 session against the simulator), about 40 s in all:
 
 ```bash
@@ -167,7 +167,7 @@ session against the simulator), about 40 s in all:
 COZMONAUTE_SIM_MARKERS=path/to/marker-catalog-local.json .venv/bin/python -m unittest discover -s tests -p 'test_simulator*.py'
 ```
 
-`tests/test_life_scenarios.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
+`tests/system/test_life_scenarios.py` (`vie` = life) adds five companion scenarios: first connection and full birth followed by
 three simulated minutes of activity, evening then night sleep on the charger, reunion after three days,
 ten days of holiday with age and needs preserved, and Stop taking priority during a tantrum. Each scenario uses
 a dedicated loopback address and a temporary memory folder. The civil clock injected into `Memoire` (`Memoire` = memory)

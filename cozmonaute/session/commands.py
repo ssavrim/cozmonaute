@@ -4,7 +4,7 @@ RobotSession._command runs an ordered pipeline (early routes, voice tick, lock-f
 refusals, planner stop, hands routes, game aliases, navigate, unlocked preparation, then under self.lock the
 activity guards and the lifecycle cancel). Only its last step is a flat dispatch: it looks the action up in
 COMMAND_HANDLERS and calls the handler with the session lock held, after every guard. The guards stay in
-_command, in their order: tests/test_command_contract.py pins their outcomes.
+_command, in their order: tests/integration/test_command_contract.py pins their outcomes.
 
 Handlers raise ValueError for bad input and RobotError for state refusals (the HTTP layer maps both). They
 return None, except _cmd_enroll_face, which returns the enrollment tuple _command finishes outside the lock.
@@ -44,7 +44,7 @@ class CommandsMixin:
     3. decide whether Stop must refuse it while latched (STOP_LATCHED_ACTIONS) and whether it interrupts a wake
        or sleep transition (INTERRUPTING_ACTIONS); actions that need preparation outside the lock (like plan,
        audio or clip) get it in _command and a CommandContext field;
-    4. add the action to the golden master in tests/test_command_contract.py.
+    4. add the action to the golden master in tests/integration/test_command_contract.py.
     """
     # Method names (not functions) so patch.object(session, '_cmd_x') and subclass overrides work.
     COMMAND_HANDLERS = {

@@ -287,7 +287,7 @@ Read by the session's hand modules ([`session/hands.py`](../../cozmonaute/sessio
 
 ## Verification and limits
 
-`tests/test_hands_session.py` injects `HandObservation`s at the detector's entry point, without models: single
+`tests/integration/test_hands_session.py` injects `HandObservation`s at the detector's entry point, without models: single
 worker outside the lock, cadence, unavailability, Stop and late returns, protected approach/backing off/turn, contact/delay,
 attention, confirmation, consent, self-check, colours and camera fallback. A UDP scenario uses
 `127.0.0.68:41068` and is skipped when the sandbox forbids sockets. The memory tests check the v3 migration,

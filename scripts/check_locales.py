@@ -5,7 +5,7 @@
 
 Server messages are the literal first arguments of ``_()`` and ``N_()`` in ``cozmonaute/**/*.py``.
 Packaged sequence labels are English source messages stored in JSON and translated at output.
-The interface catalog (``locales/<code>/ui.json``) is checked by ``tests/test_i18n_ui.py`` or the
+The interface catalog (``locales/<code>/ui.json``) is checked by ``tests/integration/test_i18n_ui.py`` or the
 interface tests, whichever extracts the strings of the web interface.
 """
 import ast

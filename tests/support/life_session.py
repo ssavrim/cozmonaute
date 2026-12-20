@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_life_session.py."""
+"""Test helpers shared by several test files (first written for test_life_session)."""
 import datetime
 from pathlib import Path
 import tempfile

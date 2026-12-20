@@ -155,7 +155,7 @@ announcing a recognition or a successful greeting after a refusal.
 
 ## Verification
 
-`tests/test_peer_meeting.py` covers explicit activation, commitments, validation of public keys, comparison and double
+`tests/unit/test_peer_meeting.py` covers explicit activation, commitments, validation of public keys, comparison and double
 confirmation, consumption of the pairing on opening, cancellation and expiry, tampering with and reflection of
 signatures, replay and reordering, freshness, size limits, the closed schema and budgets including failures. The
 machine is tested on both sides, with the loss of one statement and offset repetitions, incorrect references, bounded

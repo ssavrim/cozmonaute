@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_lifecycle.py."""
+"""Test helpers shared by several test files (first written for test_lifecycle)."""
 import threading
 from collections import deque
 from types import SimpleNamespace

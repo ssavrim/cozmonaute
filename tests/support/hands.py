@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_hand_gestures.py."""
+"""Test helpers shared by several test files (first written for test_hand_gestures)."""
 from dataclasses import dataclass
 import math
 import numpy as np

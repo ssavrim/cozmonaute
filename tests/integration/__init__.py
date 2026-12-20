@@ -1,0 +1,1 @@
+"""Integration tests: several parts wired together in process: a real RobotSession with a fake robot client, threads, the HTTP server or the realtime channel, memory databases on disk, child processes."""

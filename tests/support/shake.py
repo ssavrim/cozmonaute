@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_shake_detector.py."""
+"""Test helpers shared by several test files (first written for test_shake_detector)."""
 
 
 def samples_for(intervals, *, start=25, end=181, pauses=()):

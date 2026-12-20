@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_docking.py."""
+"""Test helpers shared by several test files (first written for test_docking)."""
 import threading
 from types import SimpleNamespace
 from unittest.mock import patch

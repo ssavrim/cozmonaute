@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_programs.py."""
+"""Test helpers shared by several test files (first written for test_programs)."""
 
 
 def document(steps):

@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_original_media.py."""
+"""Test helpers shared by several test files (first written for test_original_media)."""
 import csv
 import json
 from pycozmo import anim_encoder as enc

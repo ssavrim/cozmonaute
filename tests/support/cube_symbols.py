@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_cube_symbols.py."""
+"""Test helpers shared by several test files (first written for test_cube_symbols)."""
 import base64
 from cozmonaute.cube_symbols import GRID
 

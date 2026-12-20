@@ -1,4 +1,4 @@
-"""Shared test helpers, moved from tests/test_connection.py."""
+"""Test helpers shared by several test files (first written for test_connection)."""
 import threading
 from types import SimpleNamespace
 from support.robot import FakeRobot, place
