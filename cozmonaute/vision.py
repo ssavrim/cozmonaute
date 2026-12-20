@@ -32,9 +32,11 @@ class FaceVision:
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
-    def submit(self, image):
+    def submit(self, image, captured_at=None):
+        if captured_at is None:
+            captured_at = time.monotonic()
         try:
-            self.queue.put_nowait((image.copy(), time.monotonic()))
+            self.queue.put_nowait((image.copy(), captured_at))
         except queue.Full:
             pass
 

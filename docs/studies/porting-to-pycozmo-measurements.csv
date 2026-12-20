@@ -1,7 +1,7 @@
 responsibility,file,inclusive_ranges,physical_lines,associated_non_exclusive_suites,suite_test_definitions
 Foundation and initialization,cozmonaute/robot.py,1-576,576,tests/test_robot.py,52
 Body learning and stacking,cozmonaute/robot.py,577-1148,572,tests/test_apprentissage.py;tests/test_corps_session.py,81
-Tracking and gaze,cozmonaute/robot.py,1149-1260;5469-5714,358,tests/test_regard.py;tests/test_regard_session.py,85
+Tracking and gaze,cozmonaute/robot.py,1149-1260;5469-5714,358,tests/test_gaze_decisions.py;tests/test_regard_session.py,85
 Session protection and edges,cozmonaute/robot.py,1261-1366;2004-2016;6884-7074,310,tests/test_protection_session.py;tests/test_edges.py,51
 "Connection, state, monitoring and shutdown",cozmonaute/robot.py,1367-1520;2017-2094;9997-10312,548,tests/test_connection.py;tests/test_robot.py,60
 "Life, memory, people, speech and events",cozmonaute/robot.py,1521-1935;2209-2481;2683-2876,882,tests/test_vie_session.py;tests/test_memoire_session.py;tests/test_voix_session.py,62
@@ -32,7 +32,7 @@ sequences,cozmonaute/sequences.py,1-207,207,tests/test_sequence_catalog.py,10
 firmware_dock,cozmonaute/firmware_dock.py,1-83,83,tests/test_firmware_dock.py,5
 edges,cozmonaute/edges.py,1-180,180,tests/test_edges.py,7
 audio,cozmonaute/audio.py,1-158,158,tests/test_audio.py,4
-regard,cozmonaute/regard.py,1-443,443,tests/test_regard.py,46
+regard,cozmonaute/gaze_decisions.py,1-443,443,tests/test_gaze_decisions.py,46
 sequence_render,cozmonaute/sequence_render.py,1-81,81,tests/test_visage_reactif.py,19
 navigation,cozmonaute/navigation.py,1-505,505,tests/test_navigation.py;tests/test_navigation_session.py,25
 cube_slots,cozmonaute/cube_slots.py,1-116,116,tests/test_cube_slots.py,11
@@ -40,10 +40,10 @@ face_compat,cozmonaute/face_compat.py,1-44,44,tests/test_face_compat.py,3
 localization,cozmonaute/localization.py,1-251,251,tests/test_localization.py,15
 perception,cozmonaute/perception.py,1-173,173,tests/test_perception.py,6
 markers,cozmonaute/markers.py,1-453,453,tests/test_markers.py,18
-simulateur/__init__.py,cozmonaute/simulateur/__init__.py,1-11,11,,0
-simulateur/__main__.py,cozmonaute/simulateur/__main__.py,1-84,84,tests/test_simulateur_monde.py,24
-simulateur/monde.py,cozmonaute/simulateur/monde.py,1-442,442,tests/test_simulateur_monde.py,24
-simulateur/rendu.py,cozmonaute/simulateur/rendu.py,1-326,326,tests/test_simulateur_monde.py,24
-simulateur/scenario.py,cozmonaute/simulateur/scenario.py,1-191,191,tests/test_simulateur.py,19
-simulateur/simulateur.py,cozmonaute/simulateur/simulateur.py,1-799,799,tests/test_simulateur.py,19
-simulateur/transport.py,cozmonaute/simulateur/transport.py,1-301,301,tests/test_simulateur.py,19
+simulator/__init__.py,cozmonaute/simulator/__init__.py,1-11,11,,0
+simulator/__main__.py,cozmonaute/simulator/__main__.py,1-84,84,tests/test_simulator_world.py,24
+simulator/world.py,cozmonaute/simulator/monde.py,1-442,442,tests/test_simulator_world.py,24
+simulator/render.py,cozmonaute/simulator/rendu.py,1-326,326,tests/test_simulator_world.py,24
+simulator/scenario.py,cozmonaute/simulator/scenario.py,1-191,191,tests/test_simulator.py,19
+simulator/simulator.py,cozmonaute/simulator/simulateur.py,1-799,799,tests/test_simulator.py,19
+simulator/transport.py,cozmonaute/simulator/transport.py,1-301,301,tests/test_simulator.py,19

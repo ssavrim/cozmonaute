@@ -43,7 +43,7 @@ class SelfRightingPolicyTests(unittest.TestCase):
         for kind in ('gyro', 'accel', 'missing', 'pitch'):
             controller = SelfRighting()
             for i in range(1000):
-                overrides = {'gyro': [.025 if i % 4 == 0 else 0, 0, 0]} if kind == 'gyro' else (
+                overrides = {'gyro': [.2 if i % 4 == 0 else 0, 0, 0]} if kind == 'gyro' else (
                     {'accel': [2000 + (200 if i % 2 else -200), 0, -9000]} if kind == 'accel' else
                     {'gyro': None} if kind == 'missing' else {'pitch': .2})
                 self.assertIsNone(self.sample(controller, i * .03, **overrides), kind)
@@ -368,7 +368,7 @@ class SelfRightingSessionTests(DockingFixture, unittest.TestCase):
                     battery=(self.client, 'battery_voltage', 3.2),
                     falling=(self.client, 'robot_status', 0x20),
                     link=(self.client.conn, 'state', 0),
-                    gyro=(self.client.gyro, 'x', .03))
+                    gyro=(self.client.gyro, 'x', .2))
                 obj, key, value = attrs[kind]
                 with patch.object(obj, key, value):
                     self.samples(150)
@@ -411,15 +411,30 @@ class SelfRightingSessionTests(DockingFixture, unittest.TestCase):
         self.assertEqual(self.session.self_righting.attempts, 2)
 
     def test_noisy_hand_keeps_brain_and_nonmotor_help_running_without_attempt(self):
-        self.client.gyro.x = .03
-        with patch.object(self.session.brain, 'step', wraps=self.session.brain.step) as step:
+        self.client.gyro.x = .2
+        with patch.object(self.session, '_brain_tick', wraps=self.session._brain_tick) as tick:
             self.watchdog_samples(350)
-            self.assertGreaterEqual(step.call_count, 350)
+            self.assertGreaterEqual(tick.call_count, 350)
         self.assertEqual(self.session.self_righting.attempts, 0)
         self.assertIsNone(self.session.motion.active)
         clips = [call.args[0] for call in self.client.play_anim_ppclip.call_args_list]
-        self.assertGreaterEqual(len(clips), 2)  # orientation and the usual stuck reminder
+        self.assertGreaterEqual(len(clips), 1)  # stuck reminder, non-motor help clip only
         self.assertTrue(all(clip is self.session._self_right_help_clip for clip in clips))
+
+    def test_orientation_and_blockers_truthful_under_stop(self):
+        self.session.command('stop', {}, _stop_source='gesture')
+        self.session.self_right_back = False
+        self.session.companion_orientation = 'upright'
+        self.samples(3)
+        self.assertEqual(self.session.companion_orientation, 'on_back')
+        status = self.session.status()
+        blockers = status['companion']['redressement']['blockers']
+        self.assertTrue(blockers, status['companion']['redressement'])
+
+    def test_stop_source_is_journaled(self):
+        self.session.command('stop', {}, _stop_source='gesture')
+        messages = [r['message'] for r in self.session.event_journal.records()]
+        self.assertTrue(any('source: gesture' in m or 'source : gesture' in m for m in messages), messages)
 
     def test_stop_suppresses_help_display_and_sound(self):
         self.session.command('stop', {})
@@ -437,3 +452,21 @@ class SelfRightingSessionTests(DockingFixture, unittest.TestCase):
                          [clip, clip])
         self.assertEqual(self.session.self_righting.attempts, 0)
         self.assertIsNone(self.session.motion.active)
+
+
+class StillGyroCalibrationTests(unittest.TestCase):
+    def test_measured_on_back_gyro_noise_still_qualifies(self):
+        # Real robot, lying still on his back, 2026-12-18: gyro noise to 0.087.
+        controller = SelfRighting()
+        actions = []
+        for i in range(140):
+            gyro = [.11 if i % 3 == 0 else .015, .02, 0]
+            actions.append(controller.update(i * .03, accel=[2951, 372, -8735],
+                                             gyro=gyro, pitch=2.902, permitted=True))
+        self.assertIn('announce', actions)
+
+    def test_above_calibrated_gyro_never_qualifies(self):
+        controller = SelfRighting()
+        for i in range(300):
+            self.assertIsNone(controller.update(i * .03, accel=[2951, 372, -8735],
+                                                gyro=[.13, 0, 0], pitch=2.902, permitted=True))

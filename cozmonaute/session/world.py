@@ -6,15 +6,15 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import math
 import time
 from collections import deque
-from ..memoire import MemoryClosed
+from ..memory import MemoryClosed
 from ..i18n import _
-from ..monde import CUBES, CubeWorld
+from ..world_model import CUBES, CubeWorld
 
 
 class WorldMixin:
     """The world model: cubes discovered, world changes, saving and restoring it."""
 
-    # --- What Cozmo knows about its cubes (monde.py) ------------------------
+    # --- What Cozmo knows about its cubes (world_model.py) ------------------------
 
     WORLD_SAVE_PERIOD = 5.0
     WORLD_NOTICE_MAX_AGE = 60.0  # PROVISIONAL: only describe recent changes as present events.

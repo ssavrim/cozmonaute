@@ -4,8 +4,8 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 """
 
 import time
-from ..humeurs import LABELS as MOOD_LABELS
-from ..memoire import MemoryClosed
+from ..moods import LABELS as MOOD_LABELS
+from ..memory import MemoryClosed
 from ..event_journal import Level
 from .. import i18n
 from ..i18n import _, N_
@@ -33,13 +33,12 @@ class MoodMixin:
 
     def _mood_event(self, event, data=None, apply_needs=True, outcome=True):
         """Apply a mood event (humeurs.EVENTS) and note its effect in the journal; `data` goes with its memory."""
-        if self.moteur is not None:
-            if outcome and event in ('jeu_gagne', 'jeu_perdu'):
-                self.moteur.outcome(event == 'jeu_gagne')
-            elif event in ('visage_vu', 'interaction_longue', 'felicitation'):
-                self.moteur.needs.replenish('social')
-            elif event in ('entretien', 'nettoyage', 'etalonnage', 'reparation'):
-                self.moteur.needs.replenish('maintenance')
+        if outcome and event == 'jeu_perdu':
+            self.moteur.outcome(False)
+        elif event in ('visage_vu', 'interaction_longue', 'felicitation'):
+            self.moteur.needs.replenish('social')
+        elif event in ('entretien', 'nettoyage', 'etalonnage', 'reparation'):
+            self.moteur.needs.replenish('maintenance')
         if event in self.MOOD_MEMORIES:
             self._remember(self.MOOD_MEMORIES[event], data=data)
         self.besoins.tick(time.monotonic())
@@ -68,7 +67,7 @@ class MoodMixin:
             self._mood_event('interaction_longue')
         self.mood_face_last = now
 
-    # --- What Cozmo remembers (memoire.py) -----------------------------------
+    # --- What Cozmo remembers (memory.py) -----------------------------------
 
     # Mood events that are also worth remembering (memoire.EVENT_TYPES).
     MOOD_MEMORIES = {'touche': 'touche', 'souleve': 'souleve', 'retourne': 'retourne',
@@ -79,12 +78,11 @@ class MoodMixin:
         if kind == 'visage_vu':
             self._observe_speech({'type': 'greeting'})
             if subject:
-                from ..memoire import PERSON_PREFIX
+                from ..memory import PERSON_PREFIX
                 self._observe_speech({'type': 'person_met', 'person_id': subject,
                                       'name': subject.removeprefix(PERSON_PREFIX)})
         elif kind in ('jeu_fini', 'jeu_solo'):
-            if self.moteur is not None:
-                self.moteur.needs.feed()
+            self.moteur.needs.feed()
             self._observe_speech({'type': 'game_played', 'game': (data or {}).get('jeu', '')})
             if 'gagne' in (data or {}):
                 self._observe_speech({'type': 'game_won' if data['gagne'] else 'game_lost'})
@@ -99,7 +97,7 @@ class MoodMixin:
     @staticmethod
     def _person(name):
         """The memory subject of a face label (memoire.person_subject), None when unknown or not storable."""
-        from ..memoire import person_subject
+        from ..memory import person_subject
         try:
             return person_subject(name) if name else None
         except ValueError:

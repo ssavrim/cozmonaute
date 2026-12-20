@@ -116,6 +116,7 @@ class GameSessionTests(unittest.TestCase):
         self.session.brain.start(self.now)
         self.tap(timestamp=100)
         self.assertIsNone(self.session.game_preparation)
+        self.assertFalse(self.session.game.active)
         self.start()
         for timestamp in (100, 99, 100 + 2**31):
             self.tap(timestamp=timestamp)
@@ -127,6 +128,7 @@ class GameSessionTests(unittest.TestCase):
         self.session.brain.start(self.now)
         self.tap(timestamp=2**32 - 1)
         self.assertIsNone(self.session.game_preparation)
+        self.assertFalse(self.session.game.active)
         self.start()
         self.tap(timestamp=0)
         self.assertEqual(self.session.game.results[0]['outcome'], 'early')

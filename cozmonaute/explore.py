@@ -61,14 +61,24 @@ class ExploreRun:
 
     MIN_BACKUP_MM = 15.0
 
-    def __init__(self, start: Snapshot, anchor=None, rng=None, clear=None, back_room=None):
+    LOOK_BACK_MIN_MM = 100.0       # no look-back while this close to the anchor
+
+    def __init__(self, start: Snapshot, anchor=None, rng=None, clear=None, back_room=None,
+                 duration=None, look_back_s=None):
+        """``duration``: fixed run length in seconds (default: random 60-120 s).
+        ``look_back_s``: when set, every that many seconds a pause turns in place toward the anchor
+        and scans the head, then the walk resumes (hiking). Defaults leave behaviour unchanged."""
         self.rng = rng or random.Random()
         self.clear = clear
         self.back_room = back_room
         self.backup_mm = self.BACKUP_MM
         self.anchor = anchor or (start.x_mm, start.y_mm)
         self.started = start.now
-        self.ends_at = start.now + self.rng.uniform(self.DURATION_MIN_S, self.DURATION_MAX_S)
+        self.ends_at = start.now + (duration if duration is not None
+                                    else self.rng.uniform(self.DURATION_MIN_S, self.DURATION_MAX_S))
+        self.look_back_s = look_back_s
+        self.next_look_back = start.now + look_back_s if look_back_s else math.inf
+        self.look_backs = 0
         self.phase = 'pause'
         self.phase_started = start.now
         self.pause_until = start.now + 0.5
@@ -183,6 +193,12 @@ class ExploreRun:
                 self.next_head_at = s.now + 0.8
             if s.now >= self.pause_until:
                 self.head_index = 0
+                if s.now >= self.next_look_back and self._distance_from_anchor(s) >= self.LOOK_BACK_MIN_MM:
+                    # Look back at where the walk started, in place, then pause and scan.
+                    self.next_look_back = s.now + self.look_back_s
+                    self.look_backs += 1
+                    home = math.atan2(self.anchor[1] - s.y_mm, self.anchor[0] - s.x_mm)
+                    return out + self._start_turn(s, home, 'pause')
                 return out + self._start_turn(s, self._pick_heading(s), 'drive')
             return out
 

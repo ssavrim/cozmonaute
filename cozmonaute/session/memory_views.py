@@ -6,7 +6,7 @@ Part of RobotSession; conventions in cozmonaute/session/__init__.py.
 import datetime
 import copy
 import logging
-from ..memoire import MemoryClosed
+from ..memory import MemoryClosed
 from ..i18n import _
 
 
@@ -60,7 +60,7 @@ class MemoryViewsMixin:
 
     def _rich_memory_view(self, *, wait=True):
         from ..episodes import public_view
-        from ..memoire import names_shared
+        from ..memory import names_shared
         if not self.memoire.is_open or self.life_paused:
             return {'episodes': [], 'reflections': []}
         try:
@@ -72,7 +72,7 @@ class MemoryViewsMixin:
 
     def memory_view(self):
         """For the settings: the latest memories, the people remembered and whether their names are shared."""
-        from ..memoire import EVENT_LABELS, PERSON_PREFIX, is_person, names_shared
+        from ..memory import EVENT_LABELS, PERSON_PREFIX, is_person, names_shared
         m = self.memoire
         view = {**m.snapshot(), 'souvenirs': [], 'personnes': [], 'partage_noms': False,
                 'partage_possible': m.root is not None, 'vie': None, 'jalons': []}
@@ -119,18 +119,13 @@ class MemoryViewsMixin:
         with self.lock:
             self.life_paused = True
             self.life_generation += 1
-            self.learning_generation += 1
             self._clear_memory_snapshot()
             self._memory_aliases.clear()
             if scope in ('tout', 'avant'):
                 self._disable_meeting()
-                from ..rencontre import Meeting
+                from ..peer_meeting import Meeting
                 self.meeting = Meeting()
             if scope == 'tout':
-                self._interrupt_goals('erased')
-                if self.brain.bandit is not None:
-                    self.brain.bandit.reset(erased=True)
-                    self.brain.goal_choice = None
                 self._voice_erased = True
                 self.life = None
                 self.life_info = self.stage_behavior = self.day_phase = None
@@ -157,9 +152,6 @@ class MemoryViewsMixin:
             self._restore_voice(persist=scope != 'tout')
             self._restore_hand_learning()
             self._restore_motor_learning()
-            if scope == 'avant':
-                # The date cut may have forgotten only part of it: keep exactly what the memory still holds.
-                self._restore_companion_learning()
             if self.presence is not None:
                 self.presence['familiar'] = {}        # what is left is read again at the next visit
         if scope == 'tout':
@@ -186,7 +178,7 @@ class MemoryViewsMixin:
         return self.memory_view()
 
     def memory_share(self, data):
-        from ..memoire import set_names_shared
+        from ..memory import set_names_shared
         shared = data.get('noms')
         if type(shared) is not bool:
             raise ValueError(_('Invalid setting.'))

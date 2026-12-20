@@ -8,12 +8,13 @@ import hashlib
 import json
 import math
 import re
+from dataclasses import dataclass, field
 from collections.abc import Mapping
 from itertools import islice
 
-from .besoins import NEEDS
-from .brain import CompanionBrain, Observation
-from .monde import CUBES, UP_AXES
+from .needs import NEEDS
+from .brain import CompanionBrain
+from .world_model import CUBES, UP_AXES
 
 BRIEF_VERSION = 1
 MAX_BRIEF_BYTES = 8192
@@ -21,6 +22,99 @@ MAX_BRIEF_BYTES = 8192
 MOODS = ('confiance', 'envie_de_jouer', 'sociabilite', 'calme')
 _POSTURES = ('upright', 'upside_down', 'on_back', 'on_face', 'on_left', 'on_right')
 _STATES = {'observe': 'observed', 'connu': 'known', 'deplace': 'displaced', 'inconnu': 'unknown'}
+
+@dataclass(frozen=True)
+class Observation:
+    """The snapshot a caller summarizes: read-only evidence, never a decision input."""
+    now: float
+    link_ok: bool
+    camera_ok: bool = False
+    picked_up: bool = False
+    robot_shaken: bool = False
+    robot_still_shaking: bool = False  # episode, including brief pauses and calm confirmation
+    robot_shaking_now: bool = False    # recent strong IMU evidence, required for renewals
+    robot_shake_ended: bool = False
+    groggy_pending: bool = False
+    robot_shake_strength: float = 1.0  # normalized onset score with fresh evidence
+    free_fall: bool = False           # low-g IMU evidence, expression priority without delay
+    shake_count: int = 0
+    falling: bool = False
+    cliff: bool = False
+    orientation: str = 'upright'
+    on_charger: bool = False
+    battery_voltage: float = 4.0
+    poked: bool = False
+    touch_count: int = 0              # actual taps in the session's recent window
+    called_by_name: bool = False     # explicit browser command, never an inferred sound
+    positive_social_at: float | None = None  # praise/shared game with someone now in view
+    cube_tapped: bool = False
+    cube_shaken: bool = False
+    cube_discovered: bool = False
+    world_change: str = ''            # sentence supported by the world model
+    frame_lost: bool = False
+    frame_loss_id: float | None = None  # stable during retries
+    relocalising: bool = False
+    connected_cube: bool = False
+    face: bool = False
+    face_close: bool = False           # a face very close, or coming fast
+    cube_seen: bool = False            # a cube marker in view, within reach
+    cube_playing: bool = False         # a cube game is running
+    cube_taken: int = 0                # a cube was just taken out of view: how many times in the last 7 days
+    cube_recently_seen: bool = False   # a cube was in view during the last few seconds
+    motion: bool = False
+    searching: bool = False
+    search_reason: str | None = None
+    exploring: bool = False            # an exploration run is moving the robot
+    busy: bool = False                 # a reaction animation is still playing
+    charger_known: bool = False        # return_to_charger is possible from here
+    docking: bool = False              # a return to the charger (or a search for it) is running
+    charging: bool = False             # the robot reports charging current
+    charger_for: float | None = None   # seconds on the charger as the session measured it (survives restarts)
+    charge_seen: bool = False          # the charging flag was on during this stay on the charger (session)
+    charge_ended_for: float | None = None  # seconds since the charging flag went off after being on in this stay
+    weak_stay: bool = False            # back on the charger for a low battery soon after leaving it: charge longer
+    battery_filtered: float | None = None  # off the charger: median voltage of the last seconds; None: battery_voltage
+    off_charger_for: float | None = None   # seconds since the robot left its charger, None when unknown
+    can_find_charger: bool = False     # camera and marker catalog available for a visual search
+    wheels_allowed: bool = True        # companion may rotate or drive
+    rest_requested: bool = False       # someone sent him to rest: stay until the rest need is met
+    can_explore: bool = False          # companion may wander (setting, and wheels allowed)
+    mood: dict = field(default_factory=dict)        # humeurs.MOODS -> value in [-1, 1]
+    mood_cause: dict = field(default_factory=dict)  # mood -> short French explanation
+    first_face: bool = False           # born, and no face seen yet
+    reunion_days: float = 0.0          # days without the robot before this connection, until someone is met
+    reunion_known: bool = False        # the face in view is someone remembered from before the absence
+    faces: int = 0                     # how many faces are in view
+    known_people: int = 0              # people whose face is recorded: an unrecognized face is a stranger only then
+    people: tuple = ()                 # people recognized in view, best known first: (name, past visits, last game)
+    recall: dict = field(default_factory=dict)  # label -> episodic deductions, internal only
+    activity_level: float = 1.0
+    stage: str = 'adulte'
+    day_energy: float = 1.0
+    day_phase: str = 'journee'
+    sleepy: bool = False
+    quiet: bool = False
+    night_id: str | None = None       # local night, shared across midnight
+    night_returned: bool = False      # already attempted a rest return this night
+    unlocked_games: tuple | None = None  # None preserves the unrestricted legacy behaviour
+    needs: dict = field(default_factory=dict)
+    availability: float = 1.0
+    traits: dict = field(default_factory=dict)  # relative weights, neutral = 1
+    preferences: dict = field(default_factory=dict)
+    whims: dict = field(default_factory=dict)   # activity -> {refused, reason, preference}
+    whim_available: bool = False
+    whim_propensity: float = 0.0
+    gesture: str | None = None
+    sign: str | None = None           # accepted personal action, never an uncertain candidate
+    hand_approach: str | None = None  # curious / wary, evaluated by the session
+    high_five_ready: bool = False
+    signing_noticed: bool = False
+    signing_candidate: bool = False   # pause driving before collecting still-camera evidence
+    body_discovery_ready: bool = False  # Session owns the gate, evidence and budget.
+    colour_found: str | None = None
+    connected_cube_count: int = 0
+    curiosity_blocked: bool = False
+
 
 
 def canonical_json(brief):

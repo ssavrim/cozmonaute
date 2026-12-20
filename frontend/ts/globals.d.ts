@@ -12,6 +12,7 @@ interface Telemetry {
 }
 
 interface CompanionStatus {
+  episode?: { id: string | null; can_ack?: boolean; offer?: { game: string; remaining_ms: number } | null } | null;
   rest_return?: {active: boolean; error?: string | null};
   pause_reason?: string | null;
   stopped?: boolean;

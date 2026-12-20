@@ -114,29 +114,43 @@ class SessionTests(unittest.TestCase):
             s.command('cube_play', {'game': 'unknown'})
         self.assertIsNone(s.cube_play)
 
-    def test_all_cube_taps_are_handled_without_launching_or_cancelling_search(self):
+    # Decision #91/#93: a cube tap never starts a game, invitation or not, in
+    # any state. These replace the former tap-to-accept tests.
+    def test_idle_tap_never_starts_a_game_with_or_without_an_offer(self):
+        from pycozmo.protocol_encoder import ObjectTapped
+        s = self.prepare_cube()
+        for timestamp, (kind, offer) in enumerate((('LIGHTCUBE3', None), ('LIGHTCUBE3', {'game': 'memoire_cubes', 'until': 20.0}),
+                                                   ('LIGHTCUBE1', None), ('LIGHTCUBE1', {'game': 'feu_vert', 'until': 20.0})), 1):
+            with self.subTest(kind=kind, offer=offer):
+                s.cube_connections[7]['type'] = 'Block_' + kind
+                s.game_offer = offer
+                s.cube_signal_at = 0.0
+                with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
+                        patch('cozmonaute.robot.time.monotonic', return_value=15):
+                    s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=timestamp))
+                prepare.assert_not_called()
+                event.assert_any_call('cube_tap refused:tap_never_starts', category='robot.reaction')
+                # Still an ordinary interaction, and the offer stays display-only.
+                self.assertEqual(s.cube_signal_at, 15)
+                self.assertEqual(s.game_offer, offer)
+                self.assertFalse(s._preparing_game())
+
+    def test_tap_during_offer_leaves_cube_search_and_state_alone(self):
         from pycozmo.protocol_encoder import ObjectTapped
         s = self.prepare_cube()
         s.lifecycle = 'awake'
-        search = s.cube_search = {'step': 0, 'phase': 'settle', 'until': 99, 'started': 0, 'game': False}
-        with s.lock, patch.object(s, '_prepare_game') as prepare, patch('time.monotonic', return_value=15):
-            for cube in (1, 2, 3):
-                s.cube_connections[7]['type'] = f'Block_LIGHTCUBE{cube}'
-                for offset, invitation in enumerate((None, ('feu_vert', 20), ('memoire_cubes', 20), ('feu_vert', 10))):
-                    with self.subTest(cube=cube, invitation=invitation):
-                        s.game_invitation = invitation
-                        s.cube_signal_at = 0
-                        s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=cube * 10 + offset))
-                        self.assertEqual(s.cube_signal_at, 15)
-                        self.assertIs(s.cube_search, search)
-                        self.assertFalse(s.game.active)
-                        self.assertIsNone(s.game_preparation)
-                        prepare.assert_not_called()
-        s.cube_search = None
+        s.cube_search = {'step': 0, 'phase': 'settle', 'until': 99, 'started': 0, 'game': False}
+        s.game_offer = {'game': 'feu_vert', 'until': 20.0}
+        with patch('cozmonaute.robot.time.monotonic', return_value=15):
+            s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
+        self.assertIsNotNone(s.cube_search)
+        self.assertFalse(s._preparing_game())
+        self.assertIsNone(s.game_preparation)
 
-    def test_tap_with_live_invitation_does_not_start_game_when_not_idle(self):
+    def test_tap_never_starts_a_game_in_any_state(self):
         from pycozmo.protocol_encoder import ObjectTapped
         cases = [
+            ('idle', lambda s: None),
             ('asleep', lambda s: setattr(s, 'lifecycle', 'asleep')),
             ('stop', lambda s: s.motion.stop(self.client)),
             ('cube_play', lambda s: setattr(s, 'cube_play', SimpleNamespace())),
@@ -150,38 +164,48 @@ class SessionTests(unittest.TestCase):
                 s.game_preparation = None
                 s.motion.resume(user=True)
                 s.cube_tap_timestamps.clear()
-                s.game_invitation = ('feu_vert', 20.0)
+                s.game_offer = {'game': 'feu_vert', 'until': 20.0}
                 change(s)
-                self.assertTrue(name != 'stop' or s.motion.stop_latched)
-                with patch.object(s, '_prepare_game') as prepare, s.lock, \
+                with patch.object(s, '_prepare_game') as prepare, patch.object(s, '_event') as event, \
                         patch('cozmonaute.robot.time.monotonic', return_value=15):
                     s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7, timestamp=index + 1))
                 prepare.assert_not_called()
-                self.assertEqual(s.cube_signal_at, 15)
+                event.assert_any_call('cube_tap refused:tap_never_starts', category='robot.reaction')
                 s.cube_play = None
                 s.game_preparation = None
                 s.motion.resume(user=True)
 
-    def test_tap_after_replay_greeting_does_not_prepare_a_game(self):
+    def test_replay_greeting_publishes_a_display_only_offer_that_a_tap_never_accepts(self):
         from pycozmo.protocol_encoder import ObjectTapped
         s = self.prepare_cube()
         s.cube_seen = None
         now = time.monotonic()
         words = {'nom': 'Alice', 'jeu': 'Feu vert'}
-        with patch.object(s.brain, 'step', return_value=[('react', 'face_known_replay', words)]), \
-                patch.object(s, '_companion_react') as react:
-            s._brain_tick(now)
+        with patch.object(s, '_companion_react') as react:
+            s._social_reaction('face_known_replay', self.client, now, words)
         react.assert_called_once_with('face_known_replay', self.client, now, words)
+        # Requesting the greeting publishes nothing: only its vocal clip,
+        # admitted and playing, does (see test_single_engine).
+        self.assertIsNone(s.game_offer)
+        from pycozmo.anim import PreprocessedClip
+        from pycozmo.protocol_encoder import OutputAudio
+        vocal = PreprocessedClip({0: [OutputAudio(samples=[0] * 744)]})
+        with patch('cozmonaute.robot.time.monotonic', return_value=now):
+            self.assertTrue(s._publish_invitation_offer(
+                'face_known_replay', words, vocal, s.brain_generation, self.client))
+        self.assertEqual(s.game_offer['game'], 'feu_vert')
         with patch.object(s, '_prepare_game') as prepare, patch('cozmonaute.robot.time.monotonic', return_value=now + 1):
             s._on_cube_signal(self.client.conn, ObjectTapped(object_id=7))
         prepare.assert_not_called()
-        self.assertFalse(s.game.active)
+        offer = s._episode_status(now + 1)['offer']
+        self.assertEqual((offer['game'], offer['display_only'], offer['accept']), ('feu_vert', True, 'interface'))
 
     def test_pickup_requires_target_motion_or_lift_load(self):
         from pycozmo.protocol_encoder import ObjectTapped, ObjectMoved
         s = self.prepare_cube()
         s.cube_play_pickup_at = 10.0
         s.cube_play = SimpleNamespace()
+        s.cube_play_target = 7
         result = {'at': 20.0, 'success': True}
         self.assertIsNone(s._pickup_verdict(result, 23.9))
         for packet in (ObjectTapped(object_id=7), ObjectMoved(object_id=8)):
@@ -195,28 +219,30 @@ class SessionTests(unittest.TestCase):
         with patch('cozmonaute.robot.time.monotonic', return_value=15):
             s._on_cube_signal(self.client.conn, ObjectMoved(object_id=7))
         self.assertEqual(s._pickup_verdict(result, 24), 'success')
-        for name in ('MARKER_LIGHTCUBE', 'unknown', 'MARKER_LIGHTCUBEK_FRONT'):
-            s.cube_seen['name'] = name
-            self.assertEqual(s._pickup_verdict(result, 24), 'failed')
+        self.assertIsNone(s.cube_seen)
+        s.cube_play_target = 8
+        s.cube_moved_at.pop(8)
+        self.assertEqual(s._pickup_verdict(result, 24), 'failed')
         s.lift_load = {'at': 21, 'has_load': True}
         self.assertEqual(s._pickup_verdict(result, 21), 'success')
-        s.cube_seen['name'] = 'MARKER_LIGHTCUBEJ_FRONT'
+        s.cube_play_target = 7
         s.lift_load['has_load'] = False
         self.assertEqual(s._pickup_verdict(result, 24), 'failed')
         s.cube_play = None
 
-    def test_manual_target_motion_invalidates_pose_only_when_idle(self):
+    def test_target_motion_invalidates_pose_even_during_owned_activity(self):
         from pycozmo.protocol_encoder import ObjectMoved, ObjectTapped
         s = self.prepare_cube()
         for active in (None, 'cube_play', 'fw_dock', 'put_down_run'):
             for packet in (ObjectMoved(object_id=7), ObjectMoved(object_id=8), ObjectTapped(object_id=7)):
+                s.cube_tap_timestamps.clear()
                 with self.subTest(active=active, packet=type(packet).__name__, object_id=packet.object_id):
                     seen = {'at': time.monotonic(), 'xy': (300, 0), 'name': 'MARKER_LIGHTCUBEJ_FRONT'}
                     s.cube_seen = seen
                     if active:
                         setattr(s, active, SimpleNamespace())
                     s._on_cube_signal(self.client.conn, packet)
-                    if active is None and isinstance(packet, ObjectMoved) and packet.object_id == 7:
+                    if packet.object_id == 7:
                         self.assertIsNone(s.cube_seen)
                     else:
                         self.assertIs(s.cube_seen, seen)
@@ -434,6 +460,8 @@ class SessionTests(unittest.TestCase):
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
             self.session.brain.start(now - 20)
+            self.session.moteur.receive('freeplay', family='exploration',
+                                         situation='explore_look', wheels=True)
             self.session._brain_tick(now)
             self.assertIsNotNone(self.session.explore)
             self.assertTrue(self.session.status()['companion']['exploring'])
@@ -454,7 +482,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(250.0)
             self.client.robot_status = 0x3000
-            self.assertAlmostEqual(s._brain_observation(self.client, 400.0).charger_for, 300.0)
+            self.assertAlmostEqual(400.0 - s.charger_since, 300.0)
         s._track_charge_time(False, 500.0)
         s._track_charge_time(False, 501.6)
         self.assertIsNone(s.charger_since)
@@ -476,7 +504,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(131.0)
             self.client.robot_status = 0x1000
-            self.assertIsNone(s._brain_observation(self.client, 131.0).battery_filtered)
+            self.assertIsNone(s._filtered_battery())
 
     def test_a_charge_seen_then_over_and_the_departure_are_told(self):
         s = self.session
@@ -489,8 +517,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(1340.0)
             self.client.robot_status = 0x1000
-            o = s._brain_observation(self.client, 1340.0)
-        self.assertEqual((o.charge_seen, o.charge_ended_for, o.weak_stay), (True, 40.0, False))
+        self.assertEqual((s.charge_seen, 1340.0 - s.charge_ended_at, s.weak_stay), (True, 40.0, False))
         s._track_charge_time(False, 1400.0)
         s._track_charge_time(False, 1401.6)
         self.assertEqual(s.departure['stay_s'], 1300.0)
@@ -502,43 +529,41 @@ class SessionTests(unittest.TestCase):
         self.assertIn('Battery 60 s after leaving the charger: 3.72 V (filtered voltage)', self.messages())
         with s.lock:
             self.client.robot_status = 0
-            o = s._brain_observation(self.client, 1430.0)
-        self.assertAlmostEqual(o.off_charger_for, 30.0)
-        self.assertAlmostEqual(o.battery_filtered, 3.72)
-        self.assertIsNone(o.charge_ended_for)
+        self.assertAlmostEqual(s._off_charger_for(1430.0), 30.0)
+        self.assertAlmostEqual(s._filtered_battery(), 3.72)
+        self.assertIsNone(s.charge_ended_at)
 
     def test_leaving_the_charger_with_a_weak_battery_does_not_send_it_straight_back(self):
         """2026-11-27: 3.73 V at rest after leaving, dips under load; it went straight back onto its charger."""
-        from dataclasses import replace
         s = self.session
         # Synthetic battery time must not interleave with the real-time watchdog.
         s.closed.set()
         s.watchdog.join(1)
         s._track_charge_time(True, 0.0, charging=True)
         s._track_charge_time(True, 1000.0)
-        actions = []
 
         def tick(t, voltage, status=0):
             self.client.robot_status = status
+            self.client.battery_voltage = voltage
             s.state_at = t                            # telemetry on the same synthetic clock
             s._track_charge_time(bool(status), t, charging=bool(status & 0x2000))
             s._track_battery(bool(status), voltage, t)
-            o = replace(s._brain_observation(self.client, t), charger_known=not status)
-            actions.extend(s.brain.step(o))
         with s.lock:
             s.brain.start(1000.0)
-            s.brain.next_idle_at = 1e9
             for i in range(40):
                 tick(1000.0 + i * .25, 4.6, 0x1000)
             for i in range(800):                      # 200 s: driving off, animations, a little wandering
                 t = 1010.0 + i * .25
                 tick(t, 3.45 if t < 1013 else 3.55 if i % 12 < 4 else 3.728)
-        self.assertNotIn(('recharge',), actions)
+            s._brain_tick(1210.0)
+        self.assertIsNone(s.docking, 'no autonomous return in the single engine')
         self.assertEqual(s.departure['voltages']['tension_60s_v'], 3.728)
-        with s.lock:                                  # a really empty battery still brings it back
+        with s.lock:                                  # a really empty battery only tires the eyes
             for i in range(120):
                 tick(1210.0 + i * .25, 3.5)
-        self.assertIn(('recharge',), actions)
+            s._brain_tick(1240.0)
+        self.assertIsNone(s.docking)
+        self.assertEqual(s._tiredness(), 2)
 
     def test_a_quick_return_for_a_low_battery_makes_the_next_stay_longer(self):
         s = self.session
@@ -558,7 +583,7 @@ class SessionTests(unittest.TestCase):
         with s.lock:
             s.brain.start(1950.0)
             self.client.robot_status = 0x3000
-            self.assertTrue(s._brain_observation(self.client, 1960.0).weak_stay)
+            self.assertTrue(s.weak_stay)
         # Neither a brief contact nor a reconnection shortens it; leaving the charger ends it.
         s._track_charge_time(False, 1960.0)
         s._track_charge_time(False, 1962.0)
@@ -581,7 +606,7 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(s.weak_return_pending)
 
     def test_a_return_to_the_charger_remembers_the_departure_before_it(self):
-        from cozmonaute.memoire import Memoire
+        from cozmonaute.memory import Memoire
         s = self.session
         s.memoire = Memoire()
         s.memoire.open(0x1234)
@@ -640,7 +665,6 @@ class SessionTests(unittest.TestCase):
             # This controller test advances timestamps without running the monitor.
             s.motion.clock = lambda: now
             s.brain.start(now)
-            s.brain.next_idle_at = s.brain.next_explore_at = float('inf')
             s.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
             s.autonomy = True
             s._companion_react = Mock()
@@ -869,17 +893,16 @@ class SessionTests(unittest.TestCase):
             s._back_away(self.client, now)              # never off the charger backwards
             self.assertEqual(len(self.client.commands), count)
 
-    def test_companion_search_is_rotation_only_and_manual_control_preempts(self):
+    def test_explicit_search_is_rotation_only_and_manual_control_preempts(self):
         self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         self.session.camera_enabled = self.session.autonomy = True
         self.session.companion_explore = False
         with self.session.lock:
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
-            self.session.brain.start(now - self.session.brain.FACE_LOST_DELAY - 1)
-            self.session.brain.next_idle_at = now + 1000
+            self.session.brain.start(now)
             place(self.client)
-            self.session._brain_tick(now)
+            self.session.command('search', {'enabled': True})
             self.assertTrue(self.session.searching)
             self.session.table.note_edge(0, 0, 0, 1, now)       # a known edge just ahead: head only
             self.session._search_tick(time.monotonic())
@@ -895,17 +918,18 @@ class SessionTests(unittest.TestCase):
     def test_companion_reacts_when_picked_up_and_stops_its_wheels(self):
         self.session.vision = SimpleNamespace(closed=SimpleNamespace(set=lambda: None))
         self.session.camera_enabled = self.session.autonomy = True
-        reactions = []
-        self.session._companion_react = lambda situation, client, now: reactions.append(situation)
         with self.session.lock:
             now = time.monotonic()
             self.session.state_at = self.session.face_time = now
             self.session.brain.start(now)
             self.session.searching = self.session.search_wheels_active = True
+            self.client.robot_status = 0
+            self.session._moteur_body(self.client, now)
             self.client.robot_status = 0x8
             self.session._brain_tick(now)
             self.assertTrue(self.session.brain.enabled)
-            self.assertEqual(reactions, ['picked_up'])
+            messages = [r['message'] for r in self.session.event_journal.records()]
+            self.assertTrue(any('picked_up' in m for m in messages), messages[-8:])
             self.assertFalse(self.session.searching)
             self.assertIn(('drive', 0, 0), self.client.commands)
 

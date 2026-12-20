@@ -286,7 +286,6 @@ class CompanionRechargeTests(DockingFixture, unittest.TestCase):
         self.client.battery_voltage = voltage
         self.session._companion_react = lambda situation, client, now: self.reactions.append(situation)
         self.session.lifecycle = 'awake'
-        self.session.brain.next_explore_at = 1e9
         with patch('cozmonaute.robot.threading.Thread'):
             for _ in range(24):
                 self.now += .5
@@ -302,26 +301,34 @@ class CompanionRechargeTests(DockingFixture, unittest.TestCase):
         self.client.accel = SimpleNamespace(x=0.0, y=0.0, z=10300.0)
         self.session.pose_reference = 'a' * 32
         self.session.brain.start(self.now)
-        self.session.brain.next_idle_at = 1e9
         self.tick()
-        self.session.brain.memory.on_charger = False
 
-    def test_critical_battery_drives_home_and_keeps_the_companion(self):
+    def explicit_return(self):
+        self.session._go_home(self.client, self.now, keep_companion=True)
+        self.session.state_at = self.now + .6
+        self.session._intention_tick(self.now + .6)
+
+    def test_critical_battery_tires_the_eyes_and_explicit_return_keeps_the_companion(self):
         self.companion_tick(3.5)
-        self.assertEqual(self.reactions, ['battery_critical'])
+        self.assertIsNone(self.session.docking, 'no autonomous return in the single engine')
+        self.assertEqual(self.session._tiredness(), 2)
+        self.explicit_return()
         self.assertIsNotNone(self.session.docking)
         self.assertEqual(self.session.docking['phase'], 'approach')
         self.assertTrue(self.session.brain.enabled)
 
-    def test_obsolete_wheel_setting_does_not_prevent_automatic_return(self):
+    def test_obsolete_wheel_setting_does_not_prevent_explicit_return(self):
         self.session.command('companion_settings', {'wheels': False})
         self.companion_tick(3.5)
+        self.explicit_return()
         self.assertIsNotNone(self.session.docking)
         self.assertTrue(self.session.companion_wheels)
 
     def test_thresholds_are_adjustable_and_validated(self):
         self.session.command('companion_settings', {'battery_low': 4.0, 'battery_critical': 3.9})
         self.companion_tick(3.85)
+        self.assertEqual(self.session._tiredness(), 2)
+        self.explicit_return()
         self.assertIsNotNone(self.session.docking)
         for bad in ({'battery_critical': 4.2}, {'battery_low': 5.0}, {'unknown': 1}):
             with self.assertRaises(ValueError):

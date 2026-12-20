@@ -158,7 +158,7 @@ def parse_animation(document, known_clip, known_sound, event_id):
     _document_size(document)
     # Version 1 remains an assembly recipe; version 2 is an editor timeline.
     if isinstance(document, dict) and type(document.get('version')) is int and document['version'] == 2:
-        from .editeur import parse_timeline
+        from .animation_editor import parse_timeline
         return parse_timeline(document, known_sound=known_sound)
     name, label = _header(document, 'animation', ('motion', 'parts'))
     motion = document.get('motion', False)
@@ -226,7 +226,7 @@ def compose(recipe, load_clip, sound_id, *, load_sound=None):
     Timeline sound references use ``load_sound(name)`` (mono robot-rate PCM),
     rather than the v1 ``sound_id`` callback. Playback still belongs to MotionGate.
     """
-    from .editeur import Timeline, compile_timeline
+    from .animation_editor import Timeline, compile_timeline
     if isinstance(recipe, Timeline):
         return compile_timeline(recipe, load_sound=load_sound)
     frames = []

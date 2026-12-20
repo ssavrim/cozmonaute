@@ -114,7 +114,7 @@ this PC**; the hand detector calls no Tasks, Holistic or Gesture Recognizer API.
 The selected path uses **OpenCV Zoo's two hand models converted to ONNX**, with `cv2.dnn` and the
 `opencv-contrib-python-headless` dependency already supplied by PyCozmo. It requires neither the MediaPipe package, nor TensorFlow, nor a
 second OpenCV package. Preprocessing and postprocessing are written in
-[`cozmonaute/mains.py`](../../cozmonaute/mains.py) (`mains` = hands) from published descriptions; no third-party Python code
+[`cozmonaute/hand_landmarks.py`](../../cozmonaute/hand_landmarks.py) (`mains` = hands) from published descriptions; no third-party Python code
 is bundled. Outputs are landmarks, not already recognised gestures or signs.
 
 ## Frozen catalogue and installation
@@ -138,10 +138,10 @@ has been explicitly revised.
 Explicit, one-time installation from the repository root:
 
 ```sh
-.venv/bin/python scripts/modeles_mains.py
+.venv/bin/python scripts/hand_models.py
 ```
 
-The directory is `$COZMONAUTE_MODELES/mains`, or, without that variable,
+The directory is `$COZMONAUTE_MODELS/mains`, or, without that variable,
 `~/.local/share/cozmonaute/modeles/mains`. `--directory CHEMIN` points directly to the `mains` directory for
 installation. The download writes a temporary file in the same directory, verifies its size and SHA-256,
 then publishes it by atomic replacement. An existing file is reverified; a wrong hash causes
@@ -196,12 +196,12 @@ resizing. It warms up the networks then displays the median per stage and the sa
 sum the cost of the hands in a frame. Palm stages appear only when they were executed.
 
 ```sh
-COZMONAUTE_MODELES=/chemin/modeles .venv/bin/python -m cozmonaute.mains \
+COZMONAUTE_MODELS=/chemin/modeles .venv/bin/python -m cozmonaute.hand_landmarks \
   --bench /chemin/images --repeat 20
 ```
 
 **Orchestrator measurements, 28 November 2026**, on the actual Intel Celeron G1840T PC, one available core,
-one OpenCV thread, command `python -m cozmonaute.mains --bench DOSSIER_IMAGES`:
+one OpenCV thread, command `python -m cozmonaute.hand_landmarks --bench DOSSIER_IMAGES`:
 
 | Reported measurement | Result |
 |----------------------|--------|
@@ -220,15 +220,15 @@ photos indicate a loss of recall in greyscale; they measure neither accuracy nor
 measurements), command run:
 
 ```sh
-COZMONAUTE_MODELES=<chantier>/modeles \
-  .venv/bin/python -m unittest discover -s tests -p 'test_mains.py' -v
+COZMONAUTE_MODELS=<chantier>/modeles \
+  .venv/bin/python -m unittest discover -s tests -p 'test_hand_landmarks.py' -v
 ```
 
 Result: **29 tests, OK, none skipped**, including both real models on `woman_hands.jpg` and `thumbs_up.jpg`
 reduced to 320×240 in colour, their tracking and thumb orientation on the upright reference. Synthetic
 tests cover, in particular, a second hand's arrival, tracking duplicates and recovery after an error.
-Photos are sought first in `$COZMONAUTE_MODELES/../images`, then in the old location
-`$COZMONAUTE_MODELES/images`. Without models or photos, the real test is explicitly skipped.
+Photos are sought first in `$COZMONAUTE_MODELS/../images`, then in the old location
+`$COZMONAUTE_MODELS/images`. Without models or photos, the real test is explicitly skipped.
 
 Still to be measured on the PC, with the real stream:
 
@@ -277,5 +277,5 @@ an option to delete them**; never video or photos. The detector alone does not r
   and [tracking crop](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/hand_landmark/hand_landmark_landmarks_to_roi.pbtxt).
 - [MediaPipe Hands: tracking principle](https://arxiv.org/abs/2006.10214).
 - [Custom gestures from one demonstration](https://arxiv.org/html/2402.08420v2).
-- Hardware findings and SIGILL of 28 November 2026; local tests `tests/test_mains.py`. They do not replace the
+- Hardware findings and SIGILL of 28 November 2026; local tests `tests/test_hand_landmarks.py`. They do not replace the
   camera, distance, lighting and processing load protocol on the PC.

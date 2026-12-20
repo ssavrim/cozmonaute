@@ -292,7 +292,7 @@ class CameraMetadataTests(DockingFixture, unittest.TestCase):
 
     def test_shaken_covers_reaction_then_ends(self):
         s = self.session
-        s.brain.memory.shake_until = self.now + 1
+        s._shake_hold_until = self.now + 1
         self.assertTrue(s.status()['camera_effects']['shaken'])
         self.now += 2
         self.assertFalse(s.status()['camera_effects']['shaken'])

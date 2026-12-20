@@ -109,6 +109,23 @@ class CameraDutyTests(unittest.TestCase):
         self.s._on_cube_signal(self.c.conn, ObjectTapped(object_id=7, timestamp=1))
         self.assertTrue(self.s.camera_enabled)
 
+    def test_original_freeplay_keeps_camera_for_unseen_cube(self):
+        s = self.s
+        s.moteur = SimpleNamespace(active=None, pending=[])
+        s._moteur_build = s._moteur_cube = None
+        s.cube_connections[7] = {'type': 1}
+        self.tick(110)
+        self.assertTrue(s.camera_enabled)
+        self.assertIsNone(s.camera_idle_since)
+        s.cube_seen = {'at': 109.0}
+        self.tick(121)
+        self.assertTrue(s.camera_enabled)
+        s.cube_connections.clear()
+        self.tick(121)
+        self.tick(125)
+        self.assertFalse(s.camera_enabled)
+        s.moteur = None
+
     def test_voice_call(self):
         self.pause()
         with patch('cozmonaute.robot.time.monotonic', return_value=104), patch.object(self.s, '_brain_tick'):

@@ -10,10 +10,10 @@ console: only the user's local files are read.
 import json
 import math
 import random
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from .resource_install import assets_root
+from .shake_detector import GYRO_RADPS_PROVISIONAL
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,7 @@ class Reaction:
 REACTIONS = {
     'sing': Reaction((), 'rea:chant'),
     'peekaboo': Reaction(('PeekABooShort',), 'rea:ravi'),
-    'feed_request': Reaction(('FistBumpRequestOnce',), 'rea:curieux'),
+    'feed_request': Reaction((), 'rea:curieux'),
     'needs_energy_mild': Reaction(('NeedsMildLowEnergyRequest',), 'rea:curieux'),
     'needs_energy_severe': Reaction(('NeedsSevereLowEnergyRequest',), 'rea:sommeil'),
     'bored_protest': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', vary=True),
@@ -52,12 +52,11 @@ REACTIONS = {
     'high_five_happy': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Tape-m’en cinq !'),
     'high_five_timeout': Reaction(('Shiver',), 'rea:bonjour', 'Une autre fois !'),
     'sign_greet': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Bonjour !'),
-    'sign_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?'),
+    'sign_play': Reaction(('PeekABooShort',), 'rea:ravi', 'On joue ?'),
     'sign_praise': Reaction(('MajorWin', 'CodeLabCelebrate'), 'rea:joie', 'Bravo !'),
     'sign_yes': Reaction(('AcknowledgeFaceUnnamed',), 'rea:bonjour', 'Oui !'),
     'sign_no': Reaction(('AcknowledgeFaceUnnamed',), 'rea:curieux', 'D’accord.'),
     'colour_found': Reaction(('CodeLabCurious',), 'rea:ravi', 'Je reconnais le {couleur} !'),
-    'gift_show': Reaction((), 'rea:joie', 'Un petit spectacle pour toi !', sequence='rea:cadeau'),
     'called_by_name': Reaction((), 'rea:bonjour', 'Oui ?', sequence='rea:reponse'),
     'touch_happy': Reaction(('OnWiggle',), 'rea:ravi', 'Hihi !'),
     'touch_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry'), 'rea:timide', 'Doucement, s’il te plaît.'),
@@ -65,7 +64,7 @@ REACTIONS = {
     'cube_colour': Reaction(('CodeLabCurious',), 'rea:ravi', None),
     'cube_startle': Reaction(('Surprise',), 'rea:sursaut', 'Oh !'),
     'notice': Reaction(('ReactToNewBlockSmall',), 'rea:curieux', None),
-    'game_invite': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue à {jeu} ?'),
+    'game_invite': Reaction(('PeekABooShort',), 'rea:bonjour', 'On joue à {jeu} ?'),
     'game_sleep': Reaction(('IdleOnCharger',), 'rea:sommeil', None),
     'game_wake': Reaction(('Surprise',), 'rea:sursaut', None),
     'game_body_wake': Reaction(('Surprise',), 'rea:sursaut', None),
@@ -91,7 +90,7 @@ REACTIONS = {
     'obstacle': Reaction(('ReactToObstacle',), 'rea:curieux', 'Oups, un obstacle !'),
     'poked': Reaction(('ReactToPokeStartled', 'ReactToPokeReaction', 'OnWiggle'), 'rea:curieux', 'Hihi !', vary=True),
     'cube': Reaction(('CubeMovedSense', 'BlockReact', 'AcknowledgeObject'), 'rea:curieux', 'Oh, un cube !', vary=True),
-    # The cube was already taken out of view lately (monde.py).
+    # The cube was already taken out of view lately (world_model.py).
     'cube_again': Reaction(('CubeMovedUpset', 'CubeMovedSense', 'BlockReact'), 'rea:curieux', 'Encore !',
                            speak=('Encore !', 'Hé, mon cube !', 'Encore mon cube ?'), vary=True),
     'face': Reaction(('AcknowledgeFaceUnnamed', 'AcknowledgeFaceNamed'), 'rea:bonjour', 'Bonjour !'),
@@ -99,7 +98,7 @@ REACTIONS = {
     'face_greet': Reaction(('OnSawNewUnnamedFace', 'AcknowledgeFaceUnnamed'), 'rea:bonjour', 'Coucou !',
                            speak=('Coucou !', 'Coucou toi !', 'Salut !'), vary=True),
     'face_track': Reaction(('InteractWithFacesInitialUnnamed', 'InteractWithFaceTrackingIdle'), 'rea:curieux', None),
-    'face_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:bonjour', 'On joue ?',
+    'face_play': Reaction(('PeekABooShort',), 'rea:bonjour', 'On joue ?',
                           speak=('On joue ?', 'Tape-m’en cinq !'), vary=True),
     # Life (docs/use-cases/a-birth-daily-life.md): always our own sequences, the same with or without a catalog.
     # The very first face after the birth: a start, then a long curious stare; a newborn does not talk yet.
@@ -115,9 +114,9 @@ REACTIONS = {
     # Someone it knows (B1): eyes that widen, the name, an invitation to play, the last game played together.
     'face_known': Reaction(('AcknowledgeFaceNamed', 'NamedFaceInitialGreeting'), 'rea:ravi', 'Coucou !',
                            speak=('Coucou {nom} !', 'Salut {nom} !', 'Oh, {nom} !'), vary=True),
-    'face_known_play': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?',
+    'face_known_play': Reaction(('PeekABooShort',), 'rea:ravi', 'On joue ?',
                                 speak=('{nom} ! On joue ?', 'On joue, {nom} ?', 'Tape-m’en cinq, {nom} !'), vary=True),
-    'face_known_replay': Reaction(('FistBumpRequestOnce', 'PeekABooShort'), 'rea:ravi', 'On joue ?',
+    'face_known_replay': Reaction(('PeekABooShort',), 'rea:ravi', 'On joue ?',
                                   speak=('{nom}, on rejoue au {jeu} ?', 'On rejoue au {jeu}, {nom} ?'), vary=True),
     # Calm is low: a quiet greeting, no invitation.
     'face_known_calm': Reaction(('AcknowledgeFaceNamed',), 'rea:bonjour', 'Bonjour.',
@@ -171,7 +170,7 @@ REACTIONS = {
     'too_close_scared': Reaction(('Shocked', 'ReactToPokeStartled', 'Surprise'), 'rea:curieux', 'Oh là !',
                                  speak=('Oh là !', 'Tu m’as fait peur !', 'Aaah !'), vary=True),
     'too_close_wary': Reaction(('Shiver', 'Surprise'), 'rea:curieux', 'Hum…', vary=True),
-    # Low confidence (humeurs.py) before a wheel activity: a doubtful pause.
+    # Low confidence (moods.py) before a wheel activity: a doubtful pause.
     'hesitate': Reaction(('Shiver',), 'rea:curieux', 'Hum…', speak=('Hum…', 'Je ne suis pas sûr…', 'J’hésite…')),
     'too_close_annoyed': Reaction(('FrustratedByFailure', 'DriveStartAngry', 'CubeMovedUpset'), 'rea:curieux',
                                   'Pas si près !', speak=('Pas si près !', 'Hé, recule un peu !'), vary=True),
@@ -190,10 +189,6 @@ class TriggerLibrary:
         self.rng = rng or random.Random()
         self._groups = None
         self.mood = 'default'
-        self.cooldowns = {}
-        self._durations = {}
-        self.last_clip = None
-        self.alive = False
 
     def _load(self):
         assets = assets_root(self.root) / 'assets'
@@ -246,14 +241,7 @@ class TriggerLibrary:
         weights = self.variants(trigger, head_deg)
         if not weights:
             return None
-        name = self.rng.choices(list(weights), list(weights.values()))[0]
-        self.remember(name)
-        return name
-
-    def remember(self, name):
-        if self.alive:
-            self.last_clip = name
-            self.cooldowns[name] = time.monotonic() + self._durations.get(name, 60.)
+        return self.rng.choices(list(weights), list(weights.values()))[0]
 
     def variants(self, trigger, head_deg=None):
         """Playable clip weights, so the session can avoid repeats across trigger groups."""
@@ -266,14 +254,6 @@ class TriggerLibrary:
             entries = fitting or entries
         entries = ([e for e in entries if e.get('Mood', 'Default').lower() == self.mood]
                    or [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries)
-        if self.alive:
-            for entry in entries:
-                seconds = entry.get('CooldownTime_Sec', entry.get('Cooldown_s', 60))
-                if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
-                    self._durations[entry['Name']] = seconds
-            entries = [e for e in entries if e['Name'] != self.last_clip] or entries
-            now = time.monotonic()
-            entries = [e for e in entries if self.cooldowns.get(e['Name'], 0) <= now] or entries
         return {e['Name']: max(float(e.get('Weight', 1.0)), .001) for e in entries}
 
 
@@ -298,13 +278,7 @@ def choose(situation, library=None, head_deg=None, *, chooser=None, moods=None, 
                              else 'affectueux' if any(word in lower for word in ('greet', 'face', 'bonjour'))
                              else 'curieux')
                     variants[name] *= (traits or {}).get(trait, 1.0)
-                if isinstance(library, TriggerLibrary) and library.alive:
-                    now = time.monotonic()
-                    variants = {k: v for k, v in variants.items() if k != library.last_clip} or variants
-                    variants = {k: v for k, v in variants.items() if library.cooldowns.get(k, 0) <= now} or variants
                 name = chooser.choose(situation + ':clip', variants, moods, stage)
-                if isinstance(library, TriggerLibrary):
-                    library.remember(name)
                 return name, reaction.fallback, spoken
         triggers = list(reaction.triggers)
         if reaction.vary:
@@ -404,6 +378,32 @@ class TapDetector:
         return False
 
 
+class ImpactDetector:
+    """Detect a grounded knock from a single acceleration magnitude sample.
+
+    The provisional 3500 mm/s² deviation clears the measured touch range
+    (up to 2500 mm/s²). Reject spin at the shake gyro onset (1.5 rad/s).
+    Shake detection also uses sustained windowed energy.
+    """
+
+    ACCEL_DEVIATION = 3500.0  # mm/s² from nominal gravity
+    REFRACTORY_S = 2.0
+
+    def __init__(self):
+        self.last_impact = -math.inf
+
+    def update(self, now, accel, gyro, *, held=False, falling=False, shaking=False, driving=False):
+        if (held or falling or shaking or driving or now - self.last_impact < self.REFRACTORY_S
+                or accel is None or gyro is None or len(accel) != 3 or len(gyro) != 3
+                or not all(math.isfinite(v) for v in (*accel, *gyro))):
+            return False
+        if (abs(math.hypot(*accel) - 9810.0) < self.ACCEL_DEVIATION
+                or math.hypot(*gyro) >= GYRO_RADPS_PROVISIONAL):
+            return False
+        self.last_impact = now
+        return True
+
+
 # Off-charger battery voltage (V) → estimated charge (%), LiPo-like curve fitted
 # to what this robot showed (2026-11-12/13): ~3.95 V after hours of use, the
 # robot asks to recharge at 3.6 V and restarted at 3.4 V. Indicative only.
@@ -443,7 +443,7 @@ SPEECH_SITUATIONS = {
                      'face_known_calm', 'acquainted'), 'greeting'),
     **dict.fromkeys(('game_win', 'game_finish_win', 'cube_win', 'sign_praise', 'high_five_happy'), 'game_won'),
     **dict.fromkeys(('game_encourage', 'game_finish_lose', 'cube_sad'), 'game_lost'),
-    **dict.fromkeys(('game_invite', 'sign_play', 'fun', 'gift_show', 'face_play', 'face_known_play',
+    **dict.fromkeys(('game_invite', 'sign_play', 'fun', 'face_play', 'face_known_play',
                      'face_known_replay', 'cube_invite'), 'hungry_for_play'),
     **dict.fromkeys(('sleep', 'tired', 'game_sleep', 'battery_low', 'battery_critical', 'idle_on_charger'), 'tired'),
     **dict.fromkeys(('falling', 'picked_up', 'upside_down', 'on_back', 'on_face', 'on_left', 'on_right',
@@ -456,11 +456,11 @@ SPEECH_SITUATIONS = {
 
 
 def voice_emotion(situation):
-    from .parole import EMOTIONS
+    from .speech_development import EMOTIONS
     emotion = EMOTIONS.get(SPEECH_SITUATIONS.get(situation, situation), 'curiosité')
     if situation == 'first_face':
         emotion = 'surprise'
-    if situation in ('touch_happy', 'gift_show', 'fun', 'cube_colour', 'put_down'):
+    if situation in ('touch_happy', 'fun', 'cube_colour', 'put_down'):
         emotion = 'joie'
     return {'curiosité': 'curiosite', 'colère': 'colere'}.get(emotion, emotion)
 

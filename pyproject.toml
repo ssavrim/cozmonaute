@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Read-only MCP server on the memory (cozmonaute-memoire).
+# Read-only MCP server on the memory (cozmonaute-memory).
 mcp = ["mcp>=2,<3"]
 # Optional natural voice. WARNING: piper-tts is licensed GPL-3.0-or-later and is not
 # part of the default install; installing this extra is the user's choice.
@@ -23,7 +23,7 @@ piper = ["piper-tts"]
 
 [project.scripts]
 cozmonaute = "cozmonaute.__main__:main"
-cozmonaute-memoire = "cozmonaute.memoire_mcp:main"
+cozmonaute-memory = "cozmonaute.memory_mcp:main"
 
 [build-system]
 requires = ["setuptools>=77"]

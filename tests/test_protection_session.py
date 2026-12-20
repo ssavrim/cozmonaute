@@ -22,7 +22,7 @@ class CompanionStartupTests(unittest.TestCase):
             with self.subTest(args=args, env=env), patch.dict(os.environ), \
                     patch('sys.argv', ['cozmonaute', *args]), \
                     patch.object(console, 'RobotSession', side_effect=StopIteration) as factory, \
-                    patch('cozmonaute.memoire.Memoire'), patch('cozmonaute.progress.LocalProgress'):
+                    patch('cozmonaute.memory.Memoire'), patch('cozmonaute.progress.LocalProgress'):
                 key = 'COZMONAUTE_NO_COMPANION_WHEELS'
                 if env is None:
                     os.environ.pop(key, None)
@@ -36,9 +36,8 @@ class CompanionStartupTests(unittest.TestCase):
                 self.assertIs(status['wheels'], allowed)
                 self.assertIs(status['explore'], allowed)
                 self.assertTrue(session.companion_wanted)
-                observation = session._brain_observation(ProgramClient(), time.monotonic())
-                self.assertIs(observation.wheels_allowed, allowed)
-                self.assertIs(observation.can_explore, allowed)
+                self.assertIs(session.companion_wheels, allowed)
+                self.assertIs(session.companion_explore, allowed)
 
 
 class ProtectionSessionTests(unittest.TestCase):

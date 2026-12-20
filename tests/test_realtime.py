@@ -57,7 +57,7 @@ class Robot:
     def status(self):
         return {'phase': 'connected', 'marker': 'live', **self.extra_status}
 
-    def command(self, action, data):
+    def command(self, action, data, **_kwargs):
         if action == 'drive':
             if not -80 <= data['left'] <= 80:
                 raise RobotError('Out of range.')

@@ -7,7 +7,10 @@ SELF_RIGHT_MAX_S = 14.0
 STILL_S = 3.0
 MAX_ATTEMPTS = 2
 HELP_RETRY_S = 6.0       # lying still this long after an interruption (no real attempt yet) earns a new try
-STILL_GYRO = .01
+# Calibrated 2026-12-18 on the real robot lying still on his back:
+# gyro noise reached 0.087 rad/s, so the old 0.01 threshold never armed.
+# Accel span + wheels-still + 3 s continuous stillness remain the guards.
+STILL_GYRO = .12
 STILL_ACCEL_SPAN = 150.0
 
 
@@ -67,7 +70,7 @@ class SelfRighting:
         still = permitted and safe_gyro and wheels_still and on_back(accel, pitch) and not gap
         self.updates += 1
         self.debug = {'permitted': bool(permitted), 'gyro_ok': safe_gyro, 'wheels_still': bool(wheels_still),
-                      'on_back': on_back(accel, pitch), 'gap': gap, 'was_help': was_help, 'updates': self.updates}
+                      'on_back': on_back(accel, pitch), 'gyro': list(gyro) if finite_vector(gyro) else None, 'gap': gap, 'was_help': was_help, 'updates': self.updates}
         if still:
             if self.still_since is None:
                 self.still_since = now
