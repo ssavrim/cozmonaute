@@ -592,10 +592,15 @@ Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
 Tests:
 
 ```bash
-uv run python -m unittest discover -s tests
+uv run python -m unittest discover -s tests              # all Python tests
+uv run python -m unittest discover -s tests/unit -t tests   # unit tests only, in seconds
 node tests/test_interface.js
 npm run check:js
 ```
+
+Python tests are split into `tests/unit` (one module in memory), `tests/integration` (a real
+session with a fake robot, threads, HTTP, databases) and `tests/system` (end to end against the
+simulated robot over UDP); shared fakes are in `tests/support`. See `AGENTS.md`.
 
 To add a dependency: `uv add <package>` (updates `pyproject.toml` and `uv.lock`).
 

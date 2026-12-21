@@ -292,7 +292,7 @@ a neutral strength.
 
 Session tests check unique discovery per type, color persistence, separation between game inputs and
 startle, camera outcome of Hide-and-seek, end of all three games, single result, stop and relocalization without translation.
-Simulator scenarios in `tests/test_games_session.py` check a start and end per game and a radio shake reaching the
+Simulator scenarios in `tests/system/test_games_session.py` check a start and end per game and a radio shake reaching the
 Companion. They replace neither false-positive measurements nor marker and uncertainty validation on
 the robot. They are skipped when the sandbox forbids UDP sockets.
 

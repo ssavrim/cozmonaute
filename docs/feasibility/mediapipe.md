@@ -277,5 +277,5 @@ an option to delete them**; never video or photos. The detector alone does not r
   and [tracking crop](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/hand_landmark/hand_landmark_landmarks_to_roi.pbtxt).
 - [MediaPipe Hands: tracking principle](https://arxiv.org/abs/2006.10214).
 - [Custom gestures from one demonstration](https://arxiv.org/html/2402.08420v2).
-- Hardware findings and SIGILL of 28 November 2026; local tests `tests/test_hand_landmarks.py`. They do not replace the
+- Hardware findings and SIGILL of 28 November 2026; local tests `tests/unit/test_hand_landmarks.py`. They do not replace the
   camera, distance, lighting and processing load protocol on the PC.

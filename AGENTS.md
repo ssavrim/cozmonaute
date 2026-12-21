@@ -23,7 +23,10 @@ Run commands from the repository root.
 | Install locked Python dependencies | `uv sync` |
 | Install frontend build dependencies | `npm ci --ignore-scripts` |
 | Start the local console | `uv run cozmonaute` |
-| Run Python tests | `uv run python -m unittest discover -s tests` |
+| Run all Python tests | `uv run python -m unittest discover -s tests` |
+| Run unit tests (seconds) | `uv run python -m unittest discover -s tests/unit -t tests` |
+| Run integration tests | `uv run python -m unittest discover -s tests/integration -t tests` |
+| Run system tests (simulated robot) | `uv run python -m unittest discover -s tests/system -t tests` |
 | Run a focused Python test file | `uv run python -m unittest discover -s tests -p 'test_protection.py'` |
 | Run interface tests | `node tests/test_interface.js` |
 | Build TypeScript and check types | `npm run build:js` |
@@ -31,6 +34,18 @@ Run commands from the repository root.
 | Rebuild styles | `npm run build:css` |
 | Check server translation catalogs | `uv run python scripts/check_locales.py` |
 | Check documentation links | `uv run python scripts/check_doc_links.py` |
+
+Python tests live in three levels; put a new test class in the lowest level it fits:
+
+- `tests/unit/`: one module or class in memory, with fakes. No `RobotSession`, thread, socket, child process
+  or database file (a temporary file is fine). Seconds for the whole level.
+- `tests/integration/`: parts wired together in process: a real `RobotSession` with a fake robot client,
+  threads, the HTTP server or realtime channel, memory databases on disk, child processes.
+- `tests/system/`: the application end to end against `cozmonaute.simulator` over the real UDP protocol.
+
+Fakes, fixtures and sample data used by more than one test file go in `tests/support/`, never imported from
+another test file. Tests import them as `from support.robot import FakeRobot` (`tests/` is the top-level
+directory of the discovery).
 
 Use the focused test command with the relevant filename during development.
 For application changes, run the Python suite; for frontend changes, also run

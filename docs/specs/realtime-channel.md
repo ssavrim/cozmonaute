@@ -127,6 +127,6 @@ battery use and JPEG throughput on supervised hardware. No power savings have be
 
 ## Tests
 
-`tests/test_camera_duty.py` (fake camera timing, activity and inhibitors),
-`tests/test_realtime.py` (handshake, key, Origin, messages, Stop preemption, backpressure, limits) and the
+`tests/integration/test_camera_duty.py` (fake camera timing, activity and inhibitors),
+`tests/integration/test_realtime.py` (handshake, key, Origin, messages, Stop preemption, backpressure, limits) and the
 last block of `tests/test_interface.js` (page: push, drive, Stop, fallback, backoff).

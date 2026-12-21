@@ -48,7 +48,7 @@ Line numbers below refer to `robot.py` at 9ab6dab.
 
 ### Conventions for `cozmonaute/session/*.py`
 
-Enforced by [`tests/test_session_layout.py`](../../tests/test_session_layout.py) and
+Enforced by [`tests/integration/test_session_layout.py`](../../tests/integration/test_session_layout.py) and
 `split_session.py check`:
 
 - Module docstring: what the domain does, the attribute prefixes it owns, the other mixins it
@@ -80,18 +80,18 @@ Enforced by [`tests/test_session_layout.py`](../../tests/test_session_layout.py)
   `.expression.modulate_parameters`, `.couleurs.sample_region` and `.parole.plan_utterance`.
 - Patches of names bound in `robot`'s own namespace break silently when their reader moves; the
   checker finds them. Known retargets:
-  - `patch('cozmonaute.robot.plan_navigation')` in `tests/test_navigation_session.py`, read by
+  - `patch('cozmonaute.robot.plan_navigation')` in `tests/integration/test_navigation_session.py`, read by
     `_plan_navigation` (PR1);
-  - `patch('cozmonaute.robot.PROVISIONAL_HAND_MOVE_S', ...)` in `tests/test_protection_session.py`,
+  - `patch('cozmonaute.robot.PROVISIONAL_HAND_MOVE_S', ...)` in `tests/integration/test_protection_session.py`,
     read by `_hand_move` (PR6);
   - `patch('cozmonaute.robot.PROVISIONAL_COLOUR_MIN_CAMERA_FPS', ...)` in
-    `tests/test_hands_session.py`, read by `_hands_image` (PR6; it only guards against load
+    `tests/integration/test_hands_session.py`, read by `_hands_image` (PR6; it only guards against load
     flakiness, so a stale target would pass without effect).
   - `patch('cozmonaute.robot.compile_program')` keeps working: `_command` stays in `robot.py`.
 - Imports through `cozmonaute.robot`: `RobotSession`, `RobotError`, `SITUATION_LABELS`,
   `PROVISIONAL_HAND_MOVE_MMPS`, `PROVISIONAL_HAND_MOVE_S`, `PROVISIONAL_CREATION_*`
   (tests, [`__main__.py`](../../cozmonaute/__main__.py), [`simulator/scenario.py`](../../cozmonaute/simulator/scenario.py)).
-- `simulator/scenario.py` replaces `session._start_lifecycle`; `tests/test_docking.py` assigns
+- `simulator/scenario.py` replaces `session._start_lifecycle`; `tests/integration/test_docking.py` assigns
   `Session.CARRIED_HOME_FILE`. Every method stays reachable as `session.<name>` and
   `RobotSession.<name>`.
 - `RobotError.__module__` is now `cozmonaute.session.common`; nothing depends on it.
@@ -210,7 +210,7 @@ allowed edits). A move PR may also complete its modules' docstrings (prefixes, c
 
 | Step | Scope | Allowed edits | Targeted tests | Status |
 |---|---|---|---|---|
-| PR-A | `tests/test_command_contract.py`: golden master of `command` | tests only | itself, `test_robot`, `test_http`, `test_protection_session` | done (#34) |
+| PR-A | `tests/integration/test_command_contract.py`: golden master of `command` | tests only | itself, `test_robot`, `test_http`, `test_protection_session` | done (#34) |
 | PR0 | script, package skeleton, `common.py`, `limits.py`, wiring, layout test, this plan | `RobotError`/`PROVISIONAL_*` moved and re-exported | `test_session_layout`, `test_robot`, `test_mains_session`, `test_voice_session`, `test_protection_session` | done |
 | PR1 | meeting, memory_views, world, navigating | retarget `test_navigation_session.py` to `cozmonaute.session.navigating.plan_navigation`; logger literal in `_refresh_memory_safely` | `test_meeting_session`, `test_rich_memory_session`, `test_memory_session`, `test_world_model*`, `test_navigation_session`, `test_docking`, `test_cubes_session` | done |
 | PR2 | life, lifecycle, mood, speaking | — | `test_life_session`, `test_birth`, `test_needs_session`, `test_lifecycle`, `test_moods`, `test_people`, `test_voice_session`, `test_companion_always`, `test_connection` | done |
@@ -277,7 +277,7 @@ dispatch. Everything before it is an ordered pipeline (early routes, voice tick,
 `resume`, stop-latch refusals, planner stop, hands routes, game aliases, `navigate`, unlocked
 preparation, then under the lock the guards and lifecycle cancel) and **must not be reordered**. For
 example, an unknown action while disconnected raises `RobotError('Robot not connected.')`, not
-`ValueError`. The golden master `tests/test_command_contract.py` pins these outcomes.
+`ValueError`. The golden master `tests/integration/test_command_contract.py` pins these outcomes.
 
 In `cozmonaute/session/commands.py`:
 
@@ -390,7 +390,7 @@ Done:
   10 and 11 by hand following this plan, and run `check --base <previous step>` after each step (it proves
   steps 10 and 11 too). `move` builds session imports from `robot.py`'s own imports, which the pre-split
   `robot.py` of such a branch still has. Delete the script once those branches are reconciled.
-  `tests/test_session_layout.py` stays.
+  `tests/integration/test_session_layout.py` stays.
 - AGENTS.md points to `cozmonaute/session/__init__.py` for the conventions.
 
 ### Final sizes

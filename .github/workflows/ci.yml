@@ -55,8 +55,15 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --ignore-scripts
 
-      - name: Python tests
-        run: uv run python -m unittest discover -s tests
+      # Fastest level first: a broken unit test fails the job in seconds.
+      - name: Python unit tests
+        run: uv run python -m unittest discover -s tests/unit -t tests
+
+      - name: Python integration tests
+        run: uv run python -m unittest discover -s tests/integration -t tests
+
+      - name: Python system tests (simulated robot)
+        run: uv run python -m unittest discover -s tests/system -t tests
 
       - name: Interface tests
         run: node tests/test_interface.js

@@ -68,7 +68,7 @@ The French catalog entries that only these messages used were pruned.
 1. Stop is never delayed or gated; Resume stays explicit. `MotionGate` is the sole
    motor gate (`protection.py`).
 2. `pycozmo.brain.Brain` is never directly imported, instantiated or used by
-   Cozmonaute code (`tests/test_original_engine.py::test_no_reference_to_client_driving_brain`).
+   Cozmonaute code (`tests/integration/test_original_engine.py::test_no_reference_to_client_driving_brain`).
    That is a statement about direct use, not about what the process loads:
    importing `pycozmo` or any submodule runs `pycozmo/__init__.py`, which
    imports the `brain` submodule, so `pycozmo.brain` may be loaded
