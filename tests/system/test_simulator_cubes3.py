@@ -46,7 +46,8 @@ class SimulateurSlotPacketsTests(unittest.TestCase):
 
     def test_old_boolean_packets_always_address_slot_one_or_zero(self):
         for number in (1, 2, 3):
-            self.send(pe.ObjectConnect(factory_id=self.sim.world.cubes[number].factory_id, connect=True))
+            # The old connect=True sent byte 1, now PyCozmo's object_id.
+            self.send(pe.ObjectConnect(factory_id=self.sim.world.cubes[number].factory_id, object_id=1))
             self.assertEqual(self.sim.connected_cubes, {1: number})
         self.send(pe.ObjectConnect(factory_id=self.sim.world.cubes[1].factory_id))
         self.assertEqual(self.sim.connected_cubes, {0: 1, 1: 3})
@@ -265,8 +266,8 @@ class SimulateurCubes3Tests(unittest.TestCase):
         self.assertTrue(wait_until(lambda: not self.s.cube_connections))
         for number in (1, 2, 3):
             factory = self.sim.world.cubes[number].factory_id
-            # Reproduce the old request on the wire: byte 1 always targets slot 1.
-            self.s.client.conn.send(pe.ObjectConnect(factory_id=factory, connect=True))
+            # Reproduce the old connect=True request on the wire: byte 1 always targets slot 1.
+            self.s.client.conn.send(pe.ObjectConnect(factory_id=factory, object_id=1))
             self.assertTrue(wait_until(lambda: self.sim.connected_cubes == {1: number}))
         # Byte zero with a nonzero factory connects into slot zero; it does not free.
         factory = self.sim.world.cubes[1].factory_id

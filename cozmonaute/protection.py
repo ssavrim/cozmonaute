@@ -25,7 +25,7 @@ PROVISIONAL_TRACK_WIDTH_MM = 45.0
 PROVISIONAL_FLOOR_STEP_MM = 5.0
 PROVISIONAL_FLOOR_STEP_DEG = 5.0
 WHEEL_PACKETS = frozenset({'AnimTreads', 'AnimBody', 'DriveWheels', 'TurnInPlace',
-    'TurnInPlaceAtSpeed', 'TurnInPlaceAtAngularSpeed', 'DriveStraight', 'GotoPose',
+    'DriveArc', 'TurnInPlaceAtAngularSpeed', 'DriveStraight', 'GotoPose',
     'GoToPose', 'GoalPose', 'TurnToRecordedHeading', 'DockWithObject'})
 BODY_PACKETS = frozenset({'AnimHead', 'AnimLift', 'SetHeadAngle', 'SetLiftHeight',
                           'MoveHead', 'MoveLift', 'DriveHead', 'DriveLift'})
@@ -431,10 +431,12 @@ class MotionGate:
             return packet.lwheel_speed_mmps, packet.rwheel_speed_mmps
         if name == 'DockWithObject':
             return packet.speed_mmps, packet.speed_mmps
-        if name == 'AnimBody':
-            speed, radius = packet.speed, packet.curvature_radius_mm
+        if name in ('AnimBody', 'DriveArc'):
+            # AnimBody turns in place in deg/s, DriveArc in rad/s.
+            speed, radius = packet.speed, packet.radius_mm
             if radius == 0:
-                half = math.radians(speed) * PROVISIONAL_TRACK_WIDTH_MM / 2
+                rate = math.radians(speed) if name == 'AnimBody' else speed
+                half = rate * PROVISIONAL_TRACK_WIDTH_MM / 2
                 return -half, half
             if radius == 0x7fff:
                 return speed, speed

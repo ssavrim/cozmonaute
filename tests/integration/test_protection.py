@@ -485,7 +485,7 @@ class MotionGateTests(unittest.TestCase):
         for packet in (DriveWheels(lwheel_speed_mmps=50), DockWithObject(speed_mmps=50)):
             result = self.gate.request('apprentissage', Motion('packet', value=packet))
             self.assertEqual(result.code, 'speed_limit')
-        clip = PreprocessedClip({0: [AnimBody(speed=50, curvature_radius_mm=0x7fff)]})
+        clip = PreprocessedClip({0: [AnimBody(speed=50, radius_mm=0x7fff)]})
         self.assertEqual(self.gate.play_clip('apprentissage', self.client, clip).code, 'speed_limit')
         self.assertEqual(self.gate.learning_trials, 0)
 

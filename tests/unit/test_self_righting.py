@@ -95,11 +95,11 @@ class SelfRightingGateTests(unittest.TestCase):
 
     def test_the_real_clip_length_is_accepted_and_longer_ones_are_not(self):
         # Measured on the original clip: 12.54 s long, wheels rolling from 6.9 s on.
-        real = PreprocessedClip({6864: [AnimBody(speed=200, curvature_radius_mm=32767)],
-                                 12540: [AnimBody(speed=0, curvature_radius_mm=32767)]})
+        real = PreprocessedClip({6864: [AnimBody(speed=200, radius_mm=32767)],
+                                 12540: [AnimBody(speed=0, radius_mm=32767)]})
         self.assertIs(self.gate.prepare_self_right_clip(SELF_RIGHT_CLIP, real), real)
-        too_long = PreprocessedClip({6864: [AnimBody(speed=200, curvature_radius_mm=32767)],
-                                     SELF_RIGHT_MAX_S * 1000 + 1: [AnimBody(speed=0, curvature_radius_mm=32767)]})
+        too_long = PreprocessedClip({6864: [AnimBody(speed=200, radius_mm=32767)],
+                                     SELF_RIGHT_MAX_S * 1000 + 1: [AnimBody(speed=0, radius_mm=32767)]})
         with self.assertRaises(ValueError):
             self.gate.prepare_self_right_clip(SELF_RIGHT_CLIP, too_long)
 

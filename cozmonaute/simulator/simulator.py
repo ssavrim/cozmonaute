@@ -313,9 +313,16 @@ class SimulatedCozmo:
     def _cmd_DriveWheels(self, pkt):
         self.world.drive(pkt.lwheel_speed_mmps, pkt.rwheel_speed_mmps, pkt.lwheel_accel_mmps2, pkt.rwheel_accel_mmps2)
 
-    def _cmd_TurnInPlaceAtSpeed(self, pkt):
-        sign = -1.0 if pkt.direction else 1.0
-        self.world.turn_at(sign * 2 * pkt.wheel_speed_mmps / world_module.WHEEL_BASE_MM)
+    def _cmd_DriveArc(self, pkt):
+        # Radius 0 turns in place (speed in rad/s), 0x7fff drives straight, any other radius drives an arc
+        # (positive to the left).
+        if pkt.radius_mm == 0:
+            self.world.turn_at(pkt.speed)
+        elif pkt.radius_mm == 0x7fff:
+            self.world.drive(pkt.speed, pkt.speed, pkt.accel, pkt.accel)
+        else:
+            half = pkt.speed * world_module.WHEEL_BASE_MM / (2 * pkt.radius_mm)
+            self.world.drive(pkt.speed - half, pkt.speed + half, pkt.accel, pkt.accel)
 
     def _cmd_TurnInPlaceAtAngularSpeed(self, pkt):
         self.world.turn_at(pkt.speed_rad_per_sec)

@@ -82,8 +82,8 @@ Historical commands
 
 ## Radio slots
 
-Packet `0x05` is `SetPropSlot(factory_id: uint32, slot: uint8)`, despite its `ObjectConnect`
-name and boolean field in PyCozmo. Cozmonaute uses a local subclass, with the factory identity
+Packet `0x05` is `SetPropSlot(factory_id: uint32, slot: uint8)`. PyCozmo calls it `ObjectConnect`
+and names the slot `object_id` (formerly a boolean `connect`). Cozmonaute uses a local subclass, with the factory identity
 in four little-endian bytes followed by a one-byte slot. `connect_cube` sends the identity
 and slot `0..2`; `free_slot` sends `factory_id = 0` in that slot.
 The old false boolean connected in `0` and must never be used to disconnect.

@@ -37,6 +37,19 @@ class StatusTests(unittest.TestCase):
         self.assertAlmostEqual(heading, 0.0, delta=0.01)
         self.assertEqual(sim.robot_state().pose_origin_id, 4)
 
+    def test_drive_arc_turns_in_place_drives_straight_or_on_an_arc(self):
+        from pycozmo import protocol_encoder as pe
+        sim = SimulatedCozmo(markers=False)
+        sim.place_robot(-150, 0, math.pi)
+        robot = sim.world.robot
+        sim._cmd_DriveArc(pe.DriveArc(speed=1.0, radius_mm=0))
+        self.assertEqual((robot.turn_speed, robot.left_cmd, robot.right_cmd), (1.0, 0.0, 0.0))
+        sim._cmd_DriveArc(pe.DriveArc(speed=30.0, radius_mm=0x7fff))
+        self.assertEqual((robot.turn_speed, robot.left_cmd, robot.right_cmd), (0.0, 30.0, 30.0))
+        sim._cmd_DriveArc(pe.DriveArc(speed=30.0, radius_mm=100))
+        self.assertAlmostEqual(robot.right_cmd - robot.left_cmd, 30.0 * world_module.WHEEL_BASE_MM / 100, delta=1e-3)
+        self.assertAlmostEqual((robot.left_cmd + robot.right_cmd) / 2, 30.0, delta=1e-3)
+
     def test_packet_fields_are_readable(self):
         from pycozmo import protocol_encoder as pe
         fields = packet_fields(pe.DriveWheels(lwheel_speed_mmps=10, rwheel_speed_mmps=-10))

@@ -1,7 +1,8 @@
 """The robot's SetPropSlot command and pure cube slot bookkeeping.
 
-PyCozmo calls packet 0x05 ObjectConnect, but its last byte is a slot,
-not a boolean. Keep the subclass so its transport accepts the packet unchanged.
+PyCozmo calls packet 0x05 ObjectConnect and names its last byte, the slot,
+object_id. The subclass keeps the explicit slot name and its validation, and
+stays an ObjectConnect so PyCozmo's transport accepts the packet unchanged.
 """
 from pycozmo.protocol_encoder import ObjectConnect
 
@@ -17,25 +18,21 @@ def _slot(value):
 
 
 class SetPropSlot(ObjectConnect):
-    """Packet 0x05: little-endian uint32 factory id, then uint8 slot."""
+    """Packet 0x05: little-endian uint32 factory id, then uint8 slot (PyCozmo's object_id)."""
 
-    __slots__ = ('_slot',)
+    __slots__ = ()
 
     def __init__(self, factory_id=0, slot=0):
-        super().__init__(factory_id=_integer(factory_id, 'factory_id', 0xffffffff))
-        self.slot = slot
+        super().__init__(factory_id=_integer(factory_id, 'factory_id', 0xffffffff),
+                         object_id=_integer(slot, 'slot', 255))
 
     @property
     def slot(self):
-        return self._slot
+        return self.object_id
 
     @slot.setter
     def slot(self, value):
-        self._slot = _integer(value, 'slot', 255)
-
-    def to_writer(self, writer):
-        writer.write(self.factory_id, 'L')
-        writer.write(self.slot, 'B')
+        self.object_id = _integer(value, 'slot', 255)
 
     @classmethod
     def from_reader(cls, reader):
