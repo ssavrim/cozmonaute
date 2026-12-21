@@ -25,6 +25,9 @@ the simulator's is the robot's address.
 Any loopback address works (`127.0.0.1` too). Using a dedicated address, `127.0.0.2` for example,
 avoids any conflict with another program that might already occupy port 5551 on `127.0.0.1`.
 
+Only one console runs per user. To keep your usual console running next to a simulator one, give the latter its own
+data directory and port: `XDG_DATA_HOME=/tmp/cozmo-sim .venv/bin/cozmonaute --port 8767 --robot-ip 127.0.0.2`.
+
 The simulator prints its state every 5 s (`--quiet` to turn that off). Options:
 
 | Option | Effect |

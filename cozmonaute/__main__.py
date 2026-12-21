@@ -5,14 +5,17 @@ import mimetypes
 import os
 import re
 import signal
+import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import i18n, resource_install
 from .access import AccessKey, is_this_computer, locked_page, offered_key
+from .instance_lock import InstanceAlreadyRunning, InstanceLock
 from .realtime import MAX_CONNECTIONS, LiveChannel, handshake_problem, accept_key
 from .robot import RobotError, RobotSession
 from .programs import compile_program
@@ -673,52 +676,69 @@ def main():
     args = parser.parse_args()
     if args.resources:
         os.environ['COZMO_RESOURCES'] = args.resources
-    # Initialize PyCozmo before concurrent HTTP requests can import different
-    # parts of its circular module graph at the same time.
-    import pycozmo  # noqa: F401
-    from .memory import Memoire, default_root
-    from .progress import LocalProgress, default_path
-    from .paths import app_cache_path
-    RobotSession.CARRIED_HOME_FILE = str(app_cache_path('carried-home.json', historical_first=True))
-    robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()),
-                         companion_wheels=not args.no_companion_wheels)
-    loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
-    allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
-    access = None if loopback or args.no_access_key else AccessKey()
-    auto = None
-    settings = ConnectionSettings(robot_ip=args.robot_ip)
-    language_preference = i18n.LanguagePreference()
-    i18n.set_language(language_preference.load())
-    if args.auto_connect:
-        from .autoconnect import AutoConnector
-        auto = AutoConnector(robot, settings.robot_ip)
-        auto.start()
-    handler = make_handler(robot, allowed, auto, settings=settings, language_preference=language_preference,
-                           access=access)
-    server = ThreadingHTTPServer((args.host, args.port), handler)
-    print(f'Console: http://127.0.0.1:{args.port}', flush=True)
-    if access:
-        print('Other devices open this link once (also in Settings, Information):', flush=True)
-        for name in network_names(allowed):
-            if not name.startswith('127.'):
-                print(f'          {access.link(name, args.port)}', flush=True)
-    elif not loopback:
-        for name in network_names(allowed):
-            print(f'          http://{name}:{args.port}', flush=True)
-        print('Warning: the console is open to the network, without authentication. Anyone on the network can '
-              'drive the robot, see its camera, read and erase its memory, and change settings and API keys.',
-              flush=True)
+    # Before importing PyCozmo or creating the session: a refused launch never touches the robot.
     try:
+        lock = InstanceLock({'pid': os.getpid(), 'host': args.host, 'port': args.port})
+    except InstanceAlreadyRunning as exc:
+        host = exc.owner.get('host')
+        host = '127.0.0.1' if host in (None, '', '0.0.0.0', '::') else host
+        where = f" at {host}:{exc.owner['port']}" if exc.owner.get('port') else ''
+        pid = f" (pid {exc.owner['pid']})" if exc.owner.get('pid') else ''
+        print(f'Another Cozmonaute console is already running{where}{pid}. Stop it first.', file=sys.stderr)
+        raise SystemExit(2) from None
+    robot = server = auto = handler = None
+    try:
+        # Initialize PyCozmo before concurrent HTTP requests can import different
+        # parts of its circular module graph at the same time.
+        import pycozmo  # noqa: F401
+        from .memory import Memoire, default_root
+        from .progress import LocalProgress, default_path
+        from .paths import app_cache_path
+        RobotSession.CARRIED_HOME_FILE = str(app_cache_path('carried-home.json', historical_first=True))
+        robot = RobotSession(progress=LocalProgress(default_path()), memoire=Memoire(default_root()),
+                             companion_wheels=not args.no_companion_wheels)
+        loopback = args.host in LOOPBACK_NAMES or args.host.startswith('127.')
+        allowed = (LOOPBACK_NAMES if loopback else local_names(args.host)) | {h.lower() for h in args.allow_host}
+        access = None if loopback or args.no_access_key else AccessKey()
+        settings = ConnectionSettings(robot_ip=args.robot_ip)
+        language_preference = i18n.LanguagePreference()
+        i18n.set_language(language_preference.load())
+        if args.auto_connect:
+            from .autoconnect import AutoConnector
+            auto = AutoConnector(robot, settings.robot_ip)
+        handler = make_handler(robot, allowed, auto, settings=settings, language_preference=language_preference,
+                               access=access)
+        server = ThreadingHTTPServer((args.host, args.port), handler)
+        port = server.server_address[1]    # the real port when --port 0 asked for any
+        lock.write_info({'pid': os.getpid(), 'host': args.host, 'port': port})
+        if auto:
+            auto.start()    # only once the port is ours: a failed launch never starts connecting
+        print(f'Console: http://127.0.0.1:{port}', flush=True)
+        if access:
+            print('Other devices open this link once (also in Settings, Information):', flush=True)
+            for name in network_names(allowed):
+                if not name.startswith('127.'):
+                    print(f'          {access.link(name, port)}', flush=True)
+        elif not loopback:
+            for name in network_names(allowed):
+                print(f'          http://{name}:{port}', flush=True)
+            print('Warning: the console is open to the network, without authentication. Anyone on the network can '
+                  'drive the robot, see its camera, read and erase its memory, and change settings and API keys.',
+                  flush=True)
         interrupt_on_signals()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        if auto:
-            auto.stop()
-        handler.close_live()
-        server.server_close()
-        robot.close()
+        # Also reached when startup fails (e.g. the port is taken): nothing half-started is left running.
+        # The lock goes last, so the robot is free before another console may start.
+        for stop in (auto and auto.stop, handler and handler.close_live, server and server.server_close,
+                     robot and robot.close, lock.close):
+            if stop:
+                try:
+                    stop()
+                except Exception:
+                    traceback.print_exc()
 
 
 if __name__ == '__main__':

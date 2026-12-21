@@ -27,7 +27,7 @@ When he stays **idle or asleep** for a while, he can stop broadcasting his Wi-Fi
 
 "Console unreachable" means the page can no longer reach the console on your computer:
 
-- check that `uv run cozmonaute` is still running in the terminal, then **reload the page**;
+- check that `uv run cozmonaute` is still running in the terminal, then **reload the page**. If a new launch says another console is already running, use the address it shows or stop that one first;
 - the address is `http://127.0.0.1:8766` (or the port you chose with `--port`);
 - from a phone, the console must have been started with `--host 0.0.0.0` and the address is that of your computer. Careful: this opens it without a password to the whole network;
 - if the computer joins the robot's Wi-Fi, your phone may lose access to the console.

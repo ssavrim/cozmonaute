@@ -48,6 +48,8 @@ Useful options (add them after `uv run cozmonaute`):
 | `--port`, `--robot-ip` | Port of the console (8766) and address of the robot (172.31.1.1). |
 | `--host 0.0.0.0` | Opens the console to your local network. **There is no authentication**: anyone on the network could drive the robot. Never expose it to the Internet. |
 
+Only one console runs at a time: a second launch, even on another port, is refused and shows where the running one is.
+
 ## Join the robot's Wi-Fi from the app
 
 You can let the app do it. Open **Settings** (the wrench in the header, or the address `/settings`) and choose the **Connection** tab.

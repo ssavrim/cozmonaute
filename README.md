@@ -244,6 +244,10 @@ Useful options:
 | `--resources [FOLDER]` | Uses the original resources prepared locally (see below). |
 | `--port`, `--robot-ip` | Console port (8766) and robot address (172.31.1.1). |
 
+Only one console runs per user: a second launch, even on another port, is refused (exit code 2) and names the
+running one. A separate data directory (`XDG_DATA_HOME=/some/dir`) gives an independent console, for example for the
+[simulator](docs/simulator.md).
+
 The **Settings** page, reached through the wrench in the header or at `/settings`,
 offers Connection, Voice, LLM engine, Memory, Meeting, Information, Games and Cubes. Information gathers
 telemetry, firmware, the exportable diagnostics and the display options
