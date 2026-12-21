@@ -283,6 +283,14 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.client.commands[-3:], [('stop',), ('disconnect',), ('close',)])
         with self.assertRaises(RobotError): self.session.command('stop', {})
 
+    def test_disconnect_leaves_the_robot_time_to_receive_it(self):
+        # tests/integration sets the pause to 0 for its fake clients; the real value must still be used.
+        self.assertEqual(RobotSession.__dict__.get('DISCONNECT_FLUSH_S'), 0)
+        with patch.object(RobotSession, 'DISCONNECT_FLUSH_S', 0.3), patch('cozmonaute.robot.time.sleep') as sleep:
+            self.session.disconnect()
+        sleep.assert_any_call(0.3)
+        self.assertEqual(self.client.commands[-2:], [('disconnect',), ('close',)])
+
     def test_reject_stale_connection(self):
         self.client.conn.state = 1
         with self.assertRaises(RobotError): self.session.command('drive', {'left': 1, 'right': 1})

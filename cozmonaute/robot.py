@@ -147,6 +147,10 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                    GamesMixin, ProgramRunsMixin, GazeMixin, HandsMixin, HandActionsMixin, FacesMixin, StatusMixin,
                    EdgeSafetyMixin, CubeActivitiesMixin, FirmwareDockMixin, CompanionMixin, BrainLoopMixin, MoteurMixin, EpisodesMixin, ClipsMixin,
                    CommandsMixin):
+    # After the disconnect packet, wait before stopping the client so the real robot receives it.
+    # Test doubles of the robot client set it to 0 (tests/integration/__init__.py).
+    DISCONNECT_FLUSH_S = 0.3
+
     TELEMETRY_TIMEOUT = 3.0
     # Speaker volume sent at every connection: low by default (user request
     # 2026-11-12); the robot's own volume cannot be read back.
@@ -1188,7 +1192,8 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                 if c.conn.state == c.conn.CONNECTED:
                     self.motion.halt(c)
                     c.disconnect()
-                    time.sleep(.3)
+                    if self.DISCONNECT_FLUSH_S > 0:
+                        time.sleep(self.DISCONNECT_FLUSH_S)
                 c.stop()
             except Exception:
                 pass
