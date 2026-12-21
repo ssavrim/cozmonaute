@@ -199,9 +199,21 @@ class VoiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Voix inconnue'):
                 voice.Voices.parse('nope')
 
+    def test_piper_tts_is_preferred_over_legacy_piper(self):
+        new_pkg, old_pkg = object(), object()
+        with mock.patch.dict('sys.modules', {'piper_tts': new_pkg, 'piper': old_pkg}):
+            self.assertIs(voice._piper(), new_pkg)
+            self.assertTrue(voice.piper_available())
+
+    def test_legacy_piper_is_used_without_piper_tts(self):
+        old_pkg = object()
+        with mock.patch.dict('sys.modules', {'piper_tts': None, 'piper': old_pkg}):
+            self.assertIs(voice._piper(), old_pkg)
+            self.assertTrue(voice.piper_available())
+
     def test_piper_absent_degrades_cleanly(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp}), \
-                mock.patch.dict('sys.modules', {'piper': None, 'piper.config': None}):
+                mock.patch.dict('sys.modules', {'piper_tts': None, 'piper': None}):
             self.assertFalse(voice.piper_available())
             voices = voice.Voices()
             self.assertFalse(voices.snapshot(True)['engines']['piper']['available'])
@@ -215,7 +227,7 @@ class VoiceTests(unittest.TestCase):
         from cozmonaute.robot import RobotSession
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.dict(os.environ, {'XDG_DATA_HOME': tmp, 'XDG_CONFIG_HOME': tmp}), \
-                mock.patch.dict('sys.modules', {'piper': None, 'piper.config': None}):
+                mock.patch.dict('sys.modules', {'piper_tts': None, 'piper': None}):
             name = next(iter(voice.CATALOG))
             saved = 'piper:' + name + ':naturelle'
             voice.save_choice(saved)
