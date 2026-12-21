@@ -55,9 +55,18 @@ PINS = {
 MAX_DOWNLOAD = 200 * 1024 * 1024
 
 
+def _piper():
+    """The piper-tts package: `piper_tts` from 1.9, `piper` before."""
+    try:
+        import piper_tts as piper
+    except ModuleNotFoundError:
+        import piper
+    return piper
+
+
 def piper_available():
     try:
-        import piper  # noqa: F401
+        _piper()
         return True
     except ImportError:
         return False
@@ -340,7 +349,7 @@ class Voices:
         }
 
     def _voice(self, ident):
-        from piper import PiperVoice
+        PiperVoice = _piper().PiperVoice
         with self._lock:
             if ident not in self._loaded:
                 model, config = _files(ident)
@@ -354,7 +363,7 @@ class Voices:
             raise ValueError(_('Piper is not installed.'))
         if not installed(name):
             raise ValueError(_('This voice is not installed: download it in Settings.'))
-        from piper.config import SynthesisConfig
+        SynthesisConfig = _piper().SynthesisConfig
         piper_voice = self._voice(name)
         speaker = CATALOG[name]['speaker']
         config = SynthesisConfig(speaker_id=speaker) if speaker is not None else None
