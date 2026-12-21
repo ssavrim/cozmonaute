@@ -6,10 +6,12 @@ highest set bit of ``magnitude >> 8`` (0 to 7) and the mantissa is
 ``magnitude >> 4`` in segment 0, otherwise ``(magnitude >> (segment + 3)) & 15``.
 There is no μ-law bias and no inversion.
 
-PyCozmo's ``u_law_encoding`` adds a bias of 132 and then 1 to every code, so a
-silent signal is sent as ±132 flipping at each zero crossing and the loudest
-positive code wraps to the negative sign: the robot played original voices
-with a level-independent distortion (hardware 2026-11-12).
+PyCozmo's former ``u_law_encoding`` added a bias of 132 and then 1 to every code,
+so a silent signal was sent as ±132 flipping at each zero crossing and the loudest
+positive code wrapped to the negative sign: the robot played original voices
+with a level-independent distortion (hardware 2026-11-12). PyCozmo's
+``audio.encode_sample`` now uses the same format, with negative magnitudes
+taken as |s| instead of −s−1.
 """
 import struct
 import wave

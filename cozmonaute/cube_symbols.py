@@ -65,7 +65,7 @@ def _symbol_png(image):
 def cube_symbol_png_from_library(library, cube):
     """
     PNG mask of cube ``cube`` (1, 2 or 3) from the marker library of PyCozmo (``pycozmo.markers.MarkerLibrary``,
-    prepared from the application by ``pycozmo_resources.py prepare``); ValueError if it lacks the symbol.
+    prepared from the application by ``pycozmo_resources prepare``); ValueError if it lacks the symbol.
     The probes of a symbol are ordered with x changing slowest.
     """
     import numpy as np

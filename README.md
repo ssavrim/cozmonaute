@@ -587,7 +587,7 @@ Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
   the cubes. Without it, marker detection uses the marker library that PyCozmo
   prepares from the APK, when there is one. The cube symbols shown
   in the interface come first from the marker library that PyCozmo
-  prepares from the APK (`pycozmo_resources.py prepare`), and from this catalog otherwise;
+  prepares from the APK (`pycozmo_resources prepare`), and from this catalog otherwise;
 - and the [`vgmstream-cli`](https://github.com/vgmstream/vgmstream) decoder in
   the `PATH`, in `vendor/bin/` or designated by `VGMSTREAM_CLI`.
 

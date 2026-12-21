@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from pycozmo import anim_encoder as enc
-from pycozmo.protocol_encoder import AnimBody, AnimHead, DisplayImage, DriveWheels, OutputAudio, TurnInPlaceAtSpeed
+from pycozmo.protocol_encoder import AnimBody, AnimHead, DisplayImage, DriveArc, DriveWheels, OutputAudio
 
 from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
@@ -18,7 +18,7 @@ from support.original_media import build_catalog
 
 def drives_treads(packet):
     """Any packet that moves the treads: AnimBody with a speed (animations), or direct wheel commands."""
-    return (isinstance(packet, AnimBody) and packet.speed != 0) or isinstance(packet, (DriveWheels, TurnInPlaceAtSpeed))
+    return (isinstance(packet, AnimBody) and packet.speed != 0) or isinstance(packet, (DriveWheels, DriveArc))
 
 
 def fake_decode(path, params=None, rng=None):

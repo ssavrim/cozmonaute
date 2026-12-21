@@ -5,10 +5,11 @@ import unittest
 
 
 
-MOTION_METHODS = {'drive_wheels', 'drive_straight', 'turn_in_place', 'go_to_pose',
+MOTION_METHODS = {'drive_wheels', 'drive_straight', 'drive_arc', 'turn_in_place', 'turn_in_place_at_speed',
+                  'turn_in_place_at_angular_speed', 'go_to_pose',
                   'set_head_angle', 'set_lift_height', 'move_head', 'move_lift',
                   'play_anim', 'play_anim_group', 'play_anim_ppclip', 'stop_all_motors'}
-MOTION_PACKETS = {'DriveWheels', 'DriveStraight', 'TurnInPlace', 'TurnInPlaceAtSpeed',
+MOTION_PACKETS = {'DriveWheels', 'DriveStraight', 'TurnInPlace', 'DriveArc',
                   'TurnInPlaceAtAngularSpeed', 'SetHeadAngle', 'SetLiftHeight',
                   'DriveHead', 'DriveLift', 'AnimHead', 'AnimLift', 'AnimBody',
                   'AnimTreads', 'DockWithObject', 'DockingErrorSignal', 'AbortDocking',

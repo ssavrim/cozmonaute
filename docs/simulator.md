@@ -69,7 +69,7 @@ World frame in millimetres, angles in radians (counter-clockwise). The charger i
 when it sits on it (it reverses onto it and faces outwards); by default at the centre of a 600 × 400 mm table,
 robot placed on it, cubes in front of him.
 
-- **Wheels**: `DriveWheels` (with acceleration if given), `TurnInPlace`, `TurnInPlaceAtSpeed`,
+- **Wheels**: `DriveWheels` (with acceleration if given), `TurnInPlace`, `DriveArc`,
   `TurnInPlaceAtAngularSpeed`, `StopAllMotors`. The robot keeps the last wheel setpoint **with no time limit**:
   the 0.6 s lease belongs to the client (Cozmonaute stops the wheels if it is not renewed), and that is what the
   tests verify.

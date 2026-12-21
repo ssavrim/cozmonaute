@@ -48,7 +48,8 @@ What we can infer, based on knowledge of accelerometer-based activity recognitio
 ### Probe of 3 December 2026: three real slots
 
 The probe on the robot confirmed simultaneous connection of all three cubes. Packet `0x05`,
-named `ObjectConnect(factory_id: uint32, connect: bool)` in PyCozmo, corresponds to
+named `ObjectConnect(factory_id: uint32, connect: bool)` in PyCozmo at the time (upstream renamed the field
+`object_id`, the slot, in December 2026), corresponds to
 `SetPropSlot(factory_id: uint32, slot: uint8)` in the original protocol. The fifth payload byte
 is therefore a slot, not a boolean. See the `0x05` row in the
 [protocol gaps](../../third_party/pycozmo/docs/specs/protocol-gaps.md).
