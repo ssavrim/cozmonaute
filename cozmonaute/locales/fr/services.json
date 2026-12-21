@@ -266,7 +266,7 @@
  "The sound creation has no variant.": "La création sonore ne contient aucune variante.",
  "The text exceeds the maximum size.": "Le texte dépasse la taille maximale.",
  "The timeline contains too many keyframes.": "La timeline contient trop de points clés.",
- "The vgmstream-cli decoder was not found.": "Décodeur vgmstream-cli introuvable.",
+ "The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.": "Les codebooks Wwise Vorbis sont absents : lance `uv run pycozmo_resources download`.",
  "The weight must be strictly positive.": "Le poids doit être strictement positif.",
  "The wheels require motion to be enabled.": "Les roues nécessitent l’activation du mouvement.",
  "This animation has no sound.": "Cette animation n’a pas de son.",

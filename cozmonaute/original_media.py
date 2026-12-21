@@ -9,7 +9,7 @@ PyCozmo renders face, head, lift, lights and treads but leaves
 ``AnimRobotAudio`` keyframes as TODO. Each such keyframe names Wwise events;
 ``wwiser-candidate-media.json`` lists candidate sources per event,
 usually a random container. We pick one candidate present in
-``audio-index.csv``, decode it with vgmstream-cli, apply its static Wwise
+``audio-index.csv``, decode it with PyCozmo, apply its static Wwise
 chain from ``wwise-media-params.json`` (volume, pitch, LPF/HPF and the
 voice compressor), resample it
 to the robot's 22,320 Hz, mix overlapping sounds and lay the result on the

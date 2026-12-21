@@ -227,6 +227,18 @@ def prepare(files, stage, unverified):
         raise ValueError(_('Invalid, incomplete or unsafe Cozmo archives.')) from exc
 
 
+def fetch_codebooks():
+    """Download once the Wwise Vorbis codebooks that PyCozmo needs to decode most original sounds.
+    False when they are still missing (offline): those sounds then name the command that fetches them."""
+    from pycozmo import util
+    from pycozmo.tools.resources import download_codebooks
+    path = util.get_wwise_codebooks_path()
+    try:
+        return path.exists() or download_codebooks(path)
+    except OSError:
+        return False
+
+
 def change(robot, upload=None, unverified=False):
     """Serialize changes, leaving reads available throughout upload and preparation."""
     if not _change.acquire(blocking=False):
@@ -250,6 +262,7 @@ def change(robot, upload=None, unverified=False):
             if upload:
                 files = receive(*upload, Path(work))
                 metadata = prepare(files, stage, unverified)
+                fetch_codebooks()
                 for clip in metadata.values():
                     clip.fspec = str(root / Path(clip.fspec).relative_to(stage))
             with media.catalog_lock:

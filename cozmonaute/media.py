@@ -8,7 +8,6 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
-import wave
 
 from .resource_install import assets_root, data_dir, managed
 from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
@@ -531,14 +530,6 @@ class MediaLibrary:
             raise ValueError(_('Unknown vocal sound.'))
         return self._decode_wem(path)
 
-    @staticmethod
-    def decoder_command():
-        bundled = Path(__file__).resolve().parents[1] / 'vendor/bin/vgmstream-cli'
-        return os.environ.get('VGMSTREAM_CLI', str(bundled) if bundled.is_file() else 'vgmstream-cli')
-
-    def decoder_available(self):
-        return shutil.which(self.decoder_command()) is not None
-
     def _decode_wem_pcm(self, path, params=None, rng=None):
         """Decode a WEM into mono int16 PCM at the robot rate, through its static
         Wwise chain (volume, pitch, filters, compressor) when params are known."""
@@ -547,23 +538,17 @@ class MediaLibrary:
         return wwise_render(samples, rate, params, rng) if params else resample(samples, rate)
 
     def _decode_wem_raw(self, path):
-        """Decode a WEM into (mono float samples, sample rate)."""
-        decoder = self.decoder_command()
-        with tempfile.TemporaryDirectory(prefix='cozmo-audio-') as tmp:
-            wav = Path(tmp) / 'voice.wav'
-            try:
-                subprocess.run([decoder, '-o', str(wav), str(path)], check=True,
-                               timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-            except FileNotFoundError as exc:
-                raise ValueError(_('The vgmstream-cli decoder was not found.')) from exc
-            except (subprocess.SubprocessError, OSError) as exc:
-                raise ValueError(_('This sound cannot be decoded.')) from exc
-            import numpy as np
-            with wave.open(str(wav), 'rb') as source:
-                rate, channels, width, frames = source.getframerate(), source.getnchannels(), source.getsampwidth(), source.getnframes()
-                if width != 2 or channels not in (1, 2) or rate <= 0 or frames > rate * 60:
-                    raise ValueError(_('Unsupported audio format or duration.'))
-                samples = np.frombuffer(source.readframes(frames), dtype='<i2').reshape(-1, channels).astype(np.float32).mean(axis=1)
+        """Decode a WEM into (mono float samples, sample rate) with PyCozmo's decoder."""
+        from pycozmo import audio
+        from pycozmo.audiokinetic.exception import AudioKineticIOError
+        try:
+            samples, rate = audio.decode_wem(Path(path).read_bytes())
+        except AudioKineticIOError as exc:
+            raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')) from exc
+        except (ValueError, OSError) as exc:
+            raise ValueError(_('This sound cannot be decoded.')) from exc
+        if rate <= 0 or len(samples) > rate * 60:
+            raise ValueError(_('Unsupported audio format or duration.'))
         return samples, rate
 
     def _decode_wem(self, path):

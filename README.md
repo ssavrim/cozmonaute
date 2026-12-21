@@ -510,8 +510,11 @@ including any files added by hand.
 
 The installer indexes individual WEM files when `SoundbanksInfo.xml` identifies
 them. It cannot generate the wwiser event mappings or Wwise parameters.
-Animations without mappings play silently. Decoding original audio still
-requires `vgmstream-cli` (see below).
+Animations without mappings play silently. PyCozmo decodes the sounds; most
+of them need the Wwise Vorbis codebooks (74 KB from the ww2ogg project, checked
+by hash), which installing resources downloads once into `~/.pycozmo/wwise`.
+If the computer was offline then, or with a manual catalog, run
+`uv run pycozmo_resources download` once with Internet access.
 
 ### Getting the files from your Android device
 
@@ -588,8 +591,8 @@ Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
   prepares from the APK, when there is one. The cube symbols shown
   in the interface come first from the marker library that PyCozmo
   prepares from the APK (`pycozmo_resources prepare`), and from this catalog otherwise;
-- and the [`vgmstream-cli`](https://github.com/vgmstream/vgmstream) decoder in
-  the `PATH`, in `vendor/bin/` or designated by `VGMSTREAM_CLI`.
+- and the Wwise Vorbis codebooks that PyCozmo needs to decode most sounds:
+  run `uv run pycozmo_resources download` once.
 
 ## Development
 

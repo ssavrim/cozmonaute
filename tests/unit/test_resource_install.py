@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from pycozmo import resources
+from pycozmo import resources, util
+from pycozmo.tools import resources as resource_tool
 from cozmonaute import resource_install as installer
 from cozmonaute.__main__ import make_handler
 from cozmonaute.media import MediaLibrary
@@ -38,7 +39,10 @@ class InstallTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=tmp.name, COZMO_RESOURCES=''))
+        self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=tmp.name, COZMO_RESOURCES='',
+                                     PYCOZMO_DIR=str(self.home / 'pycozmo')))
+        # Offline: no test reaches the network for the Wwise Vorbis codebooks.
+        self.download = self.enterContext(patch.object(resource_tool, 'download_codebooks', return_value=False))
         # Synthetic archives are tiny; the real free-space preflight would
         # otherwise depend on the test machine's tmpfs size.
         self.enterContext(patch.object(installer.shutil, 'disk_usage',
@@ -90,6 +94,23 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(self.media.media)
         self.assertFalse(self.robot.client._clip_metadata)
         self.assertNotIn(name, self.media.animation_details())
+
+    def test_install_fetches_the_codebooks_once(self):
+        def download(path):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'codebooks')
+            return True
+        self.download.side_effect = download
+        installer.change(self.robot, self.upload(), True)
+        self.download.assert_called_once_with(util.get_wwise_codebooks_path())
+        installer.change(self.robot, self.upload(), True)
+        self.download.assert_called_once()
+
+    def test_install_succeeds_offline_without_codebooks(self):
+        result = installer.change(self.robot, self.upload(), True)
+        self.assertTrue(result['installed'])
+        self.download.assert_called_once()
+        self.assertFalse(util.get_wwise_codebooks_path().exists())
 
     def test_reference_hashes_required_even_with_certificate(self):
         with patch.object(resources, '_apk_signer_sha256', return_value=resources.ANKI_SIGNER_SHA256):
