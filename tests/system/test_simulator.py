@@ -62,6 +62,8 @@ class HandshakeTests(SimulatorCase):
             names = [c.name for c in sim.commands()]
             for expected in ('Connect', 'Enable', 'NvStorageOp', 'SetOrigin', 'SyncTime'):
                 self.assertIn(expected, names)
+            # PyCozmo initializes its animation controller, and the robot then reports AnimationState.
+            self.assertTrue(sim.wait_for(lambda s: s.anim_state, timeout=2))
             # Pings are answered and acknowledgements keep the client's window open.
             time.sleep(0.7)
             self.assertEqual(client.conn.state, client.conn.CONNECTED)

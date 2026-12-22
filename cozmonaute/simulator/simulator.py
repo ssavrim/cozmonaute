@@ -364,7 +364,7 @@ class SimulatedCozmo:
     def _cmd_SetRobotVolume(self, pkt):
         self.volume = int(pkt.level)
 
-    def _cmd_EnableAnimationState(self, pkt):
+    def _cmd_InitAnimController(self, pkt):
         self.anim_state = True
 
     def _cmd_StartAnimation(self, pkt):
@@ -559,7 +559,7 @@ class SimulatedCozmo:
             timestamp=self._timestamp(), pose_frame_id=self.origin[0], pose_origin_id=self.origin[1],
             pose_x=x, pose_y=y, pose_z=0.0, pose_angle_rad=heading, pose_pitch_rad=w.pitch(),
             lwheel_speed_mmps=r.left if moving else 0.0, rwheel_speed_mmps=r.right if moving else 0.0,
-            head_angle_rad=r.head, lift_height_rad=world_module.lift_angle(r.lift_mm),
+            head_angle_rad=r.head, lift_angle_rad=world_module.lift_angle(r.lift_mm),
             accel_x=accel[0], accel_y=accel[1], accel_z=accel[2], gyro_x=gyro[0], gyro_y=gyro[1], gyro_z=gyro[2],
             battery_voltage=w.battery_voltage(), status=self.status_flags(), cliff_data_raw=(cliff,) * 4,
             backpack_touch_sensor_raw=0, curr_path_segment=0)
