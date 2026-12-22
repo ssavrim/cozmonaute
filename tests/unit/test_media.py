@@ -131,6 +131,46 @@ class IndependentMediaTests(unittest.TestCase):
                 self.assertTrue(library.speech_available())
 
 
+def wem(format_tag, channels, data, fmt_extra=b''):
+    """WEM file with the given audio data at 24,000 Hz; IMA ADPCM blocks are 0x24 bytes per channel."""
+    import struct
+    fmt = struct.pack('<HHIIHHHH', format_tag, channels, 24000, 0, 0x24 * channels, 4, 2, 0) + fmt_extra
+    body = b'WAVE' + b'fmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(data)) + data
+    return b'RIFF' + struct.pack('<I', len(body)) + body
+
+
+class WemDecodingTests(unittest.TestCase):
+    """PyCozmo decodes the WEM files; no external program runs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(patch.dict(os.environ, PYCOZMO_DIR=str(self.root / 'pycozmo')))
+        self.library = MediaLibrary(self.root)
+
+    def decode(self, data):
+        path = self.root / 'sound.wem'
+        path.write_bytes(data)
+        return self.library._decode_wem_raw(path)
+
+    def test_ima_adpcm_channels_are_mixed(self):
+        import struct
+        # One stereo block: constant levels 1000 and 3000 (code 0 at step index 0 adds nothing).
+        block = b''.join(struct.pack('<hbB', level, 0, 0) + bytes(32) for level in (1000, 3000))
+        samples, rate = self.decode(wem(0x0002, 2, block))
+        self.assertEqual(rate, 24000)
+        self.assertEqual(samples.tolist(), [2000.0] * 64)
+
+    def test_missing_codebooks_name_the_download_command(self):
+        with self.assertRaisesRegex(ValueError, 'pycozmo_resources download'):
+            self.decode(wem(0xffff, 1, bytes(64), fmt_extra=bytes(0x42 - 16)))
+
+    def test_invalid_data_cannot_be_decoded(self):
+        with self.assertRaisesRegex(ValueError, 'cannot be decoded'):
+            self.decode(b'RIFF\x04\0\0\0WAVX')
+
+
 EVENT_SOUND = {'version': 1, 'kind': 'sound', 'name': 'evt', 'variants': [{'event': 'Play__Fixture'}]}
 class CreationMediaTests(unittest.TestCase):
     def setUp(self):

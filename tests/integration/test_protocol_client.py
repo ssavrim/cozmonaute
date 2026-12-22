@@ -24,9 +24,9 @@ class ProtocolClientTests(unittest.TestCase):
         for raw, expected in [(-.07094676792621613, 40.321440500698884),
                               (.08365528285503387, 50.51481111516331),
                               (-.19826610386371613, 31.999999842591627)]:
-            packet = protocol.RobotState(lift_height_rad=raw, cliff_data_raw=[0]*4)
+            packet = protocol.RobotState(lift_angle_rad=raw, cliff_data_raw=[0]*4)
             self.client._on_robot_state(None, packet)
-            self.assertEqual(packet.lift_height_rad, raw)
+            self.assertEqual(packet.lift_angle_rad, raw)
             self.assertAlmostEqual(observed[-1], expected)
             self.assertAlmostEqual(self.client.lift_position.angle.radians, raw)
 
@@ -47,7 +47,7 @@ class ProtocolClientTests(unittest.TestCase):
         self.client.add_handler(event.EvtRobotStateUpdated, session._on_state)
         def receive(height):
             self.client._on_robot_state(None, protocol.RobotState(
-                lift_height_rad=math.asin((height-45)/66), battery_voltage=4,
+                lift_angle_rad=math.asin((height-45)/66), battery_voltage=4,
                 status=0x310, cliff_data_raw=[0]*4))
         try:
             receive(32)

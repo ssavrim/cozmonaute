@@ -115,12 +115,12 @@ class CatalogTests(unittest.TestCase):
 
     def test_missing_decoder_keeps_a_silent_clip(self):
         def broken(*_):
-            raise ValueError('The vgmstream-cli decoder was not found.')
+            raise ValueError('The Wwise Vorbis codebooks are missing.')
         catalog = OriginalCatalog(self.root, broken)
         clip = catalog.clip('anim_gotosleep_getin_01')
         self.assertEqual(self.audio_slots(clip), {})
         self.assertTrue(any(isinstance(p, DisplayImage) for ps in clip.keyframes.values() for p in ps))
-        self.assertIn('not found', catalog.last_audio[0][2])
+        self.assertIn('codebooks', catalog.last_audio[0][2])
 
 
 class CreationRenderTests(unittest.TestCase):

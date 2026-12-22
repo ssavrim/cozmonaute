@@ -1,6 +1,6 @@
 """Application adapter for firmware 2381 state and explicit cube slots.
 
-PyCozmo reports the lift position from RobotState.lift_height_rad; this
+PyCozmo reports the lift position from RobotState.lift_angle_rad; this
 adapter records the raw back touch sensor and corrects the cube command API.
 """
 from pycozmo import Client
