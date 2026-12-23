@@ -178,7 +178,7 @@ equivalent and must not grow one.
 
 ### Pure-engine adoption point (current)
 
-The pinned `third_party/pycozmo` submodule (4603f2b) has no
+The pinned `third_party/pycozmo` submodule (fe7a675) has no
 `freeplay_engine` module. What it does provide, and what Cozmonaute already
 adopts, is `pycozmo.activity` (`BehaviorChooser`, `ActivityStrategy`,
 `FreeplayActivity`, `SelectionContext`), `pycozmo.behavior`
