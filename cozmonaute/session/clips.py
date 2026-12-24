@@ -76,7 +76,7 @@ class ClipsMixin:
         from pycozmo.anim import PreprocessedClip
         from pycozmo.image_encoder import ImageEncoder
         from pycozmo.protocol_encoder import AnimBackpackLights, AnimHead, AnimLift, DisplayImage
-        from ..original_media import FRAME_MS, add_audio, on_grid
+        from ..original_media import add_audio, frame_index, frame_time, on_grid
         from ..sequences import EXPRESSIVE, procedural_image, packets_from
         with self.lock:
             stage = (self.life or {}).get('stade') or 'adulte'
@@ -125,7 +125,7 @@ class ClipsMixin:
                 add_audio(grid, at_ms(at), packets_from(shifted))
         clip = PreprocessedClip(grid)
         # Authored face accents exclude the interpolated transition frames.
-        clip.voice_accents_ms = tuple(round(at_ms(at) / FRAME_MS) * FRAME_MS
+        clip.voice_accents_ms = tuple(frame_time(frame_index(at_ms(at)))
                                       for index, (at, shape) in enumerate(faces)
                                       if index and shape != faces[index - 1][1])
         return clip
@@ -658,12 +658,12 @@ class ClipsMixin:
         if original_event is not None and original_event.kind == 'frustration' and enabled and not quiet:
             from pycozmo.anim import PreprocessedClip
             from ..audio import pcm_to_packets
-            from ..original_media import FRAME_MS, add_audio
+            from ..original_media import add_audio, frame_index, frame_time
             sigh = vocalizations.synthesize('tristesse', intensity=.45, personality=personality,
                                        seed=seed, stage=stage, syllables=1)
             prefix = pcm_to_packets(sigh.samples)
-            offset = round((len(prefix) + 2) * FRAME_MS)
-            frames = {at + offset: packets for at, packets in clip.keyframes.items()}
+            shift = len(prefix) + 2
+            frames = {frame_time(frame_index(at) + shift): packets for at, packets in clip.keyframes.items()}
             add_audio(frames, 0, prefix)
             clip = PreprocessedClip(frames)
         with self.lock:

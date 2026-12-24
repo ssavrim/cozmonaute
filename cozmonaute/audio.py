@@ -16,13 +16,16 @@ taken as |s| instead of −s−1.
 import struct
 import wave
 
+from pycozmo.audio import SAMPLES_PER_FRAME
 from pycozmo.protocol_encoder import OutputAudio
+from pycozmo.robot import FRAME_RATE
 from .i18n import _
 
 
-FRAME_SAMPLES = 744
-#: The robot plays one 744-sample frame per 1/30 s: 22,320 samples per second.
-ROBOT_SAMPLE_RATE = FRAME_SAMPLES * 30
+#: PyCozmo's audio constants: one 744-sample frame per animation frame, 30 frames per second.
+FRAME_SAMPLES = SAMPLES_PER_FRAME
+#: 22,320 samples per second.
+ROBOT_SAMPLE_RATE = FRAME_SAMPLES * FRAME_RATE
 
 
 def encode_mulaw(samples):

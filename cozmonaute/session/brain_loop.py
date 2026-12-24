@@ -78,9 +78,10 @@ class BrainLoopMixin:
             from pycozmo.image_encoder import ImageEncoder
             from pycozmo.protocol_encoder import DisplayImage
             from ..sequences import procedural_image
+            from ..original_media import frame_index, frame_time
             frames = {}
             for at, shape in expression.transition_face({}, anticipation.face, duration_ms=anticipation.duration_ms):
-                frames[round(at / 33) * 33] = [DisplayImage(image=bytes(ImageEncoder(procedural_image(**shape)).encode()))]
+                frames[frame_time(frame_index(at))] = [DisplayImage(image=bytes(ImageEncoder(procedural_image(**shape)).encode()))]
             client.enable_animations(True)
             self.motion.play_clip('compagnon', client, self._charger_calm_clip(client, PreprocessedClip(frames)))
         self._event(_('Intention: {what}', what=phrase or anticipation.phrase or intention))

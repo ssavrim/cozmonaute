@@ -14,7 +14,8 @@ EVENTS = {1001: (11, 1100, 3), 1002: (12, 1200, 3)}
 
 
 def build_catalog(root):
-    """Synthetic catalog laid out like a local resources folder (no original data)."""
+    """Synthetic catalog laid out like a local resources folder (no original data).
+    Sounds start on frames 2 and 3 of PyCozmo's frame timing (67 and 100 ms)."""
     anims = root / 'obb/assets/cozmo_resources/assets/animations'
     anims.mkdir(parents=True)
     sounds = root / 'obb/assets/cozmo_resources/sound/AudioAssets'
@@ -24,8 +25,8 @@ def build_catalog(root):
         enc.AnimClip('anim_gotosleep_getin_01', [
             face(0), face(50), enc.AnimHeadAngle(trigger_time_ms=10, duration_ms=100, angle_deg=-10),
             enc.AnimBodyMotion(trigger_time_ms=0, duration_ms=100, radius_mm='STRAIGHT', speed=20),
-            enc.AnimRobotAudio(trigger_time_ms=66, audio_event_ids=[1001], probabilities=[1.0]),
-            enc.AnimRobotAudio(trigger_time_ms=99, audio_event_ids=[1002], probabilities=[1.0])]),
+            enc.AnimRobotAudio(trigger_time_ms=67, audio_event_ids=[1001], probabilities=[1.0]),
+            enc.AnimRobotAudio(trigger_time_ms=100, audio_event_ids=[1002], probabilities=[1.0])]),
         enc.AnimClip('anim_energy_wakeup_01', [face(0), enc.AnimRobotAudio(trigger_time_ms=0, audio_event_ids=[1001], probabilities=[1.0])]),
     ])
     clips.to_fb_file(str(anims / 'test.bin'))
