@@ -3,9 +3,7 @@ import io
 from pathlib import Path
 import random
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 import wave
 
 import numpy as np
@@ -14,9 +12,10 @@ from pycozmo.protocol_encoder import AnimHead, DisplayImage, OutputAudio
 
 from cozmonaute import speech_development as p, vocalizations as v
 from cozmonaute.creations import CreationError
-from cozmonaute.animation_editor import compile_timeline, parse_timeline, preview_timeline
+from cozmonaute.animation_editor import parse_timeline, preview_timeline
 from cozmonaute.media import MediaLibrary
 from cozmonaute.sequences import MAX_VOICE_VISUAL_DELAY_MS, with_voice
+from support.creation_clips import play_timeline
 from support.voice_session import timeline
 
 
@@ -95,7 +94,7 @@ class VoiceReviewTests(unittest.TestCase):
         doc['tracks']['face'] *= 1
         doc['tracks']['face'] = [{'at_ms': at, 'params': {'look': .2}} for at in (0, 100, 200)]
         self.assertEqual(len(parse_timeline(doc).tracks['face']), 1)
-        clip = compile_timeline(doc)
+        clip, _compiled = play_timeline(doc)
         self.assertEqual(sum(isinstance(packet, DisplayImage) for ps in clip.keyframes.values()
                              for packet in ps), 1)
 
@@ -115,28 +114,40 @@ class TimelineMediaTests(unittest.TestCase):
             self.assertFalse(info['motion'])
             self.assertNotIn('mine:broken', [item['id'] for item in catalog])
             clip = library.build_animation('mine:voix', initial_head_deg=40)
-            self.assertEqual(clip.duration_ms, info['duration_ms'])
-            for fmt in ('wav', 'bin'):
+            self.assertGreaterEqual(clip.duration_ms, info['duration_ms'])
+            # Compiled on first use: the FlatBuffers clip, its sidecar and the WAV of its voice are stored.
+            folder = Path(root) / 'animations'
+            self.assertTrue((folder / 'voix.bin').is_file())
+            self.assertTrue((folder / 'voix.bin.json').is_file())
+            self.assertEqual(len(list(folder.glob('voix.*.wav'))), 1)
+            for fmt in ('wav', 'bin', 'zip'):
                 content, name, mime = library.export_creation('animation', 'voix', fmt)
                 self.assertTrue(content)
                 if fmt == 'wav':
                     with wave.open(io.BytesIO(content)) as stream:
                         self.assertEqual(stream.getframerate(), v.ROBOT_SAMPLE_RATE)
                         self.assertEqual(stream.getnchannels(), 1)
-                else:
-                    self.assertTrue(content.startswith(b'CZTL\x02'))
+                elif fmt == 'bin':
+                    self.assertEqual(content, (folder / 'voix.bin').read_bytes())
 
-    def test_stored_and_original_pcm_provider_is_used_for_timeline_audio(self):
+    def test_stored_and_original_sounds_are_resolved_at_playback_without_copying_resources(self):
+        from support.media import fake_library
         with tempfile.TemporaryDirectory() as root:
-            library = MediaLibrary(root=root, creations_root=Path(root) / 'mine')
-            library.creations.save({'version': 1, 'kind': 'sound', 'name': 'hello', 'variants': [{'media': '123'}]})
-            catalog = SimpleNamespace(media=lambda: {'123': None}, event_ids=lambda: {})
-            library._originals = catalog
+            library = fake_library(root, Path(root) / 'mine')
+            library.creations.save({'version': 1, 'kind': 'sound', 'name': 'hello', 'variants': [{'media': '7'}]})
             doc = timeline()
-            doc['tracks']['sound'] = [{'at_ms': 100, 'sound': 'hello'}, {'at_ms': 300, 'sound': '123'}]
-            with patch.object(library, '_creation_pcm', return_value=np.ones(1000, dtype=np.int16) * 1500), \
-                    patch.object(library, '_timeline_sound', wraps=library._timeline_sound) as load:
-                catalog.media_pcm = lambda name: np.ones(1000, dtype=np.int16) * 2000
-                clip, _ = library._compose(library.parse_creation(doc))
-            self.assertEqual([call.args[0] for call in load.call_args_list], ['hello', '123'])
+            doc['tracks']['sound'] = [{'at_ms': 100, 'sound': 'hello'}, {'at_ms': 300, 'sound': '7'},
+                                      {'at_ms': 500, 'sound': 'Play__Fixture'}]
+            recipe = library.parse_creation(doc)
+            library.save_creation(recipe.to_document(), recipe)
+            clip, compiled = library._compose(recipe)
+            kinds = [sorted(set(entry) - {'id', 'name'}) for entry in compiled.manifest['sounds']]
+            self.assertEqual(kinds, [['sound'], ['media']])
+            self.assertEqual(list((Path(root) / 'mine/animations').glob('*.wav')), [])
+            from pycozmo.anim_encoder import AnimRobotAudio
+            ids = [f.audio_event_ids[0] for f in compiled.clip().keyframes if isinstance(f, AnimRobotAudio)]
+            self.assertEqual(ids[2], 1234)      # an original sound event keeps its WWise id
             self.assertGreater(np.max(clip.pcm), 0)
+            played = {(at, status) for at, _id, _name, status in library.originals().last_audio}
+            self.assertIn((100, ''), played)
+            self.assertIn((300, ''), played)

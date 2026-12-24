@@ -210,7 +210,9 @@ class MediaLibrary:
 
     @catalog_read
     def _timeline_sound(self, name):
-        """Resolve stored/original sounds to mono PCM at ROBOT_SAMPLE_RATE."""
+        """What a timeline's catalogue sound is, for the compiler: the console's signals as PCM (stored with the
+        creation), stored sound creations and media of the sound banks (resolved at playback), or an original
+        sound event (played by PyCozmo from the sound banks)."""
         from .sequences import SOUNDS, sound
         import numpy as np
         if name in SOUNDS:
@@ -218,17 +220,17 @@ class MediaLibrary:
             codes = np.frombuffer(b''.join(bytes(p.samples) for p in sound(name)), dtype=np.uint8).astype(np.int32)
             segment, mantissa = (codes >> 4) & 7, codes & 15
             magnitude = np.where(segment == 0, mantissa << 4, (16 + mantissa) << (segment + 3))
-            return np.where(codes & 128, -magnitude - 1, magnitude).astype(np.int16)
+            return {'pcm': np.where(codes & 128, -magnitude - 1, magnitude).astype(np.int16), 'key': 'signal:' + name}
         stored = name[len(CREATION_PREFIX):] if name.startswith(CREATION_PREFIX) else name
         from .creations import NAME_RE
         if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
-            return self._creation_pcm(self._creation_recipe('sound', CREATION_PREFIX + stored))
+            return {'sound': stored}
         catalog = self.originals()
         if catalog is not None:
             if name in catalog.media():
-                return catalog.media_pcm(name)
+                return {'media': name}
             if name in catalog.event_ids():
-                return catalog.event_pcm(catalog.event_ids()[name])
+                return {'event': catalog.event_ids()[name]}
         raise ValueError(_('Existing sound unavailable.'))
 
     @staticmethod
@@ -241,27 +243,115 @@ class MediaLibrary:
         return {'initial_head_deg': math.degrees(head) if isinstance(head, (int, float)) else 0,
                 'initial_lift_mm': lift if isinstance(lift, (int, float)) else 32}
 
-    def _compose(self, recipe, *, still=False, initial_head_deg=0, initial_lift_mm=32):
-        """Composed clip plus ``{audio id: SoundRecipe}`` for its sound parts."""
-        from .creations import SOUND_ID_BASE, CreationError, compose
-        from .animation_editor import Timeline, compile_timeline
+    def clip_player(self):
+        """What plays clips: the original catalogue (its sound banks), else a player without sound banks."""
+        catalog = self.originals()
+        if catalog is not None:
+            return catalog
+        if getattr(self, '_standalone_player', None) is None:
+            from .original_media import ClipPlayer
+            self._standalone_player = ClipPlayer(self._decode_wem_pcm)
+        return self._standalone_player
+
+    def _compile(self, recipe):
+        """Compile a parsed animation creation to a FlatBuffers clip (``creation_clips``)."""
+        from .animation_editor import Timeline
+        from .creation_clips import compile_recipe, compile_timeline
         if isinstance(recipe, Timeline):
-            clip = compile_timeline(recipe, load_sound=self._timeline_sound, still=still,
-                                    initial_head_deg=initial_head_deg, initial_lift_mm=initial_lift_mm)
+            return compile_timeline(recipe, self._timeline_sound)
+        catalog = self.originals()
+        if catalog is None:
+            from .creations import CreationError
+            raise CreationError(_('Original resources not selected.'))
+        return compile_recipe(recipe, catalog.load)
+
+    def _stores(self, recipe, key):
+        """The stored JSON of ``recipe``'s name is ``recipe`` (its compiled clip may be stored)."""
+        from .creation_clips import recipe_key
+        document = self.creations.get('animation', recipe.name)
+        if document is None:
+            return False
+        try:
+            return recipe_key(self.parse_creation(document)) == key
+        except (ValueError, OSError, KeyError, AttributeError, TypeError):
+            return False
+
+    def _store_compiled(self, name, compiled):
+        import logging
+        try:
+            self.creations.store_compiled(name, compiled)
+        except OSError as exc:
+            logging.getLogger(__name__).warning('Cannot store the compiled animation %s: %r.', name, exc)
+
+    @catalog_read
+    def _compiled(self, recipe):
+        """The compiled clip of an animation creation: the stored one when it was compiled from this recipe by this
+        compiler, else compiled now (and stored when the recipe is the stored creation)."""
+        from .creation_clips import recipe_key
+        key = recipe_key(recipe)
+        compiled = self.creations.compiled(recipe.name, key)
+        if compiled is None:
+            compiled = self._compile(recipe)
+            if self._stores(recipe, key):
+                self._store_compiled(recipe.name, compiled)
+        return compiled
+
+    def _compiled_manifest(self, recipe):
+        """The sidecar of the compiled clip, read without the clip or its sounds when it is up to date."""
+        from .creation_clips import recipe_key
+        manifest = self.creations.compiled_manifest(recipe.name)
+        if manifest is not None and manifest.get('source') == recipe_key(recipe):
+            return manifest
+        return self._compiled(recipe).manifest
+
+    @catalog_read
+    def save_creation(self, document, recipe=None):
+        """Validate and save a creation; an animation is also compiled and its ``.bin`` stored next to it."""
+        recipe = recipe if recipe is not None else self.parse_creation(document)
+        compiled = self._compile(recipe) if document.get('kind') == 'animation' else None
+        self.creations.save(document)
+        if compiled is not None:
+            self._store_compiled(recipe.name, compiled)
+        return recipe
+
+    def _creation_resolver(self, compiled):
+        """What each non-WWise audio id of a compiled creation plays (``original_media.CreationSound``)."""
+        from .original_media import CreationSound
+        sounds = {entry['id']: entry for entry in compiled.manifest.get('sounds', ())}
+
+        def resolve(audio_id):
+            entry = sounds.get(audio_id)
+            if entry is None:
+                return None
+            if 'wav' in entry:
+                pcm = compiled.pcm.get(audio_id)
+                return CreationSound(name=entry.get('name', ''), pcm=pcm) if pcm is not None else None
+            if 'media' in entry:
+                return CreationSound(media_id=entry['media'])
+            try:
+                recipe = self._creation_recipe('sound', CREATION_PREFIX + entry['sound'])
+            except ValueError:
+                return None
+            variant = self.picker.pick(recipe)
+            return CreationSound(name=recipe.label, media_id=variant.media, event_id=variant.event_id,
+                                 gain=variant.volume)
+        return resolve
+
+    @catalog_read
+    def _compose(self, recipe, *, motion=False, still=False, initial_head_deg=0, initial_lift_mm=32):
+        """(PreprocessedClip, compiled creation): the creation's FlatBuffers clip, read back by PyCozmo and played
+        like an original clip. A timeline's head and lift speeds are limited from the given pose."""
+        from .animation_editor import Timeline
+        from .creation_clips import play
+        compiled = self._compiled(recipe)
+        clip = play(compiled, self.clip_player(), self._creation_resolver(compiled), motion=motion, still=still,
+                    initial_head_deg=initial_head_deg, initial_lift_mm=initial_lift_mm)
+        if isinstance(recipe, Timeline):
             clip.timeline = recipe
-            return clip, {}
-        names = []
-        for part in recipe.parts:
-            if 'sound' in part and part['sound'] not in names:
-                names.append(part['sound'])
-        ids = {name: SOUND_ID_BASE + i for i, name in enumerate(names)}
-        sounds = {ids[name]: self._creation_recipe('sound', CREATION_PREFIX + name) for name in names}
-        clip = compose(recipe, self.originals().load, ids.__getitem__)
-        return clip, sounds
+        return clip, compiled
 
     def _creation_animation_info(self, document):
-        from pycozmo import anim_encoder as enc
-        # Composition also depends on the stored sounds the animation references.
+        # The catalogue entry also depends on the stored sounds the animation references.
         parts = document.get('parts') if isinstance(document, dict) else None
         names = sorted({part['sound'] for part in parts if isinstance(part, dict) and isinstance(part.get('sound'), str)}
                        if isinstance(parts, list) else set())
@@ -278,39 +368,16 @@ class MediaLibrary:
         key = json.dumps([document, deps], sort_keys=True)
         if key not in self._creation_info:
             try:
-                clip, _info = self._compose(self.parse_creation(document))
+                manifest = self._compiled_manifest(self.parse_creation(document))
             except (ValueError, OSError, KeyError, AttributeError, TypeError):
                 self._creation_info[key] = None
             else:
-                from .animation_editor import CompiledTimeline
-                if isinstance(clip, CompiledTimeline):
-                    from pycozmo.protocol_encoder import OutputAudio, AnimHead, AnimLift
-                    packets = [p for ps in clip.keyframes.values() for p in ps]
-                    self._creation_info[key] = {
-                        'duration_ms': clip.duration_ms, 'sound': any(isinstance(p, OutputAudio) for p in packets),
-                        'motion': False, 'moves_head': any(isinstance(p, (AnimHead, AnimLift)) for p in packets)}
-                    if len(self._creation_info) > 256:
-                        self._creation_info.pop(next(iter(self._creation_info)))
-                    return self._creation_info[key]
-                frames = clip.keyframes
-                end = max((f.trigger_time_ms + getattr(f, 'duration_ms', 0) for f in frames), default=0)
-                self._creation_info[key] = {
-                    'duration_ms': int(end),
-                    'sound': any(isinstance(f, enc.AnimRobotAudio) for f in frames),
-                    'motion': any(isinstance(f, enc.AnimBodyMotion) for f in frames),
-                    'moves_head': any(isinstance(f, (enc.AnimHeadAngle, enc.AnimLiftHeight)) for f in frames)}
+                info = manifest['info']
+                self._creation_info[key] = {'duration_ms': manifest['duration_ms'], 'sound': info['sound'],
+                                            'motion': info['motion'], 'moves_head': info['moves_head']}
             if len(self._creation_info) > 256:
                 self._creation_info.pop(next(iter(self._creation_info)))
         return self._creation_info[key]
-
-    def _pick_resolver(self, sounds):
-        def resolve(audio_id):
-            recipe = sounds.get(audio_id)
-            if recipe is None:
-                return None
-            variant = self.picker.pick(recipe)
-            return variant.media, variant.event_id, variant.volume
-        return resolve
 
     def _creation_pcm(self, recipe):
         import numpy as np
@@ -328,68 +395,53 @@ class MediaLibrary:
             pcm = catalog.event_pcm(variant.event_id)
         return np.clip(np.round(np.asarray(pcm, dtype=np.float64) * variant.volume), -32768, 32767).astype(np.int16)
 
+    def _bundle_sounds(self, compiled):
+        """[(audio id, name, int16 PCM)] of a compiled creation's non-WWise sounds, for an exported archive: one
+        variant of each sound creation, the media decoded."""
+        from .creations import CreationError
+        sounds = []
+        for entry in compiled.manifest.get('sounds', ()):
+            try:
+                if 'wav' in entry:
+                    pcm = compiled.pcm[entry['id']]
+                elif 'media' in entry:
+                    catalog = self.originals()
+                    if catalog is None:
+                        raise CreationError(_('Original resources not selected.'))
+                    pcm = catalog.media_pcm(entry['media'])
+                else:
+                    pcm = self._creation_pcm(self._creation_recipe('sound', CREATION_PREFIX + entry['sound']))
+            except (KeyError, ValueError) as exc:
+                raise CreationError(_('A sound of this animation is unavailable: {name}.',
+                                      name=entry.get('name', entry['id']))) from exc
+            sounds.append((entry['id'], entry.get('name', ''), pcm))
+        return sounds
+
     @catalog_read
     def export_creation(self, kind, name, fmt):
-        """(bytes, filename, content type) of a stored creation as .bin or .wav."""
-        from .creations import SOUND_ID_BASE, CreationError
-        from .original_media import clip_to_bin, pcm_to_wav
-        from pycozmo import anim_encoder as enc
-        if fmt not in ('bin', 'wav') or kind not in ('sound', 'animation') or (kind == 'sound' and fmt == 'bin'):
+        """(bytes, filename, content type) of a stored creation.
+
+        Sounds export as .wav. Animations export as their FlatBuffers clip (.bin, the stored file), as a .zip of
+        that clip with the WAV of each of its own sounds and ``sounds.json`` (their ids), or as their mixed
+        soundtrack (.wav).
+        """
+        from .creations import CreationError
+        from .creation_clips import bundle, pcm_to_wav
+        if fmt not in ('bin', 'wav', 'zip') or kind not in ('sound', 'animation') or (kind == 'sound' and fmt != 'wav'):
             raise CreationError(_('Invalid export format.'))
-        ident = CREATION_PREFIX + name
-        recipe = self._creation_recipe(kind, ident)
+        recipe = self._creation_recipe(kind, CREATION_PREFIX + name)
         filename = f'{name}.{fmt}'
         if kind == 'sound':
             return pcm_to_wav(self._creation_pcm(recipe)), filename, 'audio/wav'
-        clip, sounds = self._compose(recipe)
-        from .animation_editor import CompiledTimeline
-        if isinstance(clip, CompiledTimeline):
-            if fmt == 'wav':
-                if not len(clip.pcm):
-                    raise CreationError(_('This animation has no sound.'))
-                return pcm_to_wav(clip.pcm), filename, 'audio/wav'
-            # v2 packet archive retains synthesized audio (FlatBuffers only names Wwise events).
-            import struct
-            data = bytearray(b'CZTL\x02')
-            data.extend(struct.pack('<I', clip.duration_ms))
-            for at, packets in sorted(clip.keyframes.items()):
-                for packet in packets:
-                    payload = bytes(packet.to_bytes())
-                    data.extend(struct.pack('<IH', at, len(payload)))
-                    data.extend(payload)
-            return bytes(data), filename, 'application/octet-stream'
-        if fmt == 'wav':
-            track = self.originals().audio_track(clip, self._pick_resolver(sounds))
-            if track is None:
-                raise CreationError(_('This animation has no sound.'))
-            import numpy as np
-            from .audio import ROBOT_SAMPLE_RATE
-            # Keep the sound aligned with the animation: leading silence up to its start.
-            lead = np.zeros(int(round(track[0] * ROBOT_SAMPLE_RATE / 1000)), dtype=np.int16)
-            return pcm_to_wav(np.concatenate([lead, np.asarray(track[1], dtype=np.int16)])), filename, 'audio/wav'
-        kept = []
-        for frame in clip.keyframes:
-            if isinstance(frame, enc.AnimRobotAudio):
-                ids = []
-                probs = []
-                originals = list(getattr(frame, 'probabilities', None) or [])
-                for index, audio_id in enumerate(frame.audio_event_ids):
-                    if audio_id < SOUND_ID_BASE:
-                        ids.append(audio_id)
-                        probs.append(originals[index] if index < len(originals) else 1.0)
-                        continue
-                    variant = self.picker.pick(sounds[audio_id])
-                    if variant.event_id is not None:
-                        ids.append(variant.event_id)
-                        probs.append(1.0)
-                        frame.volume *= variant.volume
-                if not ids:
-                    continue
-                frame.audio_event_ids = ids
-                frame.probabilities = probs
-            kept.append(frame)
-        clip.keyframes = kept
-        return clip_to_bin(clip), filename, 'application/octet-stream'
+        compiled = self._compiled(recipe)
+        if fmt == 'bin':
+            return compiled.data, filename, 'application/octet-stream'
+        if fmt == 'zip':
+            return bundle(name, compiled.data, self._bundle_sounds(compiled)), filename, 'application/zip'
+        clip, _compiled = self._compose(recipe)
+        if not clip.pcm.any():
+            raise CreationError(_('This animation has no sound.'))
+        return pcm_to_wav(clip.pcm), filename, 'audio/wav'
 
     @catalog_read
     def originals(self):
@@ -459,13 +511,9 @@ class MediaLibrary:
             return animation(name, still=still)
         if isinstance(name, str) and name.startswith(CREATION_PREFIX):
             recipe = self._creation_recipe('animation', name)
-            clip, sounds = self._compose(recipe, still=still, initial_head_deg=initial_head_deg,
-                                         initial_lift_mm=initial_lift_mm)
-            from .animation_editor import CompiledTimeline
-            if isinstance(clip, CompiledTimeline):
-                return clip
-            return self.originals().render(clip, motion=motion, sound=True, still=still,
-                                           resolve=self._pick_resolver(sounds))
+            clip, _compiled = self._compose(recipe, motion=motion, still=still, initial_head_deg=initial_head_deg,
+                                            initial_lift_mm=initial_lift_mm)
+            return clip
         catalog = self.originals()
         if catalog is not None and catalog.has(name):
             return catalog.clip(name, motion=motion, still=still)

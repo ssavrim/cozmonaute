@@ -313,7 +313,7 @@ class PickerTests(unittest.TestCase):
 class StoreTests(unittest.TestCase):
     def test_versioned_timelines_and_legacy_documents_coexist(self):
         from cozmonaute.animation_editor import Timeline, parse_timeline
-        from pycozmo.anim import PreprocessedClip
+        from pycozmo.anim_encoder import AnimClip
         new = {'version': 2, 'kind': 'animation', 'name': 'timeline',
                'duration_ms': 800, 'tracks': {
                    'face': [{'at_ms': 0, 'params': {'lid': .4}}],
@@ -330,7 +330,8 @@ class StoreTests(unittest.TestCase):
             parsed = parse_a(store.get('animation', 'timeline'))
             self.assertIsInstance(parsed, Timeline)
             self.assertEqual(parse_timeline(parsed.to_document()).to_document(), parsed.to_document())
-            self.assertIsInstance(compose(parsed, None, None), PreprocessedClip)
+            from cozmonaute.creation_clips import compile_timeline
+            self.assertIsInstance(compile_timeline(parsed).clip(), AnimClip)
 
     def test_size_depth_unicode_and_numeric_limits_before_writing(self):
         with tempfile.TemporaryDirectory() as directory:

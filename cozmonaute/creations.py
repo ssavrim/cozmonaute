@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import dataclass
+import hashlib
 import json
 import math
 import os
@@ -220,15 +221,11 @@ _TRACK_CLASSES = {
 }
 
 
-def compose(recipe, load_clip, sound_id, *, load_sound=None):
-    """Compose v1 into AnimClip, or compile v2 into a playable PreprocessedClip.
+def compose(recipe, load_clip, sound_id):
+    """Compose a version 1 recipe into an AnimClip; ``sound_id(name)`` gives the audio id of a sound creation.
 
-    Timeline sound references use ``load_sound(name)`` (mono robot-rate PCM),
-    rather than the v1 ``sound_id`` callback. Playback still belongs to MotionGate.
+    ``creation_clips`` compiles recipes and timelines to FlatBuffers clips. Playback belongs to MotionGate.
     """
-    from .animation_editor import Timeline, compile_timeline
-    if isinstance(recipe, Timeline):
-        return compile_timeline(recipe, load_sound=load_sound)
     frames = []
 
     def append(frame):
@@ -343,6 +340,7 @@ class CreationStore:
         return result
 
     def save(self, document):
+        """Save the JSON of a creation (``MediaLibrary.save_creation`` also stores an animation's compiled clip)."""
         if not isinstance(document, dict):
             raise CreationError(_('An object is expected.'))
         path = self._path(document.get('kind'), document.get('name'))
@@ -350,20 +348,7 @@ class CreationStore:
         payload = json.dumps(document, ensure_ascii=False, indent=1, allow_nan=False)
         if len(payload.encode('utf-8')) > MAX_DOCUMENT_BYTES:
             raise CreationError(_('The creation exceeds the maximum size.'))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
-                                             dir=path.parent, delete=False) as stream:
-                temporary = stream.name
-                stream.write(payload)
-            os.replace(temporary, path)
-        finally:
-            if temporary is not None:
-                try:
-                    os.unlink(temporary)
-                except FileNotFoundError:
-                    pass
+        _write_atomic(path, payload.encode('utf-8'))
 
     def delete(self, kind, name):
         path = self._path(kind, name)
@@ -371,7 +356,109 @@ class CreationStore:
             path.unlink()
         except FileNotFoundError:
             return False
+        finally:
+            if kind == 'animation':
+                self._remove_compiled(name)
         return True
+
+    # --- Compiled clips: <name>.bin, its sidecar <name>.bin.json and the WAV of its sounds <name>.<id>.wav ---
+
+    def _compiled_path(self, name, suffix):
+        return self._path('animation', name).with_name(name + suffix)
+
+    def _sound_files(self, name):
+        folder = self._path('animation', name).parent
+        pattern = re.compile(re.escape(name) + r'\.[0-9a-f]{1,16}\.wav')
+        try:
+            return [path for path in folder.glob(name + '.*.wav') if pattern.fullmatch(path.name)]
+        except OSError:
+            return []
+
+    def compiled_manifest(self, name):
+        """The sidecar of an animation's compiled clip when this compiler wrote it, else None."""
+        from .creation_clips import COMPILER_VERSION, MANIFEST_FORMAT, MAX_MANIFEST_BYTES
+        try:
+            with self._compiled_path(name, '.bin.json').open('rb') as stream:
+                raw = stream.read(MAX_MANIFEST_BYTES + 1)
+            manifest = json.loads(raw) if len(raw) <= MAX_MANIFEST_BYTES else None
+        except (OSError, ValueError, RecursionError):
+            return None
+        if (not isinstance(manifest, dict) or manifest.get('format') != MANIFEST_FORMAT
+                or manifest.get('compiler') != COMPILER_VERSION or manifest.get('name') != name
+                or not isinstance(manifest.get('sounds'), list)):
+            return None
+        for entry in manifest['sounds']:
+            if (not isinstance(entry, dict) or type(entry.get('id')) is not int
+                    or 'wav' in entry and entry['wav'] != f'{name}.{entry["id"]:x}.wav'):
+                return None
+        return manifest
+
+    def compiled(self, name, source):
+        """The stored compiled clip of an animation (``creation_clips.Compiled``) when it was compiled from the
+        recipe whose fingerprint is ``source`` by this compiler, else None (missing, stale or damaged)."""
+        from .creation_clips import MAX_BIN_BYTES, MAX_SOUND_SAMPLES, Compiled, wav_to_pcm
+        manifest = self.compiled_manifest(name)
+        if manifest is None or manifest.get('source') != source:
+            return None
+        try:
+            with self._compiled_path(name, '.bin').open('rb') as stream:
+                data = stream.read(MAX_BIN_BYTES + 1)
+            pcm, total = {}, 0
+            for entry in manifest['sounds']:
+                if 'wav' in entry:
+                    path = self._path('animation', name).with_name(entry['wav'])
+                    with path.open('rb') as stream:
+                        pcm[entry['id']] = wav_to_pcm(stream.read(2 * MAX_SOUND_SAMPLES + 1024))
+                    total += len(pcm[entry['id']])
+        except (OSError, ValueError):
+            return None
+        if (len(data) > MAX_BIN_BYTES or total > MAX_SOUND_SAMPLES
+                or hashlib.sha256(data).hexdigest() != manifest.get('data')):
+            return None
+        return Compiled(data, manifest, pcm)
+
+    def store_compiled(self, name, compiled):
+        """Write an animation's compiled clip next to its JSON, each file atomically: the sounds, the clip, then the
+        sidecar, which a reader checks first. Sounds of an earlier compilation are removed."""
+        from .creation_clips import pcm_to_wav
+        wanted = set()
+        for entry in compiled.manifest['sounds']:
+            if 'wav' in entry:
+                path = self._path('animation', name).with_name(entry['wav'])
+                _write_atomic(path, pcm_to_wav(compiled.pcm[entry['id']]))
+                wanted.add(path.name)
+        _write_atomic(self._compiled_path(name, '.bin'), compiled.data)
+        _write_atomic(self._compiled_path(name, '.bin.json'),
+                      json.dumps(compiled.manifest, ensure_ascii=False, indent=1, allow_nan=False).encode('utf-8'))
+        for path in self._sound_files(name):
+            if path.name not in wanted:
+                path.unlink(missing_ok=True)
+
+    def _remove_compiled(self, name):
+        for path in [self._compiled_path(name, '.bin.json'), self._compiled_path(name, '.bin'),
+                     *self._sound_files(name)]:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _write_atomic(path, payload):
+    """Replace ``path`` with ``payload`` (bytes) atomically, through a temporary file in the same folder."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='wb', dir=path.parent, delete=False) as stream:
+            temporary = stream.name
+            stream.write(payload)
+        os.replace(temporary, path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
 
 
 def _document_size(document):

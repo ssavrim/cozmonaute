@@ -659,7 +659,7 @@ class RobotSession(BodyLearningMixin, LifeMixin, LifecycleMixin, MoodMixin, Spea
                     raise ValueError(_('The preview expects a version 2 timeline.'))
                 return preview_timeline(recipe)
             document = recipe.to_document() if isinstance(recipe, Timeline) else data['document']
-            self.media.creations.save(document)
+            self.media.save_creation(document, recipe)
             return document
         if action == 'voice_settings':
             enabled = data.get('vocalisations')
