@@ -13,7 +13,8 @@ from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
                                        clip_to_bin, frame_index, frame_time, load_renderer, on_grid, pcm_to_wav)
-from support.original_media import build_catalog, isolate_codebooks
+from support.original_media import MEDIA, build_catalog, isolate_codebooks
+from support.sound_banks import soundbanks_info
 
 
 def drives_treads(packet):
@@ -21,10 +22,11 @@ def drives_treads(packet):
     return (isinstance(packet, AnimBody) and packet.speed != 0) or isinstance(packet, (DriveWheels, DriveArc))
 
 
-def fake_decode(path):
-    # Three frames of constant PCM whose level is the media id × 100.
+def fake_decode(media):
+    # Three frames of constant PCM whose level is the media id × 100 (a BankMedia, or a path named after it).
     import numpy as np
-    return np.full(3 * 744, int(Path(path).stem) * 100, dtype=np.int16)
+    ident = media.media_id if hasattr(media, 'media_id') else int(Path(media).stem)
+    return np.full(3 * 744, ident * 100, dtype=np.int16)
 
 
 def fake_decode_packets(path):
@@ -237,8 +239,7 @@ class CreationRenderTests(unittest.TestCase):
         isolate_codebooks(self, self.root)
         build_catalog(self.root)
         sb = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets'
-        (sb / 'SoundbanksInfo.xml').write_text(
-            '<R><Event Id="1001" Name="Play_A"/>\n<Event Id="1002" Name="Play_B"/></R>', encoding='utf-8')
+        (sb / 'SoundbanksInfo.xml').write_text(soundbanks_info(MEDIA, {1001: 'Play_A', 1002: 'Play_B'}), encoding='utf-8')
         self.catalog = OriginalCatalog(self.root, fake_decode, random.Random(1))
         self.base = CREATION_SOUND_BASE
 
@@ -267,7 +268,9 @@ class CreationRenderTests(unittest.TestCase):
             return fake_decode(path)
         catalog = OriginalCatalog(self.root, recording, random.Random(1))
         catalog.audio_track(self.source(self.base), {self.base: ('12', None, 1.0)}.get)
-        self.assertEqual([p.name for p in seen], ['12.wem'])
+        self.assertEqual([media.media_id for media in seen], [12])
+        self.assertEqual(seen[0].read_bytes(),
+                         (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/12.wem').read_bytes())
 
     def test_sound_is_followed_by_silence_before_the_clip_ends(self):
         from cozmonaute.original_media import SOUND_TAIL_FRAMES
@@ -331,6 +334,68 @@ class CreationRenderTests(unittest.TestCase):
         with wave.open(io.BytesIO(pcm_to_wav(np.arange(100, dtype=np.int16)))) as w:
             self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()),
                              (1, 2, ROBOT_SAMPLE_RATE, 100))
+
+
+class SoundBankMediaTests(unittest.TestCase):
+    """The sound list, voices and creation media come from the sound banks through PyCozmo, not audio-index.csv."""
+
+    def setUp(self):
+        from support.sound_banks import ima_wem, media_bank
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        isolate_codebooks(self, self.root)
+        build_catalog(self.root)
+        sounds = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets'
+        # A voice embedded in a bank, with no .wem file of its own.
+        (sounds / 'Voices.bnk').write_bytes(media_bank({13: ima_wem(1300, 3)}))
+        (sounds / 'SoundbanksInfo.xml').write_text(
+            soundbanks_info(MEDIA, embedded={13: 'Robot_VO__Embedded_01.wav'}), encoding='utf-8')
+        self.library = MediaLibrary(self.root, self.root / 'creations')
+
+    def test_voices_are_the_bank_media_named_robot_vo(self):
+        voices = {v['id']: v['source'] for v in self.library.voices() if v['id'].isdigit()}
+        self.assertEqual(voices, {'11': 'Robot_VO__Fall_Asleep_01.wav', '13': 'Robot_VO__Embedded_01.wav'})
+        self.assertEqual(len(self.library.decode_voice('11')), 3)
+        self.assertEqual(len(self.library.decode_voice('13')), 3)
+        with self.assertRaisesRegex(ValueError, 'Unknown vocal sound'):
+            self.library.decode_voice('12')          # a sound effect, not a voice
+
+    def test_an_old_audio_index_is_ignored(self):
+        (self.root / 'audio-index.csv').write_text('media_id,nom_source,langue,fichier_wem\n'
+                                                  '99,Robot_VO__Gone.wav,SFX,missing.wem\n', encoding='utf-8')
+        library = MediaLibrary(self.root, self.root / 'creations')
+        self.assertNotIn('99', library.media)
+        self.assertEqual(set(library.media), {'11', '12', '13'})
+
+    def test_saved_creations_keep_their_media_ids(self):
+        # Creations saved with audio-index.csv name Wwise media ids, the ids of SoundbanksInfo.xml.
+        document = {'version': 1, 'kind': 'sound', 'name': 'old', 'variants': [{'media': '11'}, {'media': '13'}]}
+        self.library.parse_creation(document)
+        self.library.creations.save(document)
+        levels = set()
+        for _ in range(8):
+            pcm = self.library._creation_pcm(self.library._creation_recipe('sound', 'mine:old'))
+            levels.add(int(pcm[len(pcm) // 2]))
+        self.assertEqual(levels, {1100, 1300})
+        self.assertTrue(self.library.decode_voice('mine:old'))
+        self.assertEqual(self.library._timeline_sound('12')[1000], 1200)
+        with self.assertRaises(ValueError):
+            self.library.parse_creation({**document, 'variants': [{'media': '99'}]})
+
+    def test_event_names_come_from_soundbanks_info(self):
+        (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml').write_text(
+            soundbanks_info(MEDIA, {1001: 'Play_A'}), encoding='utf-8')
+        catalog = MediaLibrary(self.root, self.root / 'creations').originals()
+        self.assertEqual(catalog.event_ids(), {'Play_A': 1001})
+        self.assertEqual(catalog.event_name(1001), 'Play_A')
+
+    def test_unreadable_soundbanks_info_gives_no_sound_list(self):
+        (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml').write_text('<a><b>', encoding='utf-8')
+        with self.assertLogs('cozmonaute.original_media', 'WARNING'):
+            library = MediaLibrary(self.root, self.root / 'creations')
+            self.assertEqual(library.media, {})
+        self.assertEqual(library.originals().event_ids(), {})
 
 
 class MediaLibraryTests(unittest.TestCase):
