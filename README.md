@@ -433,6 +433,20 @@ Storage folder: `~/.local/share/cozmonaute/creations` (`sounds/` and
 `animations/`), changeable with `COZMO_CREATIONS`. Names are in lowercase,
 digits and underscores (40 characters at most).
 
+The JSON stays the source you edit. Each animation is also compiled into a
+FlatBuffers clip, the format of the original `.bin` animation files, made of
+PyCozmo's keyframe classes, and plays from it exactly like an original clip
+(PyCozmo renders the tracks and mixes the sound), through the same motion
+protection. Next to `animations/<name>.json` are `<name>.bin` (the clip),
+`<name>.bin.json` (which compiler made it from which JSON, and what its own
+sound ids are) and one `<name>.<id>.wav` per synthesized voice or console
+signal. Sound creations and media of your resources are only named in the clip
+and resolved at each playback: your resources are never copied. The clip is
+written atomically on save, and compiled again on first use when it is missing,
+damaged, older than its JSON or made by an earlier compiler, so existing
+creations need nothing. The stored sounds of one animation are limited to
+60 seconds. Details: [the animation spec](docs/specs/animations-sounds.md#creations-as-flatbuffers-clips).
+
 A sound: variants drawn at random according to their weight (a medium or a
 sound event, volume from 0 to 1).
 
@@ -458,10 +472,12 @@ saves a valid recipe, `POST /api/creations/delete` (`kind`, `name`) deletes
 it. They are played with the usual `animation` (`name`) and
 `voice` (`id`) commands, identifier `mine:<name>`.
 
-Exports: `GET /api/creations/animation/<name>.bin` (FlatBuffers clip; the
-creation sounds are replaced by a sound event of their variant, or
-removed if there is none), `/api/creations/animation/<name>.wav` (mixed
-soundtrack) and `/api/creations/sound/<name>.wav`.
+Exports: `GET /api/creations/animation/<name>.bin` (the stored FlatBuffers
+clip: `uv run pycozmo_anim info <name>.bin` reads it), `/api/creations/animation/<name>.zip`
+(the clip, a WAV of each of its own sounds, `sounds.json` mapping their ids from
+2^40 to the files, and a README: PyCozmo's `Client.play_anim` plays it after
+`register_anim_sound` for each sound), `/api/creations/animation/<name>.wav`
+(mixed soundtrack) and `/api/creations/sound/<name>.wav`.
 
 ## Catalog of own sequences
 
