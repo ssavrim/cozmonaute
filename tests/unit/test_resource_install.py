@@ -10,6 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
 from pycozmo import resources, util
+from pycozmo.protocol_encoder import OutputAudio
 from pycozmo.tools import resources as resource_tool
 from cozmonaute import resource_install as installer
 from cozmonaute.__main__ import make_handler
@@ -52,9 +53,11 @@ class InstallTests(unittest.TestCase):
         self.robot = SimpleNamespace(media=self.media, client=SimpleNamespace())
         build_catalog(self.home)
         prefix = 'assets/cozmo_resources/'
+        banks = self.home / 'obb/assets/cozmo_resources/sound/AudioAssets'
         audio = archive([('SoundbanksInfo.xml', b'<SoundBanksInfo><File Id="11" Language="SFX">'
                           b'<ShortName>Robot_VO__Hello.wav</ShortName><Path>SFX\\11.wem</Path>'
-                          b'</File></SoundBanksInfo>'), ('SFX/11.wem', b'RIFF')])
+                          b'</File></SoundBanksInfo>'), ('SFX/11.wem', b'RIFF'),
+                         ('Cozmo.bnk', (banks / 'Cozmo.bnk').read_bytes()), ('12.wem', (banks / '12.wem').read_bytes())])
         self.entries = [('assets/resources.txt', b'x' * 70000),
                         (prefix + 'config/cozmo_anim.fbs', b''),
                         (prefix + 'assets/animations/test.bin',
@@ -78,7 +81,12 @@ class InstallTests(unittest.TestCase):
         name = 'anim_energy_wakeup_01'
         self.assertTrue(self.media.animation_details()[name]['sound'])
         entry = next(item for item in self.media.animation_catalog() if item['id'] == name)
-        self.assertFalse(entry['sound'])
+        self.assertFalse(entry['sound'])        # offline install: no Vorbis codebooks
+        self.assertTrue(self.media.originals().has_sound_banks())
+        # The installed sound banks are enough for PyCozmo to render the sound of the clips.
+        sound = 'anim_gotosleep_getin_01'
+        self.assertTrue(any(isinstance(p, OutputAudio) for ps in self.media.build_animation(sound).keyframes.values()
+                            for p in ps))
         self.assertTrue(self.media.build_animation(name).keyframes)
         self.assertIn(name, self.robot.client._clip_metadata)
         self.assertTrue(self.media.originals().has(name))
