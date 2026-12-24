@@ -219,7 +219,7 @@
   "Cozmo is already on his charger.": "Cozmo est déjà sur son chargeur.",
   "Put Cozmo down flat before looking for the charger.": "Pose Cozmo à plat avant de chercher le chargeur.",
   "I cannot turn here to look for the charger.": "Je ne peux pas tourner ici pour chercher le chargeur.",
-  "Marker catalog unavailable: start the console with --resources.": "Catalogue de marqueurs indisponible : lancez la console avec --resources.",
+  "Marker library unavailable: install the original resources in Settings.": "Bibliothèque de marqueurs indisponible : installez les ressources originales dans les réglages.",
   "Looking for the charger": "Recherche du chargeur",
   "Self-righting: attempt {attempt}/2": "Redressement : tentative {attempt}/2",
   "He is already heading to his charger.": "Il rejoint déjà son chargeur.",

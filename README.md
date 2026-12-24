@@ -607,11 +607,13 @@ Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
   and groups, renders the sound of the animations from the sound banks and lists the sounds of
   `SoundbanksInfo.xml` for the sound list and creations. An `audio-index.csv` from earlier
   versions is no longer read: creations keep working, since they name the same Wwise media ids;
-- `marker-catalog-local.json` (optional): the visual markers of the charger and
-  the cubes. Without it, marker detection uses the marker library that PyCozmo
-  prepares from the APK, when there is one. The cube symbols shown
-  in the interface come first from the marker library that PyCozmo
-  prepares from the APK (`pycozmo_resources prepare`), and from this catalog otherwise;
+- `cozmo_resources/config/engine/vision/markers.npz` (under `obb/assets/` in this layout): the
+  marker library (charger and cube symbols) that `pycozmo_resources prepare` and Settings
+  extract from the APK. Marker detection (charger search, docking, cube sightings) and the
+  cube symbols of the interface use it; without it in the catalog, the library of PyCozmo's
+  resource directory is used. The former `marker-catalog-local.json` is no longer read: it
+  held the same symbols. To get a library for a manual catalog, run
+  `uv run pycozmo_resources prepare` with your APK and OBB once;
 - and the Wwise Vorbis codebooks that PyCozmo needs to decode most sounds:
   run `uv run pycozmo_resources download` once.
 

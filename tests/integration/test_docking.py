@@ -15,12 +15,12 @@ class DockingSessionTests(DockingFixture, unittest.TestCase):
             self.session.command('return_to_charger', {})
         # Unknown charger: the return falls back to the visual search (no catalog here).
         self.client.place(100, 0, 0)
-        with self.assertRaisesRegex(RobotError, 'Marker catalog'):
+        with self.assertRaisesRegex(RobotError, 'Marker library'):
             self.session.command('return_to_charger', {})
         self.remember_charger()
         self.client.place(100, 0, 0)
         self.client.pose.origin_id = 2          # picked up: odometry restarted
-        with self.assertRaisesRegex(RobotError, 'Marker catalog'):
+        with self.assertRaisesRegex(RobotError, 'Marker library'):
             self.session.command('return_to_charger', {})
         self.assertFalse(self.session.status()['docking']['home_known'])
 
@@ -432,5 +432,5 @@ class ChargerSearchTests(DockingFixture, unittest.TestCase):
         self.client.robot_status = 0
         self.session._marker_catalog = None
         self.session.media.originals = lambda: None
-        with self.assertRaisesRegex(RobotError, 'Marker catalog'):
+        with self.assertRaisesRegex(RobotError, 'Marker library'):
             self.session.command('find_charger', {})
