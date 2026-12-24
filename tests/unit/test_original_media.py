@@ -12,7 +12,7 @@ from pycozmo.protocol_encoder import AnimBody, AnimHead, DisplayImage, DriveArc,
 from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
-                                       clip_to_bin, on_grid, pcm_to_wav)
+                                       clip_to_bin, load_renderer, on_grid, pcm_to_wav)
 from support.original_media import build_catalog
 
 
@@ -21,7 +21,7 @@ def drives_treads(packet):
     return (isinstance(packet, AnimBody) and packet.speed != 0) or isinstance(packet, (DriveWheels, DriveArc))
 
 
-def fake_decode(path, params=None, rng=None):
+def fake_decode(path):
     # Three frames of constant PCM whose level is the media id × 100.
     import numpy as np
     return np.full(3 * 744, int(Path(path).stem) * 100, dtype=np.int16)
@@ -59,30 +59,14 @@ class ResampleTests(unittest.TestCase):
         self.assertLess(np.abs(high[500:-500]).max(), 600)   # would alias to 2,320 Hz
 
 
-class WwiseRenderTests(unittest.TestCase):
-    def test_static_chain_applies_volume_pitch_filter_and_compressor(self):
-        import numpy as np
-        from cozmonaute.audio import ROBOT_SAMPLE_RATE, wwise_render
-        t = np.arange(44100) / 44100
-        quiet = 1000 * np.sin(2 * np.pi * 440 * t)
-        plain = wwise_render(quiet, 44100, {})
-        self.assertEqual(len(plain), ROBOT_SAMPLE_RATE)
-        louder = wwise_render(quiet, 44100, {'volume_db': 6.0})
-        self.assertAlmostEqual(np.abs(louder).max() / np.abs(plain).max(), 10 ** (6 / 20), places=1)
-        higher = wwise_render(quiet, 44100, {'pitch_cents': 1200})   # one octave up: half the duration
-        self.assertAlmostEqual(len(higher) / len(plain), .5, places=2)
-        comp = {'plugin': 'Wwise Compressor', 'threshold_db': -23.3, 'ratio': 2.5,
-                'attack_s': .001, 'release_s': .21, 'output_db': 7.0}
-        loud = 20000 * np.sin(2 * np.pi * 440 * t)
-        squeezed = wwise_render(loud, 44100, {'effects': [comp]})
-        lifted = wwise_render(quiet, 44100, {'effects': [comp]})
-        # Cozmo_Voice_Master_Compressor narrows the 26 dB gap between both inputs.
-        gap = 20 * np.log10(np.abs(squeezed[5000:]).max() / np.abs(lifted[5000:]).max())
-        self.assertLess(gap, 18)
-        self.assertGreater(np.abs(lifted).max(), np.abs(plain).max())
+def frame_levels(pcm, offset=20):
+    """One sample per frame, ``offset`` samples into it: sounds start within a millisecond of their frame."""
+    return [int(pcm[i + offset]) for i in range(0, len(pcm), 744)]
 
 
 class CatalogTests(unittest.TestCase):
+    """The sound of original clips comes from PyCozmo's renderer reading (synthetic) sound banks."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -93,18 +77,26 @@ class CatalogTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def audio_slots(self, clip):
-        return {at: bytes(p.samples[:4]) for at, packets in clip.keyframes.items() for p in packets if isinstance(p, OutputAudio)}
+        return sorted(at for at, packets in clip.keyframes.items() if any(isinstance(p, OutputAudio) for p in packets))
 
     def test_overlapping_sounds_are_mixed_not_truncated(self):
         # Hardware 2026-11-12: the "fall asleep" voice started mid-word when an
         # earlier effect held its frames. Both sounds must now be heard together.
-        from cozmonaute.audio import encode_samples
-        import numpy as np
-        level = lambda v: bytes(encode_samples(np.full(744, v, dtype='<i2').tobytes())[:4])
         clip = self.catalog.clip('anim_gotosleep_getin_01')
-        self.assertEqual(self.audio_slots(clip), {66: level(1100), 99: level(2300), 132: level(2300), 165: level(1200)})
+        self.assertEqual(self.audio_slots(clip), [66, 99, 132, 165])
         self.assertTrue(all(at % FRAME_MS == 0 for at in clip.keyframes))
-        self.assertEqual([x[2] for x in self.catalog.last_audio], ['Robot_VO__Fall_Asleep_01.wav', 'Robot_SFX__Sad_01.wav'])
+        start, pcm = self.catalog.audio_track(self.catalog.load('anim_gotosleep_getin_01'))
+        self.assertEqual(start, 66)
+        self.assertEqual(frame_levels(pcm), [1100, 2300, 2300, 1200])
+        self.assertEqual([(at, event, status) for at, event, _name, status in self.catalog.last_audio],
+                         [(66, 1001, ''), (99, 1002, '')])
+
+    def test_sounds_start_on_the_frame_of_their_keyframe(self):
+        # The renderer counts 1000/30 ms per frame, the grid 33 ms: 990 ms is frame 30 on the grid.
+        clip = enc.AnimClip('late', [enc.AnimRobotAudio(trigger_time_ms=990, audio_event_ids=[1002], probabilities=[1.0])])
+        start, pcm = self.catalog.audio_track(clip)
+        self.assertEqual(start, 990)
+        self.assertEqual(frame_levels(pcm), [1200] * 3)
 
     def test_motion_filter_drops_treads_but_keeps_head(self):
         packets = [p for ps in self.catalog.clip('anim_gotosleep_getin_01', motion=False).keyframes.values() for p in ps]
@@ -113,14 +105,46 @@ class CatalogTests(unittest.TestCase):
         with_motion = [p for ps in self.catalog.clip('anim_gotosleep_getin_01').keyframes.values() for p in ps]
         self.assertTrue(any(drives_treads(p) for p in with_motion))
 
-    def test_missing_decoder_keeps_a_silent_clip(self):
-        def broken(*_):
-            raise ValueError('The Wwise Vorbis codebooks are missing.')
-        catalog = OriginalCatalog(self.root, broken)
+    def test_without_sound_banks_the_clip_is_silent_and_says_why(self):
+        (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/Cozmo.bnk').unlink()
+        catalog = OriginalCatalog(self.root, fake_decode)
+        self.assertFalse(catalog.has_sound_banks())
         clip = catalog.clip('anim_gotosleep_getin_01')
-        self.assertEqual(self.audio_slots(clip), {})
+        self.assertEqual(self.audio_slots(clip), [])
         self.assertTrue(any(isinstance(p, DisplayImage) for ps in clip.keyframes.values() for p in ps))
-        self.assertIn('codebooks', catalog.last_audio[0][2])
+        self.assertEqual(catalog.last_audio[0][3], 'no sound banks')
+        self.assertIsNone(catalog.renderer())
+
+    def test_unreadable_sound_banks_keep_a_silent_clip(self):
+        (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/Cozmo.bnk').write_bytes(b'BKHD' + bytes(8))
+        catalog = OriginalCatalog(self.root, fake_decode)
+        with self.assertLogs('cozmonaute.original_media', 'WARNING'):
+            self.assertIsNone(catalog.renderer())
+        self.assertEqual(self.audio_slots(catalog.clip('anim_energy_wakeup_01')), [])
+
+    def test_unknown_events_and_missing_codebooks_are_reported(self):
+        clip = enc.AnimClip('x', [enc.AnimRobotAudio(trigger_time_ms=0, audio_event_ids=[777], probabilities=[1.0])])
+        self.assertIsNone(self.catalog.audio_track(clip))
+        self.assertEqual(self.catalog.last_audio, [(0, 777, '777', 'not in the sound banks')])
+        with patch('cozmonaute.original_media.codebooks_present', return_value=False):
+            self.catalog.audio_track(self.catalog.load('anim_energy_wakeup_01'))
+            self.assertIn('pycozmo_resources download', self.catalog.last_audio[0][3])
+            self.assertFalse(self.catalog.sound_available())
+        with patch('cozmonaute.original_media.codebooks_present', return_value=True):
+            self.assertTrue(self.catalog.sound_available())
+
+    def test_the_renderer_is_loaded_once_from_the_sound_directory(self):
+        with patch('cozmonaute.original_media.load_renderer', wraps=load_renderer) as load:
+            catalog = OriginalCatalog(self.root, fake_decode)
+            catalog.clip('anim_energy_wakeup_01')
+            catalog.clip('anim_gotosleep_getin_01')
+        load.assert_called_once_with(self.root / 'obb/assets/cozmo_resources/sound', catalog.rng)
+        prepared = Path(self.tmp.name) / 'prepared'
+        (prepared / 'cozmo_resources/sound').mkdir(parents=True)
+        self.assertEqual(OriginalCatalog(prepared, fake_decode).sound_dir, prepared / 'cozmo_resources/sound')
+
+    def test_sound_can_be_left_out(self):
+        self.assertEqual(self.audio_slots(self.catalog.clip('anim_gotosleep_getin_01', sound=False)), [])
 
 
 class CreationRenderTests(unittest.TestCase):
@@ -129,7 +153,6 @@ class CreationRenderTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         build_catalog(self.root)
         sb = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets'
-        sb.mkdir(parents=True)
         (sb / 'SoundbanksInfo.xml').write_text(
             '<R><Event Id="1001" Name="Play_A"/>\n<Event Id="1002" Name="Play_B"/></R>', encoding='utf-8')
         self.catalog = OriginalCatalog(self.root, fake_decode, random.Random(1))
@@ -143,36 +166,36 @@ class CreationRenderTests(unittest.TestCase):
             trigger_time_ms=at, audio_event_ids=list(ids), probabilities=[1.0] * len(ids), volume=volume)])
 
     def test_resolver_media_event_skip_and_volume(self):
+        # A creation media is decoded here (1200 × 0.5 × 0.5); a creation event is rendered by PyCozmo (1100 × 0.5).
         table = {self.base: ('12', None, 0.5), self.base + 1: (None, 1001, 1.0), self.base + 2: None}
-        sounds = self.catalog._sounds(self.source(self.base, self.base + 1, self.base + 2, volume=0.5),
-                                      table.get)
-        self.assertEqual([(at, int(p[0]), v) for at, p, v in sounds], [(0, 1200, 0.25), (0, 1100, 0.5)])
-        self.assertEqual([x[2] for x in self.catalog.last_audio],
-                         ['Robot_SFX__Sad_01.wav', 'Robot_VO__Fall_Asleep_01.wav', 'no media'])
+        start, pcm = self.catalog.audio_track(self.source(self.base, self.base + 1, self.base + 2, volume=0.5),
+                                              table.get)
+        self.assertEqual((start, frame_levels(pcm)), (0, [850] * 3))
+        self.assertEqual(sorted((name, status) for _at, _id, name, status in self.catalog.last_audio),
+                         [('', 'no media'), ('Play_A', ''), ('Robot_SFX__Sad_01.wav', '')])
         clip = self.catalog.render(self.source(self.base, self.base + 1), resolve=table.get)
         self.assertTrue(any(isinstance(p, OutputAudio) for ps in clip.keyframes.values() for p in ps))
 
-    def test_creation_media_play_without_the_effects_chain(self):
+    def test_creation_media_are_decoded_as_they_are(self):
         seen = []
-        def recording(path, params, rng):
-            seen.append(params)
-            return fake_decode(path, params, rng)
+        def recording(path):
+            seen.append(path)
+            return fake_decode(path)
         catalog = OriginalCatalog(self.root, recording, random.Random(1))
-        catalog._params = {'12': {'volume_db': -6.0}, '11': {'volume_db': -6.0}}
-        table = {self.base: ('12', None, 1.0)}
-        catalog._sounds(self.source(self.base), table.get)
-        self.assertEqual(seen, [None])           # a chosen media: as in the sound list
+        catalog.audio_track(self.source(self.base), {self.base: ('12', None, 1.0)}.get)
+        self.assertEqual([p.name for p in seen], ['12.wem'])
 
     def test_sound_is_followed_by_silence_before_the_clip_ends(self):
         from cozmonaute.original_media import SOUND_TAIL_MS
-        clip = self.catalog.render(self.source(self.base), resolve={self.base: ('12', None, 1.0)}.get)
-        last_sound = max(at for at, ps in clip.keyframes.items() if any(isinstance(p, OutputAudio) for p in ps))
-        self.assertGreaterEqual(max(clip.keyframes), last_sound + SOUND_TAIL_MS)
+        for source, resolve in ((self.source(self.base), {self.base: ('12', None, 1.0)}.get), (self.source(1002), None)):
+            clip = self.catalog.render(source, resolve=resolve)
+            last_sound = max(at for at, ps in clip.keyframes.items() if any(isinstance(p, OutputAudio) for p in ps))
+            self.assertGreaterEqual(max(clip.keyframes), last_sound + SOUND_TAIL_MS)
 
-    def test_ids_below_base_ignore_resolver_and_none_resolver_skips_nothing(self):
+    def test_ids_below_base_ignore_resolver(self):
         calls = []
-        sounds = self.catalog._sounds(self.source(1001), lambda i: calls.append(i))
-        self.assertEqual(len(sounds), 1)
+        track = self.catalog.audio_track(self.source(1001), lambda i: calls.append(i))
+        self.assertEqual(frame_levels(track[1]), [1100] * 3)
         self.assertEqual(calls, [])
 
     def test_clip_unchanged(self):
@@ -188,18 +211,22 @@ class CreationRenderTests(unittest.TestCase):
         start, pcm = self.catalog.audio_track(clip)
         self.assertEqual(start, 0)
         self.assertEqual(len(pcm), 4 * 744)
-        self.assertEqual([int(pcm[0]), int(pcm[744]), int(pcm[3 * 744])], [1100, 2300, 1200])
+        self.assertEqual(frame_levels(pcm), [1100, 2300, 2300, 1200])
 
     def test_media_and_event_pcm(self):
         self.assertEqual(int(self.catalog.media_pcm('11')[0]), 1100)
-        self.assertEqual(int(self.catalog.event_pcm(1002)[0]), 1200)
+        self.assertEqual(frame_levels(self.catalog.event_pcm(1002)), [1200] * 3)
         with self.assertRaises(ValueError):
             self.catalog.media_pcm('nope')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'No media'):
             self.catalog.event_pcm(5)
+        with patch('cozmonaute.original_media.codebooks_present', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'pycozmo_resources download'):
+                self.catalog.event_pcm(5)
 
     def test_event_ids_parsed_and_cached(self):
         self.assertEqual(self.catalog.event_ids(), {'Play_A': 1001, 'Play_B': 1002})
+        self.assertEqual(self.catalog.event_name(1002), 'Play_B')
         (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml').unlink()
         self.assertEqual(self.catalog.event_ids()['Play_A'], 1001)
         self.assertEqual(OriginalCatalog(self.root, fake_decode).event_ids(), {})
@@ -253,6 +280,15 @@ class MediaLibraryTests(unittest.TestCase):
         wheels = lambda clip: any(drives_treads(p) for ps in clip.keyframes.values() for p in ps)
         self.assertFalse(wheels(still))
         self.assertTrue(wheels(moving))
+
+    def test_catalog_lists_sound_when_banks_and_codebooks_are_present(self):
+        # Settings installations have no wwiser index: the sound banks are enough.
+        library = MediaLibrary(root=str(self.root))
+        sound = lambda: next(e for e in library.animation_catalog() if e['id'] == 'anim_energy_wakeup_01')['sound']
+        with patch('cozmonaute.original_media.codebooks_present', return_value=True):
+            self.assertTrue(sound())
+        with patch('cozmonaute.original_media.codebooks_present', return_value=False):
+            self.assertFalse(sound())
 
     def test_catalog_animation_is_played_with_its_sound(self):
         played = []
