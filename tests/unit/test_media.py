@@ -235,11 +235,30 @@ class CreationMediaTests(unittest.TestCase):
         self.assertEqual(kind, 'audio/wav')
         data, name, kind = self.library.export_creation('animation', 'combo', 'bin')
         self.assertEqual((name, kind), ('combo.bin', 'application/octet-stream'))
+        # The stored FlatBuffers clip: each sound creation keeps its own id, from 2 ** 40.
+        from cozmonaute.creation_clips import sound_id
         clips = AnimClips.from_fb_stream(io.BytesIO(data)).clips
         audio = [f for f in clips[0].keyframes if isinstance(f, AnimRobotAudio)]
-        self.assertEqual([f.audio_event_ids for f in audio], [[1234]])
-        with self.assertRaises(ValueError):
-            self.library.export_creation('sound', 'hello', 'bin')
+        ids = [sound_id('sound:hello'), sound_id('sound:evt')]
+        self.assertEqual([f.audio_event_ids for f in audio], [[ids[0]], [ids[1]]])
+        self.assertEqual(data, (self.library.creations.root / 'animations/combo.bin').read_bytes())
+        stored = data
+        # The archive adds a WAV of each: one variant of each sound creation (the event rendered by its banks).
+        import json
+        import zipfile
+        data, name, kind = self.library.export_creation('animation', 'combo', 'zip')
+        self.assertEqual((name, kind), ('combo.zip', 'application/zip'))
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            manifest = json.loads(archive.read('sounds.json'))
+            self.assertEqual([entry['id'] for entry in manifest['sounds']], ids)
+            self.assertEqual(archive.read('combo.bin'), stored)
+            for entry in manifest['sounds']:
+                with wave.open(io.BytesIO(archive.read(entry['file']))) as w:
+                    self.assertEqual((w.getframerate(), w.getnframes()), (22320, 1500))
+            self.assertIn('register_anim_sound', archive.read('README.txt').decode())
+        for fmt in ('bin', 'zip'):
+            with self.assertRaises(ValueError):
+                self.library.export_creation('sound', 'hello', fmt)
 
     def test_wav_export_keeps_start_offset(self):
         import io

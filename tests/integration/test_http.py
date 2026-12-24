@@ -644,11 +644,18 @@ class CreationHttpTests(unittest.TestCase):
         self.assertEqual((status, headers['Content-Type']), (200, 'audio/wav'))
         self.assertEqual(data[:4], b'RIFF')
         self.assertEqual(self.call('GET', '/api/creations/animation/combo.wav')[0], 200)
+        status, headers, data = self.call('GET', '/api/creations/animation/combo.zip')
+        self.assertEqual((status, headers['Content-Type']), (200, 'application/zip'))
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertEqual(sorted(name for name in archive.namelist() if not name.startswith('sounds/')),
+                             ['README.txt', 'combo.bin', 'sounds.json'])
 
     def test_download_errors(self):
         from support.media import SOUND
         self.save(SOUND)
         for path, code in (('/api/creations/sound/missing.wav', 404), ('/api/creations/sound/hello.bin', 400),
+                           ('/api/creations/sound/hello.zip', 400),
                            ('/api/creations/other/hello.wav', 400), ('/api/creations/sound/Hello.wav', 400),
                            ('/api/creations/sound/hello.mp3', 400), ('/api/creations/sound/..%2Fx.wav', 400),
                            ('/api/creations/sound/hello', 400)):

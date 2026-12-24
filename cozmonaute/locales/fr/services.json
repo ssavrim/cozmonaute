@@ -495,5 +495,10 @@
   "WebSocket version 13 required.": "WebSocket version 13 requise.",
   "Too many live connections.": "Trop de connexions en direct.",
   "Invalid live message.": "Message en direct invalide.",
-  "Unknown live message.": "Message en direct inconnu."
+  "Unknown live message.": "Message en direct inconnu.",
+  "A sound of this animation is unavailable: {name}.": "Un son de cette animation est indisponible : {name}.",
+  "The compiled animation cannot be read.": "L’animation compilée est illisible.",
+  "The compiled animation exceeds the maximum size.": "L’animation compilée dépasse la taille maximale.",
+  "The sounds of the creation exceed {seconds} seconds.": "Les sons de la création dépassent {seconds} secondes.",
+  "silent by chance": "silencieux par tirage"
 }

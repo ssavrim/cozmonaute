@@ -4,7 +4,6 @@ from copy import deepcopy
 import json
 import math
 import unittest
-from unittest.mock import patch
 
 import numpy as np
 from pycozmo.anim import PreprocessedClip
@@ -13,16 +12,17 @@ from pycozmo.protocol_encoder import (AnimBackpackLights, AnimHead, AnimLift,
 
 from cozmonaute import i18n
 from cozmonaute.audio import FRAME_SAMPLES, ROBOT_SAMPLE_RATE, pcm_to_packets
-from cozmonaute.creations import CreationError, MAX_DURATION_MS, compose, parse_animation
+from cozmonaute.creations import CreationError, MAX_DURATION_MS, parse_animation
 from cozmonaute.animation_editor import (
     EASINGS, FACE_LIMITS, FRAME_MS, HEAD_MAX_DEG, HEAD_MIN_DEG,
     LIFT_MAX_MM, LIFT_MIN_MM, MAX_AUDIO_PEAK, MAX_HEAD_SPEED_DEG_S,
     MAX_LIFT_SPEED_MM_S, MAX_PREVIEW_FRAMES, MAX_SOUND_FRAMES, MAX_VOLUME,
-    Timeline, compile_timeline, ease, parse_timeline, preview_timeline, sample_timeline,
+    Timeline, ease, parse_timeline, preview_timeline, sample_timeline,
 )
 from cozmonaute.protection import MotionGate
 from cozmonaute.sequences import face_params
 from cozmonaute.vocalizations import Personality, synthesize
+from support.creation_clips import play_timeline
 
 
 def document(tracks=None, duration_ms=1200, **changes):
@@ -212,6 +212,11 @@ class SamplingTests(unittest.TestCase):
         self.assertEqual((sound_only['frames'][0]['head_deg'], sound_only['frames'][0]['lift_mm']), (0, 32))
 
 
+def compile_timeline(timeline, load_sound=None, **options):
+    """The timeline compiled to a FlatBuffers clip and played like an original clip (no resources)."""
+    return play_timeline(timeline, load_sound, **options)[0]
+
+
 class CompileTests(unittest.TestCase):
     def test_playable_round_trip_motor_segments_and_still_mode(self):
         timeline = parse_timeline(full_document())
@@ -239,7 +244,6 @@ class CompileTests(unittest.TestCase):
         still = compile_timeline(timeline, still=True)
         self.assertFalse(any(isinstance(p, (AnimHead, AnimLift)) for ps in still.keyframes.values() for p in ps))
         self.assertEqual(tuple(compiled.keyframes[1200][-1].colors), (0,) * 5)
-        self.assertIsInstance(compose(timeline, None, None), PreprocessedClip)
 
     def test_sound_alignment_and_seeded_synthesis(self):
         timeline = document({'face': [{'at_ms': 0, 'params': {}}],
@@ -252,7 +256,10 @@ class CompileTests(unittest.TestCase):
         start_index = 12
         for index, packet in enumerate(expected):
             at = round((start_index + index) * FRAME_MS)
-            self.assertEqual(actual[at].samples, packet.samples)
+            if at in actual:
+                self.assertEqual(actual[at].samples, packet.samples)
+            else:   # silent frames at the end of the sound are not sent, as for original clips
+                self.assertFalse(any(packet.samples))
         self.assertTrue(all(not any(actual[at].samples) for at in actual if at < 400))
         cue = clip.sound_cues[0]
         self.assertEqual(cue['at_ms'], 400)
@@ -264,13 +271,12 @@ class CompileTests(unittest.TestCase):
         source = np.full(FRAME_SAMPLES * 3, 20000, dtype=np.int16)
         timeline = document({'sound': [{'at_ms': 200, 'sound': 'a', 'volume': .8},
                                         {'at_ms': 200, 'sound': 'b', 'volume': .8}]})
-        with patch('cozmonaute.animation_editor.pcm_to_packets', wraps=pcm_to_packets) as encode:
-            clip = compile_timeline(timeline, load_sound=lambda _: source)
-        pcm = encode.call_args.args[0]
-        self.assertEqual(np.max(pcm), MAX_AUDIO_PEAK)
-        self.assertTrue(np.all(pcm[:6 * FRAME_SAMPLES] == 0))
+        clip, compiled = play_timeline(timeline, lambda _: source)
+        self.assertEqual(np.max(clip.pcm), MAX_AUDIO_PEAK)
+        self.assertTrue(np.all(clip.pcm[:6 * FRAME_SAMPLES] == 0))
         self.assertIn('Mix volume limited', ' '.join(clip.messages))
         self.assertEqual(len(clip.sound_cues), 2)
+        self.assertEqual(len(compiled.pcm), 1)      # the same PCM is stored once
         late = document({'sound': [{'at_ms': MAX_DURATION_MS - 800, 'sound': 'a'},
                                    {'at_ms': MAX_DURATION_MS, 'sound': 'a'}]}, MAX_DURATION_MS)
         clip = compile_timeline(late, load_sound=lambda _: np.ones(ROBOT_SAMPLE_RATE))
@@ -297,6 +303,9 @@ class CompileTests(unittest.TestCase):
         sampled = sample_timeline(pose, initial_head_deg=20, initial_lift_mm=45)
         self.assertEqual(sampled.frames[0]['head'], 20)
         self.assertFalse(sampled.messages)
+        played = compile_timeline(pose, initial_head_deg=20, initial_lift_mm=45)
+        self.assertFalse(played.messages)
+        self.assertIn('Head speed limited', ' '.join(compile_timeline(pose).messages))
 
     def test_extreme_faces_render_and_all_packets_encode_on_wire(self):
         timeline = document({
@@ -322,7 +331,7 @@ class CompileTests(unittest.TestCase):
 
     def test_long_clip_has_one_packet_per_robot_frame_without_drift(self):
         timeline = document({'sound': [{'at_ms': 0, 'sound': 'long'}]}, MAX_DURATION_MS)
-        clip = compile_timeline(timeline, load_sound=lambda _: np.zeros(ROBOT_SAMPLE_RATE * 29))
+        clip = compile_timeline(timeline, load_sound=lambda _: np.full(ROBOT_SAMPLE_RATE * 29, 1000))
         indices = [round(at * 30 / 1000) for at, ps in clip.keyframes.items()
                    if any(isinstance(p, OutputAudio) for p in ps)]
         self.assertEqual(indices, list(range(870)))
