@@ -1,27 +1,29 @@
-"""Optional playback of the user's local Anki animations, with their sounds.
+"""Playback of animation clips the way PyCozmo plays them, and of the user's local Anki animations.
 
-Only used for resources installed in Settings or selected with COZMO_RESOURCES
-or ``--resources``. Nothing here is distributed with the console: the clips,
-sound banks and WEM files come from the user's own copy of the original resources.
+``ClipPlayer`` turns a ``pycozmo.anim_encoder.AnimClip`` into a ``PreprocessedClip``: PyCozmo's
+``PreprocessedClip.from_anim_clip`` renders face, head, lift, lights and treads, and PyCozmo's
+``wwise_audio.AnimAudioRenderer`` (the renderer of PyCozmo's ``Client.load_anims()``) mixes the
+``AnimRobotAudio`` keyframes at the robot's 22,320 Hz. Original clips and the user's creations, compiled to
+FlatBuffers clips (``creation_clips``), both play through it.
 
-PyCozmo renders face, head, lift, lights and treads. The sound of the
-``AnimRobotAudio`` keyframes comes from PyCozmo's ``wwise_audio.AnimAudioRenderer``,
-the renderer that PyCozmo's ``Client.load_anims()`` uses: it reads the WWise sound
-banks of the resources (events, random and sequence containers, volume, pitch,
-filters, loops, stops) and mixes the clip's sounds at the robot's 22,320 Hz.
-Sounds of the user's creations (audio ids from ``CREATION_SOUND_BASE`` on) are
-mixed into that track, which is laid on PyCozmo's frame grid so image, motion
-and voice stay in step.
+``OriginalCatalog`` adds the original resources: used only when installed in Settings or selected with
+COZMO_RESOURCES or ``--resources``. Nothing here is distributed with the console: the clips, sound banks and WEM
+files come from the user's own copy of the original resources. Its renderer reads the WWise sound banks (events,
+random and sequence containers, volume, pitch, filters, effects, loops, stops). Without sound banks, a renderer
+without banks still plays the creations' own sounds.
 
-Frame timing is PyCozmo's: ``play_anim_ppclip`` plays one frame per 1000/30 ms
-and puts a keyframe at ``at`` ms in frame ``round(at * 30 / 1000)``. Keyframes
-here sit at ``frame_time(i)``, the whole millisecond of frame ``i``, so two slots
-never share a frame and no audio packet is overwritten.
+Sounds of the user's creations (audio ids from ``CREATION_SOUND_BASE`` on) are registered on the renderer
+(``register_sound``) for the time of one mix, so PyCozmo mixes them with the clip's other sounds.
+
+Frame timing is PyCozmo's: ``play_anim_ppclip`` plays one frame per 1000/30 ms and puts a keyframe at ``at`` ms in
+frame ``round(at * 30 / 1000)``. Keyframes here sit at ``frame_time(i)``, the whole millisecond of frame ``i``, so
+two slots never share a frame and no audio packet is overwritten.
 """
 import io
 import random
 import wave
 from pathlib import Path
+from dataclasses import dataclass
 from pycozmo.robot import FRAME_RATE
 from .resource_install import assets_root
 from .i18n import _
@@ -51,15 +53,20 @@ LIFECYCLE_CLIPS = {'sleep': 'anim_gotosleep_getin_01', 'wake': 'anim_energy_wake
 
 
 def on_grid(keyframes):
-    """Snap keyframe times to the frame grid; keep the last image of a slot."""
-    from pycozmo.protocol_encoder import DisplayImage
+    """Snap keyframe times to the frame grid; keep the last image and the last backpack lights of a slot.
+
+    The robot keeps the last lights of a frame: a lights keyframe that ends where the next one starts gives an
+    "off" then an "on" packet in the same slot, and only the "on" one matters.
+    """
+    from pycozmo.protocol_encoder import AnimBackpackLights, DisplayImage
     grid = {}
     for at in sorted(keyframes):
         slot = frame_time(frame_index(at))
         packets = grid.setdefault(slot, [])
         for packet in keyframes[at]:
-            if isinstance(packet, DisplayImage):
-                packets[:] = [p for p in packets if not isinstance(p, DisplayImage)]
+            for kind in (DisplayImage, AnimBackpackLights):
+                if isinstance(packet, kind):
+                    packets[:] = [p for p in packets if not isinstance(p, kind)]
             packets.append(packet)
     return grid
 
@@ -74,26 +81,6 @@ def add_audio(grid, start_ms, packets):
             frame.append(packet)
         index += 1
     return grid
-
-
-def mix_pcm(sounds):
-    """Sum overlapping sounds sample by sample, aligned on animation frames.
-
-    ``sounds`` holds (trigger_ms, int16 PCM at the robot rate, volume). Frame k
-    of the animation plays samples k*744..; a sound starting at frame f is added
-    from sample f*744, so a voice is never cut by an earlier sound effect.
-    Returns (first frame time in ms, int16 PCM).
-    """
-    import numpy as np
-    from .audio import FRAME_SAMPLES
-    starts = [frame_index(at) for at, _, _ in sounds]
-    first = min(starts)
-    length = max((s - first) * FRAME_SAMPLES + len(pcm) for s, (_, pcm, _) in zip(starts, sounds))
-    buffer = np.zeros(length, dtype=np.float64)
-    for s, (_, pcm, volume) in zip(starts, sounds):
-        offset = (s - first) * FRAME_SAMPLES
-        buffer[offset:offset + len(pcm)] += np.asarray(pcm, dtype=np.float64) * max(0.0, min(1.0, volume))
-    return frame_time(first), np.clip(np.round(buffer), -32768, 32767).astype(np.int16)
 
 
 def clip_to_bin(clip):
@@ -185,11 +172,227 @@ def trim_silence(start_ms, pcm):
     return frame_time(frame_index(start_ms) + first), pcm[first * FRAME_SAMPLES:last * FRAME_SAMPLES]
 
 
-class OriginalCatalog:
-    def __init__(self, root, decode, rng=None, renderer=None):
-        self.root = Path(root)
+@dataclass(frozen=True)
+class CreationSound:
+    """What a creation's audio id (from ``CREATION_SOUND_BASE``) plays: int16 PCM at the robot rate, a media of the
+    sound banks (decoded as it is), or a sound event that takes the id's place in the clip. ``gain`` multiplies the
+    keyframe's volume."""
+    name: str = ''
+    pcm: object = None
+    media_id: object = None
+    event_id: int | None = None
+    gain: float = 1.0
+
+
+# Ids that a creation's sounds take in the clip handed to the renderer, one per keyframe, for the time of one mix:
+# above the ids stored in creations (CREATION_SOUND_BASE + 40 bits), below 2 ** 63.
+TRANSIENT_SOUND_BASE = 1 << 62
+# A sound fades out over 10 ms where a creation's sound is cut.
+CUT_FADE_SAMPLES = 223
+
+
+class ClipPlayer:
+    """Plays ``AnimClip``s like PyCozmo: ``PreprocessedClip.from_anim_clip`` and PyCozmo's sound renderer.
+
+    Without sound banks (``renderer()`` is None), a renderer without banks plays the creations' own sounds.
+    """
+
+    def __init__(self, decode=None, rng=None):
         self.decode = decode            # callable(media) -> int16 PCM at the robot rate, for creation media
         self.rng = rng or random.Random()
+        self._empty_renderer = None
+        # [(trigger_ms, audio id, event or sound name, why nothing plays or '')] of the last rendering.
+        self.last_audio = []
+        # Limits applied to the sound of the last rendering (creations: cut at their end, peak limit).
+        self.audio_messages = []
+
+    def renderer(self):
+        """PyCozmo's renderer of the sound banks, or None (none here)."""
+        return None
+
+    def media(self):
+        """Media id (text) -> (source name, media) that ``decode`` reads; none here."""
+        return {}
+
+    def event_name(self, event_id):
+        return str(event_id)
+
+    def mixer(self):
+        """The renderer that mixes: the sound banks' one, else one without banks for registered sounds."""
+        renderer = self.renderer()
+        if renderer is None:
+            if self._empty_renderer is None:
+                from pycozmo import wwise_audio
+                self._empty_renderer = wwise_audio.AnimAudioRenderer.empty(rng=self.rng)
+            renderer = self._empty_renderer
+        return renderer
+
+    @staticmethod
+    def _creation_sound(target):
+        if target is None or isinstance(target, CreationSound):
+            return target
+        media_id, event_id, gain = target      # (media id, event id, gain), as the resolvers of creations give
+        return CreationSound(media_id=media_id, event_id=event_id, gain=gain)
+
+    def _creation_pcm(self, at, audio_id, sound):
+        """(name, int16 PCM) of a creation sound made of PCM or of a media, or None (``last_audio`` says why)."""
+        if sound.pcm is not None:
+            return sound.name or str(audio_id), sound.pcm
+        entry = self.media().get(str(sound.media_id)) if sound.media_id is not None else None
+        if entry is None:
+            self.last_audio.append((at, audio_id, sound.name or str(sound.media_id or ''), _('no media')))
+            return None
+        try:
+            return sound.name or entry[0], self.decode(entry[1])
+        except ValueError as exc:
+            self.last_audio.append((at, audio_id, sound.name or entry[0], str(exc)))
+            return None
+
+    def _sound_clip(self, source, resolve):
+        """(clip of sound keyframes for the renderer, {transient id: (audio id, name, PCM)} to register).
+
+        A creation sound made of a sound event becomes an ordinary keyframe of that event. One made of PCM or of a
+        media gets a transient id, registered on the renderer for this mix only, with a keyframe of its own: each
+        keyframe draws its own variant. Without ``resolve`` every id goes to the renderer as it is.
+        """
+        from pycozmo import anim_encoder
+        keyframes, registered = [], {}
+        end = 0
+        for frame in source.keyframes:
+            at = frame.trigger_time_ms
+            end = max(end, at + getattr(frame, 'duration_ms', 0))
+            if not isinstance(frame, anim_encoder.AnimRobotAudio):
+                continue
+            ids = list(frame.audio_event_ids)
+            probs = list(frame.probabilities or [])
+            mine = [i for i in ids if i >= CREATION_SOUND_BASE] if resolve is not None else []
+            kept = [(i, probs[n] if n < len(probs) else 1.0) for n, i in enumerate(ids) if i not in mine]
+            if kept:
+                keyframes.append(anim_encoder.AnimRobotAudio(
+                    at, [i for i, _p in kept], frame.volume,
+                    [p for _i, p in kept] if probs else [], frame.has_alts))
+            for audio_id in mine:
+                sound = self._creation_sound(resolve(audio_id))
+                if sound is None:
+                    self.last_audio.append((at, audio_id, '', _('no media')))
+                elif sound.event_id is not None:
+                    keyframes.append(anim_encoder.AnimRobotAudio(
+                        at, [sound.event_id], frame.volume * sound.gain, [1.0], False))
+                else:
+                    found = self._creation_pcm(at, audio_id, sound)
+                    if found is not None:
+                        transient = TRANSIENT_SOUND_BASE + len(registered)
+                        registered[transient] = (audio_id, found[0], found[1])
+                        keyframes.append(anim_encoder.AnimRobotAudio(
+                            at, [transient], frame.volume * sound.gain, [1.0], False))
+        keyframes.append(anim_encoder.AnimEvent(end, 'end'))
+        return anim_encoder.AnimClip(source.name, keyframes), registered
+
+    def _status(self, pick):
+        """Why a keyframe played nothing, in the user's language ('' when it played)."""
+        from pycozmo.wwise_audio import PickStatus
+        if pick.status is PickStatus.PLAYED:
+            return ''
+        if pick.status is PickStatus.NOT_FOUND:
+            return _('no sound banks') if self.renderer() is None else _('not in the sound banks')
+        if pick.status is PickStatus.NO_CODEBOOKS:
+            return _('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')
+        if pick.status is PickStatus.SILENCE:
+            return _('silent by chance')
+        return pick.detail or pick.status.value
+
+    def _mixed(self, clip, registered):
+        """PyCozmo's mix of the clip (int16 from the clip start), with the creations' sounds registered for it."""
+        from .audio import ROBOT_SAMPLE_RATE
+        renderer = self.mixer()
+        for transient, (_audio_id, _name, pcm) in registered.items():
+            renderer.register_sound(transient, pcm, ROBOT_SAMPLE_RATE)
+        try:
+            mix = renderer.mix_with_picks(clip)
+        finally:
+            for transient in registered:
+                renderer.unregister_sound(transient)
+        for pick in mix.picks:
+            if pick.event_id in registered:
+                audio_id, name, _pcm = registered[pick.event_id]
+            else:
+                audio_id = pick.event_id if pick.event_id is not None else 0
+                name = self.event_name(audio_id) if pick.event_id is not None else ''
+            self.last_audio.append((pick.time_ms, audio_id, name, self._status(pick)))
+        return mix.samples
+
+    def _limited(self, pcm, audio_end_ms, peak):
+        """A creation's mix cut at its end (10 ms fade) and limited to ``peak`` (int16), as the editor promises."""
+        import numpy as np
+        from .audio import FRAME_SAMPLES
+        mixed = pcm.astype(np.float64)
+        if audio_end_ms is not None:
+            end = frame_index(audio_end_ms) * FRAME_SAMPLES
+            if len(mixed) > end and mixed[end:].any():
+                mixed = mixed[:end]
+                fade = min(len(mixed), CUT_FADE_SAMPLES)
+                if fade:
+                    mixed[len(mixed) - fade:] *= np.linspace(1, 0, fade)
+                self.audio_messages.append(_('Sound shortened to respect the maximum animation duration.'))
+            mixed = mixed[:end]
+        if peak is not None and len(mixed) and np.max(np.abs(mixed)) > peak:
+            mixed *= peak / float(np.max(np.abs(mixed)))
+            self.audio_messages.append(_('Mix volume limited to protect the speaker.'))
+        return np.rint(mixed).astype(np.int16)
+
+    def audio_track(self, source, resolve=None, *, audio_end_ms=None, peak=None):
+        """(start_ms, int16 PCM) mix of the clip's sounds by PyCozmo's renderer, or None when silent.
+
+        ``resolve(audio_id)`` maps creation sound ids to a ``CreationSound`` or (media id, event id, gain), or None.
+        ``audio_end_ms`` and ``peak`` are a creation's limits (end of its sound, peak level of the mix).
+        """
+        self.last_audio = []
+        self.audio_messages = []
+        clip, registered = self._sound_clip(source, resolve)
+        if len(clip.keyframes) == 1:    # only the end marker
+            return None
+        pcm = self._mixed(clip, registered)
+        if audio_end_ms is not None or peak is not None:
+            pcm = self._limited(pcm, audio_end_ms, peak)
+        return trim_silence(0, pcm) if pcm.any() else None
+
+    def render(self, source, *, motion=True, sound=True, still=False, resolve=None, end_ms=None,
+               audio_end_ms=None, peak=None):
+        """PreprocessedClip of an AnimClip; ``resolve(audio_id)`` maps creation sound ids (see ``audio_track``).
+
+        ``end_ms`` keeps an empty slot at the clip's end (a creation that holds its last pose). The mixed track, as
+        (start_ms, int16 PCM) or None, is kept as ``audio`` on the result.
+        """
+        from pycozmo import anim, anim_encoder
+        types = [anim_encoder.AnimProceduralFace, anim_encoder.AnimBackpackLights]
+        if not still:
+            types += [anim_encoder.AnimHeadAngle, anim_encoder.AnimLiftHeight]
+        if motion:
+            types += [anim_encoder.AnimBodyMotion, anim_encoder.AnimRecordHeading,
+                      anim_encoder.AnimTurnToRecordedHeading]
+        grid = on_grid(anim.PreprocessedClip.from_anim_clip(source, allowed_types=tuple(types)).keyframes)
+        self.last_audio = []
+        self.audio_messages = []
+        track = self.audio_track(source, resolve, audio_end_ms=audio_end_ms, peak=peak) if sound else None
+        if track is not None:
+            from .audio import pcm_to_packets
+            from pycozmo.protocol_encoder import OutputAudio
+            add_audio(grid, track[0], pcm_to_packets(track[1]))
+            last_sound = max(at for at, packets in grid.items() if any(isinstance(p, OutputAudio) for p in packets))
+            grid.setdefault(frame_time(frame_index(last_sound) + SOUND_TAIL_FRAMES), [])
+        if end_ms is not None:
+            grid.setdefault(frame_time(frame_index(end_ms)), [])
+        clip = anim.PreprocessedClip(grid)
+        clip.audio = track
+        return clip
+
+
+class OriginalCatalog(ClipPlayer):
+    """The original resources: clips loaded by PyCozmo's library, sound banks, sound list."""
+
+    def __init__(self, root, decode, rng=None, renderer=None):
+        super().__init__(decode, rng)
+        self.root = Path(root)
         self._renderer = renderer       # PyCozmo's AnimAudioRenderer, loaded on first use
         self._renderer_loaded = renderer is not None
         self._library = None            # PyCozmo's AnimationLibrary, loaded on first use
@@ -198,8 +401,6 @@ class OriginalCatalog:
         self._sound_info = None
         self._event_ids = None
         self._event_names = None
-        # [(trigger_ms, audio id, event name, media name or why nothing plays)] of the last rendering.
-        self.last_audio = []
 
     @property
     def animations_dir(self):
@@ -315,116 +516,6 @@ class OriginalCatalog:
                 raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.'))
         raise ValueError(_('No media for this event.'))
 
-    def _renderer_clip(self, source, resolve):
-        """(clip of sound keyframes for PyCozmo's renderer, [(trigger_ms, event id)] of its events,
-        [(trigger_ms, audio id, media id, volume)] of the creation media to mix with its track).
-
-        A creation sound made of a sound event becomes an ordinary keyframe of that event; one made of a
-        media is decoded here. Without ``resolve`` every id is a sound event.
-
-        The renderer and the frame grid both count 1000/30 ms per frame: its track, laid from frame 0,
-        plays each sound at the time of its keyframe.
-        """
-        from pycozmo import anim_encoder
-        keyframes, events, media = [], [], []
-        end = 0
-        for frame in source.keyframes:
-            at = frame.trigger_time_ms
-            end = max(end, at + getattr(frame, 'duration_ms', 0))
-            if not isinstance(frame, anim_encoder.AnimRobotAudio):
-                continue
-            ids = list(frame.audio_event_ids)
-            probs = list(frame.probabilities or [])
-            mine = [i for i in ids if i >= CREATION_SOUND_BASE] if resolve is not None else []
-            kept = [(i, probs[n] if n < len(probs) else 1.0) for n, i in enumerate(ids) if i not in mine]
-            events += [(at, i & 0xffffffff) for i, _p in kept]
-            if kept:
-                keyframes.append(anim_encoder.AnimRobotAudio(
-                    at, [i for i, _p in kept], frame.volume,
-                    [p for _i, p in kept] if probs else [], frame.has_alts))
-            for audio_id in mine:
-                target = resolve(audio_id)
-                media_id, event_id, gain = target if target is not None else (None, None, 0.0)
-                if media_id is not None:
-                    media.append((at, audio_id, media_id, frame.volume * gain))
-                elif event_id is not None:
-                    events.append((at, event_id))
-                    keyframes.append(anim_encoder.AnimRobotAudio(
-                        at, [event_id], frame.volume * gain, [1.0], False))
-                else:
-                    self.last_audio.append((at, audio_id, '', _('no media')))
-        keyframes.append(anim_encoder.AnimEvent(end, 'end'))
-        return anim_encoder.AnimClip(source.name, keyframes), events, media
-
-    def _rendered_pcm(self, clip, events):
-        """PyCozmo's mix of the clip's sound events (int16 from the clip start), or None."""
-        from pycozmo.audiokinetic import hierarchy
-        if not events:
-            return None
-        renderer = self.renderer()
-        # mix() does not tell which event of a keyframe and which media it picked: list the keyframe's events.
-        for at, event_id in events:
-            if renderer is None:
-                status = _('no sound banks')
-            elif not isinstance(renderer.resolver.hierarchy.get(event_id), hierarchy.Event):
-                status = _('not in the sound banks')
-            elif not codebooks_present():
-                status = _('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')
-            else:
-                status = ''
-            self.last_audio.append((at, event_id, self.event_name(event_id), status))
-        return renderer.mix(clip) if renderer is not None else None
-
-    def _media_sounds(self, media):
-        """[(trigger_ms, pcm, volume)] of creation media, decoded as they are."""
-        sounds = []
-        for at, audio_id, media_id, volume in media:
-            entry = self.media().get(str(media_id))
-            if entry is None:
-                self.last_audio.append((at, audio_id, str(media_id), _('no media')))
-                continue
-            try:
-                sounds.append((at, self.decode(entry[1]), volume))
-            except ValueError as exc:
-                self.last_audio.append((at, audio_id, entry[0], str(exc)))
-                continue
-            self.last_audio.append((at, audio_id, entry[0], ''))
-        return sounds
-
-    def audio_track(self, source, resolve=None):
-        """(start_ms, int16 PCM) mix of the clip's sounds, or None when silent.
-
-        ``resolve(audio_id)`` maps creation sound ids to (media id, event id, gain), or None.
-        """
-        self.last_audio = []
-        clip, events, media = self._renderer_clip(source, resolve)
-        sounds = []
-        rendered = self._rendered_pcm(clip, events)
-        if rendered is not None and rendered.any():
-            sounds.append((0, rendered, 1.0))
-        sounds += self._media_sounds(media)
-        return trim_silence(*mix_pcm(sounds)) if sounds else None
-
     def clip(self, name, *, motion=True, sound=True, still=False):
         """PreprocessedClip with face, lights, head and lift (unless ``still``), optional treads and sound."""
         return self.render(self.load(name), motion=motion, sound=sound, still=still)
-
-    def render(self, source, *, motion=True, sound=True, still=False, resolve=None):
-        """PreprocessedClip of an AnimClip; ``resolve(audio_id)`` maps creation sound ids."""
-        from pycozmo import anim, anim_encoder
-        types = [anim_encoder.AnimProceduralFace, anim_encoder.AnimBackpackLights]
-        if not still:
-            types += [anim_encoder.AnimHeadAngle, anim_encoder.AnimLiftHeight]
-        if motion:
-            types += [anim_encoder.AnimBodyMotion, anim_encoder.AnimRecordHeading,
-                      anim_encoder.AnimTurnToRecordedHeading]
-        grid = on_grid(anim.PreprocessedClip.from_anim_clip(source, allowed_types=tuple(types)).keyframes)
-        self.last_audio = []
-        track = self.audio_track(source, resolve) if sound else None
-        if track is not None:
-            from .audio import pcm_to_packets
-            from pycozmo.protocol_encoder import OutputAudio
-            add_audio(grid, track[0], pcm_to_packets(track[1]))
-            last_sound = max(at for at, packets in grid.items() if any(isinstance(p, OutputAudio) for p in packets))
-            grid.setdefault(frame_time(frame_index(last_sound) + SOUND_TAIL_FRAMES), [])
-        return anim.PreprocessedClip(grid)
