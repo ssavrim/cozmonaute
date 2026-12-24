@@ -148,7 +148,8 @@ class OriginalCatalog:
         self.rng = rng or random.Random()
         self._renderer = renderer       # PyCozmo's AnimAudioRenderer, loaded on first use
         self._renderer_loaded = renderer is not None
-        self._metadata = None
+        self._library = None            # PyCozmo's AnimationLibrary, loaded on first use
+        self._names = None
         self._media = None
         self._event_ids = None
         self._event_names = None
@@ -164,12 +165,13 @@ class OriginalCatalog:
         """The sound banks and WEM files, where PyCozmo's ``Client.load_anims()`` looks for them."""
         return assets_root(self.root) / 'sound'
 
-    def metadata(self):
-        if self._metadata is None:
-            from pycozmo.anim_encoder import get_clip_metadata
-            path = self.animations_dir
-            self._metadata = get_clip_metadata(str(path)) if path.is_dir() else {}
-        return self._metadata
+    def library(self):
+        """PyCozmo's library of these resources (clips, animation groups, triggers), loaded once, or None
+        without an animation directory. Both layouts work: ``cozmo_resources/`` and ``obb/assets/cozmo_resources/``."""
+        if self._library is None and self.animations_dir.is_dir():
+            from pycozmo.anim_library import AnimationLibrary
+            self._library = AnimationLibrary(assets_root(self.root).parent, rng=self.rng)
+        return self._library
 
     def media(self):
         """Media id -> (source name, WEM path), from the local index of the sound list."""
@@ -198,21 +200,26 @@ class OriginalCatalog:
             self._renderer_loaded = True
         return self._renderer
 
+    def clip_names(self):
+        """Sorted names of the original clips."""
+        if self._names is None:
+            library = self.library()
+            self._names = tuple(library.clip_names()) if library is not None else ()
+            self._name_set = frozenset(self._names)
+        return self._names
+
     def has(self, name):
-        return name in self.metadata()
+        self.clip_names()
+        return name in self._name_set
 
     def load(self, name):
-        from pycozmo.anim_encoder import AnimClips
-        meta = self.metadata().get(name)
-        if meta is None:
+        """The clip, as PyCozmo's library loads it (cached: callers copy what they change)."""
+        if not self.has(name):
             raise ValueError(_('Unknown animation.'))
-        for clip in AnimClips.from_fb_file(meta.fspec).clips:
-            if clip.name == name:
-                return clip
-        raise ValueError(_('Animation not found in its file.'))
-
-    def clip_names(self):
-        return sorted(self.metadata())
+        try:
+            return self.library().clip(name)
+        except KeyError:
+            raise ValueError(_('Animation not found in its file.')) from None
 
     def event_ids(self):
         """Sound event names -> ids, from the local soundbanks info (cached)."""

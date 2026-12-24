@@ -7,12 +7,9 @@ restricted to a head-angle range. Without a catalog, our own expressions and a
 synthesized phrase are used instead. Nothing here is distributed with the
 console: only the user's local files are read.
 """
-import json
 import math
 import random
 from dataclasses import dataclass
-from pathlib import Path
-from .resource_install import assets_root
 from .shake_detector import GYRO_RADPS_PROVISIONAL
 
 
@@ -181,52 +178,37 @@ REACTIONS = {
 
 
 class TriggerLibrary:
-    """Resolves animation triggers to clip names available in the catalog."""
+    """Resolves animation triggers to clip names available in the catalog.
 
-    def __init__(self, root, available, rng=None):
-        self.root = Path(root)
+    Triggers, groups and their members come from PyCozmo's ``AnimationLibrary`` of the resources; this class
+    keeps only the members whose clip can play here and Cozmonaute's own choice among them.
+    """
+
+    def __init__(self, library, available, rng=None):
+        self.library = library          # pycozmo.anim_library.AnimationLibrary, or None
         self.available = set(available)
         self.rng = rng or random.Random()
-        self._groups = None
+        self._groups = None             # trigger -> tuple of pycozmo.anim.AnimationGroupMember
         self.mood = 'default'
 
     def _load(self):
-        assets = assets_root(self.root) / 'assets'
         groups = {}
-        try:
-            pairs = json.loads((assets / 'animationGroupMaps/AnimationTriggerMap.json').read_text(encoding='utf-8'))
-            files = {p.stem: p for p in (assets / 'animationGroups').rglob('*.json')}
-            for pair in pairs.get('Pairs', ()):
-                path = files.get(pair.get('AnimName'))
-                if path is None:
-                    continue
-                entries = json.loads(path.read_text(encoding='utf-8')).get('Animations', ())
-                groups[pair['CladEvent']] = [e for e in entries if e.get('Name') in self.available]
-        except (OSError, ValueError, KeyError):
-            groups = {}
+        triggers = self.library.triggers if self.library is not None else {}
+        for trigger, group in triggers.items():
+            try:
+                members = self.library.group(group).members
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue    # a missing or malformed group file: this trigger has no clip
+            groups[trigger] = tuple(m for m in members if m.name in self.available)
         self._groups = groups
 
     def members(self, triggers):
-        """Adapt prepared local metadata for the fork's pure variant selector.
-
-        The fork's file loader requires a fixed asset layout and a cooldown
-        field. Our catalog already resolves the local layout and availability.
-        """
-        from pycozmo.anim import AnimationGroupMember
-
+        """Distinct valid members of the triggers' groups, for the fork's variant selector."""
         if self._groups is None:
             self._load()
         members = {}
         for trigger in triggers:
-            for entry in self._groups.get(trigger, ()):
-                try:
-                    member = AnimationGroupMember(
-                        entry['Name'], entry.get('Weight', 1),
-                        entry.get('CooldownTime_Sec', entry.get('Cooldown_s', 60)),
-                        str(entry.get('Mood', 'Default')).capitalize(), entry.get('UseHeadAngle'),
-                        entry.get('HeadAngleMin_Deg', -90), entry.get('HeadAngleMax_Deg', 90))
-                except (TypeError, ValueError):
-                    continue
+            for member in self._groups.get(trigger, ()):
                 if (math.isfinite(member.weight) and member.weight >= 0
                         and math.isfinite(member.cooldown_time) and member.cooldown_time >= 0):
                     members.setdefault((member.name, member.mood), member)
@@ -247,14 +229,14 @@ class TriggerLibrary:
         """Playable clip weights, so the session can avoid repeats across trigger groups."""
         if self._groups is None:
             self._load()
-        entries = self._groups.get(trigger) or []
+        entries = self._groups.get(trigger) or ()
         if head_deg is not None:
-            fitting = [e for e in entries if not e.get('UseHeadAngle')
-                       or e.get('HeadAngleMin_Deg', -90) <= head_deg <= e.get('HeadAngleMax_Deg', 90)]
+            fitting = [m for m in entries if not m.use_head_angle
+                       or m.head_angle_min <= head_deg <= m.head_angle_max]
             entries = fitting or entries
-        entries = ([e for e in entries if e.get('Mood', 'Default').lower() == self.mood]
-                   or [e for e in entries if e.get('Mood', 'Default') == 'Default'] or entries)
-        return {e['Name']: max(float(e.get('Weight', 1.0)), .001) for e in entries}
+        entries = ([m for m in entries if m.mood.lower() == self.mood]
+                   or [m for m in entries if m.mood == 'Default'] or entries)
+        return {m.name: max(m.weight, .001) for m in entries}
 
 
 def choose(situation, library=None, head_deg=None, *, chooser=None, moods=None, stage='adulte', traits=None):

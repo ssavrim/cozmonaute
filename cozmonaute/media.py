@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 import threading
 
-from .resource_install import assets_root
 from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
 from . import i18n
 from .i18n import _
@@ -60,7 +59,7 @@ class MediaLibrary:
         enabled = bool(self.selected) or usable(self.install_root)
         self.reload_resources(self.install_root.resolve() if enabled else default, enabled)
 
-    def reload_resources(self, root, enabled, animations=None):
+    def reload_resources(self, root, enabled):
         """Publish new caches only after reading the complete index."""
         media = {}
         index = root / 'audio-index.csv'
@@ -70,7 +69,7 @@ class MediaLibrary:
                     target = (root / row['fichier_wem']).resolve()
                     if row['fichier_wem'] and target.is_relative_to(root) and target.is_file():
                         media[row['media_id']] = (row['nom_source'], target)
-        self.__dict__.update(root=root, external_enabled=enabled, media=media, animations=animations,
+        self.__dict__.update(root=root, external_enabled=enabled, media=media,
                              lifecycle_clips={}, _creation_info={}, _originals=None, _details=None, _cube_symbols={})
 
     def voices(self):
@@ -87,33 +86,26 @@ class MediaLibrary:
     @catalog_read
     def animation_names(self):
         from .sequences import ANIMATIONS
-        if self.animations is None:
-            self.animations = {}
-            if self.external_enabled:
-                from pycozmo.anim_encoder import get_clip_metadata
-                path = assets_root(self.root) / 'assets/animations'
-                self.animations = get_clip_metadata(str(path)) if path.is_dir() else {}
+        catalog = self.originals()
+        originals = catalog.clip_names() if catalog is not None else ()
         mine = {CREATION_PREFIX + doc['name'] for doc in self._stored('animation')}
-        return sorted(set(ANIMATIONS) | self.animations.keys() | mine)
-
-    @catalog_read
-    def configure_animations(self, client):
-        from .face_compat import install
-        install()
-        self.animation_names()
-        client._clip_metadata = self.animations
+        return sorted(set(ANIMATIONS) | set(originals) | mine)
 
     @catalog_read
     def animation_details(self):
-        """Per clip: duration, sound, tread motion and head/lift motion (raw FlatBuffers, ~0.1 s)."""
+        """Per clip: duration, sound, tread motion and head/lift motion, for the catalog.
+
+        Reads only the keyframe counts and last times of the raw FlatBuffers (~0.1 s), not whole clips;
+        files over ``MAX_ANIMATION_FILE`` are skipped. PyCozmo's library loads the clips that play.
+        """
         if getattr(self, '_details', None) is None:
             details = {}
-            self.animation_names()
-            files = {meta.fspec for meta in (self.animations or {}).values()}
+            catalog = self.originals()
+            files = sorted(catalog.animations_dir.glob('*.bin')) if catalog is not None else []
             from pycozmo.CozmoAnim import AnimClips
             tracks = ('ProceduralFaceKeyFrame', 'HeadAngleKeyFrame', 'LiftHeightKeyFrame', 'BodyMotionKeyFrame',
                       'RobotAudioKeyFrame', 'BackpackLightsKeyFrame')
-            for path in sorted(files):
+            for path in files:
                 try:
                     with open(path, 'rb') as stream:
                         data = stream.read(MAX_ANIMATION_FILE + 1)

@@ -7,13 +7,14 @@ from unittest.mock import patch
 
 from cozmonaute import expression, life
 from cozmonaute.reactions import TriggerLibrary, choose
+from support.animation_groups import member
 from support.life_session import SessionFixture
 
 
 class ExpressionWiringTests(SessionFixture, unittest.TestCase):
     def test_reaction_clips_and_phrases_never_repeat_when_alternatives_exist(self):
-        library = TriggerLibrary('.', ('clip_a', 'clip_b'), random.Random(1))
-        library._groups = {'OnSawNewUnnamedFace': [{'Name': 'clip_a', 'Weight': 1}, {'Name': 'clip_b', 'Weight': 2}]}
+        library = TriggerLibrary(None, ('clip_a', 'clip_b'), random.Random(1))
+        library._groups = {'OnSawNewUnnamedFace': (member('clip_a', 1), member('clip_b', 2))}
         chooser = expression.VariantChooser(random.Random(1))
         choices = [choose('face_greet', library, chooser=chooser, moods={'sociabilite': .5}, stage='enfant',
                           traits={'affectueux': 1.1}) for _ in range(12)]
@@ -226,12 +227,12 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
         self.assertEqual(len(original.keyframes[0]), 2)
 
     def test_priority_reactions_keep_the_first_playable_trigger_with_neutral_inputs(self):
-        library = TriggerLibrary('.', ('preferred', 'fallback'), random.Random(1))
+        library = TriggerLibrary(None, ('preferred', 'fallback'), random.Random(1))
         library._groups = {
-            'AcknowledgeFaceUnnamed': [{'Name': 'preferred'}],
-            'AcknowledgeFaceNamed': [{'Name': 'fallback'}],
-            'AskToBeRightedLeft': [{'Name': 'preferred'}],
-            'WaitOnSideLoop': [{'Name': 'fallback'}],
+            'AcknowledgeFaceUnnamed': (member('preferred'),),
+            'AcknowledgeFaceNamed': (member('fallback'),),
+            'AskToBeRightedLeft': (member('preferred'),),
+            'WaitOnSideLoop': (member('fallback'),),
         }
         for situation in ('face', 'stuck_left'):
             for _ in range(5):
@@ -239,14 +240,14 @@ class ExpressionWiringTests(SessionFixture, unittest.TestCase):
                 actual = choose(situation, library, chooser=expression.VariantChooser(random.Random(4)))[0]
                 self.assertEqual(actual, baseline)
                 self.assertEqual(actual, 'preferred')
-        library._groups['AcknowledgeFaceUnnamed'] = []
+        library._groups['AcknowledgeFaceUnnamed'] = ()
         self.assertEqual(choose('face', library, chooser=expression.VariantChooser())[0], 'fallback')
 
     def test_fixed_reactions_with_phrases_keep_the_original_clip_draws(self):
-        baseline = TriggerLibrary('.', ('clip_a', 'clip_b'), random.Random(3))
-        varied = TriggerLibrary('.', ('clip_a', 'clip_b'), random.Random(3))
+        baseline = TriggerLibrary(None, ('clip_a', 'clip_b'), random.Random(3))
+        varied = TriggerLibrary(None, ('clip_a', 'clip_b'), random.Random(3))
         for library in (baseline, varied):
-            library._groups = {'Shiver': [{'Name': 'clip_a', 'Weight': 1}, {'Name': 'clip_b', 'Weight': 2}]}
+            library._groups = {'Shiver': (member('clip_a', 1), member('clip_b', 2))}
         chooser = expression.VariantChooser(random.Random(1))
         for _ in range(20):
             self.assertEqual(choose('hesitate', varied, chooser=chooser), choose('hesitate', baseline))

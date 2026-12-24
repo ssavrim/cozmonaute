@@ -144,6 +144,27 @@ class CatalogTests(unittest.TestCase):
         (prepared / 'cozmo_resources/sound').mkdir(parents=True)
         self.assertEqual(OriginalCatalog(prepared, fake_decode).sound_dir, prepared / 'cozmo_resources/sound')
 
+    def test_clips_are_loaded_by_pycozmo_library_in_both_layouts(self):
+        from pycozmo.anim_library import AnimationLibrary
+        prepared = Path(self.tmp.name) / 'prepared'
+        prepared.mkdir()
+        (self.root / 'obb/assets/cozmo_resources').rename(prepared / 'cozmo_resources')
+        catalog = OriginalCatalog(prepared, fake_decode)
+        library = catalog.library()
+        self.assertIsInstance(library, AnimationLibrary)
+        self.assertEqual(library.anim_dir, prepared / 'cozmo_resources/assets/animations')
+        self.assertEqual(catalog.clip_names(), ('anim_energy_wakeup_01', 'anim_gotosleep_getin_01'))
+        self.assertIs(catalog.load('anim_gotosleep_getin_01'), library.clip('anim_gotosleep_getin_01'))
+        with self.assertRaisesRegex(ValueError, 'Unknown animation'):
+            catalog.load('anim_missing')
+        # The manual layout (obb/assets/cozmo_resources) and a folder without animations.
+        (prepared / 'cozmo_resources').rename(self.root / 'obb/assets/cozmo_resources')
+        self.assertEqual(OriginalCatalog(self.root, fake_decode).library().root, self.root / 'obb/assets')
+        empty = OriginalCatalog(prepared, fake_decode)
+        self.assertIsNone(empty.library())
+        self.assertEqual(empty.clip_names(), ())
+        self.assertFalse(empty.has('anim_gotosleep_getin_01'))
+
     def test_sound_can_be_left_out(self):
         self.assertEqual(self.audio_slots(self.catalog.clip('anim_gotosleep_getin_01', sound=False)), [])
 
@@ -232,7 +253,7 @@ class CreationRenderTests(unittest.TestCase):
         (self.root / 'obb/assets/cozmo_resources/sound/AudioAssets/SoundbanksInfo.xml').unlink()
         self.assertEqual(self.catalog.event_ids()['Play_A'], 1001)
         self.assertEqual(OriginalCatalog(self.root, fake_decode).event_ids(), {})
-        self.assertEqual(self.catalog.clip_names(), ['anim_energy_wakeup_01', 'anim_gotosleep_getin_01'])
+        self.assertEqual(self.catalog.clip_names(), ('anim_energy_wakeup_01', 'anim_gotosleep_getin_01'))
 
     def test_clip_to_bin_round_trip(self):
         import io

@@ -286,12 +286,11 @@ class AnimationDetailsTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.library = MediaLibrary(self.tmp.name)
-        self.library.animations = {}
+        self.folder = self.library.originals().animations_dir
+        self.folder.mkdir(parents=True)
 
     def add(self, filename, data):
-        path = Path(self.tmp.name) / filename
-        path.write_bytes(data)
-        self.library.animations[filename] = SimpleNamespace(fspec=str(path))
+        (self.folder / filename).write_bytes(data)
 
     @staticmethod
     def encode(*names):
