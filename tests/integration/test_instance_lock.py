@@ -143,5 +143,16 @@ class MainTests(unittest.TestCase):
         InstanceLock({}).close()
 
 
+    def test_former_resource_location_migrates_under_the_lock_unless_a_directory_is_selected(self):
+        self.patches.append(mock.patch.object(console, 'ThreadingHTTPServer', side_effect=OSError(errno.EADDRINUSE, 'in use')))
+        for argv, env, calls in [((), {'COZMO_RESOURCES': ''}, 1), (('--resources', '/elsewhere'), {}, 0),
+                                 ((), {'COZMO_RESOURCES': '/elsewhere'}, 0)]:
+            with self.subTest(argv=argv, env=env), mock.patch.dict(os.environ, env), \
+                    mock.patch.object(console.resource_install, 'migrate') as migrate:
+                self.run_main(*argv)
+                self.assertEqual(migrate.call_count, calls)
+            os.environ.pop('COZMO_RESOURCES', None)
+
+
 if __name__ == '__main__':
     unittest.main()

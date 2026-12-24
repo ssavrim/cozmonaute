@@ -691,6 +691,9 @@ def main():
         # Initialize PyCozmo before concurrent HTTP requests can import different
         # parts of its circular module graph at the same time.
         import pycozmo  # noqa: F401
+        if not os.environ.get('COZMO_RESOURCES'):
+            # Once, under the instance lock: Settings installations now live in PyCozmo's resource directory.
+            resource_install.migrate()
         from .memory import Memoire, default_root
         from .progress import LocalProgress, default_path
         from .paths import app_cache_path

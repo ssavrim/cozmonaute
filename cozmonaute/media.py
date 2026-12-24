@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import threading
 
-from .resource_install import assets_root, data_dir, managed
+from .resource_install import assets_root
 from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
 from . import i18n
 from .i18n import _
@@ -41,12 +41,23 @@ class MediaLibrary:
         from .studio_creations import StudioCreationStore
         self.studio_creations = StudioCreationStore(self.creations.root / 'studio')
         self.picker = VariantPicker()
-        default = Path(__file__).resolve().parents[1] / 'resources'
-        selected = root if root is not None else os.environ.get('COZMO_RESOURCES')
+        self.selected = root if root is not None else os.environ.get('COZMO_RESOURCES')
         self.catalog_lock = threading.RLock()
-        target = Path(selected or data_dir()).absolute()
+        self.select_resources()
+
+    @catalog_read
+    def select_resources(self):
+        """Use the selected directory, or else PyCozmo's resource directory (shared with its tools).
+
+        Without a selection, resources are used when Settings installed them or PyCozmo's tools prepared them.
+        ``legacy_root`` is the former Settings location, which ``resource_install.status`` reports on.
+        """
+        from .resource_install import legacy_dir, locate, usable
+        default = Path(__file__).resolve().parents[1] / 'resources'
+        target = Path(self.selected or locate()).absolute()
+        self.legacy_root = None if self.selected else legacy_dir().absolute()
         self.install_root = target.parent.resolve() / target.name
-        enabled = bool(selected) or managed(self.install_root)
+        enabled = bool(self.selected) or usable(self.install_root)
         self.reload_resources(self.install_root.resolve() if enabled else default, enabled)
 
     def reload_resources(self, root, enabled, animations=None):

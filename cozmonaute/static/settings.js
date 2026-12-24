@@ -55,15 +55,20 @@
         $('resource-help').hidden = state.manual;
         removeResources.hidden = !state.installed;
         i18nText($('resource-state'), () => {
-            if (state.manual)
-                return t('This folder contains manual files. Choose an empty folder to install resources.');
-            if (!state.installed)
-                return t('Original resources are not installed.');
-            const label = state.verified ? t('Verified resources installed.') : t('Unverified resources installed.');
-            return !state.counts ? label : label + ' ' + t('Version {version} · {date} · {animations} animation files · {sounds} sound files', {
+            const details = () => !state.counts ? '' : ' ' + t('Version {version} · {date} · {animations} animation files · {sounds} sound files', {
                 version: state.version ?? '—', date: new Date(state.date).toLocaleDateString(),
                 animations: state.counts.animations, sounds: state.counts.wem_files
             });
+            const folder = state.path ? ' ' + t('Folder: {path}', { path: state.path }) : '';
+            const notice = state.notice ? ' ' + state.notice : '';
+            if (state.prepared)
+                return t("Resources prepared with PyCozmo's tools are in use. Manage them with pycozmo_resources.") + details() + folder + notice;
+            if (state.manual)
+                return t('This folder contains manual files. Choose an empty folder to install resources.') + folder + notice;
+            if (!state.installed)
+                return t('Original resources are not installed.') + folder + notice;
+            const label = state.verified ? t('Verified resources installed.') : t('Unverified resources installed.');
+            return label + details() + folder + notice;
         });
     }
     function uploadResources() {
