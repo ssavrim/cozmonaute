@@ -1,5 +1,4 @@
 """Local APK + OBB installation. Only PyCozmo extracts archive members."""
-import csv
 from email.parser import BytesHeaderParser
 import errno
 import os
@@ -9,7 +8,6 @@ import shutil
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 import zipfile
 
 from .i18n import _
@@ -21,7 +19,18 @@ MARKER = '.cozmonaute-web-install'
 _change = threading.Lock()
 
 
-def data_dir():
+def default_dir():
+    """PyCozmo's resource directory (``$PYCOZMO_DIR/assets``, usually ``~/.pycozmo/assets``).
+
+    Settings installs there, so PyCozmo's tools (``pycozmo_resources``, ``pycozmo_anim``, its MCP server,
+    ``Client.load_anims()``) and Cozmonaute share one copy of the resources.
+    """
+    from pycozmo import resources
+    return resources.resource_root()
+
+
+def legacy_dir():
+    """Where Settings installed resources before they moved to PyCozmo's directory."""
     return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'cozmonaute/resources'
 
 
@@ -31,29 +40,92 @@ def assets_root(root):
 
 
 def managed(root):
+    """Installed by Settings: only such a directory may be replaced or deleted from Settings."""
     marker = root / MARKER
     return (not root.is_symlink() and not marker.is_symlink() and marker.is_file()
             and marker.stat().st_size == 2 and marker.read_bytes() == b'1\n')
 
 
-def status(media):
+def usable(root):
+    """Resources installed by Settings, or prepared by PyCozmo's tools (``pycozmo_resources prepare``)."""
+    return managed(root) or (root / 'resources.txt').is_file()
+
+
+def locate():
+    """The resource directory when neither ``--resources`` nor ``COZMO_RESOURCES`` selects one.
+
+    PyCozmo's directory, unless it holds no resources while a Settings installation is still in the former
+    location (``migrate()`` could not move it): that one stays in use until it is removed.
+    """
+    target = default_dir()
+    if not usable(target) and managed(legacy_dir()):
+        return legacy_dir()
+    return target
+
+
+def migrate(log=print):
+    """Move a Settings installation from the former location into PyCozmo's directory, once, at startup.
+
+    A single rename: atomic on one filesystem. Nothing is copied or deleted. The move does not happen when
+    PyCozmo's directory already holds something, or when the rename fails (another filesystem, permissions):
+    the former location then stays in use (``locate()``) and Settings says so (``status()``).
+    Returns True when the installation moved.
+    """
+    old = legacy_dir()
+    if not managed(old):
+        return False
+    new = default_dir()
+    if new.is_symlink() or (new.exists() and (not new.is_dir() or any(new.iterdir()))):
+        return False
+    try:
+        new.parent.mkdir(parents=True, exist_ok=True)
+        old.rename(new)     # replaces an empty directory
+    except OSError as exc:
+        log(f'Original resources stay in {old}: they could not be moved to {new} ({exc}).')
+        return False
+    log(f'Original resources moved from {old} to {new}, where PyCozmo\'s tools also find them.')
+    return True
+
+
+def _manifest_info(root):
     from pycozmo import resources
+    try:
+        manifest = resources.load_manifest(root)
+    except (ValueError, TypeError, KeyError, AttributeError, resources.ResourceError):
+        manifest = None  # A damaged manifest must not prevent removal.
+    if not manifest:
+        return {}
+    return dict(version=manifest.version_name or manifest.version_code,
+                date=manifest.prepared_at, counts=manifest.counts,
+                verified=manifest.apk_sha256 == resources.REFERENCE_APK_SHA256
+                and manifest.obb_sha256 == resources.REFERENCE_OBB_SHA256)
+
+
+def _notice(media):
+    """Why a Settings installation is not where PyCozmo's tools look for it, or None."""
+    legacy = getattr(media, 'legacy_root', None)
+    if legacy is None or not managed(legacy):
+        return None
+    if media.install_root == legacy.parent.resolve() / legacy.name:
+        return _('These resources are still in {old}: Cozmonaute could not move them to PyCozmo\'s resource folder '
+                 '{new} (another disk or no permission), so PyCozmo\'s tools do not see them. Move the folder '
+                 'there yourself, or remove and install the resources again.', old=str(legacy), new=str(default_dir()))
+    return _('An earlier installation in {old} is no longer used: Cozmonaute now uses {new}. You can delete the old '
+             'folder.', old=str(legacy), new=str(media.install_root))
+
+
+def status(media):
     with media.catalog_lock:
         root = media.install_root
         installed = managed(root)
         manual = root.is_symlink() or (root.exists() and not installed
                                       and (not root.is_dir() or any(root.iterdir())))
-        result = {'installed': installed, 'manual': manual}
-        if installed:
-            try:
-                manifest = resources.load_manifest(root)
-            except (ValueError, TypeError, KeyError, AttributeError, resources.ResourceError):
-                manifest = None  # A damaged manifest must not prevent removal.
-            if manifest:
-                result.update(version=manifest.version_name or manifest.version_code,
-                              date=manifest.prepared_at, counts=manifest.counts,
-                              verified=manifest.apk_sha256 == resources.REFERENCE_APK_SHA256
-                              and manifest.obb_sha256 == resources.REFERENCE_OBB_SHA256)
+        # Prepared by PyCozmo's tools: usable, but managed with them, never replaced or deleted from Settings.
+        prepared = manual and (root / 'resources.txt').is_file()
+        result = {'installed': installed, 'manual': manual, 'prepared': prepared, 'path': str(root),
+                  'notice': _notice(media)}
+        if installed or prepared:
+            result.update(_manifest_info(root))
         return result
 
 
@@ -143,49 +215,9 @@ def receive(stream, size, boundary, folder):
     return files
 
 
-def audio_index(root):
-    """Match Wwise File records to actual extracted files, never open XML paths."""
-    audio = assets_root(root) / 'sound/AudioAssets'
-    xml = audio / 'SoundbanksInfo.xml'
-    if xml.stat().st_size > 32 * MIB:
-        raise UploadTooLarge()
-    paths = {p.relative_to(audio).as_posix(): p for p in audio.rglob('*.wem') if p.is_file()}
-    by_id = {}
-    for path in paths.values():
-        by_id[path.stem] = None if path.stem in by_id else path
-    rows = {}
-    try:
-        depth = count = 0
-        for event, node in ET.iterparse(xml, events=('start', 'end')):
-            if event == 'start':
-                depth += 1
-                count += 1
-                if depth > 128 or count > 500_000:
-                    raise UploadTooLarge()
-                continue
-            depth -= 1
-            if node.tag.split('}')[-1] != 'File':
-                continue
-            ident = node.get('Id', '')
-            name = node.findtext('{*}ShortName') or node.get('Name')
-            relative = (node.findtext('{*}Path') or '').replace('\\', '/')
-            path = paths.get(relative) or by_id.get(ident)
-            if ident.isdecimal() and len(ident) <= 10 and name and path and len(name) <= 1024:
-                rows[ident] = (name, node.get('Language', ''), path.relative_to(root).as_posix())
-            node.clear()
-    except (ET.ParseError, LookupError):
-        return
-    if rows:
-        with (root / 'audio-index.csv').open('w', newline='', encoding='utf-8') as output:
-            writer = csv.writer(output)
-            writer.writerow(['media_id', 'nom_source', 'langue', 'fichier_wem'])
-            for ident, row in rows.items():
-                writer.writerow((ident, *row))
-
-
 def prepare(files, stage, unverified):
     from pycozmo import resources, markers
-    from pycozmo.anim_encoder import get_clip_metadata
+    from pycozmo.anim_library import AnimationLibrary
     from .media import MAX_ANIMATION_FILE
     try:
         # PyCozmo reads the engine and certificate into memory outside its extraction budget.
@@ -201,12 +233,10 @@ def prepare(files, stage, unverified):
         animations = assets_root(stage) / 'assets/animations'
         if any(p.stat().st_size > MAX_ANIMATION_FILE for p in animations.glob('*.bin')):
             raise UploadTooLarge()
-        metadata = get_clip_metadata(str(animations))
-        if not metadata:
+        # The clips must load as PyCozmo loads them.
+        if not AnimationLibrary(stage).clip_names():
             raise ValueError
-        audio_index(stage)
         (stage / MARKER).write_bytes(b'1\n')
-        return metadata
     except UploadTooLarge:
         raise
     except resources.ResourceError as exc:
@@ -258,30 +288,19 @@ def change(robot, upload=None, unverified=False):
                 raise ValueError(_('Not enough free disk space to install resources.'))
         with tempfile.TemporaryDirectory(dir=root.parent, ignore_cleanup_errors=True) as work:
             stage = Path(work) / 'prepared'
-            metadata = {}
             if upload:
                 files = receive(*upload, Path(work))
-                metadata = prepare(files, stage, unverified)
+                prepare(files, stage, unverified)
                 fetch_codebooks()
-                for clip in metadata.values():
-                    clip.fspec = str(root / Path(clip.fspec).relative_to(stage))
             with media.catalog_lock:
-                activate(media, stage if upload else None, metadata)
+                activate(media, stage if upload else None)
                 robot._trigger_library = None
-                client = getattr(robot, 'client', None)
-                if client is not None:
-                    try:
-                        client._clip_metadata = metadata
-                        client._clips = {}
-                        client._ppclips = {}
-                    except Exception:
-                        pass  # A disconnect may have raced the refresh.
                 return status(media)
     finally:
         _change.release()
 
 
-def activate(media, stage, metadata):
+def activate(media, stage):
     """Swap under the catalog lock. Keep the backup if even rollback fails."""
     root = media.install_root
     state = status(media)
@@ -297,7 +316,10 @@ def activate(media, stage, metadata):
         if stage is not None:
             stage.rename(root)
             moved = True
-        media.reload_resources(root, moved, metadata)
+            media.reload_resources(root, True)
+        else:
+            # Once a former location is emptied, PyCozmo's directory is the one in use again.
+            media.select_resources()
     except BaseException:
         if moved:
             root.rename(stage)

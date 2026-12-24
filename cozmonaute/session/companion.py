@@ -456,7 +456,7 @@ class CompanionMixin:
             return None
         if self._trigger_library is None:
             from ..reactions import TriggerLibrary
-            self._trigger_library = TriggerLibrary(catalog.root, self.media.animation_names())
+            self._trigger_library = TriggerLibrary(catalog.library(), self.media.animation_names())
         return self._trigger_library
 
     def _stop_search(self, reason):

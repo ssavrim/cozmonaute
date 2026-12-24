@@ -10,8 +10,11 @@ def fake_library(root, creations):
     from cozmonaute.original_media import OriginalCatalog
 
     class Fake(OriginalCatalog):
-        def metadata(self):
-            return {'src': object()}
+        def clip_names(self):
+            return ('src',)
+
+        def has(self, name):
+            return name == 'src'
 
         def load(self, name):
             if name != 'src':

@@ -501,20 +501,36 @@ you trust the files and understand the risk of malformed or incompatible data.
 The upload limits are 256 MiB for the APK and 768 MiB for the OBB. Allow
 several GiB of free disk space for staging. On success the catalog updates
 immediately and loads again at startup. **Remove resources** deletes the
-web installation after confirmation. The default location is
-`$XDG_DATA_HOME/cozmonaute/resources` (usually `~/.local/share/cozmonaute/resources`).
-An explicit `--resources` or `COZMO_RESOURCES` selects the target instead.
+web installation after confirmation.
+
+There is one resource location, shared with PyCozmo: Settings installs into
+PyCozmo's resource directory, `$PYCOZMO_DIR/assets` (usually `~/.pycozmo/assets`).
+PyCozmo's own tools (`pycozmo_resources`, `pycozmo_anim`, its MCP server,
+`Client.load_anims()`) use the same files, and resources prepared there with
+`uv run pycozmo_resources prepare` are used by Cozmonaute too. Settings shows
+them but neither replaces nor deletes them: manage them with `pycozmo_resources`.
+An explicit `--resources` or `COZMO_RESOURCES` selects another directory instead.
 Use a dedicated empty directory. Settings refuses to replace or delete a
-manual catalog. Replacing or removing a web installation deletes the entire managed directory,
-including any files added by hand.
+manual catalog. It only replaces or deletes a directory it installed itself
+(it leaves a `.cozmonaute-web-install` marker there). Replacing or removing such
+an installation deletes the entire directory, including any files added by hand.
+
+Earlier versions installed into `$XDG_DATA_HOME/cozmonaute/resources` (usually
+`~/.local/share/cozmonaute/resources`). At startup, such an installation moves
+once into PyCozmo's directory, with a single rename, when that directory is empty
+or missing. Nothing is copied or deleted. If the rename fails (another disk, no
+permission), Cozmonaute keeps using the old location and Settings says so. If
+PyCozmo's directory already holds resources, those are used, and Settings
+reports the old installation, which you can then delete.
 
 Original animations play their sound: PyCozmo renders it from the Wwise sound
 banks of the resources (sound events, random and sequence containers, volume,
 pitch, filters, loops), as PyCozmo's own `Client.load_anims()` does. The
-installer also indexes individual WEM files when `SoundbanksInfo.xml`
-identifies them, for the sound list and creations. PyCozmo decodes the sounds; most
+sound list (voices) and the sounds of creations are the media that
+`SoundbanksInfo.xml` names, read from the sound banks by PyCozmo too (a `.wem`
+file, or a media embedded in a bank). PyCozmo decodes the sounds; most
 of them need the Wwise Vorbis codebooks (74 KB from the ww2ogg project, checked
-by hash), which installing resources downloads once into `~/.pycozmo/wwise`.
+by hash), which installing resources downloads once into `$PYCOZMO_DIR/wwise`.
 Until they are present, the catalog shows original animations without sound.
 If the computer was offline then, or with a manual catalog, run
 `uv run pycozmo_resources download` once with Internet access.
@@ -586,16 +602,18 @@ Use `--resources FOLDER` or `COZMO_RESOURCES` for an existing local catalog.
 Bare `--resources` selects the project's ignored `resources/` directory.
 Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
 
-- `obb/assets/cozmo_resources/…`: the contents extracted from the OBB (animations, sound banks
-  and WEM files under `sound/`). The sound of the animations comes from the sound banks;
-- `audio-index.csv` (optional): the index of the WEM files (`media_id`, `nom_source`, `langue`,
-  `fichier_wem`) that the sound list and creations use. Settings installations generate it
-  from `SoundbanksInfo.xml`;
-- `marker-catalog-local.json` (optional): the visual markers of the charger and
-  the cubes. Without it, marker detection uses the marker library that PyCozmo
-  prepares from the APK, when there is one. The cube symbols shown
-  in the interface come first from the marker library that PyCozmo
-  prepares from the APK (`pycozmo_resources prepare`), and from this catalog otherwise;
+- `obb/assets/cozmo_resources/…`: the contents extracted from the OBB (animations, animation
+  groups, sound banks, `SoundbanksInfo.xml` and WEM files under `sound/`). PyCozmo loads the clips
+  and groups, renders the sound of the animations from the sound banks and lists the sounds of
+  `SoundbanksInfo.xml` for the sound list and creations. An `audio-index.csv` from earlier
+  versions is no longer read: creations keep working, since they name the same Wwise media ids;
+- `cozmo_resources/config/engine/vision/markers.npz` (under `obb/assets/` in this layout): the
+  marker library (charger and cube symbols) that `pycozmo_resources prepare` and Settings
+  extract from the APK. Marker detection (charger search, docking, cube sightings) and the
+  cube symbols of the interface use it; without it in the catalog, the library of PyCozmo's
+  resource directory is used. The former `marker-catalog-local.json` is no longer read: it
+  held the same symbols. To get a library for a manual catalog, run
+  `uv run pycozmo_resources prepare` with your APK and OBB once;
 - and the Wwise Vorbis codebooks that PyCozmo needs to decode most sounds:
   run `uv run pycozmo_resources download` once.
 

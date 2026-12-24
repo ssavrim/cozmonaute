@@ -654,6 +654,8 @@
   "These settings are saved on the computer running Cozmonaute.": "Ces paramètres sont enregistrés sur l’ordinateur qui exécute Cozmonaute.",
   "This action is permanent.": "Cette action est définitive.",
   "This folder contains manual files. Choose an empty folder to install resources.": "Ce dossier contient des fichiers ajoutés manuellement. Choisissez un dossier vide pour installer les ressources.",
+  "Resources prepared with PyCozmo's tools are in use. Manage them with pycozmo_resources.": "Les ressources préparées avec les outils de PyCozmo sont utilisées. Gérez-les avec pycozmo_resources.",
+  "Folder: {path}": "Dossier : {path}",
   "This project is not affiliated with Anki or Digital Dream Labs. Cozmo is a trademark of its owner. Games and the original voice are still in development.": "Projet non affilié à Anki ni à Digital Dream Labs. Cozmo est une marque de son propriétaire. Les jeux et la voix d’origine restent en développement.",
   "Time's up": "Délai écoulé",
   "To search, put Cozmo on the floor, in a clear space away from stairs. Maximum duration: 45 seconds.": "Pour la recherche, pose Cozmo au sol, dans un espace dégagé et loin des escaliers. Durée maximale : 45 secondes.",

@@ -32,16 +32,12 @@ class FaceCompatibilityTests(unittest.TestCase):
         self.assertIs(ImageDraw.Draw, original_draw)
 
     def test_original_bored_animation_preprocesses(self):
-        from pycozmo import anim, anim_encoder
-        media = MediaLibrary(Path(__file__).resolve().parents[2] / 'resources')
-        media.animation_names()
-        meta = media.animations.get('anim_bored_02')
-        if meta is None or not Path(meta.fspec).exists():
+        from pycozmo import anim
+        catalog = MediaLibrary(Path(__file__).resolve().parents[2] / 'resources').originals()
+        if not catalog.has('anim_bored_02'):
             self.skipTest('Original animation assets are unavailable')
         install()
-        clips = anim_encoder.AnimClips.from_fb_file(meta.fspec)
-        clip = next(c for c in clips.clips if c.name == 'anim_bored_02')
-        self.assertTrue(anim.PreprocessedClip.from_anim_clip(clip).keyframes)
+        self.assertTrue(anim.PreprocessedClip.from_anim_clip(catalog.load('anim_bored_02')).keyframes)
 
 
 if __name__ == '__main__':

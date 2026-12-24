@@ -67,8 +67,8 @@ def _render(name, still):
             keyframes.setdefault(at, []).append(AnimLift(duration_ms=duration, height_mm=mm))
     for at, level in lights:
         keyframes.setdefault(at, []).append(AnimBackpackLights(colors=(level,) * 5))
-    # Keep the timing of the older rectangle clips as well as the 33 ms
-    # procedural grid. The transport itself plays every clip at 30 fps.
+    # Procedural faces snap to PyCozmo's frame grid; the older rectangle clips keep
+    # their timing. The transport itself plays every clip at 30 fps.
     grid = on_grid(keyframes) if document['face_renderer'] == 'procedural' else keyframes
     for at, samples in sounds:
         add_audio(grid, at, packets_from(samples))
@@ -108,10 +108,9 @@ def with_voice(clip, audio, timing=None, *, urgent=False):
     """
     from pycozmo.anim import PreprocessedClip
     from pycozmo.protocol_encoder import OutputAudio, OutputSilence, AnimHead, AnimLift, DisplayImage
-    from pycozmo.robot import FRAME_RATE
-    frame_ms = 1000 / FRAME_RATE
+    from .original_media import SOUND_TAIL_FRAMES, frame_index, frame_time
     def on_frame(ms):
-        return round(round(ms / frame_ms) * frame_ms)
+        return frame_time(frame_index(ms))
     frames = {at: [p for p in packets if not isinstance(p, (OutputAudio, OutputSilence))]
               for at, packets in clip.keyframes.items()}
     accents = {at for at, packets in frames.items()
@@ -142,11 +141,12 @@ def with_voice(clip, audio, timing=None, *, urgent=False):
     for at, packets in sorted(frames.items()):
         grid.setdefault(on_frame(at + shift), []).extend(packets)
     if audio:
-        start = on_frame(start)
+        first = frame_index(start)
+        start = frame_time(first)
         for index, packet in enumerate(audio):
-            grid.setdefault(on_frame(start + index * frame_ms), []).append(packet)
-        last_audio = on_frame(start + (len(audio) - 1) * frame_ms)
-        grid.setdefault(max(max(grid, default=0), on_frame(last_audio + 20 * frame_ms)), [])
+            grid.setdefault(frame_time(first + index), []).append(packet)
+        tail = frame_time(first + len(audio) - 1 + SOUND_TAIL_FRAMES)
+        grid.setdefault(max(max(grid, default=0), tail), [])
     result = PreprocessedClip(grid)
     result.voice_timing = ({'onset_ms': start + timing.onset * 1000,
                             'peak_ms': start + peak_ms, 'end_ms': start + timing.end * 1000,
