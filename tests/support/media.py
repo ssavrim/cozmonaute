@@ -24,11 +24,13 @@ def fake_library(root, creations):
         def event_ids(self):
             return {'Play__Fixture': 1234}
 
-        def pick_media(self, event_id):
-            return ('7', 'fixture', Path(root) / 'x.wem') if event_id == 1234 else None
+        def event_pcm(self, event_id):
+            if event_id != 1234:
+                raise ValueError('No media for this event.')
+            return np.full(1500, 1000, dtype=np.int16)
 
     library = MediaLibrary(root, creations)
-    library._originals = Fake(root, lambda path, params=None, rng=None: np.full(1500, 1000, dtype=np.int16))
+    library._originals = Fake(root, lambda path: np.full(1500, 1000, dtype=np.int16))
     return library
 
 SOUND = {'version': 1, 'kind': 'sound', 'name': 'hello', 'variants': [{'media': '7', 'volume': 0.5}]}

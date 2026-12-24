@@ -130,8 +130,9 @@ class MediaLibrary:
         from .catalog_labels import animation_group, animation_label
         from .sequences import ANIMATIONS, EXPRESSIVE, expressive_ms
         details = self.animation_details() if self.external_enabled else {}
-        # Raw audio keyframes alone cannot produce sound without an event index.
-        mapped = self.external_enabled and (self.root / 'wwiser-candidate-media.json').is_file()
+        # PyCozmo renders the audio keyframes from the sound banks; most sounds need the Vorbis codebooks.
+        catalog = self.originals()
+        audible = catalog is not None and catalog.sound_available()
         entries = []
         for name in self.animation_names():
             if name.startswith(CREATION_PREFIX):
@@ -142,7 +143,7 @@ class MediaLibrary:
                 label = i18n._(ANIMATIONS[name])
             else:
                 info = details.get(name, {'duration_ms': None, 'sound': False, 'motion': False, 'moves_head': False})
-                if not mapped:
+                if not audible:
                     info = {**info, 'sound': False}
                 label = animation_label(name)
             entries.append({'id': name, 'name': label, 'group': animation_group(name), **info})
@@ -319,8 +320,7 @@ class MediaLibrary:
         variant = self.picker.pick(recipe)
         catalog = self.originals()
         if variant.media is not None and variant.media in self.media:
-            # Played on its own, a sound media sounds like the same voice in the sound list
-            # (decoded as is); the effects chain, quieter, stays for sounds inside animations.
+            # Played on its own, a sound media sounds like the same voice in the sound list (decoded as is).
             pcm = self._decode_wem_pcm(self.media[variant.media][1])
         elif variant.media is not None:
             if catalog is None:
@@ -530,12 +530,11 @@ class MediaLibrary:
             raise ValueError(_('Unknown vocal sound.'))
         return self._decode_wem(path)
 
-    def _decode_wem_pcm(self, path, params=None, rng=None):
-        """Decode a WEM into mono int16 PCM at the robot rate, through its static
-        Wwise chain (volume, pitch, filters, compressor) when params are known."""
+    def _decode_wem_pcm(self, path):
+        """Decode a WEM into mono int16 PCM at the robot rate, as it is."""
         samples, rate = self._decode_wem_raw(path)
-        from .audio import resample, wwise_render
-        return wwise_render(samples, rate, params, rng) if params else resample(samples, rate)
+        from .audio import resample
+        return resample(samples, rate)
 
     def _decode_wem_raw(self, path):
         """Decode a WEM into (mono float samples, sample rate) with PyCozmo's decoder."""

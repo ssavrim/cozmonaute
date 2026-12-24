@@ -255,6 +255,8 @@ PyCozmo already has `enable_camera(enable=True, color=False)` and `camera_settle
 
 `OriginalCatalog` still loads and renders clips itself, but the fork now offers `AnimAudioRenderer` (583 lines, 12 tests) and `PreprocessedClip.from_anim_clip(..., audio=...)`. The local "RobotAudio TODO" docstring (`original_media.py:8–10`) therefore no longer accurately describes the pinned library. PyCozmo rendering handles probabilities, containers, Stop/Seek; the app chooses its media from an index and static parameters, and uses creation identifiers greater than `1 << 40`. These are different semantics, not a simple import change.
 
+*Update (December 2026).* The sound of original clips now comes from the fork's `AnimAudioRenderer`, built once per catalog from the resources' `sound/` directory; the wwiser index, the static Wwise parameters and the app's Wwise effect chain are gone. `OriginalCatalog` still loads clips, places the track on its 33 ms grid and mixes the creation media (identifiers from `1 << 40`); creation sounds made of a sound event are rendered by PyCozmo with the clip.
+
 **Move/reuse.** Metadata/FlatBuffers loading and caching, PCM codec, resampling, track placement/mixing, type filtering and bounds analysis. Sources: `original_media.py:36–108,123–170,259–286`, `audio.py:25–158`, `sequences.py:109–166`, primitives in `sequence_render.py`. Keep asset selection, Studio recipes, creation identifiers, waking/birth, voice selection, motor permission and style in the app (`media.py:121–354,364–441`).
 
 Proposed API, extending existing modules:
