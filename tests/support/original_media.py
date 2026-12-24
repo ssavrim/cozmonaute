@@ -1,6 +1,9 @@
 """Test helpers shared by several test files (first written for test_original_media)."""
 import csv
-from pycozmo import anim_encoder as enc
+import os
+from unittest.mock import patch
+
+from pycozmo import anim_encoder as enc, util
 
 from support.sound_banks import write_sound_dir
 
@@ -32,3 +35,14 @@ def build_catalog(root):
         w.writerow(['media_id', 'nom_source', 'langue', 'fichier_wem'])
         w.writerow(['11', 'Robot_VO__Fall_Asleep_01.wav', 'English(US)', 'obb/assets/cozmo_resources/sound/AudioAssets/11.wem'])
         w.writerow(['12', 'Robot_SFX__Sad_01.wav', 'SFX', 'obb/assets/cozmo_resources/sound/AudioAssets/12.wem'])
+
+
+def isolate_codebooks(test, root, present=True):
+    """Point PyCozmo at ``root/pycozmo`` for the test, with a placeholder for the Vorbis codebooks when
+    ``present``: results must not depend on the codebooks installed on the machine. The synthetic sounds
+    are IMA ADPCM, which never reads them."""
+    test.enterContext(patch.dict(os.environ, PYCOZMO_DIR=str(root / 'pycozmo')))
+    if present:
+        path = util.get_wwise_codebooks_path()
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'placeholder')

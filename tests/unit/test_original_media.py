@@ -13,7 +13,7 @@ from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
                                        clip_to_bin, load_renderer, on_grid, pcm_to_wav)
-from support.original_media import build_catalog
+from support.original_media import build_catalog, isolate_codebooks
 
 
 def drives_treads(packet):
@@ -70,6 +70,7 @@ class CatalogTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        isolate_codebooks(self, self.root)
         build_catalog(self.root)
         self.catalog = OriginalCatalog(self.root, fake_decode, random.Random(1))
 
@@ -126,12 +127,12 @@ class CatalogTests(unittest.TestCase):
         clip = enc.AnimClip('x', [enc.AnimRobotAudio(trigger_time_ms=0, audio_event_ids=[777], probabilities=[1.0])])
         self.assertIsNone(self.catalog.audio_track(clip))
         self.assertEqual(self.catalog.last_audio, [(0, 777, '777', 'not in the sound banks')])
-        with patch('cozmonaute.original_media.codebooks_present', return_value=False):
-            self.catalog.audio_track(self.catalog.load('anim_energy_wakeup_01'))
-            self.assertIn('pycozmo_resources download', self.catalog.last_audio[0][3])
-            self.assertFalse(self.catalog.sound_available())
-        with patch('cozmonaute.original_media.codebooks_present', return_value=True):
-            self.assertTrue(self.catalog.sound_available())
+        from pycozmo import util
+        self.assertTrue(self.catalog.sound_available())
+        util.get_wwise_codebooks_path().unlink()
+        self.catalog.audio_track(self.catalog.load('anim_energy_wakeup_01'))
+        self.assertIn('pycozmo_resources download', self.catalog.last_audio[0][3])
+        self.assertFalse(self.catalog.sound_available())
 
     def test_the_renderer_is_loaded_once_from_the_sound_directory(self):
         with patch('cozmonaute.original_media.load_renderer', wraps=load_renderer) as load:
@@ -151,6 +152,7 @@ class CreationRenderTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        isolate_codebooks(self, self.root)
         build_catalog(self.root)
         sb = self.root / 'obb/assets/cozmo_resources/sound/AudioAssets'
         (sb / 'SoundbanksInfo.xml').write_text(
@@ -253,6 +255,7 @@ class MediaLibraryTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        isolate_codebooks(self, self.root)
         build_catalog(self.root)
 
     def tearDown(self):
