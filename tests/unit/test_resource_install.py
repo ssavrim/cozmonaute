@@ -162,6 +162,109 @@ class InstallTests(unittest.TestCase):
                 installer.change(self.robot, upload, True)
         self.assertTrue((self.home / 'audio-index.csv').exists())
 
+    def test_installs_in_pycozmo_resource_directory(self):
+        self.assertEqual(self.root, self.home / 'pycozmo/assets')
+        installer.change(self.robot, self.upload(), True)
+        self.assertTrue(installer.managed(resources.resource_root()))
+        # PyCozmo's own tools find the same resources.
+        self.assertEqual(resources.load_manifest().version_name, '3.4.0')
+        self.assertIsNone(installer.status(self.media)['notice'])
+        self.assertEqual(installer.status(self.media)['path'], str(self.root))
+
+    def prepare_with_pycozmo(self, root):
+        """Resources prepared by ``pycozmo_resources prepare``: same tree, no Settings marker."""
+        installer.change(self.robot, self.upload(), True)
+        (self.root / installer.MARKER).unlink()
+        if root != self.root:
+            root.parent.mkdir(parents=True, exist_ok=True)
+            self.root.rename(root)
+
+    def test_resources_prepared_by_pycozmo_are_used_but_never_replaced_or_removed(self):
+        self.prepare_with_pycozmo(self.root)
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertTrue(media.external_enabled)
+        self.assertIn('anim_energy_wakeup_01', media.animation_names())
+        state = installer.status(media)
+        self.assertTrue(state['manual'] and state['prepared'])
+        self.assertFalse(state['installed'])
+        self.assertEqual(state['version'], '3.4.0')
+        robot = SimpleNamespace(media=media, client=SimpleNamespace())
+        for upload in [None, self.upload()]:
+            with self.assertRaisesRegex(ValueError, 'Only resources installed in Settings'):
+                installer.change(robot, upload, True)
+        self.assertFalse(resources.verify(self.root))
+
+    def install_in_former_location(self):
+        legacy = installer.legacy_dir()
+        installer.change(SimpleNamespace(media=MediaLibrary(legacy, self.home / 'mine'), client=None), self.upload(), True)
+        self.assertTrue(installer.managed(legacy))
+        return legacy
+
+    def test_former_installation_moves_once_into_pycozmo_directory(self):
+        legacy = self.install_in_former_location()
+        self.root.mkdir(parents=True)       # an empty directory is replaced
+        log = []
+        self.assertTrue(installer.migrate(log.append))
+        self.assertFalse(legacy.exists())
+        self.assertTrue(installer.managed(self.root))
+        self.assertIn(str(self.root), log[0])
+        self.assertFalse(installer.migrate(log.append))
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, self.root)
+        self.assertIn('anim_energy_wakeup_01', media.animation_names())
+        self.assertIsNone(installer.status(media)['notice'])
+
+    def test_former_installation_stays_in_use_when_it_cannot_move(self):
+        legacy = self.install_in_former_location()
+        with patch.object(Path, 'rename', side_effect=OSError(errno.EXDEV, 'cross-device link')):
+            self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue(installer.managed(legacy))
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, legacy)
+        self.assertIn('anim_energy_wakeup_01', media.animation_names())
+        state = installer.status(media)
+        self.assertTrue(state['installed'])
+        self.assertIn(str(legacy), state['notice'])
+        self.assertIn(str(self.root), state['notice'])
+        # Removing it from Settings deletes that managed directory only; then PyCozmo's directory is used again.
+        robot = SimpleNamespace(media=media, client=None)
+        installer.change(robot)
+        self.assertFalse(legacy.exists())
+        self.assertEqual(media.install_root, self.root)
+        installer.change(robot, self.upload(), True)
+        self.assertTrue(installer.managed(self.root))
+
+    def test_former_installation_is_left_alone_when_pycozmo_directory_is_taken(self):
+        legacy = self.install_in_former_location()
+        self.prepare_with_pycozmo(self.root)
+        self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue(installer.managed(legacy))
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, self.root)
+        self.assertIn(str(legacy), installer.status(media)['notice'])
+        (self.root / 'resources.txt').unlink()      # not prepared anymore, but not empty: a manual folder
+        self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue(installer.managed(legacy))
+
+    def test_manual_folder_in_former_location_is_neither_moved_nor_used(self):
+        legacy = installer.legacy_dir()
+        build_catalog(legacy)
+        self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue((legacy / 'audio-index.csv').exists())
+        self.assertFalse(self.root.exists())
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, self.root)
+        self.assertFalse(media.external_enabled)
+        self.assertIsNone(installer.status(media)['notice'])
+
+    def test_selected_directory_has_no_former_location(self):
+        self.install_in_former_location()
+        media = MediaLibrary(self.home / 'chosen', self.home / 'mine')
+        self.assertIsNone(media.legacy_root)
+        self.assertIsNone(installer.status(media)['notice'])
+        with patch.dict(os.environ, COZMO_RESOURCES=str(self.home / 'chosen')):
+            self.assertEqual(MediaLibrary(creations_root=self.home / 'mine').install_root, self.home / 'chosen')
+
     def test_upload_limits_and_truncation(self):
         stream, size, boundary = self.upload()
         with self.assertRaises(ValueError):

@@ -21,7 +21,18 @@ MARKER = '.cozmonaute-web-install'
 _change = threading.Lock()
 
 
-def data_dir():
+def default_dir():
+    """PyCozmo's resource directory (``$PYCOZMO_DIR/assets``, usually ``~/.pycozmo/assets``).
+
+    Settings installs there, so PyCozmo's tools (``pycozmo_resources``, ``pycozmo_anim``, its MCP server,
+    ``Client.load_anims()``) and Cozmonaute share one copy of the resources.
+    """
+    from pycozmo import resources
+    return resources.resource_root()
+
+
+def legacy_dir():
+    """Where Settings installed resources before they moved to PyCozmo's directory."""
     return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'cozmonaute/resources'
 
 
@@ -31,29 +42,92 @@ def assets_root(root):
 
 
 def managed(root):
+    """Installed by Settings: only such a directory may be replaced or deleted from Settings."""
     marker = root / MARKER
     return (not root.is_symlink() and not marker.is_symlink() and marker.is_file()
             and marker.stat().st_size == 2 and marker.read_bytes() == b'1\n')
 
 
-def status(media):
+def usable(root):
+    """Resources installed by Settings, or prepared by PyCozmo's tools (``pycozmo_resources prepare``)."""
+    return managed(root) or (root / 'resources.txt').is_file()
+
+
+def locate():
+    """The resource directory when neither ``--resources`` nor ``COZMO_RESOURCES`` selects one.
+
+    PyCozmo's directory, unless it holds no resources while a Settings installation is still in the former
+    location (``migrate()`` could not move it): that one stays in use until it is removed.
+    """
+    target = default_dir()
+    if not usable(target) and managed(legacy_dir()):
+        return legacy_dir()
+    return target
+
+
+def migrate(log=print):
+    """Move a Settings installation from the former location into PyCozmo's directory, once, at startup.
+
+    A single rename: atomic on one filesystem. Nothing is copied or deleted. The move does not happen when
+    PyCozmo's directory already holds something, or when the rename fails (another filesystem, permissions):
+    the former location then stays in use (``locate()``) and Settings says so (``status()``).
+    Returns True when the installation moved.
+    """
+    old = legacy_dir()
+    if not managed(old):
+        return False
+    new = default_dir()
+    if new.is_symlink() or (new.exists() and (not new.is_dir() or any(new.iterdir()))):
+        return False
+    try:
+        new.parent.mkdir(parents=True, exist_ok=True)
+        old.rename(new)     # replaces an empty directory
+    except OSError as exc:
+        log(f'Original resources stay in {old}: they could not be moved to {new} ({exc}).')
+        return False
+    log(f'Original resources moved from {old} to {new}, where PyCozmo\'s tools also find them.')
+    return True
+
+
+def _manifest_info(root):
     from pycozmo import resources
+    try:
+        manifest = resources.load_manifest(root)
+    except (ValueError, TypeError, KeyError, AttributeError, resources.ResourceError):
+        manifest = None  # A damaged manifest must not prevent removal.
+    if not manifest:
+        return {}
+    return dict(version=manifest.version_name or manifest.version_code,
+                date=manifest.prepared_at, counts=manifest.counts,
+                verified=manifest.apk_sha256 == resources.REFERENCE_APK_SHA256
+                and manifest.obb_sha256 == resources.REFERENCE_OBB_SHA256)
+
+
+def _notice(media):
+    """Why a Settings installation is not where PyCozmo's tools look for it, or None."""
+    legacy = getattr(media, 'legacy_root', None)
+    if legacy is None or not managed(legacy):
+        return None
+    if media.install_root == legacy.parent.resolve() / legacy.name:
+        return _('These resources are still in {old}: Cozmonaute could not move them to PyCozmo\'s resource folder '
+                 '{new} (another disk or no permission), so PyCozmo\'s tools do not see them. Move the folder '
+                 'there yourself, or remove and install the resources again.', old=str(legacy), new=str(default_dir()))
+    return _('An earlier installation in {old} is no longer used: Cozmonaute now uses {new}. You can delete the old '
+             'folder.', old=str(legacy), new=str(media.install_root))
+
+
+def status(media):
     with media.catalog_lock:
         root = media.install_root
         installed = managed(root)
         manual = root.is_symlink() or (root.exists() and not installed
                                       and (not root.is_dir() or any(root.iterdir())))
-        result = {'installed': installed, 'manual': manual}
-        if installed:
-            try:
-                manifest = resources.load_manifest(root)
-            except (ValueError, TypeError, KeyError, AttributeError, resources.ResourceError):
-                manifest = None  # A damaged manifest must not prevent removal.
-            if manifest:
-                result.update(version=manifest.version_name or manifest.version_code,
-                              date=manifest.prepared_at, counts=manifest.counts,
-                              verified=manifest.apk_sha256 == resources.REFERENCE_APK_SHA256
-                              and manifest.obb_sha256 == resources.REFERENCE_OBB_SHA256)
+        # Prepared by PyCozmo's tools: usable, but managed with them, never replaced or deleted from Settings.
+        prepared = manual and (root / 'resources.txt').is_file()
+        result = {'installed': installed, 'manual': manual, 'prepared': prepared, 'path': str(root),
+                  'notice': _notice(media)}
+        if installed or prepared:
+            result.update(_manifest_info(root))
         return result
 
 
@@ -297,7 +371,10 @@ def activate(media, stage, metadata):
         if stage is not None:
             stage.rename(root)
             moved = True
-        media.reload_resources(root, moved, metadata)
+            media.reload_resources(root, True, metadata)
+        else:
+            # Once a former location is emptied, PyCozmo's directory is the one in use again.
+            media.select_resources()
     except BaseException:
         if moved:
             root.rename(stage)
