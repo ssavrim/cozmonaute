@@ -58,8 +58,9 @@ It contains no data extracted from Anki animations.
 
 The reader checks the format, tracks, times (0 to 30 s), angles (-25° to 44.5°),
 heights (32 to 92 mm), face parameters and sound parameters before compilation.
-Procedural sequences use the same 33 ms grid as before; transport plays animations
-at 30 frames/s. The two rectangular faces keep their historical timestamps.
+Procedural sequences snap to PyCozmo's frame timing (keyframes at `round(i * 1000 / 30)` ms,
+the frames in which PyCozmo plays them at 30 frames/s). The two rectangular faces keep their
+historical timestamps.
 
 ## A sound signal
 

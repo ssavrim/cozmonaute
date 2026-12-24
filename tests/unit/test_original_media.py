@@ -1,4 +1,4 @@
-"""Local original catalog: animation sounds, 33 ms grid, wake/sleep."""
+"""Local original catalog: animation sounds, PyCozmo's frame timing, wake/sleep."""
 import os
 from pathlib import Path
 import random
@@ -12,7 +12,7 @@ from pycozmo.protocol_encoder import AnimBody, AnimHead, DisplayImage, DriveArc,
 from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 from cozmonaute.original_media import (CREATION_SOUND_BASE, FRAME_MS, OriginalCatalog, add_audio,
-                                       clip_to_bin, load_renderer, on_grid, pcm_to_wav)
+                                       clip_to_bin, frame_index, frame_time, load_renderer, on_grid, pcm_to_wav)
 from support.original_media import build_catalog, isolate_codebooks
 
 
@@ -36,15 +36,60 @@ class GridTests(unittest.TestCase):
     def test_keyframes_snap_to_frames_and_audio_does_not_overlap(self):
         a, b = DisplayImage(image=b'a'), DisplayImage(image=b'b')
         grid = on_grid({0: [a], 20: [b], 50: [AnimHead()]})
-        self.assertEqual(sorted(grid), [0, 33, 66])
+        self.assertEqual(sorted(grid), [0, 33, 67])     # frames 0, 1 and 2 (50 ms: round(1.5) is frame 2)
         self.assertEqual(grid[33], [b])
         first = [OutputAudio(samples=b'\x01' * 744)] * 2
         second = [OutputAudio(samples=b'\x02' * 744)] * 2
         add_audio(grid, 0, first)
         add_audio(grid, 33, second)          # slot 33 already holds audio
-        self.assertTrue(all(sorted(grid)[i] % FRAME_MS == 0 for i in range(len(grid))))
+        self.assertTrue(all(at == frame_time(frame_index(at)) for at in grid))
         self.assertEqual(grid[33][-1].samples[0], 1)
-        self.assertEqual(grid[66][-1].samples[0], 2)
+        self.assertEqual(grid[67][-1].samples[0], 2)
+
+    def test_frame_times_are_pycozmo_frames(self):
+        self.assertEqual(FRAME_MS, 1000 / 30)
+        self.assertEqual([frame_time(i) for i in range(7)], [0, 33, 67, 100, 133, 167, 200])
+        self.assertTrue(all(frame_index(frame_time(i)) == i for i in range(30 * 120)))
+
+
+class PyCozmoFrameTests(unittest.TestCase):
+    """Clips as PyCozmo's ``play_anim_ppclip`` sends them, frame by frame (no robot, no thread)."""
+
+    @staticmethod
+    def sent_frames(clip):
+        from types import SimpleNamespace
+        from pycozmo.client.motion import MotionMixin
+        frames = []
+        client = SimpleNamespace(anim_controller=SimpleNamespace(play_anim_frame=lambda *frame: frames.append(frame)),
+                                 cancel_anim=lambda: None, _next_anim_id=1, _current_anim_id=None)
+        MotionMixin.play_anim_ppclip(client, clip)
+        return frames[1:-1]     # without the start and end packets
+
+    def test_long_clip_keeps_every_keyframe_slot_and_audio_packet(self):
+        from pycozmo.anim import PreprocessedClip
+        # Original clips are authored on 33 ms ticks: 25 s of face changes and 25 s of sound.
+        images = [DisplayImage(image=bytes([i % 256, i // 256])) for i in range(750)]
+        grid = on_grid({33 * i: [image] for i, image in enumerate(images)})
+        sound = [OutputAudio(samples=bytes([i % 256, i // 256]) + bytes(742)) for i in range(750)]
+        add_audio(grid, 0, sound)
+        # No two slots fall in the same PyCozmo frame.
+        self.assertEqual(len({frame_index(at) for at in grid}), len(grid))
+        frames = self.sent_frames(PreprocessedClip(grid))
+        sent = [audio for audio, _image, _packets in frames if audio is not None]
+        self.assertEqual(sent, sound)                           # every packet, in order, one per frame
+        self.assertEqual([i for i, (audio, *_rest) in enumerate(frames) if audio is not None], list(range(750)))
+        # Ticks of 33 ms gain a frame on 1000/30 ms frames about every 100 frames: then two ticks share a frame
+        # and the later image wins, as when PyCozmo plays the clip itself.
+        shown = [image for _audio, image, _packets in frames if image is not None]
+        self.assertEqual(len(shown), len({frame_index(33 * i) for i in range(750)}))
+        self.assertGreater(len(shown), 740)
+
+    def test_a_33_ms_grid_lost_audio_packets(self):
+        """What this timing fixes: on a 33 ms grid, PyCozmo put two slots in one frame about every 100 frames."""
+        from pycozmo.anim import PreprocessedClip
+        sound = [OutputAudio(samples=bytes([i % 256, i // 256]) + bytes(742)) for i in range(750)]
+        frames = self.sent_frames(PreprocessedClip({33 * i: [packet] for i, packet in enumerate(sound)}))
+        self.assertLess(len([audio for audio, *_rest in frames if audio is not None]), 750 - 6)
 
 
 class ResampleTests(unittest.TestCase):
@@ -84,20 +129,36 @@ class CatalogTests(unittest.TestCase):
         # Hardware 2026-11-12: the "fall asleep" voice started mid-word when an
         # earlier effect held its frames. Both sounds must now be heard together.
         clip = self.catalog.clip('anim_gotosleep_getin_01')
-        self.assertEqual(self.audio_slots(clip), [66, 99, 132, 165])
-        self.assertTrue(all(at % FRAME_MS == 0 for at in clip.keyframes))
+        self.assertEqual(self.audio_slots(clip), [67, 100, 133, 167])
+        self.assertTrue(all(at == frame_time(frame_index(at)) for at in clip.keyframes))
         start, pcm = self.catalog.audio_track(self.catalog.load('anim_gotosleep_getin_01'))
-        self.assertEqual(start, 66)
+        self.assertEqual(start, 67)
         self.assertEqual(frame_levels(pcm), [1100, 2300, 2300, 1200])
         self.assertEqual([(at, event, status) for at, event, _name, status in self.catalog.last_audio],
-                         [(66, 1001, ''), (99, 1002, '')])
+                         [(67, 1001, ''), (100, 1002, '')])
 
     def test_sounds_start_on_the_frame_of_their_keyframe(self):
-        # The renderer counts 1000/30 ms per frame, the grid 33 ms: 990 ms is frame 30 on the grid.
-        clip = enc.AnimClip('late', [enc.AnimRobotAudio(trigger_time_ms=990, audio_event_ids=[1002], probabilities=[1.0])])
+        # The renderer and the grid both count 1000/30 ms per frame: 1 s is frame 30, with no rescaling.
+        clip = enc.AnimClip('late', [enc.AnimRobotAudio(trigger_time_ms=1000, audio_event_ids=[1002], probabilities=[1.0])])
         start, pcm = self.catalog.audio_track(clip)
-        self.assertEqual(start, 990)
+        self.assertEqual(start, 1000)
         self.assertEqual(frame_levels(pcm), [1200] * 3)
+        # 15 s in, a sound is where its keyframe says (a 33 ms grid drifted by 1 %, 150 ms).
+        clip = enc.AnimClip('later', [enc.AnimRobotAudio(trigger_time_ms=15000, audio_event_ids=[1002], probabilities=[1.0])])
+        self.assertEqual(self.catalog.audio_track(clip)[0], 15000)
+
+    def test_no_audio_packet_is_lost_over_a_long_original_clip(self):
+        # A sound every 99 ms (three 33 ms ticks) for 20 s: a continuous track of about 600 frames.
+        frames = [enc.AnimRobotAudio(trigger_time_ms=99 * i, audio_event_ids=[1001 + i % 2], probabilities=[1.0])
+                  for i in range(202)]
+        source = enc.AnimClip('long', frames)
+        start, pcm = self.catalog.audio_track(source)
+        clip = self.catalog.render(source)
+        audio = [at for at in sorted(clip.keyframes) if any(isinstance(p, OutputAudio) for p in clip.keyframes[at])]
+        self.assertEqual(len(audio), len(pcm) // 744)
+        self.assertEqual([frame_index(at) for at in audio], list(range(frame_index(start), frame_index(start) + len(audio))))
+        sent = [frame for frame in PyCozmoFrameTests.sent_frames(clip) if frame[0] is not None]
+        self.assertEqual(len(sent), len(audio))
 
     def test_motion_filter_drops_treads_but_keeps_head(self):
         packets = [p for ps in self.catalog.clip('anim_gotosleep_getin_01', motion=False).keyframes.values() for p in ps]
@@ -209,11 +270,11 @@ class CreationRenderTests(unittest.TestCase):
         self.assertEqual([p.name for p in seen], ['12.wem'])
 
     def test_sound_is_followed_by_silence_before_the_clip_ends(self):
-        from cozmonaute.original_media import SOUND_TAIL_MS
+        from cozmonaute.original_media import SOUND_TAIL_FRAMES
         for source, resolve in ((self.source(self.base), {self.base: ('12', None, 1.0)}.get), (self.source(1002), None)):
             clip = self.catalog.render(source, resolve=resolve)
             last_sound = max(at for at, ps in clip.keyframes.items() if any(isinstance(p, OutputAudio) for p in ps))
-            self.assertGreaterEqual(max(clip.keyframes), last_sound + SOUND_TAIL_MS)
+            self.assertGreaterEqual(frame_index(max(clip.keyframes)), frame_index(last_sound) + SOUND_TAIL_FRAMES)
 
     def test_ids_below_base_ignore_resolver(self):
         calls = []

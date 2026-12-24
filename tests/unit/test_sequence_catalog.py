@@ -22,8 +22,10 @@ def signature(clip):
 
 
 class WireCompatibilityTests(unittest.TestCase):
-    # Captured from f86f5c1 before the refactor. Contains hashes of our own
-    # scripts' packet bytes only; no Anki keyframes, images or audio.
+    # Captured from f86f5c1 before the refactor, then again when clips moved from a 33 ms grid to PyCozmo's
+    # frame timing (keyframes at round(i * 1000 / 30) ms): only slot times changed, by at most one frame, and the
+    # long clips stopped losing audio packets. Contains hashes of our own scripts' packet bytes only; no Anki
+    # keyframes, images or audio.
     def test_all_clips_still_clips_and_signals_keep_their_timing_and_packet_bytes(self):
         expected = json.loads((Path(__file__).resolve().parents[1] / 'fixtures/sequences-v1-wire.json').read_text())
         self.assertEqual(set(expected['clips']),
@@ -39,12 +41,12 @@ class WireCompatibilityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(actual).hexdigest(), want)
 
     def test_companion_resources_preserve_develop_clips_without_exposing_them_in_the_studio(self):
-        # Packet hashes captured from develop c2049a2 before merging the catalogue.
+        # Packet hashes captured from develop c2049a2 before merging the catalogue, then on PyCozmo's frame timing.
         expected = {
-            'rea:cadeau': ('e7fe5630d316c1cb2322955a1e9bca9aacdac54a0da5af2c38264b0a20374027',
-                           'ae1eea01ac2970f519fbe436c23390ed24937f8bb64b12271f287688f4c0532f'),
-            'rea:reponse': ('70ad05417e99c753a0aa76638c4363dfbdd74859233ed8908d7346684cde2dfe',
-                            '70ad05417e99c753a0aa76638c4363dfbdd74859233ed8908d7346684cde2dfe'),
+            'rea:cadeau': ('85378e6127ec4220483aa5dfdc3107895f6f384643700a5afbc43b1b45fb304d',
+                           '9dd3260b1d5158f45f7f2983db5b418f0ee2d6dbfe0c75bd5b25389157dba9c3'),
+            'rea:reponse': ('1445820f982cd07fe6053a0d20e3cdadf2eed5d32eea668c837c0816e84d9d83',
+                            '1445820f982cd07fe6053a0d20e3cdadf2eed5d32eea668c837c0816e84d9d83'),
         }
         self.assertEqual(set(expected), set(sequences.COMPANION))
         for name, hashes in expected.items():
@@ -80,7 +82,7 @@ class SequenceCatalogTests(unittest.TestCase):
             clip = sequences.animation('rea:fixture')
         heads = [(at, packet.angle_deg) for at, frame in clip.keyframes.items() for packet in frame
                  if isinstance(packet, p.AnimHead)]
-        self.assertEqual(heads, [(99, 10)])
+        self.assertEqual(heads, [(100, 10)])    # frame 3 of PyCozmo's frame timing
 
     def test_packaged_index_contains_every_resource_and_lifecycle_mapping(self):
         root = files('cozmonaute').joinpath('resources', 'sequences')
