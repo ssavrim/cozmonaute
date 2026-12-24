@@ -526,8 +526,9 @@ reports the old installation, which you can then delete.
 Original animations play their sound: PyCozmo renders it from the Wwise sound
 banks of the resources (sound events, random and sequence containers, volume,
 pitch, filters, loops), as PyCozmo's own `Client.load_anims()` does. The
-installer also indexes individual WEM files when `SoundbanksInfo.xml`
-identifies them, for the sound list and creations. PyCozmo decodes the sounds; most
+sound list (voices) and the sounds of creations are the media that
+`SoundbanksInfo.xml` names, read from the sound banks by PyCozmo too (a `.wem`
+file, or a media embedded in a bank). PyCozmo decodes the sounds; most
 of them need the Wwise Vorbis codebooks (74 KB from the ww2ogg project, checked
 by hash), which installing resources downloads once into `$PYCOZMO_DIR/wwise`.
 Until they are present, the catalog shows original animations without sound.
@@ -601,11 +602,11 @@ Use `--resources FOLDER` or `COZMO_RESOURCES` for an existing local catalog.
 Bare `--resources` selects the project's ignored `resources/` directory.
 Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
 
-- `obb/assets/cozmo_resources/…`: the contents extracted from the OBB (animations, sound banks
-  and WEM files under `sound/`). The sound of the animations comes from the sound banks;
-- `audio-index.csv` (optional): the index of the WEM files (`media_id`, `nom_source`, `langue`,
-  `fichier_wem`) that the sound list and creations use. Settings installations generate it
-  from `SoundbanksInfo.xml`;
+- `obb/assets/cozmo_resources/…`: the contents extracted from the OBB (animations, animation
+  groups, sound banks, `SoundbanksInfo.xml` and WEM files under `sound/`). PyCozmo loads the clips
+  and groups, renders the sound of the animations from the sound banks and lists the sounds of
+  `SoundbanksInfo.xml` for the sound list and creations. An `audio-index.csv` from earlier
+  versions is no longer read: creations keep working, since they name the same Wwise media ids;
 - `marker-catalog-local.json` (optional): the visual markers of the charger and
   the cubes. Without it, marker detection uses the marker library that PyCozmo
   prepares from the APK, when there is one. The cube symbols shown

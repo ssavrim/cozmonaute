@@ -16,6 +16,7 @@ from cozmonaute import resource_install as installer
 from cozmonaute.__main__ import make_handler
 from cozmonaute.media import MediaLibrary
 from support.original_media import build_catalog
+from support.sound_banks import soundbanks_info
 
 
 def archive(entries):
@@ -54,9 +55,7 @@ class InstallTests(unittest.TestCase):
         build_catalog(self.home)
         prefix = 'assets/cozmo_resources/'
         banks = self.home / 'obb/assets/cozmo_resources/sound/AudioAssets'
-        audio = archive([('SoundbanksInfo.xml', b'<SoundBanksInfo><File Id="11" Language="SFX">'
-                          b'<ShortName>Robot_VO__Hello.wav</ShortName><Path>SFX\\11.wem</Path>'
-                          b'</File></SoundBanksInfo>'), ('SFX/11.wem', b'RIFF'),
+        audio = archive([('SoundbanksInfo.xml', soundbanks_info({11: 'Robot_VO__Hello.wav'}).encode()), ('SFX/11.wem', b'RIFF'),
                          ('Cozmo.bnk', (banks / 'Cozmo.bnk').read_bytes()), ('12.wem', (banks / '12.wem').read_bytes())])
         self.entries = [('assets/resources.txt', b'x' * 70000),
                         (prefix + 'config/cozmo_anim.fbs', b''),
@@ -156,7 +155,7 @@ class InstallTests(unittest.TestCase):
         for upload in [None, self.upload()]:
             with self.assertRaises(ValueError):
                 installer.change(self.robot, upload, True)
-        self.assertTrue((self.home / 'audio-index.csv').exists())
+        self.assertTrue((installer.assets_root(self.home) / 'assets/animations/test.bin').exists())
 
     def test_installs_in_pycozmo_resource_directory(self):
         self.assertEqual(self.root, self.home / 'pycozmo/assets')
@@ -246,7 +245,7 @@ class InstallTests(unittest.TestCase):
         legacy = installer.legacy_dir()
         build_catalog(legacy)
         self.assertFalse(installer.migrate(lambda message: None))
-        self.assertTrue((legacy / 'audio-index.csv').exists())
+        self.assertTrue((installer.assets_root(legacy) / 'assets/animations/test.bin').exists())
         self.assertFalse(self.root.exists())
         media = MediaLibrary(creations_root=self.home / 'mine')
         self.assertEqual(media.install_root, self.root)
@@ -291,13 +290,6 @@ class InstallTests(unittest.TestCase):
             usage.assert_called_once_with(self.root.parent)
             self.assertEqual(upload[0].tell(), 0)
             installer.change(self.robot)
-
-    def test_audio_depth(self):
-        xml = installer.assets_root(self.home) / 'sound/AudioAssets/SoundbanksInfo.xml'
-        xml.parent.mkdir(parents=True, exist_ok=True)
-        xml.write_bytes(b'<a>' * 129 + b'</a>' * 129)
-        with self.assertRaises(installer.UploadTooLarge):
-            installer.audio_index(self.home)
 
     def test_cleanup_failure_still_refreshes(self):
         self.robot._trigger_library = object()

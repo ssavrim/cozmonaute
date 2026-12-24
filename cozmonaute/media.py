@@ -1,5 +1,4 @@
 """Built-in media plus explicitly selected local resources."""
-import csv
 from functools import wraps
 import json
 import os
@@ -60,17 +59,15 @@ class MediaLibrary:
         self.reload_resources(self.install_root.resolve() if enabled else default, enabled)
 
     def reload_resources(self, root, enabled):
-        """Publish new caches only after reading the complete index."""
-        media = {}
-        index = root / 'audio-index.csv'
-        if enabled and index.exists():
-            with index.open(encoding='utf-8', newline='') as f:
-                for row in csv.DictReader(f):
-                    target = (root / row['fichier_wem']).resolve()
-                    if row['fichier_wem'] and target.is_relative_to(root) and target.is_file():
-                        media[row['media_id']] = (row['nom_source'], target)
-        self.__dict__.update(root=root, external_enabled=enabled, media=media,
+        """Drop the caches of the previous resources; the new ones load on first use."""
+        self.__dict__.update(root=root, external_enabled=enabled,
                              lifecycle_clips={}, _creation_info={}, _originals=None, _details=None, _cube_symbols={})
+
+    @property
+    def media(self):
+        """Media id -> (source name, media) of the sound banks (``OriginalCatalog.media``), or {}."""
+        catalog = self.originals()
+        return catalog.media() if catalog is not None else {}
 
     def voices(self):
         from .catalog_labels import sound_group, sound_label
@@ -209,7 +206,7 @@ class MediaLibrary:
         if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
             return True
         catalog = self.originals()
-        return catalog is not None and (name in catalog.event_ids() or name in catalog.media())
+        return catalog is not None and name in catalog.event_ids()
 
     @catalog_read
     def _timeline_sound(self, name):
@@ -226,8 +223,6 @@ class MediaLibrary:
         from .creations import NAME_RE
         if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
             return self._creation_pcm(self._creation_recipe('sound', CREATION_PREFIX + stored))
-        if name in self.media:
-            return self._decode_wem_pcm(self.media[name][1])
         catalog = self.originals()
         if catalog is not None:
             if name in catalog.media():
@@ -322,12 +317,10 @@ class MediaLibrary:
         from .creations import CreationError
         variant = self.picker.pick(recipe)
         catalog = self.originals()
-        if variant.media is not None and variant.media in self.media:
-            # Played on its own, a sound media sounds like the same voice in the sound list (decoded as is).
-            pcm = self._decode_wem_pcm(self.media[variant.media][1])
-        elif variant.media is not None:
+        if variant.media is not None:
             if catalog is None:
                 raise CreationError(_('Original resources not selected.'))
+            # Played on its own, a sound media sounds like the same voice in the sound list (decoded as is).
             pcm = catalog.media_pcm(variant.media)
         else:
             if catalog is None:
@@ -528,23 +521,25 @@ class MediaLibrary:
         if isinstance(ident, str) and ident.startswith(CREATION_PREFIX):
             from .audio import pcm_to_packets
             return pcm_to_packets(self._creation_pcm(self._creation_recipe('sound', ident)))
-        name, path = self.media.get(str(ident), (None, None))
-        if not path or 'robot_vo' not in name.lower():
+        name, media = self.media.get(str(ident), (None, None))
+        if not media or 'robot_vo' not in name.lower():
             raise ValueError(_('Unknown vocal sound.'))
-        return self._decode_wem(path)
+        return self._decode_wem(media)
 
-    def _decode_wem_pcm(self, path):
+    def _decode_wem_pcm(self, media):
         """Decode a WEM into mono int16 PCM at the robot rate, as it is."""
-        samples, rate = self._decode_wem_raw(path)
+        samples, rate = self._decode_wem_raw(media)
         from .audio import resample
         return resample(samples, rate)
 
-    def _decode_wem_raw(self, path):
-        """Decode a WEM into (mono float samples, sample rate) with PyCozmo's decoder."""
+    def _decode_wem_raw(self, media):
+        """Decode a WEM (a path, or a ``BankMedia`` of the sound banks) into (mono float samples, sample rate)
+        with PyCozmo's decoder."""
         from pycozmo import audio
         from pycozmo.audiokinetic.exception import AudioKineticIOError
         try:
-            samples, rate = audio.decode_wem(Path(path).read_bytes())
+            data = media.read_bytes() if hasattr(media, 'read_bytes') else Path(media).read_bytes()
+            samples, rate = audio.decode_wem(data)
         except AudioKineticIOError as exc:
             raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')) from exc
         except (ValueError, OSError) as exc:
@@ -553,9 +548,9 @@ class MediaLibrary:
             raise ValueError(_('Unsupported audio format or duration.'))
         return samples, rate
 
-    def _decode_wem(self, path):
+    def _decode_wem(self, media):
         from .audio import pcm_to_packets
-        return pcm_to_packets(self._decode_wem_pcm(path))
+        return pcm_to_packets(self._decode_wem_pcm(media))
 
     @staticmethod
     def _speech_command():

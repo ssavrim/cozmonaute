@@ -67,3 +67,34 @@ def write_sound_dir(audio_dir, events):
         objects += [sound(100 + n, media_id)] + play_event(event_id, 200 + n, 100 + n)
         (audio_dir / f'{media_id}.wem').write_bytes(ima_wem(level, frames))
     (audio_dir / 'Cozmo.bnk').write_bytes(bank(objects))
+
+
+def media_bank(media):
+    """A sound bank that only embeds media (DIDX and DATA chunks): media id -> WEM bytes."""
+    didx, data = b'', b''
+    for media_id, wem in media.items():
+        didx += struct.pack('<III', media_id, len(data), len(wem))
+        data += wem
+    return (b'BKHD' + struct.pack('<I', 24) + struct.pack('<IIIIII', 120, 2, 0, 0, 0, 0)
+            + b'DIDX' + struct.pack('<I', len(didx)) + didx + b'DATA' + struct.pack('<I', len(data)) + data)
+
+
+def soundbanks_info(files, events=None, bank='Cozmo.bnk', embedded=None):
+    """Text of a ``SoundbanksInfo.xml`` in the layout PyCozmo's ``soundbanksinfo`` reads.
+
+    ``files`` maps media id -> source name (streamed .wem files named ``<id>.wem``); ``events`` maps event
+    id -> event name; ``embedded`` maps media id -> source name of media embedded in a bank.
+    """
+    from xml.sax.saxutils import escape, quoteattr
+    streamed = ''.join(f'<File Id="{ident}" Language="SFX"><ShortName>{escape(name)}</ShortName>'
+                       f'<Path>{ident}.wem</Path></File>' for ident, name in files.items())
+    included = ''.join(f'<Event Id="{ident}" Name={quoteattr(name)} ObjectPath={quoteattr(chr(92) + name)}/>'
+                       for ident, name in (events or {}).items())
+    referenced = ''.join(f'<File Id="{ident}"/>' for ident in files)
+    memory = ''.join(f'<File Id="{ident}" Language="SFX"><ShortName>{escape(name)}</ShortName>'
+                     f'<Path>{ident}.wem</Path></File>' for ident, name in (embedded or {}).items())
+    return (f'<SoundBanksInfo><StreamedFiles>{streamed}</StreamedFiles><SoundBanks>'
+            f'<SoundBank Id="393239870" Language="SFX"><ObjectPath>\\Cozmo</ObjectPath><ShortName>Cozmo</ShortName>'
+            f'<Path>{bank}</Path><IncludedEvents>{included}</IncludedEvents>'
+            f'<ReferencedStreamedFiles>{referenced}</ReferencedStreamedFiles>'
+            f'<IncludedMemoryFiles>{memory}</IncludedMemoryFiles></SoundBank></SoundBanks></SoundBanksInfo>')

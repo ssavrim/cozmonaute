@@ -18,10 +18,8 @@ and puts a keyframe at ``at`` ms in frame ``round(at * 30 / 1000)``. Keyframes
 here sit at ``frame_time(i)``, the whole millisecond of frame ``i``, so two slots
 never share a frame and no audio packet is overwritten.
 """
-import csv
 import io
 import random
-import re
 import wave
 from pathlib import Path
 from pycozmo.robot import FRAME_RATE
@@ -29,6 +27,7 @@ from .resource_install import assets_root
 from .i18n import _
 
 CREATION_SOUND_BASE = 1 << 40  # audio ids from this value on name a user creation sound
+MAX_SOUNDBANKS_INFO = 32 << 20  # the reference SoundbanksInfo.xml weighs about 2 MiB
 FRAME_MS = 1000 / FRAME_RATE  # PyCozmo plays one frame per 1000/30 ms (play_anim_ppclip).
 
 
@@ -147,6 +146,32 @@ def load_renderer(sound_dir, rng=None):
         return None
 
 
+class BankMedia:
+    """A media of the sound banks, read by PyCozmo's ``MediaStore``: a .wem file of the sound directory or a
+    media embedded in a bank. Decoders read it like a file (``read_bytes()``)."""
+
+    __slots__ = ('store', 'media_id')
+
+    def __init__(self, store, media_id):
+        self.store = store
+        self.media_id = media_id
+
+    def read_bytes(self):
+        try:
+            return self.store.read(self.media_id)
+        except KeyError:
+            raise FileNotFoundError(self.media_id) from None
+
+    def __eq__(self, other):
+        return isinstance(other, BankMedia) and (other.store, other.media_id) == (self.store, self.media_id)
+
+    def __hash__(self):
+        return hash(self.media_id)
+
+    def __repr__(self):
+        return f'BankMedia({self.media_id})'
+
+
 def trim_silence(start_ms, pcm):
     """(start_ms, pcm) without the silent frames at either end, or None when all silent."""
     import numpy as np
@@ -163,13 +188,14 @@ def trim_silence(start_ms, pcm):
 class OriginalCatalog:
     def __init__(self, root, decode, rng=None, renderer=None):
         self.root = Path(root)
-        self.decode = decode            # callable(Path) -> int16 PCM at the robot rate, for creation media
+        self.decode = decode            # callable(media) -> int16 PCM at the robot rate, for creation media
         self.rng = rng or random.Random()
         self._renderer = renderer       # PyCozmo's AnimAudioRenderer, loaded on first use
         self._renderer_loaded = renderer is not None
         self._library = None            # PyCozmo's AnimationLibrary, loaded on first use
         self._names = None
         self._media = None
+        self._sound_info = None
         self._event_ids = None
         self._event_names = None
         # [(trigger_ms, audio id, event name, media name or why nothing plays)] of the last rendering.
@@ -192,17 +218,33 @@ class OriginalCatalog:
             self._library = AnimationLibrary(assets_root(self.root).parent, rng=self.rng)
         return self._library
 
+    def sound_info(self):
+        """``SoundbanksInfo.xml`` as PyCozmo reads it (id -> event, file or bank info), cached; {} without it."""
+        if self._sound_info is None:
+            import logging
+            from pycozmo import resources
+            from pycozmo.audiokinetic import soundbanksinfo
+            self._sound_info = {}
+            path = resources.audio_dir(assets_root(self.root).parent) / 'SoundbanksInfo.xml'
+            try:
+                if path.is_file() and path.stat().st_size <= MAX_SOUNDBANKS_INFO:
+                    self._sound_info = soundbanksinfo.load_soundbanksinfo(str(path))
+            except Exception as exc:    # malformed XML raises format errors, assertions or lookups
+                logging.getLogger(__name__).warning('Cannot read %s: %r. No sound list.', path, exc)
+        return self._sound_info
+
     def media(self):
-        """Media id -> (source name, WEM path), from the local index of the sound list."""
+        """Media id (text) -> (source name, ``BankMedia``): the media of the sound banks named in
+        ``SoundbanksInfo.xml`` that PyCozmo can read (a .wem file, or a media embedded in a bank).
+        The sound list (voices), ``decode_voice`` and the media of creations use it."""
         if self._media is None:
-            self._media = {}
-            index = self.root / 'audio-index.csv'
-            if index.is_file():
-                with index.open(encoding='utf-8', newline='') as f:
-                    for row in csv.DictReader(f):
-                        target = (self.root / row['fichier_wem']).resolve()
-                        if row['fichier_wem'] and target.is_relative_to(self.root.resolve()) and target.is_file():
-                            self._media[row['media_id']] = (row['nom_source'], target)
+            from pycozmo import wwise_audio
+            from pycozmo.audiokinetic import hierarchy, soundbanksinfo
+            renderer = self.renderer()
+            files = [info for info in self.sound_info().values() if isinstance(info, soundbanksinfo.FileInfo)]
+            store = (renderer.store if renderer is not None
+                     else wwise_audio.MediaStore(self.sound_dir, hierarchy.Hierarchy()) if files else None)
+            self._media = {str(info.id): (info.name, BankMedia(store, info.id)) for info in files if info.id in store}
         return self._media
 
     def has_sound_banks(self):
@@ -241,14 +283,11 @@ class OriginalCatalog:
             raise ValueError(_('Animation not found in its file.')) from None
 
     def event_ids(self):
-        """Sound event names -> ids, from the local soundbanks info (cached)."""
+        """Sound event names -> ids, from ``SoundbanksInfo.xml`` (cached)."""
         if self._event_ids is None:
-            path = assets_root(self.root) / 'sound/AudioAssets/SoundbanksInfo.xml'
-            self._event_ids = {}
-            if path.is_file():
-                text = path.read_text(encoding='utf-8', errors='replace')
-                for found in re.finditer(r'<Event Id="(\d+)" Name="([^"]+)"', text):
-                    self._event_ids[found.group(2)] = int(found.group(1))
+            from pycozmo.audiokinetic import soundbanksinfo
+            self._event_ids = {info.name: info.id for info in self.sound_info().values()
+                               if isinstance(info, soundbanksinfo.EventInfo)}
         return self._event_ids
 
     def event_name(self, event_id):

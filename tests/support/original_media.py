@@ -1,16 +1,18 @@
 """Test helpers shared by several test files (first written for test_original_media)."""
-import csv
 import os
 from unittest.mock import patch
 
 from pycozmo import anim_encoder as enc, util
 
-from support.sound_banks import write_sound_dir
+from support.sound_banks import soundbanks_info, write_sound_dir
 
 
 EYE = [0.0] * 4 + [1.0] * 2 + [0.0] * 13
 #: Sound events of the synthetic banks: event id -> (media id, constant level, frames).
 EVENTS = {1001: (11, 1100, 3), 1002: (12, 1200, 3)}
+#: Their names in SoundbanksInfo.xml.
+MEDIA = {11: 'Robot_VO__Fall_Asleep_01.wav', 12: 'Robot_SFX__Sad_01.wav'}
+SOUND_EVENTS = {1001: 'Play__Robot_VO__Fall_Asleep', 1002: 'Play__Robot_SFX__Sad'}
 
 
 def build_catalog(root):
@@ -30,12 +32,8 @@ def build_catalog(root):
         enc.AnimClip('anim_energy_wakeup_01', [face(0), enc.AnimRobotAudio(trigger_time_ms=0, audio_event_ids=[1001], probabilities=[1.0])]),
     ])
     clips.to_fb_file(str(anims / 'test.bin'))
-    # The index of the sound list (media names), used by creations.
-    with (root / 'audio-index.csv').open('w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f)
-        w.writerow(['media_id', 'nom_source', 'langue', 'fichier_wem'])
-        w.writerow(['11', 'Robot_VO__Fall_Asleep_01.wav', 'English(US)', 'obb/assets/cozmo_resources/sound/AudioAssets/11.wem'])
-        w.writerow(['12', 'Robot_SFX__Sad_01.wav', 'SFX', 'obb/assets/cozmo_resources/sound/AudioAssets/12.wem'])
+    # The media names that PyCozmo reads from SoundbanksInfo.xml: the sound list and creation media.
+    (sounds / 'SoundbanksInfo.xml').write_text(soundbanks_info(MEDIA, SOUND_EVENTS), encoding='utf-8')
 
 
 def isolate_codebooks(test, root, present=True):

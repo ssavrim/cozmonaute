@@ -1,5 +1,4 @@
 """Local APK + OBB installation. Only PyCozmo extracts archive members."""
-import csv
 from email.parser import BytesHeaderParser
 import errno
 import os
@@ -9,7 +8,6 @@ import shutil
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 import zipfile
 
 from .i18n import _
@@ -217,46 +215,6 @@ def receive(stream, size, boundary, folder):
     return files
 
 
-def audio_index(root):
-    """Match Wwise File records to actual extracted files, never open XML paths."""
-    audio = assets_root(root) / 'sound/AudioAssets'
-    xml = audio / 'SoundbanksInfo.xml'
-    if xml.stat().st_size > 32 * MIB:
-        raise UploadTooLarge()
-    paths = {p.relative_to(audio).as_posix(): p for p in audio.rglob('*.wem') if p.is_file()}
-    by_id = {}
-    for path in paths.values():
-        by_id[path.stem] = None if path.stem in by_id else path
-    rows = {}
-    try:
-        depth = count = 0
-        for event, node in ET.iterparse(xml, events=('start', 'end')):
-            if event == 'start':
-                depth += 1
-                count += 1
-                if depth > 128 or count > 500_000:
-                    raise UploadTooLarge()
-                continue
-            depth -= 1
-            if node.tag.split('}')[-1] != 'File':
-                continue
-            ident = node.get('Id', '')
-            name = node.findtext('{*}ShortName') or node.get('Name')
-            relative = (node.findtext('{*}Path') or '').replace('\\', '/')
-            path = paths.get(relative) or by_id.get(ident)
-            if ident.isdecimal() and len(ident) <= 10 and name and path and len(name) <= 1024:
-                rows[ident] = (name, node.get('Language', ''), path.relative_to(root).as_posix())
-            node.clear()
-    except (ET.ParseError, LookupError):
-        return
-    if rows:
-        with (root / 'audio-index.csv').open('w', newline='', encoding='utf-8') as output:
-            writer = csv.writer(output)
-            writer.writerow(['media_id', 'nom_source', 'langue', 'fichier_wem'])
-            for ident, row in rows.items():
-                writer.writerow((ident, *row))
-
-
 def prepare(files, stage, unverified):
     from pycozmo import resources, markers
     from pycozmo.anim_library import AnimationLibrary
@@ -278,7 +236,6 @@ def prepare(files, stage, unverified):
         # The clips must load as PyCozmo loads them.
         if not AnimationLibrary(stage).clip_names():
             raise ValueError
-        audio_index(stage)
         (stage / MARKER).write_bytes(b'1\n')
     except UploadTooLarge:
         raise
