@@ -259,7 +259,7 @@ def audio_index(root):
 
 def prepare(files, stage, unverified):
     from pycozmo import resources, markers
-    from pycozmo.anim_encoder import get_clip_metadata
+    from pycozmo.anim_library import AnimationLibrary
     from .media import MAX_ANIMATION_FILE
     try:
         # PyCozmo reads the engine and certificate into memory outside its extraction budget.
@@ -275,12 +275,11 @@ def prepare(files, stage, unverified):
         animations = assets_root(stage) / 'assets/animations'
         if any(p.stat().st_size > MAX_ANIMATION_FILE for p in animations.glob('*.bin')):
             raise UploadTooLarge()
-        metadata = get_clip_metadata(str(animations))
-        if not metadata:
+        # The clips must load as PyCozmo loads them.
+        if not AnimationLibrary(stage).clip_names():
             raise ValueError
         audio_index(stage)
         (stage / MARKER).write_bytes(b'1\n')
-        return metadata
     except UploadTooLarge:
         raise
     except resources.ResourceError as exc:
@@ -332,30 +331,19 @@ def change(robot, upload=None, unverified=False):
                 raise ValueError(_('Not enough free disk space to install resources.'))
         with tempfile.TemporaryDirectory(dir=root.parent, ignore_cleanup_errors=True) as work:
             stage = Path(work) / 'prepared'
-            metadata = {}
             if upload:
                 files = receive(*upload, Path(work))
-                metadata = prepare(files, stage, unverified)
+                prepare(files, stage, unverified)
                 fetch_codebooks()
-                for clip in metadata.values():
-                    clip.fspec = str(root / Path(clip.fspec).relative_to(stage))
             with media.catalog_lock:
-                activate(media, stage if upload else None, metadata)
+                activate(media, stage if upload else None)
                 robot._trigger_library = None
-                client = getattr(robot, 'client', None)
-                if client is not None:
-                    try:
-                        client._clip_metadata = metadata
-                        client._clips = {}
-                        client._ppclips = {}
-                    except Exception:
-                        pass  # A disconnect may have raced the refresh.
                 return status(media)
     finally:
         _change.release()
 
 
-def activate(media, stage, metadata):
+def activate(media, stage):
     """Swap under the catalog lock. Keep the backup if even rollback fails."""
     root = media.install_root
     state = status(media)
@@ -371,7 +359,7 @@ def activate(media, stage, metadata):
         if stage is not None:
             stage.rename(root)
             moved = True
-            media.reload_resources(root, True, metadata)
+            media.reload_resources(root, True)
         else:
             # Once a former location is emptied, PyCozmo's directory is the one in use again.
             media.select_resources()

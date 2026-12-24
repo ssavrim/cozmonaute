@@ -88,19 +88,15 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(any(isinstance(p, OutputAudio) for ps in self.media.build_animation(sound).keyframes.values()
                             for p in ps))
         self.assertTrue(self.media.build_animation(name).keyframes)
-        self.assertIn(name, self.robot.client._clip_metadata)
         self.assertTrue(self.media.originals().has(name))
         self.assertEqual(self.media.media['11'][0], 'Robot_VO__Hello.wav')
         self.assertEqual(self.media.media['11'][1].read_bytes(), b'RIFF')
         self.assertIn(name, MediaLibrary().animation_names())
-        self.robot.client._clips[name] = object()
         installer.change(self.robot)
-        self.assertFalse(self.robot.client._clips)
         self.assertFalse(self.root.exists())
         self.assertFalse(self.media.external_enabled)
         self.assertIsNone(self.media.originals())
         self.assertFalse(self.media.media)
-        self.assertFalse(self.robot.client._clip_metadata)
         self.assertNotIn(name, self.media.animation_details())
 
     def test_install_fetches_the_codebooks_once(self):
@@ -317,7 +313,7 @@ class InstallTests(unittest.TestCase):
         with patch.object(installer.shutil, 'rmtree', cleanup):
             installer.change(self.robot, self.upload(), True)
         self.assertIsNone(self.robot._trigger_library)
-        self.assertTrue(self.robot.client._clip_metadata)
+        self.assertTrue(self.media.originals().has('anim_energy_wakeup_01'))
 
     def test_http_access_limits_conflict_and_install(self):
         handler = make_handler(self.robot, access=SimpleNamespace(in_cookies=lambda cookie, port: cookie == 'ok'))
