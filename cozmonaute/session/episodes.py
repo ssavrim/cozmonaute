@@ -12,7 +12,6 @@ Contract: docs/specs/companion-episodes.md.
 import math
 import time
 from collections import Counter
-from pathlib import Path
 
 from ..i18n import _
 from .common import RobotError
@@ -81,14 +80,13 @@ class EpisodesMixin:
     def _engine_status(self, now):
         """companion.engine: effective engine, flags, controller owner and resources."""
         try:
-            original = self.media.originals()
-            catalog = original is not None
+            catalog = self.media.originals() is not None
         except (OSError, ValueError):
-            original = None
             catalog = False
-        root = getattr(original, 'root', None)
-        marker_catalog = self._marker_catalog is not None or (
-            isinstance(root, Path) and (root / 'marker-catalog-local.json').is_file())
+        try:
+            marker_catalog = self._marker_catalog is not None or self.media.marker_library_path() is not None
+        except (OSError, ValueError, AttributeError):
+            marker_catalog = False
         lease = self.motion.active
         return {'effective': 'original', 'episodes': True,
                 'flags': {'sparks': self.moteur.sparks.enabled, 'wheels': bool(self.companion_wheels),

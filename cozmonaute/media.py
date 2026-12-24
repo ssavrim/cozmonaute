@@ -484,33 +484,38 @@ class MediaLibrary:
 
     @catalog_read
     def cube_symbol(self, cube):
-        """
-        PNG mask of a light cube's symbol (cached): from the marker library that PyCozmo prepares from the application,
-        or else from the local marker catalog.
-        """
+        """PNG mask of a light cube's symbol (cached), from PyCozmo's marker library."""
         cache = self.__dict__.setdefault('_cube_symbols', {})
         if cube not in cache:
-            from .cube_symbols import cube_symbol_png, cube_symbol_png_from_library
+            from .cube_symbols import cube_symbol_png_from_library
             library = self.marker_library()
-            if library is not None:
-                cache[cube] = cube_symbol_png_from_library(library, cube)
-                return cache[cube]
-            catalog = self.originals()
-            path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
-            if path is None or not path.is_file():
+            if library is None:
                 raise ValueError(_('The marker catalog is missing.'))
-            import json
-            cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
+            cache[cube] = cube_symbol_png_from_library(library, cube)
         return cache[cube]
 
+    def marker_library_path(self):
+        """``markers.npz``, the marker library that PyCozmo prepares from the APK (``pycozmo_resources prepare``,
+        or an installation in Settings): in the resources in use (either layout), else in PyCozmo's resource
+        directory. None when neither has one."""
+        from pycozmo import markers, resources
+        from .resource_install import assets_root
+        candidates = [assets_root(self.root).parent / markers.LIBRARY_FILENAME] if self.external_enabled else []
+        candidates.append(resources.resource_root() / markers.LIBRARY_FILENAME)
+        return next((path for path in candidates if path.is_file()), None)
+
     def marker_library(self):
-        """The marker library of the prepared resources of PyCozmo, or None when it was not prepared."""
+        """PyCozmo's marker library (``pycozmo.markers.MarkerLibrary``), or None when it was not prepared.
+
+        It serves marker detection (charger search, docking, cube sightings, episodes) and the cube symbols.
+        """
+        path = self.marker_library_path()
+        if path is None:
+            return None
         try:
-            from pycozmo import markers, util
-            if self.external_enabled and (self.root / markers.LIBRARY_FILENAME).is_file():
-                return markers.load_marker_library(str(self.root))
-            return markers.load_marker_library(str(util.get_cozmo_asset_dir()))
-        except (FileNotFoundError, ValueError, OSError):
+            from pycozmo import markers
+            return markers.MarkerLibrary.load(str(path))
+        except (KeyError, ValueError, OSError):
             return None
 
     @catalog_read

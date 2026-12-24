@@ -221,8 +221,8 @@ complete:
    unreadable". The simulator replies like the robot (the requested length), so the problem appears there;
    it is probably present on the robot too (to be checked). Possible fix: keep only the replies whose
    length matches the request in `nv_storage.read_nv_records`, or do not let PyCozmo read this entry.
-5. **Marker catalog.** The session loads its catalog from the folder of the original resources or, without it, from
-   the marker library of PyCozmo's prepared resources (`_marker_catalog_loaded`). To test the charger search or the
+5. **Marker catalog.** The session builds its catalog from PyCozmo's marker library (`markers.npz`), in the resources
+   in use or else in PyCozmo's resource directory (`_marker_catalog_loaded`). To test the charger search or the
    camera's monitoring of the cubes with another catalog, it would need to be given its path; the current tests pass
    the received images straight to Cozmonaute's detector.
 6. **Clock.** The session reads `time.monotonic()` directly: the simulator's manual time (`realtime=False`) cannot
