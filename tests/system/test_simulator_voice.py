@@ -61,3 +61,31 @@ class SimulatorVoiceTests(unittest.TestCase):
         self.assertTrue(sim.wait_for(lambda s: any(c.name == 'OutputAudio' for c in s.commands()), timeout=5))
         session.command('stop', {})
         self.assertTrue(session.motion.stop_latched)
+
+
+class SimulatorSpeechStepTests(unittest.TestCase):
+    def test_studio_speech_step_ends_after_the_robot_played_the_sentence(self):
+        from pycozmo.protocol_encoder import OutputAudio
+        from support.programs import document
+        sim = start_simulator(markers=False)
+        self.addCleanup(sim.stop)
+        session = make_session()
+        self.addCleanup(close_session, session)
+        connect_session(session, sim, wake=False, companion=False)
+        sentence = [OutputAudio(samples=bytes([n % 250 + 1]) * 744) for n in range(60)]
+        at_end = []
+        complete = session._complete_program_step
+
+        def record(evidence):
+            # What the simulated robot still had to play when the step ended.
+            with sim.lock:
+                waiting = sum(name == 'OutputAudio' for frame in list(sim.anim_frames) for name, _, _ in frame)
+            at_end.append((evidence, len(sim.commands('OutputAudio')), waiting))
+            return complete(evidence)
+
+        with patch.object(session.media, 'speech_available', return_value=True), \
+                patch.object(session.media, 'synthesize', return_value=sentence), \
+                patch.object(session, '_complete_program_step', side_effect=record):
+            session.command('program_start', {'program': document([{'op': 'speech', 'text': 'Bonjour !'}])})
+            self.assertTrue(wait_until(lambda: session.program.state == 'finished', timeout=10))
+        self.assertEqual(at_end, [('audio_played', 60, 0)])

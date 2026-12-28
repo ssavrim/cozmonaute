@@ -57,6 +57,9 @@ class ProgramRunsMixin:
         a firmware event. No new activity can own the controller under this lock.
         Only release the local busy flags after cancellation succeeds.
         """
+        if self.program.state == 'finished' and self.motion.speaking(c):
+            # A normal end lets the robot finish the sentence; Stop and failures still cut it.
+            return
         c.cancel_anim()
         controller = getattr(c, 'anim_controller', None)
         for key in ('playing_animation', 'streaming_animation', 'playing_audio'):
@@ -124,9 +127,13 @@ class ProgramRunsMixin:
                     if not self.program.active:
                         return
                     self.client.enable_animations(True)
-                    self.client.anim_controller.play_audio(audio)
+                    if self.motion.audio('sequence', self.client, audio) is not None:
+                        self._stop_program(_('Stop requested.'))
+                        return
                     self.program.current_detail['synthesizing'] = False
-                    self.program.deadline = time.monotonic() + len(audio) / 30 + .1
+                    # The step ends when the robot has played the sentence (motion.speaking); this
+                    # deadline only bounds a robot that never reports it.
+                    self.program.deadline = time.monotonic() + len(audio) / 30 * 1.25 + 3
         except Exception as exc:
             with self.lock:
                 if self.program.active and self.program.current is step:
@@ -190,6 +197,12 @@ class ProgramRunsMixin:
                             self.program.current_detail['search_head'] = head
                 elif op == 'speech' and self.program.current_detail.get('synthesizing'):
                     pass
+                elif op == 'speech':
+                    if not self.motion.speaking(c):
+                        self._complete_program_step('audio_played' if self.motion.speech_ended == 'played'
+                                                    else 'elapsed')
+                    elif now >= self.program.deadline:
+                        self._complete_program_step('elapsed')
                 elif op != 'wait_tap' and now >= self.program.deadline:
                     if op == 'drive':
                         self.motion.wheels('sequence', c, 0, 0)
@@ -232,7 +245,7 @@ class ProgramRunsMixin:
                 self.program.deadline = now + 2.5
             elif op == 'sound':
                 c.enable_animations(True)
-                c.anim_controller.play_audio(self.media.decode_voice(step['name']))
+                self._require_motion(self.motion.audio('sequence', c, self.media.decode_voice(step['name'])))
                 self.program.deadline = now + 1
             elif op == 'speech':
                 self.program.current_detail['synthesizing'] = True

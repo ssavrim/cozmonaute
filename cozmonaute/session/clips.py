@@ -282,6 +282,10 @@ class ClipsMixin:
             else:
                 clip = (prepared[4 if voiced else 3] if prepared
                         else self._fast_reaction_still_silent[kind])
+            refusal = self.motion.speech_refusal('secousse' if shake_motion else 'compagnon', client)
+            if refusal is not None:
+                # Held speech is not cut: the reaction is not played (its cancel would clear the sentence).
+                return refusal if original_event is not None else False
             if original_event is not None:
                 self.moteur.finish('interrupted_by_' + original_event.kind)
             # Invalidate an older, slower physical reaction worker before it can enqueue.
@@ -707,6 +711,10 @@ class ClipsMixin:
                     return False
                 if self._moteur_playback_blocked(original_event, client, time.monotonic()):
                     return _RETRY_LANDING
+            refusal = self.motion.speech_refusal('compagnon', client)
+            if refusal is not None:
+                # Even an urgent reaction waits for held speech: its cancel would clear the sentence.
+                return refusal if original_event is not None else False
             # A greeting cuts a background clip like an urgent reaction does.
             if urgent or original_event is not None and self.moteur.can_preempt(original_event):
                 if original_event is not None:
@@ -733,6 +741,9 @@ class ClipsMixin:
                 self.companion_busy_until = time.monotonic()
                 return played if original_event is not None else False
             self._companion_vocal_audio = tuple(audio) if vocal else ()
+            if spoken_text and audio:
+                # A sentence: later companion clips wait until the robot has played it.
+                self.motion.hold_speech('compagnon', client, max(len(audio), max(clip.keyframes, default=0) * 30 / 1000))
             self.last_utterance = {'type': utterance.kind if spoken_text else
                                    ('babbling' if vocal and (utterance.text or utterance.kind == 'babbling') else
                                     'vocalization' if vocal else 'silence'),

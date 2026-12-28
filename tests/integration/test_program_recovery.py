@@ -155,7 +155,9 @@ class ProgramRecoveryTests(unittest.TestCase):
         self.tick(3)
         self.assertFalse(self.s.brain.enabled)
         self.assertTrue(self.s.motion.stop_latched)
-        self.assertTrue(controller.playing_animation)
+        # Stop's cancel_anim() releases the flag (the robot reports no end for a cancelled clip with sound),
+        # but only an explicit resume brings the companion back.
+        self.assertFalse(controller.playing_animation)
         self.s.command('resume', {})
         self.tick()
         self.tick(self.s.PROGRAM_MEDIA_QUIET_S + .1)
@@ -167,7 +169,8 @@ class ProgramRecoveryTests(unittest.TestCase):
         self.tick(3)
         self.assertTrue(self.s.program.active)
         self.assertFalse(self.s.brain.enabled)
-        self.assertTrue(controller.playing_animation)
+        # The program's start cancels the old clip, which releases its flag.
+        self.assertFalse(controller.playing_animation)
 
     def test_a_new_explicit_image_is_never_cleared_by_idle_recovery(self):
         controller = self.late_animation_start()
