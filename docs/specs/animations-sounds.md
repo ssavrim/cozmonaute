@@ -58,15 +58,22 @@ Accepted aliases: `in_out`, `back_out`, `elastic_out`, `elan`. Default: `doux`.
 
 ## Compilation to the robot stream
 
-1. **30 frames/s grid**: each track is sampled at every frame with its curve.
-2. **Face**: a procedural face rendered per frame (≈ 0.2 ms), sent as the face image.
-3. **Head and arm**: the sampled curve is cut into segments of at least 66 ms sent as head and arm
-   keyframes with a duration; a segment that exceeds the provisional speed has its amplitude reduced,
-   without lengthening the timeline. The gap is reported; the acceleration remains to be measured.
-4. **Sound**: synthesis at 22,320 Hz, normalisation, 744-sample frames in µ-law, laid on the same frames as
-   the face (exact synchronisation).
-5. **Fresh compilation**: each playback is compiled from its initial pose. Only the catalogue
-   metadata is cached; no bound on compilation time on the robot has been validated yet.
+A creation compiles to a FlatBuffers clip (see [Creations as FlatBuffers clips](#creations-as-flatbuffers-clips))
+that PyCozmo plays like an original clip:
+
+1. **30 frames/s grid**: each track is sampled at every frame with its curve, on PyCozmo's frame timing
+   (`round(i * 1000 / 30)` ms).
+2. **Face**: a procedural face keyframe per frame where the face changes; PyCozmo renders it (≈ 0.2 ms) and sends
+   it as the face image.
+3. **Head and arm**: the sampled curve is cut into segments of at least 66 ms, sent as head and arm
+   keyframes with a duration; at playback, a segment that exceeds the provisional speed from where the previous
+   one ended (from the measured pose for the first) has its amplitude reduced, without lengthening the timeline.
+   The gap is reported; the acceleration remains to be measured.
+4. **Sound**: synthesis at 22,320 Hz, stored with the creation; PyCozmo's sound renderer mixes the clip's sounds,
+   which the console then cuts at the timeline's end and limits in peak level, in 744-sample µ-law frames laid on
+   the same frames as the face.
+5. **Compiled once**: the clip is compiled on save (or on first use) and stored; each playback limits the motors
+   from its initial pose. No bound on compilation time on the robot has been validated yet.
 
 ## Layers and blends
 
@@ -206,7 +213,7 @@ offline stays pending until it is actually saved.
 | `voice_settings` | `vocalisations: bool` | voice state, available without a connection |
 | `companion_settings` | `vocalisations: bool` (optional) | same setting during the session |
 | `creation_preview` | v2 `document` | face/pose/light frames, sounds, messages; without a robot |
-| `creation_save` | `document` | validation, saving in the existing store, canonical document |
+| `creation_save` | `document` | validation, saving in the existing store with its compiled clip, canonical document |
 | `creation_load` | `name`, `kind` (animation by default) | validated document |
 | `creation_play` | v2 `document` or saved `name` | playback through MotionGate, origin `interface` |
 
@@ -217,12 +224,13 @@ telemetry and the absence of a game, program or navigation.
 
 ### Media of the v2 timelines
 
-The media recognises `Timeline` and compiles with a mono PCM provider at 22,320 Hz
-for the sounds of the store and of the original catalogue. The duration, the sound and the announced
-movements come from the compiled clip; an invalid document is ignored by the catalogue.
-At the playback boundary, the compiler receives the measured head and arm positions,
+The media recognises `Timeline` and compiles it with a provider of the catalogue sounds: the console's signals
+(stored as PCM), sound creations and media of the original catalogue (resolved at playback) and original sound
+events (kept as WWise ids). The duration, the sound and the announced movements of the catalogue come from the
+compiled clip's sidecar; an invalid document is ignored by the catalogue.
+At the playback boundary, the player receives the measured head and arm positions,
 then limits the movements by segments of 66/67 ms. The preview uses the neutral pose.
-Compilation is done outside the session lock; before playback, the session checks
+Playback is prepared outside the session lock; before playback, the session checks
 again the connection, Stop, the current activity, the telemetry and the measured pose.
 The wheels are never commanded by a v2 timeline.
 
@@ -231,13 +239,80 @@ A large track of faces expanded into 43 parameters can reach the byte limit
 before the point-count limit. Identical consecutive face poses are merged,
 keeping the last hold point before a change to preserve the trajectory.
 The preview options must be named; an unknown option is a creation error.
+The preview still renders the timeline's parameters directly (at most 121 frames): it is not compiled.
 
-The v2 WAV export contains the PCM mix with its initial silences. The v1 `.bin` stays
-an original FlatBuffer; the v2 `.bin` is an archive of compiled packets, to keep
-the synthesised sounds that the Wwise events do not represent: signature `CZTL`,
-version byte 2, total duration (`uint32 LE`), then repetitions of `(instant_ms: uint32 LE, size: uint16 LE, packet)`.
-This v2 format is specific to Cozmonaute and cannot be imported as an original Anki clip.
-The v2 editing interface is wired; importing this binary archive remains a later extension.
+The WAV export contains the mix with its initial silences. The `.bin` export is the stored FlatBuffers clip and
+the `.zip` export adds the creation's own sounds (see below).
+
+## Creations as FlatBuffers clips
+
+*Implemented on `feat/creations-flatbuffers` (stacked on the PyCozmo stack, fork PR #43); robot trial pending.*
+
+The JSON stays the editing format (editor, preview, undo). `creation_clips.py` compiles a creation, v1 recipe or v2
+timeline, into one `pycozmo.anim_encoder.AnimClip` inside `AnimClips`, the format of the original `.bin` files.
+Playback reads the stored bytes back with PyCozmo, builds the `PreprocessedClip` with
+`PreprocessedClip.from_anim_clip` and mixes the sound with PyCozmo's `AnimAudioRenderer`, as for original clips,
+then goes through `MotionGate` (Stop priority, supervised playback and the 600 ms wheel timeout unchanged).
+
+| Creation track | Keyframe | Notes |
+|---|---|---|
+| face (`params`, 43 `parameters`) | `AnimProceduralFace` | centre x/y, scale x/y, angle, 19 values per eye; 32-bit floats |
+| head (`angle_deg`) | `AnimHeadAngle` | `durationTime_ms` = time to reach the angle; one per two frames |
+| lift (`height_mm`) | `AnimLiftHeight` | same |
+| lights (`color`) | `AnimBackpackLights` | the colour on the five lights, lit until the next change (PyCozmo switches them off at `trigger + duration`) |
+| v1 `wheels` | `AnimBodyMotion`, `AnimRecordHeading`, `AnimTurnToRecordedHeading` | copied from the source clip |
+| v1 `events` | `AnimEvent` | copied from the source clip |
+| sound | `AnimRobotAudio` | WWise id of an original event; else an id from 2^40 |
+
+**Curves.** The format has no curves, and PyCozmo shows a procedural face only at its keyframe's time. A timeline is
+therefore sampled at every frame and baked: a face keyframe at each change, a lights keyframe at each change of
+colour, a head or lift keyframe every two frames holding the curve's value at the end of the segment. The motor
+speed limit depends on the robot's pose at playback, so it is applied then (`retarget_motion`), with the
+first authored keyframe of each track kept in the sidecar: before it, the curve starts from the measured pose, as
+the editor has always done.
+
+**Sound ids.** A sound that is not a WWise event takes the id `2^40 + the first 40 bits of SHA-256(key)`, where
+the key says what the sound is (`voice:{…}`, `signal:<name>`, `sound:<creation>`, `media:<id>`), so the same sound
+keeps its id across saves and creations. PyCozmo never looks these ids up in the sound banks. At playback the
+console registers each one on the renderer (`register_sound`) for the time of one mix; a sound creation draws its
+variant then, so every keyframe still draws its own.
+
+**Storage.** Next to `animations/<name>.json`: `<name>.bin`, `<name>.bin.json` (format, compiler version,
+SHA-256 of the recipe and of the `.bin`, duration, catalogue flags, sound ids, motor limits and first keyframes,
+sound end and peak limit, sound cues) and `<name>.<id>.wav` (mono 16-bit, 22,320 Hz) per voice or signal, at most
+60 s per animation. Sound creations and media are resolved at playback: the resources are never copied. Each file
+is replaced atomically, the sidecar last; a reader checks the sidecar first. A clip that is missing, damaged,
+compiled from another JSON or by another compiler version is compiled again on first use and stored when the JSON
+is the stored one; an unsaved document from the editor compiles in memory. Deleting a creation removes its files.
+
+**Export.** `<name>.bin` is the stored clip (`pycozmo_anim info` reads it). `<name>.zip` holds the clip, a WAV of
+each of its own sounds (a variant of each sound creation, media decoded), `sounds.json` (id → file) and a README;
+PyCozmo's `Client.play_anim` plays it after `register_anim_sound` for each sound. Speed limiting, the cut at the
+timeline's end and the peak limit are the console's: PyCozmo alone plays the clip as stored. Importing a `.bin`
+(an original clip, say) as a starting point for the editor is not implemented.
+
+**Equivalence** (`tests/unit/test_creation_clips.py`, against a copy of the former compiler): for every curve,
+every track and several starting poses, the same head and lift packets, the same light colour at every frame and
+the same sound within 1 LSB. Deliberate differences:
+
+- faces go through 32-bit floats: now and then an edge moves by a pixel (one image in the tests, 10 pixels);
+- lights are sent when they change, not at every frame, and the final switch-off is `0` rather than the alpha flag
+  alone;
+- PyCozmo starts a sound at `round(t × 22.32)` samples: a sound on a frame that is not a multiple of 100 ms starts
+  7 samples (0.3 ms) away from the frame boundary;
+- the clip ends 20 frames after its last sound frame, as original clips (one frame earlier than before), and
+  sends no silent sound frames before the first sound or after the last;
+- the peak limit applies after PyCozmo's soft saturation (above 80 % of full scale);
+- an original sound event plays inside the clip's mix with its leading silence, and a sound creation made of an
+  event plays that event in the mix, instead of a trimmed rendering of the event alone.
+
+A v1 recipe gives byte-identical packets before and after the FlatBuffers round trip.
+
+**Built-in choreographies** (`resources/sequences/*.json`) are not compiled to FlatBuffers. Six of the nineteen
+draw faces that `AnimProceduralFace` cannot express (the rectangle faces, the screen off, sparkles, a masked eye,
+a vertical offset), so they would keep another path anyway. For the others the result would not be the same: lights
+would gain the alpha bit, the tones would move by 7 samples on two frames out of three, and their frozen wire
+fingerprints and the companion's hot path would change before any robot trial.
 
 ## Reaction selection trial (15 December 2026)
 

@@ -85,5 +85,8 @@ The `sequences-v1-wire.json` tests freeze frames produced before this migration
 (revision `f86f5c1`). When choreography changes intentionally, review its reference
 fingerprints alongside the corresponding rendering.
 
+Unlike the user's creations, these sequences are rendered directly and not compiled to FlatBuffers clips:
+some faces (rectangles, screen off, sparkles, masked eye, offset) have no FlatBuffers keyframe, see
+[the animation spec](../../../docs/specs/animations-sounds.md#creations-as-flatbuffers-clips).
 This format preserves the current keyframe playback. Curves, blending and modulation
 described in `docs/specs/animations-sounds.md` remain separate developments.

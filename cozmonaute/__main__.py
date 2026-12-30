@@ -344,7 +344,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
             parts = path[len('/api/creations/'):].split('/')
             stem, _dot, fmt = parts[-1].rpartition('.')
             if len(parts) != 2 or parts[0] not in ('sound', 'animation') or NAME_RE.fullmatch(stem) is None \
-                    or fmt not in ('bin', 'wav', 'json') or (parts[0] == 'sound' and fmt == 'bin'):
+                    or fmt not in ('bin', 'zip', 'wav', 'json') or (parts[0] == 'sound' and fmt in ('bin', 'zip')):
                 return self.reply(400, {'error': _('Invalid export.')})
             media = robot.media
             document = media.creations.get(parts[0], stem)
@@ -451,8 +451,7 @@ def make_handler(robot, allowed_hosts=LOOPBACK_NAMES, auto=None, planner=None, s
                         audio.writeframes((clip.samples * .6).astype('<i2').tobytes())
                     return self.reply(200, stream.getvalue(), 'audio/wav')
                 elif path == '/api/creations':
-                    recipe = robot.media.parse_creation(data)
-                    robot.media.creations.save(data)
+                    recipe = robot.media.save_creation(data)
                     return self.reply(200, {'saved': recipe.name})
                 elif path == '/api/creations/delete':
                     return self.reply(200, {'deleted': robot.media.creations.delete(data.get('kind'), data.get('name'))})

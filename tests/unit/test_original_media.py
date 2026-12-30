@@ -86,12 +86,18 @@ class PyCozmoFrameTests(unittest.TestCase):
         self.assertEqual(len(shown), len({frame_index(33 * i) for i in range(750)}))
         self.assertGreater(len(shown), 740)
 
-    def test_a_33_ms_grid_lost_audio_packets(self):
-        """What this timing fixes: on a 33 ms grid, PyCozmo put two slots in one frame about every 100 frames."""
+    def test_a_33_ms_grid_delays_audio_packets(self):
+        """What this timing fixes: on a 33 ms grid, PyCozmo put two slots in one frame about every 100 frames.
+
+        PyCozmo used to drop the later audio packet; since fork PR #43 it moves it to the next free frame, with a
+        warning, so the sound falls a frame behind instead of losing 1/30 s."""
         from pycozmo.anim import PreprocessedClip
         sound = [OutputAudio(samples=bytes([i % 256, i // 256]) + bytes(742)) for i in range(750)]
-        frames = self.sent_frames(PreprocessedClip({33 * i: [packet] for i, packet in enumerate(sound)}))
-        self.assertLess(len([audio for audio, *_rest in frames if audio is not None]), 750 - 6)
+        with self.assertLogs('pycozmo.general', 'WARNING') as logs:
+            frames = self.sent_frames(PreprocessedClip({33 * i: [packet] for i, packet in enumerate(sound)}))
+        self.assertIn('moved to the next free frame', logs.output[0])
+        sent = [audio for audio, *_rest in frames if audio is not None]
+        self.assertEqual(sent, sound)
 
 
 class ResampleTests(unittest.TestCase):
@@ -193,9 +199,17 @@ class CatalogTests(unittest.TestCase):
         from pycozmo import util
         self.assertTrue(self.catalog.sound_available())
         util.get_wwise_codebooks_path().unlink()
-        self.catalog.audio_track(self.catalog.load('anim_energy_wakeup_01'))
-        self.assertIn('pycozmo_resources download', self.catalog.last_audio[0][3])
         self.assertFalse(self.catalog.sound_available())
+        # The synthetic media are IMA ADPCM: they still play. A WWise Vorbis media cannot be read without the
+        # codebooks, and PyCozmo's pick of the keyframe tells so.
+        from pycozmo.audiokinetic.exception import AudioKineticIOError
+        renderer = self.catalog.renderer()
+        renderer._decoded.clear()
+        renderer._resampled.clear()
+        with patch('pycozmo.audio.decode_wem', side_effect=AudioKineticIOError('codebooks')), \
+                self.assertLogs('pycozmo.animation', 'WARNING'):
+            self.catalog.audio_track(self.catalog.load('anim_energy_wakeup_01'))
+        self.assertIn('pycozmo_resources download', self.catalog.last_audio[0][3])
 
     def test_the_renderer_is_loaded_once_from_the_sound_directory(self):
         with patch('cozmonaute.original_media.load_renderer', wraps=load_renderer) as load:
@@ -379,7 +393,9 @@ class SoundBankMediaTests(unittest.TestCase):
             levels.add(int(pcm[len(pcm) // 2]))
         self.assertEqual(levels, {1100, 1300})
         self.assertTrue(self.library.decode_voice('mine:old'))
-        self.assertEqual(self.library._timeline_sound('12')[1000], 1200)
+        # A timeline names the media; it is decoded at playback, never copied into the creations.
+        self.assertEqual(self.library._timeline_sound('12'), {'media': '12'})
+        self.assertEqual(self.library.originals().media_pcm('12')[1000], 1200)
         with self.assertRaises(ValueError):
             self.library.parse_creation({**document, 'variants': [{'media': '99'}]})
 
