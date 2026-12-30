@@ -68,7 +68,8 @@ dependencies. Automated checks do not establish validation on a physical robot.
   [cozmonaute/resources/sequences/](cozmonaute/resources/sequences/README.md).
 - Use `uv add <package>` for Python dependency changes and keep `uv.lock`
   consistent. Preserve the pinned `third_party/pycozmo` submodule revision
-  unless the task specifically requires changing the fork or its pin.
+  unless the task specifically requires changing the fork or its pin. It pins a
+  commit of the fork's `feat/cozmonaute` branch, never of its `master`, which is zayfod's.
 
 ## Robot behavior and data
 

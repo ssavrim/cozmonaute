@@ -36,5 +36,5 @@ include = ["cozmonaute*"]
 cozmonaute = ["static/*", "static/fonts/*", "static/icons/*", "resources/sequences/*.json", "resources/sequences/README.md", "locales/*/*.json"]
 
 [tool.uv.sources]
-# PyCozmo fork pinned by the third_party/pycozmo submodule.
+# feat/cozmonaute branch of the PyCozmo fork, pinned by the third_party/pycozmo submodule.
 pycozmo = { path = "third_party/pycozmo", editable = true }

@@ -325,6 +325,7 @@ def play(compiled, player, resolve, *, motion=False, still=False, initial_head_d
                                                       initial_lift_mm)))
         audio = manifest.get('audio') or {}
     played = player.render(clip, motion=motion and not compiled.timeline, still=still, resolve=resolve,
+                           interpolate_faces=False,
                            end_ms=manifest['duration_ms'] if compiled.timeline else None,
                            audio_end_ms=audio.get('end_ms'), peak=audio.get('peak'))
     messages.update(dict.fromkeys(player.audio_messages))

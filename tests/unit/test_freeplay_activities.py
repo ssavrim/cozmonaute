@@ -118,7 +118,7 @@ class PolicyActivityTests(unittest.TestCase):
         self.assertNotIn('pyramid', routes['alone'])
 
     def test_low_energy_removes_the_wheel_families(self):
-        from pycozmo.needs import NeedId
+        from pycozmo.fork_brain.needs import NeedId
 
         self.policy.needs.model.levels[NeedId.ENERGY] = 10
         others = tuple(set(FAMILIES) - {'hiking', 'pyramid', 'gather'})
