@@ -22,10 +22,10 @@ _change = threading.Lock()
 def default_dir():
     """PyCozmo's resource directory (``$PYCOZMO_DIR/assets``, usually ``~/.pycozmo/assets``).
 
-    Settings installs there, so PyCozmo's tools (``pycozmo_resources``, ``pycozmo_anim``, its MCP server,
+    Settings installs there, so PyCozmo's tools (``cozmonaute-resources``, ``pycozmo_anim``, its MCP server,
     ``Client.load_anims()``) and Cozmonaute share one copy of the resources.
     """
-    from pycozmo import resources
+    from cozmonaute.pycozmo_ext import resources
     return resources.resource_root()
 
 
@@ -47,7 +47,7 @@ def managed(root):
 
 
 def usable(root):
-    """Resources installed by Settings, or prepared by PyCozmo's tools (``pycozmo_resources prepare``)."""
+    """Resources installed by Settings, or prepared by PyCozmo's tools (``cozmonaute-resources prepare``)."""
     return managed(root) or (root / 'resources.txt').is_file()
 
 
@@ -88,7 +88,7 @@ def migrate(log=print):
 
 
 def _manifest_info(root):
-    from pycozmo import resources
+    from cozmonaute.pycozmo_ext import resources
     try:
         manifest = resources.load_manifest(root)
     except (ValueError, TypeError, KeyError, AttributeError, resources.ResourceError):
@@ -216,8 +216,8 @@ def receive(stream, size, boundary, folder):
 
 
 def prepare(files, stage, unverified):
-    from pycozmo import resources, markers
-    from pycozmo.anim_library import AnimationLibrary
+    from cozmonaute.pycozmo_ext import markers, resources
+    from cozmonaute.pycozmo_ext.anim_library import AnimationLibrary
     from .media import MAX_ANIMATION_FILE
     try:
         # PyCozmo reads the engine and certificate into memory outside its extraction budget.
@@ -260,9 +260,9 @@ def prepare(files, stage, unverified):
 def fetch_codebooks():
     """Download once the Wwise Vorbis codebooks that PyCozmo needs to decode most original sounds.
     False when they are still missing (offline): those sounds then name the command that fetches them."""
-    from pycozmo import util
-    from pycozmo.tools.resources import download_codebooks
-    path = util.get_wwise_codebooks_path()
+    from cozmonaute.pycozmo_ext import wem
+    from cozmonaute.pycozmo_ext.resource_tool import download_codebooks
+    path = wem.codebooks_path()
     try:
         return path.exists() or download_codebooks(path)
     except OSError:
@@ -281,7 +281,7 @@ def change(robot, upload=None, unverified=False):
             raise ValueError(_('Only resources installed in Settings can be replaced or removed.'))
         root.parent.mkdir(parents=True, exist_ok=True)
         if upload:
-            from pycozmo.resources import MAX_EXTRACTED_BYTES
+            from cozmonaute.pycozmo_ext.resources import MAX_EXTRACTED_BYTES
             existing = sum(p.stat().st_size for p in root.rglob('*')
                            if not p.is_symlink() and p.is_file()) if state['installed'] else 0
             if shutil.disk_usage(root.parent).free < upload[1] + MAX_EXTRACTED_BYTES + existing:

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pycozmo.anim_library import AnimationLibrary
+from cozmonaute.pycozmo_ext.anim_library import AnimationLibrary
 from cozmonaute.reactions import ImpactDetector, REACTIONS, TapDetector, TriggerLibrary, body_gravity, choose, orientation
 
 

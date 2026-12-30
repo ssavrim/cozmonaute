@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from pycozmo.anim import AnimationGroupMember
-from pycozmo.emotions import DecayGraph, Node
-from pycozmo.needs import Bracket, NeedId
+from cozmonaute.pycozmo_ext.decision.emotions import DecayGraph, Node
+from cozmonaute.pycozmo_ext.decision.needs import Bracket, NeedId
 
 from cozmonaute.engine.policy import FAMILIES, Freeplay, Policy, TRIGGERS
 from cozmonaute.reactions import TriggerLibrary

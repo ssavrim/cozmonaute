@@ -6,9 +6,9 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-from pycozmo import anim_controller
+from cozmonaute.pycozmo_ext import anim_controller
 from pycozmo.anim import PreprocessedClip
-from pycozmo.client.motion import MotionMixin
+from cozmonaute.pycozmo_ext.motion import MotionMixin
 from pycozmo.protocol_encoder import AnimationState, DisplayImage, EndAnimation, OutputAudio
 
 from cozmonaute.robot import RobotSession

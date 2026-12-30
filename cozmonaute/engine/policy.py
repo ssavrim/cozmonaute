@@ -4,10 +4,10 @@ import math
 from collections import deque
 from dataclasses import dataclass
 
-from pycozmo.activity import BehaviorChooser, FreeplayActivity, SelectionContext
-from pycozmo.behavior import ObjectiveTriggerParams, ReactionTrigger, ReactionTriggerManager
-from pycozmo.emotions import DecayGraph, EmotionType, Mood, Node
-from pycozmo.needs import Bracket, NeedId
+from cozmonaute.pycozmo_ext.decision.activity import BehaviorChooser, FreeplayActivity, SelectionContext
+from cozmonaute.pycozmo_ext.decision.reaction_trigger import ObjectiveTriggerParams, ReactionTrigger, ReactionTriggerManager
+from cozmonaute.pycozmo_ext.decision.emotions import DecayGraph, EmotionType, Mood, Node
+from cozmonaute.pycozmo_ext.decision.needs import Bracket, NeedId
 
 from . import activities
 from .episodes import FistBumpObjectives

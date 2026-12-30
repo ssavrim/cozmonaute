@@ -543,17 +543,17 @@ class MediaLibrary:
         return cache[cube]
 
     def marker_library_path(self):
-        """``markers.npz``, the marker library that PyCozmo prepares from the APK (``pycozmo_resources prepare``,
+        """``markers.npz``, the marker library that PyCozmo prepares from the APK (``cozmonaute-resources prepare``,
         or an installation in Settings): in the resources in use (either layout), else in PyCozmo's resource
         directory. None when neither has one."""
-        from pycozmo import markers, resources
+        from cozmonaute.pycozmo_ext import markers, resources
         from .resource_install import assets_root
         candidates = [assets_root(self.root).parent / markers.LIBRARY_FILENAME] if self.external_enabled else []
         candidates.append(resources.resource_root() / markers.LIBRARY_FILENAME)
         return next((path for path in candidates if path.is_file()), None)
 
     def marker_library(self):
-        """PyCozmo's marker library (``pycozmo.markers.MarkerLibrary``), or None when it was not prepared.
+        """PyCozmo's marker library (``cozmonaute.pycozmo_ext.markers.MarkerLibrary``), or None when it was not prepared.
 
         It serves marker detection (charger search, docking, cube sightings, episodes) and the cube symbols.
         """
@@ -561,7 +561,7 @@ class MediaLibrary:
         if path is None:
             return None
         try:
-            from pycozmo import markers
+            from cozmonaute.pycozmo_ext import markers
             return markers.MarkerLibrary.load(str(path))
         except (KeyError, ValueError, OSError):
             return None
@@ -588,13 +588,13 @@ class MediaLibrary:
     def _decode_wem_raw(self, media):
         """Decode a WEM (a path, or a ``BankMedia`` of the sound banks) into (mono float samples, sample rate)
         with PyCozmo's decoder."""
-        from pycozmo import audio
+        from cozmonaute.pycozmo_ext import wem
         from pycozmo.audiokinetic.exception import AudioKineticIOError
         try:
             data = media.read_bytes() if hasattr(media, 'read_bytes') else Path(media).read_bytes()
-            samples, rate = audio.decode_wem(data)
+            samples, rate = wem.decode_wem(data)
         except AudioKineticIOError as exc:
-            raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')) from exc
+            raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run cozmonaute-resources download`.')) from exc
         except (ValueError, OSError) as exc:
             raise ValueError(_('This sound cannot be decoded.')) from exc
         if rate <= 0 or len(samples) > rate * 60:

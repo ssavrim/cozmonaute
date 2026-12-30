@@ -81,7 +81,7 @@ def _keep_wheel_clip(client):
     lifetime, so hand them to the animation thread. PyCozmo's other checks
     (fresh state, pickup, cliff, pose origin) stay in force.
     """
-    from pycozmo.anim_controller import AnimationController
+    from cozmonaute.pycozmo_ext.anim_controller import AnimationController
     controller = getattr(client, 'anim_controller', None)
     if not isinstance(controller, AnimationController):
         return

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from pycozmo.needs import Bracket, NeedId
+from cozmonaute.pycozmo_ext.decision.needs import Bracket, NeedId
 
 from cozmonaute.protection import Refusal
 from cozmonaute.reaction_ledger import Pending

@@ -60,7 +60,7 @@ class PyCozmoFrameTests(unittest.TestCase):
     @staticmethod
     def sent_frames(clip):
         from types import SimpleNamespace
-        from pycozmo.client.motion import MotionMixin
+        from cozmonaute.pycozmo_ext.motion import MotionMixin
         frames = []
         client = SimpleNamespace(anim_controller=SimpleNamespace(play_anim_frame=lambda *frame: frames.append(frame)),
                                  cancel_anim=lambda: None, _next_anim_id=1, _current_anim_id=None)
@@ -196,9 +196,9 @@ class CatalogTests(unittest.TestCase):
         clip = enc.AnimClip('x', [enc.AnimRobotAudio(trigger_time_ms=0, audio_event_ids=[777], probabilities=[1.0])])
         self.assertIsNone(self.catalog.audio_track(clip))
         self.assertEqual(self.catalog.last_audio, [(0, 777, '777', 'not in the sound banks')])
-        from pycozmo import util
+        from cozmonaute.pycozmo_ext import wem
         self.assertTrue(self.catalog.sound_available())
-        util.get_wwise_codebooks_path().unlink()
+        wem.codebooks_path().unlink()
         self.assertFalse(self.catalog.sound_available())
         # The synthetic media are IMA ADPCM: they still play. A WWise Vorbis media cannot be read without the
         # codebooks, and PyCozmo's pick of the keyframe tells so.
@@ -206,10 +206,10 @@ class CatalogTests(unittest.TestCase):
         renderer = self.catalog.renderer()
         renderer._decoded.clear()
         renderer._resampled.clear()
-        with patch('pycozmo.audio.decode_wem', side_effect=AudioKineticIOError('codebooks')), \
+        with patch('cozmonaute.pycozmo_ext.wem.decode_wem', side_effect=AudioKineticIOError('codebooks')), \
                 self.assertLogs('pycozmo.animation', 'WARNING'):
             self.catalog.audio_track(self.catalog.load('anim_energy_wakeup_01'))
-        self.assertIn('pycozmo_resources download', self.catalog.last_audio[0][3])
+        self.assertIn('cozmonaute-resources download', self.catalog.last_audio[0][3])
 
     def test_the_renderer_is_loaded_once_from_the_sound_directory(self):
         with patch('cozmonaute.original_media.load_renderer', wraps=load_renderer) as load:
@@ -222,7 +222,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(OriginalCatalog(prepared, fake_decode).sound_dir, prepared / 'cozmo_resources/sound')
 
     def test_clips_are_loaded_by_pycozmo_library_in_both_layouts(self):
-        from pycozmo.anim_library import AnimationLibrary
+        from cozmonaute.pycozmo_ext.anim_library import AnimationLibrary
         prepared = Path(self.tmp.name) / 'prepared'
         prepared.mkdir()
         (self.root / 'obb/assets/cozmo_resources').rename(prepared / 'cozmo_resources')
@@ -322,7 +322,7 @@ class CreationRenderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No media'):
             self.catalog.event_pcm(5)
         with patch('cozmonaute.original_media.codebooks_present', return_value=False):
-            with self.assertRaisesRegex(ValueError, 'pycozmo_resources download'):
+            with self.assertRaisesRegex(ValueError, 'cozmonaute-resources download'):
                 self.catalog.event_pcm(5)
 
     def test_event_ids_parsed_and_cached(self):

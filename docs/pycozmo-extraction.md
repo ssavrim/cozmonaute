@@ -1,5 +1,8 @@
 # Extraction plan for PyCozmo
 
+> **Superseded on 30 December 2026.** Cozmonaute now runs on zayfod's PyCozmo and keeps its additions in
+> `cozmonaute/pycozmo_ext/`; see [PyCozmo and what Cozmonaute adds to it](specs/pycozmo/README.md). Kept for the inventory.
+
 ## Scope and decision rule
 
 Step 9 of the roadmap aims to move the stable modules and their tests into the generic robot library. This document is a plan: no file of `third_party/pycozmo` is modified here. The submodule is currently pinned by an editable local path in `pyproject.toml`; PyCozmo will first have to evolve in its upstream repository, a compatible version will have to be published, and only then can this dependency be updated in Cozmonaute. Extracting in stages keeps the companion usable between two versions.

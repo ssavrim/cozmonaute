@@ -316,9 +316,10 @@ class StorageTests(unittest.TestCase):
 
 
 class ExportTests(unittest.TestCase):
-    def test_exported_archive_plays_with_pycozmo_alone(self):
-        """The .zip of a creation plays with PyCozmo's own path: register its sounds, then from_anim_clip."""
-        from pycozmo import anim, wwise_audio
+    def test_exported_archive_plays_from_its_files(self):
+        """The .zip of a creation has all that is needed to play it: the clip, and its registered sounds."""
+        from pycozmo import anim
+        from cozmonaute.pycozmo_ext import wwise_audio
         with tempfile.TemporaryDirectory() as root:
             library = MediaLibrary(Path(root) / 'resources', Path(root) / 'creations')
             library.save_creation(parse_timeline(timeline('linear', sound=[
@@ -332,12 +333,12 @@ class ExportTests(unittest.TestCase):
                     with wave.open(io.BytesIO(archive.read(sound['file']))) as w:
                         samples = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2')
                         renderer.register_sound(sound['id'], samples, w.getframerate())
-            ppclip = anim.PreprocessedClip.from_anim_clip(clip, audio=renderer)
+            ppclip = anim.PreprocessedClip.from_anim_clip(clip)
             packets = [p for ps in ppclip.keyframes.values() for p in ps]
-            self.assertTrue(any(isinstance(p, OutputAudio) for p in packets))
             self.assertTrue(any(isinstance(p, DisplayImage) for p in packets))
             self.assertEqual(ppclip.duration_ms, 1467)     # 1500 ms on whole two-frame motor segments
             mix = renderer.mix_with_picks(clip)
+            self.assertTrue(mix.samples.any())
             self.assertEqual([pick.status for pick in mix.picks], [wwise_audio.PickStatus.PLAYED])
             self.assertTrue(mix.picks[0].custom)
 

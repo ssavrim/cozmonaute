@@ -325,6 +325,7 @@ def play(compiled, player, resolve, *, motion=False, still=False, initial_head_d
                                                       initial_lift_mm)))
         audio = manifest.get('audio') or {}
     played = player.render(clip, motion=motion and not compiled.timeline, still=still, resolve=resolve,
+                           interpolate_faces=False,
                            end_ms=manifest['duration_ms'] if compiled.timeline else None,
                            audio_end_ms=audio.get('end_ms'), peak=audio.get('peak'))
     messages.update(dict.fromkeys(player.audio_messages))
@@ -357,20 +358,16 @@ def wav_to_pcm(data):
 BUNDLE_README = """{name}: a Cozmonaute creation as a Cozmo animation clip.
 
 {name}.bin is a FlatBuffers clip, the format of the original animation files. PyCozmo reads it
-(pycozmo_anim info {name}.bin) and plays it. Its sounds that are not WWise events have ids from
-2 ** 40: sounds.json maps them to the WAV files of this archive (mono, 16-bit, 22,320 Hz).
+(pycozmo_anim info {name}.bin) and plays it, without its sounds. Those that are not WWise events have
+ids from 2 ** 40: sounds.json maps them to the WAV files of this archive (mono, 16-bit, 22,320 Hz).
 
-    import json, wave
-    import numpy as np
     import pycozmo
+    from pycozmo import anim, anim_encoder
 
+    clip = anim_encoder.AnimClips.from_fb_file('{name}.bin').clips[0]
     with pycozmo.connect() as cli:
-        for sound in json.load(open('sounds.json'))['sounds']:
-            with wave.open(sound['file']) as w:
-                samples = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2')
-                cli.register_anim_sound(sound['id'], samples, w.getframerate())
-        cli.load_anims('.')
-        cli.play_anim('{name}')
+        cli.play_anim_ppclip(anim.PreprocessedClip.from_anim_clip(clip))
+        cli.wait_for(pycozmo.event.EvtAnimationCompleted)
 """
 
 

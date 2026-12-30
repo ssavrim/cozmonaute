@@ -85,7 +85,7 @@ class SquarePoseTests(unittest.TestCase):
 
 def project_library():
     """A PyCozmo marker library of two project-made symbols, plus the invalid one, laid out like the prepared file."""
-    from pycozmo.markers import MarkerLibrary, MarkerType
+    from cozmonaute.pycozmo_ext.markers import MarkerLibrary, MarkerType
     grid, low, high = 32, .21817017, .78182983
     ix, iy = np.meshgrid(np.arange(grid), np.arange(grid), indexing='ij')
     step = (high - low) / (grid - 1)
@@ -153,7 +153,7 @@ class LibraryCatalogTests(unittest.TestCase):
                     self.assertEqual({o['match']['native_orientation_degrees'] for o in found}, {turn * 90})
 
     def test_corners_agree_with_pycozmo(self):
-        from pycozmo.markers import MarkerDetector
+        from cozmonaute.pycozmo_ext.markers import MarkerDetector
         detector = MarkerDetector(self.library)
         for turn in range(4):
             with self.subTest(turn=turn):
@@ -204,7 +204,7 @@ class MediaMarkerLibraryTests(unittest.TestCase):
         self.library = project_library()[0]
 
     def save(self, root):
-        from pycozmo import markers
+        from cozmonaute.pycozmo_ext import markers
         path = root / markers.LIBRARY_FILENAME
         path.parent.mkdir(parents=True, exist_ok=True)
         self.library.save(str(path))
@@ -222,7 +222,7 @@ class MediaMarkerLibraryTests(unittest.TestCase):
         self.assertEqual(MediaLibrary(prepared, self.home / 'creations').marker_library_path(), path)
 
     def test_pycozmo_directory_is_the_fallback_and_nothing_is_none(self):
-        from pycozmo import resources
+        from cozmonaute.pycozmo_ext import resources
         from cozmonaute.media import MediaLibrary
         media = MediaLibrary(self.home / 'manual', self.home / 'creations')
         self.assertIsNone(media.marker_library_path())

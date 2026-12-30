@@ -8,6 +8,8 @@ from pycozmo.window import SendWindow
 import threading
 import time
 from .cube_slots import connect_cube, free_slot
+from .pycozmo_ext.motion import MotionMixin
+from .pycozmo_ext.objects import ObjectsMixin
 
 
 class AcknowledgedWindow(SendWindow):
@@ -55,8 +57,8 @@ def pace_blocked_sender(sender):
     sender._collect_messages = collect_or_wait
 
 
-class ProtocolClient(Client):
-    """PyCozmo transport with back touch feedback and explicit cube slots.
+class ProtocolClient(ObjectsMixin, MotionMixin, Client):
+    """PyCozmo client with motion checks, cube lights, back touch feedback and explicit cube slots.
 
     This adapts the pinned protocol layout; it does not negotiate other layouts
     or establish compatibility with untested firmware versions.

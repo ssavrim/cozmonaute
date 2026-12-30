@@ -5,8 +5,8 @@ from threading import Event
 from unittest.mock import patch
 
 from pycozmo.anim import PreprocessedClip
-from pycozmo.anim_controller import AnimationController
-from pycozmo.client import Client
+from cozmonaute.pycozmo_ext.anim_controller import AnimationController
+from cozmonaute.protocol_client import ProtocolClient as Client
 from pycozmo.protocol_encoder import (
     AnimationState, DisplayImage, EndAnimation, OutputAudio, OutputSilence,
     StartAnimation,

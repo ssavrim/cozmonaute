@@ -9,9 +9,9 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from pycozmo import resources, util
+from cozmonaute.pycozmo_ext import resources, wem
 from pycozmo.protocol_encoder import OutputAudio
-from pycozmo.tools import resources as resource_tool
+from cozmonaute.pycozmo_ext import resource_tool
 from cozmonaute import resource_install as installer
 from cozmonaute.__main__ import make_handler
 from cozmonaute.media import MediaLibrary
@@ -105,7 +105,7 @@ class InstallTests(unittest.TestCase):
             return True
         self.download.side_effect = download
         installer.change(self.robot, self.upload(), True)
-        self.download.assert_called_once_with(util.get_wwise_codebooks_path())
+        self.download.assert_called_once_with(wem.codebooks_path())
         installer.change(self.robot, self.upload(), True)
         self.download.assert_called_once()
 
@@ -113,7 +113,7 @@ class InstallTests(unittest.TestCase):
         result = installer.change(self.robot, self.upload(), True)
         self.assertTrue(result['installed'])
         self.download.assert_called_once()
-        self.assertFalse(util.get_wwise_codebooks_path().exists())
+        self.assertFalse(wem.codebooks_path().exists())
 
     def test_reference_hashes_required_even_with_certificate(self):
         with patch.object(resources, '_apk_signer_sha256', return_value=resources.ANKI_SIGNER_SHA256):
@@ -167,7 +167,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(installer.status(self.media)['path'], str(self.root))
 
     def prepare_with_pycozmo(self, root):
-        """Resources prepared by ``pycozmo_resources prepare``: same tree, no Settings marker."""
+        """Resources prepared by ``cozmonaute-resources prepare``: same tree, no Settings marker."""
         installer.change(self.robot, self.upload(), True)
         (self.root / installer.MARKER).unlink()
         if root != self.root:

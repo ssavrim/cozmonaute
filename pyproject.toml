@@ -10,6 +10,8 @@ requires-python = ">=3.12"
 dependencies = [
     "pycozmo",
     "numpy",
+    # Faces need OpenCV's contrib modules; it provides cv2 in place of PyCozmo's opencv-python (see tool.uv).
+    "opencv-contrib-python-headless>=4.12,<6",
     "pillow",
 ]
 
@@ -24,6 +26,7 @@ piper = ["piper-tts"]
 [project.scripts]
 cozmonaute = "cozmonaute.__main__:main"
 cozmonaute-memory = "cozmonaute.memory_mcp:main"
+cozmonaute-resources = "cozmonaute.pycozmo_ext.resource_tool:main"
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -35,6 +38,15 @@ include = ["cozmonaute*"]
 [tool.setuptools.package-data]
 cozmonaute = ["static/*", "static/fonts/*", "static/icons/*", "resources/sequences/*.json", "resources/sequences/README.md", "locales/*/*.json"]
 
+[tool.uv]
+# Both packages provide cv2: never install PyCozmo's opencv-python next to the contrib build.
+override-dependencies = ["opencv-python ; python_version < '0'"]
+
 [tool.uv.sources]
-# PyCozmo fork pinned by the third_party/pycozmo submodule.
+# zayfod/pycozmo plus the pull requests of docs/specs/pycozmo/README.md, pinned by the third_party/pycozmo submodule.
 pycozmo = { path = "third_party/pycozmo", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

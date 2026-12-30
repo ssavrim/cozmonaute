@@ -59,6 +59,9 @@ jobs:
       - name: Python unit tests
         run: uv run python -m unittest discover -s tests/unit -t tests
 
+      - name: Tests of the additions to PyCozmo
+        run: uv run pytest tests/pycozmo_ext
+
       - name: Python integration tests
         run: uv run python -m unittest discover -s tests/integration -t tests
 

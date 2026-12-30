@@ -1,10 +1,10 @@
-"""Cube LED colours, encoded by PyCozmo.
+"""Cube LED colours, encoded like the original application.
 
 The white balance of the cubes (red kept, green and blue × 0.6) and the 5-bit encoding are done by
-``pycozmo.lights.make_light_state``, and the gamma of the LEDs is sent by ``Client.set_cube_lights``; without the gamma
+``pycozmo_ext.lights.make_light_state``, and the gamma of the LEDs is sent by ``ProtocolClient.set_cube_lights``; without the gamma
 a full white showed as red and yellow on the cubes (hardware 2026-11-12). The backpack LEDs are not affected.
 """
-from pycozmo import lights
+from .pycozmo_ext import lights
 
 COLORS = {'red': (255, 0, 0), 'green': (0, 255, 0), 'blue': (0, 0, 255),
           'white': (255, 255, 255), 'off': (0, 0, 0)}

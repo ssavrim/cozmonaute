@@ -133,7 +133,8 @@ class SourceGuardTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'cozmonaute'
         failures = {}
         for path in root.rglob('*.py'):
-            if path == root / 'protection.py' or 'simulator' in path.parts:
+            # pycozmo_ext is the client that the gate calls, not a caller.
+            if path == root / 'protection.py' or {'simulator', 'pycozmo_ext'} & set(path.parts):
                 continue
             lines = unguarded_motion(path.read_text())
             if lines:

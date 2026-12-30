@@ -185,7 +185,7 @@ class TriggerLibrary:
     """
 
     def __init__(self, library, available, rng=None):
-        self.library = library          # pycozmo.anim_library.AnimationLibrary, or None
+        self.library = library          # cozmonaute.pycozmo_ext.anim_library.AnimationLibrary, or None
         self.available = set(available)
         self.rng = rng or random.Random()
         self._groups = None             # trigger -> tuple of pycozmo.anim.AnimationGroupMember

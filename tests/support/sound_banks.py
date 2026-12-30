@@ -6,7 +6,7 @@ IMA ADPCM needs no Vorbis codebooks.
 """
 import struct
 
-from pycozmo.audiokinetic import hierarchy as wh
+from cozmonaute.pycozmo_ext import hierarchy as wh
 
 
 def _props(values=None):

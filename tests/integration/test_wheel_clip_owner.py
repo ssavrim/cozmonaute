@@ -2,7 +2,7 @@
 import unittest
 from threading import Thread, current_thread
 
-from pycozmo.anim_controller import AnimationController
+from cozmonaute.pycozmo_ext.anim_controller import AnimationController
 from pycozmo.protocol_encoder import EndAnimation
 
 from cozmonaute.protection import _keep_wheel_clip

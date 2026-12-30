@@ -167,7 +167,7 @@ class WemDecodingTests(unittest.TestCase):
         self.assertEqual(samples.tolist(), [2000.0] * 64)
 
     def test_missing_codebooks_name_the_download_command(self):
-        with self.assertRaisesRegex(ValueError, 'pycozmo_resources download'):
+        with self.assertRaisesRegex(ValueError, 'cozmonaute-resources download'):
             self.decode(wem(0xffff, 1, bytes(64), fmt_extra=bytes(0x42 - 16)))
 
     def test_invalid_data_cannot_be_decoded(self):
@@ -255,7 +255,7 @@ class CreationMediaTests(unittest.TestCase):
             for entry in manifest['sounds']:
                 with wave.open(io.BytesIO(archive.read(entry['file']))) as w:
                     self.assertEqual((w.getframerate(), w.getnframes()), (22320, 1500))
-            self.assertIn('register_anim_sound', archive.read('README.txt').decode())
+            self.assertIn('play_anim_ppclip', archive.read('README.txt').decode())
         for fmt in ('bin', 'zip'):
             with self.assertRaises(ValueError):
                 self.library.export_creation('sound', 'hello', fmt)

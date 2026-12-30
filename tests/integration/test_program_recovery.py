@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
-from pycozmo.anim_controller import AnimationController
+from cozmonaute.pycozmo_ext.anim_controller import AnimationController
 from pycozmo.protocol_encoder import DisplayImage
 
 from cozmonaute import i18n

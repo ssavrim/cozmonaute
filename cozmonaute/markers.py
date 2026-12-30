@@ -148,12 +148,12 @@ class MarkerCatalog:
 
     @classmethod
     def from_library(cls, library):
-        """Build the catalog from PyCozmo's marker library (``pycozmo.markers.MarkerLibrary``).
+        """Build the catalog from PyCozmo's marker library (``cozmonaute.pycozmo_ext.markers.MarkerLibrary``).
 
         Same symbols as the JSON catalog: the library's corner orders follow its
         native corner permutation, and each probe is sampled at its centre.
         """
-        from pycozmo.markers import MarkerType
+        from cozmonaute.pycozmo_ext.markers import MarkerType
         variants = []
         for label, kind in enumerate(library.types):
             kind = MarkerType(int(kind))

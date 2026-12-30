@@ -1,6 +1,6 @@
 """Each light cube's symbol, drawn from PyCozmo's marker library.
 
-The library (``markers.npz``, which ``pycozmo_resources prepare`` and Settings
+The library (``markers.npz``, which ``cozmonaute-resources prepare`` and Settings
 installations extract from the APK) holds, for every marker face, 32 × 32
 brightness probes on a regular grid inside the marker. The front face of each
 cube family, in its upright orientation, gives the symbol printed on the cube;
@@ -36,12 +36,12 @@ def _symbol_png(image):
 
 def cube_symbol_png_from_library(library, cube):
     """
-    PNG mask of cube ``cube`` (1, 2 or 3) from the marker library of PyCozmo (``pycozmo.markers.MarkerLibrary``,
-    prepared from the application by ``pycozmo_resources prepare``); ValueError if it lacks the symbol.
+    PNG mask of cube ``cube`` (1, 2 or 3) from the marker library of PyCozmo (``cozmonaute.pycozmo_ext.markers.MarkerLibrary``,
+    prepared from the application by ``cozmonaute-resources prepare``); ValueError if it lacks the symbol.
     The probes of a symbol are ordered with x changing slowest.
     """
     import numpy as np
-    from pycozmo import markers
+    from cozmonaute.pycozmo_ext import markers
     family = CUBE_FAMILIES.get(cube)
     if family is None:
         raise ValueError('Cube inconnu.')

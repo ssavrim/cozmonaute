@@ -2,7 +2,8 @@
 import os
 from unittest.mock import patch
 
-from pycozmo import anim_encoder as enc, util
+from pycozmo import anim_encoder as enc
+from cozmonaute.pycozmo_ext import wem
 
 from support.sound_banks import soundbanks_info, write_sound_dir
 
@@ -42,6 +43,6 @@ def isolate_codebooks(test, root, present=True):
     are IMA ADPCM, which never reads them."""
     test.enterContext(patch.dict(os.environ, PYCOZMO_DIR=str(root / 'pycozmo')))
     if present:
-        path = util.get_wwise_codebooks_path()
+        path = wem.codebooks_path()
         path.parent.mkdir(parents=True)
         path.write_bytes(b'placeholder')

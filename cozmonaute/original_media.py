@@ -1,7 +1,7 @@
 """Playback of animation clips the way PyCozmo plays them, and of the user's local Anki animations.
 
 ``ClipPlayer`` turns a ``pycozmo.anim_encoder.AnimClip`` into a ``PreprocessedClip``: PyCozmo's
-``PreprocessedClip.from_anim_clip`` renders face, head, lift, lights and treads, and PyCozmo's
+``pycozmo_ext.clips.preprocess()`` renders face, head, lift, lights and treads, and PyCozmo's
 ``wwise_audio.AnimAudioRenderer`` (the renderer of PyCozmo's ``Client.load_anims()``) mixes the
 ``AnimRobotAudio`` keyframes at the robot's 22,320 Hz. Original clips and the user's creations, compiled to
 FlatBuffers clips (``creation_clips``), both play through it.
@@ -106,8 +106,8 @@ def pcm_to_wav(pcm):
 
 def codebooks_present():
     """PyCozmo can decode the WWise Vorbis sounds (most original sounds need these codebooks)."""
-    from pycozmo import util
-    return util.get_wwise_codebooks_path().is_file()
+    from cozmonaute.pycozmo_ext import wem
+    return wem.codebooks_path().is_file()
 
 
 def load_renderer(sound_dir, rng=None):
@@ -117,8 +117,9 @@ def load_renderer(sound_dir, rng=None):
     """
     import logging
     import struct
-    from pycozmo import exception, wwise_audio
-    from pycozmo.audiokinetic import hierarchy
+    from pycozmo import exception
+    from cozmonaute.pycozmo_ext import wwise_audio
+    from cozmonaute.pycozmo_ext import hierarchy
     log = logging.getLogger(__name__)
     if not sound_dir.is_dir() or next(sound_dir.rglob('*.bnk'), None) is None:
         return None
@@ -192,7 +193,7 @@ CUT_FADE_SAMPLES = 223
 
 
 class ClipPlayer:
-    """Plays ``AnimClip``s like PyCozmo: ``PreprocessedClip.from_anim_clip`` and PyCozmo's sound renderer.
+    """Plays ``AnimClip``s like PyCozmo: ``pycozmo_ext.clips.preprocess()`` and PyCozmo's sound renderer.
 
     Without sound banks (``renderer()`` is None), a renderer without banks plays the creations' own sounds.
     """
@@ -222,7 +223,7 @@ class ClipPlayer:
         renderer = self.renderer()
         if renderer is None:
             if self._empty_renderer is None:
-                from pycozmo import wwise_audio
+                from cozmonaute.pycozmo_ext import wwise_audio
                 self._empty_renderer = wwise_audio.AnimAudioRenderer.empty(rng=self.rng)
             renderer = self._empty_renderer
         return renderer
@@ -290,13 +291,13 @@ class ClipPlayer:
 
     def _status(self, pick):
         """Why a keyframe played nothing, in the user's language ('' when it played)."""
-        from pycozmo.wwise_audio import PickStatus
+        from cozmonaute.pycozmo_ext.wwise_audio import PickStatus
         if pick.status is PickStatus.PLAYED:
             return ''
         if pick.status is PickStatus.NOT_FOUND:
             return _('no sound banks') if self.renderer() is None else _('not in the sound banks')
         if pick.status is PickStatus.NO_CODEBOOKS:
-            return _('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')
+            return _('The Wwise Vorbis codebooks are missing: run `uv run cozmonaute-resources download`.')
         if pick.status is PickStatus.SILENCE:
             return _('silent by chance')
         return pick.detail or pick.status.value
@@ -357,20 +358,24 @@ class ClipPlayer:
         return trim_silence(0, pcm) if pcm.any() else None
 
     def render(self, source, *, motion=True, sound=True, still=False, resolve=None, end_ms=None,
-               audio_end_ms=None, peak=None):
+               audio_end_ms=None, peak=None, interpolate_faces=True):
         """PreprocessedClip of an AnimClip; ``resolve(audio_id)`` maps creation sound ids (see ``audio_track``).
+
+        Faces between two keyframes are interpolated like in the original application, unless ``interpolate_faces``
+        is false (creations have a keyframe for each change of the face).
 
         ``end_ms`` keeps an empty slot at the clip's end (a creation that holds its last pose). The mixed track, as
         (start_ms, int16 PCM) or None, is kept as ``audio`` on the result.
         """
         from pycozmo import anim, anim_encoder
+        from cozmonaute.pycozmo_ext import clips
         types = [anim_encoder.AnimProceduralFace, anim_encoder.AnimBackpackLights]
         if not still:
             types += [anim_encoder.AnimHeadAngle, anim_encoder.AnimLiftHeight]
         if motion:
             types += [anim_encoder.AnimBodyMotion, anim_encoder.AnimRecordHeading,
                       anim_encoder.AnimTurnToRecordedHeading]
-        grid = on_grid(anim.PreprocessedClip.from_anim_clip(source, allowed_types=tuple(types)).keyframes)
+        grid = on_grid(clips.preprocess(source, allowed_types=tuple(types), interpolate_faces=interpolate_faces).keyframes)
         self.last_audio = []
         self.audio_messages = []
         track = self.audio_track(source, resolve, audio_end_ms=audio_end_ms, peak=peak) if sound else None
@@ -415,7 +420,7 @@ class OriginalCatalog(ClipPlayer):
         """PyCozmo's library of these resources (clips, animation groups, triggers), loaded once, or None
         without an animation directory. Both layouts work: ``cozmo_resources/`` and ``obb/assets/cozmo_resources/``."""
         if self._library is None and self.animations_dir.is_dir():
-            from pycozmo.anim_library import AnimationLibrary
+            from cozmonaute.pycozmo_ext.anim_library import AnimationLibrary
             self._library = AnimationLibrary(assets_root(self.root).parent, rng=self.rng)
         return self._library
 
@@ -423,7 +428,7 @@ class OriginalCatalog(ClipPlayer):
         """``SoundbanksInfo.xml`` as PyCozmo reads it (id -> event, file or bank info), cached; {} without it."""
         if self._sound_info is None:
             import logging
-            from pycozmo import resources
+            from cozmonaute.pycozmo_ext import resources
             from pycozmo.audiokinetic import soundbanksinfo
             self._sound_info = {}
             path = resources.audio_dir(assets_root(self.root).parent) / 'SoundbanksInfo.xml'
@@ -439,8 +444,9 @@ class OriginalCatalog(ClipPlayer):
         ``SoundbanksInfo.xml`` that PyCozmo can read (a .wem file, or a media embedded in a bank).
         The sound list (voices), ``decode_voice`` and the media of creations use it."""
         if self._media is None:
-            from pycozmo import wwise_audio
-            from pycozmo.audiokinetic import hierarchy, soundbanksinfo
+            from cozmonaute.pycozmo_ext import wwise_audio
+            from pycozmo.audiokinetic import soundbanksinfo
+            from cozmonaute.pycozmo_ext import hierarchy
             renderer = self.renderer()
             files = [info for info in self.sound_info().values() if isinstance(info, soundbanksinfo.FileInfo)]
             store = (renderer.store if renderer is not None
@@ -513,7 +519,7 @@ class OriginalCatalog(ClipPlayer):
             if track is not None:
                 return track[1]
             if not codebooks_present():
-                raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.'))
+                raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run cozmonaute-resources download`.'))
         raise ValueError(_('No media for this event.'))
 
     def clip(self, name, *, motion=True, sound=True, still=False):

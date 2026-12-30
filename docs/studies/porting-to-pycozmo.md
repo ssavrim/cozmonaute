@@ -1,5 +1,8 @@
 # Simplifying Cozmonaute with PyCozmo and onboard functions
 
+> **Superseded on 30 December 2026.** Cozmonaute now runs on zayfod's PyCozmo and keeps its additions in
+> `cozmonaute/pycozmo_ext/`; see [PyCozmo and what Cozmonaute adds to it](../specs/pycozmo/README.md). Kept for the inventory.
+
 Study dated 6 December 2026. Code analysis only; no extraction, PyCozmo modification or robot experiments were performed.
 
 ## 1. Proposed decision and method

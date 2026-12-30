@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw
 from pycozmo.anim import PreprocessedClip
-from pycozmo.anim_controller import AnimationController
+from cozmonaute.pycozmo_ext.anim_controller import AnimationController
 from pycozmo.protocol_encoder import DisplayImage, OutputAudio, AnimHead, AnimLift
 
 from cozmonaute import gaze_decisions, sequences

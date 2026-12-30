@@ -8,7 +8,8 @@ in a subdirectory take precedence for that subtree.
 ## Project context
 
 Cozmonaute is a local Python 3.12+ browser application that controls a physical
-Cozmo robot through a pinned PyCozmo fork. Read [README.md](README.md) for setup
+Cozmo robot through a pinned PyCozmo (zayfod's, plus the changes listed in
+[docs/specs/pycozmo/](docs/specs/pycozmo/README.md)). Read [README.md](README.md) for setup
 and supported behavior. Before changing the interface, read [DESIGN.md](DESIGN.md).
 Consult the relevant contracts in [docs/specs/](docs/specs/) and distinguish
 implemented behavior from proposals and trials still awaiting hardware validation.
@@ -27,6 +28,7 @@ Run commands from the repository root.
 | Run unit tests (seconds) | `uv run python -m unittest discover -s tests/unit -t tests` |
 | Run integration tests | `uv run python -m unittest discover -s tests/integration -t tests` |
 | Run system tests (simulated robot) | `uv run python -m unittest discover -s tests/system -t tests` |
+| Run the tests of the additions to PyCozmo | `uv run pytest tests/pycozmo_ext` |
 | Run a focused Python test file | `uv run python -m unittest discover -s tests -p 'test_protection.py'` |
 | Run interface tests | `node tests/test_interface.js` |
 | Build TypeScript and check types | `npm run build:js` |
@@ -66,6 +68,8 @@ dependencies. Automated checks do not establish validation on a physical robot.
   `cozmonaute/session/`; follow [its conventions](cozmonaute/session/__init__.py).
 - Add or change built-in choreographies in
   [cozmonaute/resources/sequences/](cozmonaute/resources/sequences/README.md).
+- What Cozmonaute adds to PyCozmo is in `cozmonaute/pycozmo_ext/`; put new additions there, and change
+  PyCozmo itself only through a pull request on the fork.
 - Use `uv add <package>` for Python dependency changes and keep `uv.lock`
   consistent. Preserve the pinned `third_party/pycozmo` submodule revision
   unless the task specifically requires changing the fork or its pin.

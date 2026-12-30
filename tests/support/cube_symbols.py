@@ -5,7 +5,7 @@ from cozmonaute.cube_symbols import GRID
 def library(pattern):
     """A PyCozmo marker library with the front face of the cubes I, J, K (upright and turned by 90 degrees)."""
     import numpy as np
-    from pycozmo.markers import MarkerLibrary, MarkerType
+    from cozmonaute.pycozmo_ext.markers import MarkerLibrary, MarkerType
     centers = np.array([((c + .5) / GRID, (r + .5) / GRID) for c in range(GRID) for r in range(GRID)], dtype=np.float32)
     rows, labels, types, orientations = [], [], [], []
     for index, family in enumerate('IJK'):

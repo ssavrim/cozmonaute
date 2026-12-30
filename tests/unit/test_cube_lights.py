@@ -1,24 +1,25 @@
 import unittest
 
-from pycozmo import lights
+from pycozmo import lights as pycozmo_lights
+from cozmonaute.pycozmo_ext import lights
 from cozmonaute.cube_lights import COLORS, cube_blink_state, cube_light_state
 
 
 class CubeLightTests(unittest.TestCase):
-    def test_white_balance_is_applied_by_pycozmo(self):
-        # Red kept, green and blue x 0.6 (PyCozmo, validated on three cubes once the gamma is sent).
+    def test_white_balance_is_applied(self):
+        # Red kept, green and blue x 0.6 (validated on three cubes once the gamma is sent).
         white = lights.encode_color((255, 255, 255, 255), balance=True)
         self.assertEqual(cube_light_state('white').on_color, white)
-        self.assertNotEqual(white, lights.white_light.on_color)
+        self.assertNotEqual(white, pycozmo_lights.white_light.on_color)
 
     def test_white_is_no_longer_sent_at_full_power(self):
         state = cube_light_state('white')
-        self.assertNotEqual(state.on_color, lights.white_light.on_color)
+        self.assertNotEqual(state.on_color, pycozmo_lights.white_light.on_color)
         self.assertEqual(state.on_color, state.off_color)
 
     def test_every_console_colour_encodes_and_unknown_is_rejected(self):
         self.assertEqual(cube_light_state('off').on_color, 0)
-        self.assertEqual(cube_light_state('red').on_color, lights.red_light.on_color)
+        self.assertEqual(cube_light_state('red').on_color, lights.encode_color((255, 0, 0, 255)))
         for name in COLORS:
             cube_light_state(name)
         with self.assertRaises(KeyError):

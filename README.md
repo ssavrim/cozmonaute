@@ -5,7 +5,7 @@ little Cozmo robot from a computer connected to his Wi-Fi: drive him, let him
 live in companion mode, play with his cubes and create sequences.
 
 *A local, browser-based companion app for the Cozmo robot, built on
-[PyCozmo](https://github.com/ssavrim/pycozmo).*
+[PyCozmo](https://github.com/zayfod/pycozmo).*
 
 > Unofficial project, not affiliated with Anki or Digital Dream Labs.
 > "Cozmo" is a trademark of its owner. No file from the original application
@@ -475,8 +475,7 @@ it. They are played with the usual `animation` (`name`) and
 Exports: `GET /api/creations/animation/<name>.bin` (the stored FlatBuffers
 clip: `uv run pycozmo_anim info <name>.bin` reads it), `/api/creations/animation/<name>.zip`
 (the clip, a WAV of each of its own sounds, `sounds.json` mapping their ids from
-2^40 to the files, and a README: PyCozmo's `Client.play_anim` plays it after
-`register_anim_sound` for each sound), `/api/creations/animation/<name>.wav`
+2^40 to the files, and a README that shows how PyCozmo plays the clip, without these sounds), `/api/creations/animation/<name>.wav`
 (mixed soundtrack) and `/api/creations/sound/<name>.wav`.
 
 ## Catalog of own sequences
@@ -509,7 +508,7 @@ over the console's unencrypted HTTP connection.
 
 Cozmonaute never downloads or distributes these files. Only use files you
 have the right to use and keep the extracted assets private. See [NOTICE](NOTICE).
-PyCozmo extracts data without running the application. By default it checks
+Cozmonaute extracts data without running the application. By default it checks
 the version, the presence of Anki's certificate and both reference SHA-256
 hashes. The unverified option relaxes all three checks. Leave it off unless
 you trust the files and understand the risk of malformed or incompatible data.
@@ -521,10 +520,9 @@ web installation after confirmation.
 
 There is one resource location, shared with PyCozmo: Settings installs into
 PyCozmo's resource directory, `$PYCOZMO_DIR/assets` (usually `~/.pycozmo/assets`).
-PyCozmo's own tools (`pycozmo_resources`, `pycozmo_anim`, its MCP server,
-`Client.load_anims()`) use the same files, and resources prepared there with
-`uv run pycozmo_resources prepare` are used by Cozmonaute too. Settings shows
-them but neither replaces nor deletes them: manage them with `pycozmo_resources`.
+PyCozmo's own tools use the same files, and resources prepared there with
+`uv run cozmonaute-resources prepare` are used by Cozmonaute too. Settings shows
+them but neither replaces nor deletes them: manage them with `cozmonaute-resources`.
 An explicit `--resources` or `COZMO_RESOURCES` selects another directory instead.
 Use a dedicated empty directory. Settings refuses to replace or delete a
 manual catalog. It only replaces or deletes a directory it installed itself
@@ -539,9 +537,9 @@ permission), Cozmonaute keeps using the old location and Settings says so. If
 PyCozmo's directory already holds resources, those are used, and Settings
 reports the old installation, which you can then delete.
 
-Original animations play their sound: PyCozmo renders it from the Wwise sound
+Original animations play their sound: Cozmonaute renders it from the Wwise sound
 banks of the resources (sound events, random and sequence containers, volume,
-pitch, filters, loops), as PyCozmo's own `Client.load_anims()` does. The
+pitch, filters, loops; see [the contract](docs/specs/pycozmo/animation-audio.md)). The
 sound list (voices) and the sounds of creations are the media that
 `SoundbanksInfo.xml` names, read from the sound banks by PyCozmo too (a `.wem`
 file, or a media embedded in a bank). PyCozmo decodes the sounds; most
@@ -549,7 +547,7 @@ of them need the Wwise Vorbis codebooks (74 KB from the ww2ogg project, checked
 by hash), which installing resources downloads once into `$PYCOZMO_DIR/wwise`.
 Until they are present, the catalog shows original animations without sound.
 If the computer was offline then, or with a manual catalog, run
-`uv run pycozmo_resources download` once with Internet access.
+`uv run cozmonaute-resources download` once with Internet access.
 
 ### Getting the files from your Android device
 
@@ -624,14 +622,14 @@ Both the PyCozmo layout (`cozmo_resources/`) and the following layout work.
   `SoundbanksInfo.xml` for the sound list and creations. An `audio-index.csv` from earlier
   versions is no longer read: creations keep working, since they name the same Wwise media ids;
 - `cozmo_resources/config/engine/vision/markers.npz` (under `obb/assets/` in this layout): the
-  marker library (charger and cube symbols) that `pycozmo_resources prepare` and Settings
+  marker library (charger and cube symbols) that `cozmonaute-resources prepare` and Settings
   extract from the APK. Marker detection (charger search, docking, cube sightings) and the
   cube symbols of the interface use it; without it in the catalog, the library of PyCozmo's
   resource directory is used. The former `marker-catalog-local.json` is no longer read: it
   held the same symbols. To get a library for a manual catalog, run
-  `uv run pycozmo_resources prepare` with your APK and OBB once;
+  `uv run cozmonaute-resources prepare` with your APK and OBB once;
 - and the Wwise Vorbis codebooks that PyCozmo needs to decode most sounds:
-  run `uv run pycozmo_resources download` once.
+  run `uv run cozmonaute-resources download` once.
 
 ## Development
 
@@ -640,6 +638,7 @@ Tests:
 ```bash
 uv run python -m unittest discover -s tests              # all Python tests
 uv run python -m unittest discover -s tests/unit -t tests   # unit tests only, in seconds
+uv run pytest tests/pycozmo_ext                          # additions to PyCozmo
 node tests/test_interface.js
 npm run check:js
 ```

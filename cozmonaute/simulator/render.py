@@ -55,7 +55,7 @@ class MarkerTemplates:
         """
         candidates = [path, os.environ.get(ENV_MARKERS)]
         try:
-            from pycozmo import markers, resources
+            from cozmonaute.pycozmo_ext import markers, resources
             candidates.append(resources.resource_root() / markers.LIBRARY_FILENAME)
         except Exception:
             pass
@@ -100,7 +100,7 @@ class MarkerTemplates:
 
     @classmethod
     def _from_library(cls, path):
-        from pycozmo import markers
+        from cozmonaute.pycozmo_ext import markers
         library = markers.MarkerLibrary.load(str(path))
         if library.probes.shape[1] != GRID * GRID:
             raise ValueError('unexpected probe count')

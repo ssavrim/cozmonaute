@@ -30,7 +30,7 @@ class HttpTests(unittest.TestCase):
         self.resources.cleanup()
 
     def test_cube_symbols_come_from_pycozmo_marker_library(self):
-        from pycozmo import markers
+        from cozmonaute.pycozmo_ext import markers
         from support.cube_symbols import library
         def get(path):
             c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=2)

@@ -9,7 +9,7 @@ class RawCliffAdapterTests(unittest.TestCase):
     def test_front_raw_is_available_before_state_dispatch_without_transport(self):
         client = ProtocolClient.__new__(ProtocolClient)
         observed = []
-        with patch('pycozmo.Client._on_robot_state', side_effect=lambda *args: observed.append(client.cliff_raw)):
+        with patch('cozmonaute.pycozmo_ext.robot_state.RobotStateMixin._on_robot_state', side_effect=lambda *args: observed.append(client.cliff_raw)):
             for value in (923, 153, 0):
                 client._on_robot_state(None, protocol.RobotState(cliff_data_raw=[value, 1, 2, 3]))
             client._on_robot_state(None, Mock(cliff_data_raw=[]))

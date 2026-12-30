@@ -250,7 +250,7 @@ class VoiceSessionTests(SessionFixture, unittest.TestCase):
         self.assertEqual(next(w.exposures for w in vocabulary.words if w.text == 'bravo'), 1)
 
     def test_disabling_only_removes_companion_vocal_audio(self):
-        from pycozmo.anim_controller import AnimationQueue
+        from cozmonaute.pycozmo_ext.anim_controller import AnimationQueue
         self.play('fun')
         audio_queue = AnimationQueue()
         vocal_packet = self.s._companion_vocal_audio[0]

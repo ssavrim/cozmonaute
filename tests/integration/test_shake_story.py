@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 from cozmonaute import gaze_decisions
 from cozmonaute.reactive_face import ReactiveFace
-from pycozmo.anim_controller import AnimationController
-from pycozmo.client import Client
+from cozmonaute.pycozmo_ext.anim_controller import AnimationController
+from cozmonaute.protocol_client import ProtocolClient as Client
 from pycozmo.protocol_encoder import DisplayImage
 from integration import test_shake_detector as recorded
 
