@@ -319,6 +319,17 @@ origins. The following deviations preserve their previous behavior; they do not 
   behavior's wheel lease. The controller and animation queue retain their existing duration. This preserves
   gaze during rotation and sequences combining these actuators. Stop blocks these new transmissions and
   cancels the animation queue and its audio. Clips with wheels always have a monitored lease.
+- **Held speech.** A clip cancels whatever is queued before it, so speech used to be cut silently by the next
+  reaction, by a sequence's final cleanup or by the expiry of a clip lease. `audio()` (interface, Studio sequence
+  and companion speech), a companion sentence and an `interface` clip with sound now hold the speech until PyCozmo's
+  `sound_pending()` reports that the robot has played it, plus 0.5 s for the frames in flight that PyCozmo's count
+  misses (without that report: the sentence plus 1 s; in any case at most 25 % longer plus 3 s; all provisional). Meanwhile `play_clip()` refuses (`speaking`) clips whose origin has the
+  same or a lower priority than the speech's, except `interface`; companion reactions, urgent ones included, are
+  not played or wait for the end. Stop, `securite`, `secousse`, `redressement`, `interface` and life transitions
+  still cut it; Stop clears the hold. Before queueing speech, `audio()` ends an animation lease of the same or a
+  lower priority, whose expiry would clear it. A Studio "Say" step ends when the robot has played the sentence
+  (evidence `audio_played`, or `elapsed` without a report), and the cleanup of a normally finished sequence does not
+  cancel speech still playing.
 - **Life transitions after Stop.** The session no longer starts waking or sleeping under
   the Stop latch. An ongoing transition is canceled. Disconnection closes
   the transport directly when Stop is latched; automatic reconnection retains the latch.

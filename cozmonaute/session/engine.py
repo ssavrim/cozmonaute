@@ -409,6 +409,8 @@ class MoteurMixin:
                 or self._moteur_charger_ineligible(event, client, now)
                 or self._moteur_activity_busy(now, interruptible=urgent, exclude_cube=preempt_cube)
                 or self._moteur_face_missing(event, now)
+                # Held speech (a sentence the robot has not played yet) is never cut by a companion clip.
+                or self.motion.speech_blocks('compagnon', client)
                 or event.kind == 'needs_request' and not self.moteur.need_request_valid(event)
                 or event.kind == 'feed_request' and not (self.cube_connections and self.moteur.feeding_needed())
                 # An interruptive reaction interrupts whatever clip is
@@ -1011,6 +1013,7 @@ class MoteurMixin:
         queue = getattr(media, 'queue', None)
         return (self.reactions.building[self.brain_generation] > 0
                 or now < self.companion_busy_until or queue is not None and not queue.is_empty()
+                or self.motion.speaking(client)
                 or any(getattr(media, key, False)
                        for key in ('playing_animation', 'streaming_animation', 'playing_audio')))
 

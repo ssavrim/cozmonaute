@@ -30,6 +30,17 @@ WHEEL_PACKETS = frozenset({'AnimTreads', 'AnimBody', 'DriveWheels', 'TurnInPlace
 BODY_PACKETS = frozenset({'AnimHead', 'AnimLift', 'SetHeadAngle', 'SetLiftHeight',
                           'MoveHead', 'MoveLift', 'DriveHead', 'DriveLift'})
 LEARNING_TRIALS = 20
+# Speech is kept from being cut until the robot reports that it played it (PyCozmo's sound_pending()). Without that
+# report: the sentence plus a margin for the controller's lead and the start latency measured on 2026-12-22
+# (provisional), and at most SPEECH_MAX_EXTRA_S past a 25 % slower playback.
+SPEECH_LATENCY_S = 1.0
+SPEECH_MAX_EXTRA_S = 3.0
+# The reports underestimate what the robot still has to play by the frames buffered and in flight when PyCozmo took
+# its first report as a base, plus the report delay: speech is held this much longer (provisional, 0.2 to 0.35 s
+# estimated from the start latency measured on 2026-12-22).
+SPEECH_TAIL_S = 0.5
+# These cut speech: Stop, safety, physical reactions and the user's own commands.
+SPEECH_PREEMPTING = frozenset({'arret', 'securite', 'secousse', 'redressement', 'interface'})
 LEARNING_SESSION_S = 600.0
 PRIORITIES = {'arret': 0, 'securite': 1, 'secousse': 1.5, 'redressement': 1.6, 'interface': 2, 'sequence': 3,
               'compagnon': 4, 'animation': 4, 'apprentissage': 5}
@@ -58,6 +69,7 @@ REASONS = {
     'stop_not_confirmed': N_('Motor stop unconfirmed.'),
     'invalid': N_('Invalid movement request.'),
     'check_failed': N_('Unable to check movement.'),
+    'speaking': N_('Cozmo is speaking: wait for the end of the sentence.'),
 }
 
 
@@ -126,6 +138,16 @@ class Refusal:
 
 
 @dataclass(eq=False)
+class SpeechHold:
+    """Speech queued on a client, kept from lower-priority clips until the robot has played it."""
+    origin: str
+    client: object
+    estimate_until: float
+    latest_until: float
+    played_at: float | None = None
+
+
+@dataclass(eq=False)
 class Lease:
     origin: str
     motion: Motion
@@ -168,6 +190,8 @@ class MotionGate:
         self._closed = threading.Event()
         self._monitor = None
         self._self_right_clip = None
+        self.speech = None
+        self.speech_ended = None
 
     @property
     def stop_latched(self):
@@ -666,6 +690,8 @@ class MotionGate:
         if latch:
             self._stopped.set()
         self._epoch += 1
+        if self.speech is not None:
+            self.speech, self.speech_ended = None, 'stopped'
         lease, self.active = self.active, None
         target = client if client is not None else (lease.client if lease else self._client)
         target = self._resolve_client(target)
@@ -818,6 +844,68 @@ class MotionGate:
         return self._instant(origin, client, Motion('lift_speed', value=speed))
 
     def play_clip(self, origin, client, clip, *, lifecycle=False):
+        if not lifecycle:
+            refusal = self.speech_refusal(origin, client)
+            if refusal is not None:
+                return refusal
+        result = self._play_clip(origin, client, clip, lifecycle=lifecycle)
+        if result is None or result:
+            # A clip cancels what was queued before it, speech included.
+            hold = self.speech
+            if hold is not None and hold.client is client:
+                self.speech, self.speech_ended = None, 'cut'
+            if origin == 'interface' and any(type(p).__name__ == 'OutputAudio'
+                                             for packets in clip.keyframes.values() for p in packets):
+                # A creation with a voice: the companion waits until the robot has played it.
+                self.hold_speech(origin, client, max(clip.keyframes, default=0) * 30 / 1000 + 1)
+        return result
+
+    def hold_speech(self, origin, client, frames):
+        """Keep speech of ``frames`` audio frames from lower-priority clips until the robot has played it."""
+        now, seconds = self.clock(), frames / 30
+        self.speech = SpeechHold(origin, client, now + seconds + SPEECH_LATENCY_S,
+                                 now + seconds * 1.25 + SPEECH_MAX_EXTRA_S)
+        self.speech_ended = None
+
+    def speaking(self, client=None):
+        """Whether held speech is still to be played by the robot (by its reports when PyCozmo has them)."""
+        hold = self.speech
+        if hold is None or client is not None and hold.client is not client:
+            return False
+        now = self.clock()
+        pending = getattr(getattr(hold.client, 'anim_controller', None), 'sound_pending', None)
+        ended = 'elapsed'
+        if now < hold.latest_until:
+            if callable(pending):
+                try:
+                    if pending():
+                        hold.played_at = None
+                        return True
+                    if hold.played_at is None:
+                        hold.played_at = now
+                    if now < hold.played_at + SPEECH_TAIL_S:
+                        return True
+                    ended = 'played'
+                except Exception:
+                    if now < hold.estimate_until:
+                        return True
+            elif now < hold.estimate_until:
+                return True
+        if self.speech is hold:
+            self.speech, self.speech_ended = None, ended
+        return False
+
+    def speech_blocks(self, origin, client):
+        """Whether a clip of ``origin`` would cut held speech of the same or a higher priority."""
+        hold = self.speech
+        return not (origin in SPEECH_PREEMPTING or hold is None or hold.client is not client
+                    or PRIORITIES.get(origin, 99) < PRIORITIES.get(hold.origin, 99) or not self.speaking(client))
+
+    def speech_refusal(self, origin, client):
+        """The refusal of a clip that would cut held speech, or None."""
+        return self._refuse('speaking', origin) if self.speech_blocks(origin, client) else None
+
+    def _play_clip(self, origin, client, clip, *, lifecycle=False):
         names = {type(p).__name__ for packets in clip.keyframes.values() for p in packets}
         wheels = self.has_wheels(clip)
         motors = wheels or bool(names & BODY_PACKETS)
@@ -879,9 +967,19 @@ class MotionGate:
         return clip
 
     def audio(self, origin, client, packets):
-        """Keep a companion worker from re-queuing speech across an emergency stop."""
+        """Keep a companion worker from re-queuing speech across an emergency stop.
+
+        A clip lease of the same or a lower priority ends first: its expiry or its
+        cancellation would clear the speech queued after it. The speech is then held
+        (see hold_speech) until the robot has played it.
+        """
         if self.stop_latched and origin not in ('securite', 'interface'):
             return self._refuse('stop_latched', origin)
+        with self.lock:
+            lease = self.active
+            if (lease and lease.client is client and lease.motion.kind == 'animation'
+                    and PRIORITIES.get(lease.origin, 99) >= PRIORITIES.get(origin, 99)):
+                self._finish(lease, 'preempted')
         epoch = self._epoch
         try:
             client.anim_controller.play_audio(packets)
@@ -893,6 +991,7 @@ class MotionGate:
         if epoch != self._epoch:
             client.cancel_anim()
             return self._refuse('stop_latched', origin)
+        self.hold_speech(origin, client, len(packets))
         return None
 
     def send(self, origin, client, packet, *, deadline=None):

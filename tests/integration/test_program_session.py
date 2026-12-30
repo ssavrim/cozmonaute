@@ -196,7 +196,9 @@ class ProgramSessionTests(unittest.TestCase):
             release.set(); worker[0].join(3)
         self.assertNotIn(('audio', 30), self.client.calls)
 
-    def test_speech_waits_for_audio_duration_before_following_step(self):
+    def speak(self, sound_pending=None):
+        if sound_pending is not None:
+            self.client.anim_controller.sound_pending = sound_pending
         with patch.object(self.session.media, 'speech_available', return_value=True), \
                 patch('cozmonaute.robot.threading.Thread'):
             self.start([{'op': 'speech', 'text': 'Coucou'}, {'op': 'backpack', 'color': 'blue'}])
@@ -205,10 +207,46 @@ class ProgramSessionTests(unittest.TestCase):
                 patch('cozmonaute.robot.time.monotonic', return_value=1000.2):
             self.session._program_speech(step, 'fr')
         self.assertIn(('audio', 30), self.client.calls)
-        self.tick(1001.2)
+        self.client.calls.clear()
+
+    def test_speech_step_ends_when_the_robot_has_played_the_sentence(self):
+        # The robot plays with a lead and a start latency: 1 s of speech is still playing 1.1 s after it was queued.
+        playing = [True]
+        self.speak(lambda: playing[0])
+        for now in (1001.2, 1001.31, 1002.5, 1003.0):
+            with patch('cozmonaute.protection.time.monotonic', return_value=now):
+                self.tick(now)
         self.assertEqual(self.session.program.results, [])
-        self.tick(1001.31); self.tick(1001.4)
+        self.assertNotIn('cancel', self.client.calls)
+        playing[0] = False
+        for now in (1003.1, 1003.6, 1003.7):          # the reports, then a short tail (SPEECH_TAIL_S)
+            with patch('cozmonaute.protection.time.monotonic', return_value=now):
+                self.tick(now)
         self.assertEqual(self.session.program.state, 'finished')
+        self.assertEqual(self.session.program.results[0]['evidence'], 'audio_played')
+
+    def test_speech_step_without_robot_reports_waits_for_the_sentence_and_its_latency(self):
+        self.speak()
+        with patch('cozmonaute.protection.time.monotonic', return_value=1001.4):
+            self.tick(1001.4)
+        self.assertEqual(self.session.program.results, [])
+        with patch('cozmonaute.protection.time.monotonic', return_value=1002.3):
+            self.tick(1002.3); self.tick(1002.4)
+        self.assertEqual(self.session.program.state, 'finished')
+        self.assertEqual(self.session.program.results[0]['evidence'], 'elapsed')
+
+    def test_normal_end_does_not_cut_a_sentence_still_playing_but_stop_does(self):
+        playing = [True]
+        self.speak(lambda: playing[0])
+        with patch('cozmonaute.protection.time.monotonic', return_value=1001.4):
+            self.session.program.pending.clear()
+            self.session._complete_program_step('elapsed')
+        self.assertEqual(self.session.program.state, 'finished')
+        self.assertNotIn('cancel', self.client.calls)
+
+        self.speak(lambda: playing[0])
+        self.session.command('stop', {})
+        self.assertIn('cancel', self.client.calls)
 
     def test_speech_requires_espeak_before_any_robot_action(self):
         self.client.calls.clear()
