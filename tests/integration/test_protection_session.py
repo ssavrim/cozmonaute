@@ -213,7 +213,8 @@ class ProtectionSessionTests(unittest.TestCase):
                 if stop in ('program_stop', 'stop'):
                     self.s.command(stop, {})
                 elif stop == 'telemetry':
-                    self.advance(self.s.TELEMETRY_TIMEOUT, telemetry=False)
+                    # A little more than the timeout: rounding can put the exact value just below it.
+                    self.advance(self.s.TELEMETRY_TIMEOUT + .01, telemetry=False)
                 else:
                     if stop == 'upside_down':
                         self.c.accel.z = -10300
@@ -365,7 +366,8 @@ class ProtectionSessionTests(unittest.TestCase):
                     if hazard == 'stop':
                         self.s.command('stop', {})
                     elif hazard == 'telemetry':
-                        self.advance(self.s.TELEMETRY_TIMEOUT, telemetry=False)
+                        # A little more than the timeout: rounding can put the exact value just below it.
+                        self.advance(self.s.TELEMETRY_TIMEOUT + .01, telemetry=False)
                     else:
                         if hazard == 'upside_down':
                             self.c.accel.z = -10300
