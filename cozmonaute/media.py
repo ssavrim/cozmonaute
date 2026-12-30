@@ -1,5 +1,4 @@
 """Built-in media plus explicitly selected local resources."""
-import csv
 from functools import wraps
 import json
 import os
@@ -9,7 +8,6 @@ import subprocess
 import tempfile
 import threading
 
-from .resource_install import assets_root, data_dir, managed
 from .sequences import LIFECYCLE_NAMES as SEQUENCE_LIFECYCLE_NAMES
 from . import i18n
 from .i18n import _
@@ -41,26 +39,35 @@ class MediaLibrary:
         from .studio_creations import StudioCreationStore
         self.studio_creations = StudioCreationStore(self.creations.root / 'studio')
         self.picker = VariantPicker()
-        default = Path(__file__).resolve().parents[1] / 'resources'
-        selected = root if root is not None else os.environ.get('COZMO_RESOURCES')
+        self.selected = root if root is not None else os.environ.get('COZMO_RESOURCES')
         self.catalog_lock = threading.RLock()
-        target = Path(selected or data_dir()).absolute()
+        self.select_resources()
+
+    @catalog_read
+    def select_resources(self):
+        """Use the selected directory, or else PyCozmo's resource directory (shared with its tools).
+
+        Without a selection, resources are used when Settings installed them or PyCozmo's tools prepared them.
+        ``legacy_root`` is the former Settings location, which ``resource_install.status`` reports on.
+        """
+        from .resource_install import legacy_dir, locate, usable
+        default = Path(__file__).resolve().parents[1] / 'resources'
+        target = Path(self.selected or locate()).absolute()
+        self.legacy_root = None if self.selected else legacy_dir().absolute()
         self.install_root = target.parent.resolve() / target.name
-        enabled = bool(selected) or managed(self.install_root)
+        enabled = bool(self.selected) or usable(self.install_root)
         self.reload_resources(self.install_root.resolve() if enabled else default, enabled)
 
-    def reload_resources(self, root, enabled, animations=None):
-        """Publish new caches only after reading the complete index."""
-        media = {}
-        index = root / 'audio-index.csv'
-        if enabled and index.exists():
-            with index.open(encoding='utf-8', newline='') as f:
-                for row in csv.DictReader(f):
-                    target = (root / row['fichier_wem']).resolve()
-                    if row['fichier_wem'] and target.is_relative_to(root) and target.is_file():
-                        media[row['media_id']] = (row['nom_source'], target)
-        self.__dict__.update(root=root, external_enabled=enabled, media=media, animations=animations,
+    def reload_resources(self, root, enabled):
+        """Drop the caches of the previous resources; the new ones load on first use."""
+        self.__dict__.update(root=root, external_enabled=enabled,
                              lifecycle_clips={}, _creation_info={}, _originals=None, _details=None, _cube_symbols={})
+
+    @property
+    def media(self):
+        """Media id -> (source name, media) of the sound banks (``OriginalCatalog.media``), or {}."""
+        catalog = self.originals()
+        return catalog.media() if catalog is not None else {}
 
     def voices(self):
         from .catalog_labels import sound_group, sound_label
@@ -76,33 +83,26 @@ class MediaLibrary:
     @catalog_read
     def animation_names(self):
         from .sequences import ANIMATIONS
-        if self.animations is None:
-            self.animations = {}
-            if self.external_enabled:
-                from pycozmo.anim_encoder import get_clip_metadata
-                path = assets_root(self.root) / 'assets/animations'
-                self.animations = get_clip_metadata(str(path)) if path.is_dir() else {}
+        catalog = self.originals()
+        originals = catalog.clip_names() if catalog is not None else ()
         mine = {CREATION_PREFIX + doc['name'] for doc in self._stored('animation')}
-        return sorted(set(ANIMATIONS) | self.animations.keys() | mine)
-
-    @catalog_read
-    def configure_animations(self, client):
-        from .face_compat import install
-        install()
-        self.animation_names()
-        client._clip_metadata = self.animations
+        return sorted(set(ANIMATIONS) | set(originals) | mine)
 
     @catalog_read
     def animation_details(self):
-        """Per clip: duration, sound, tread motion and head/lift motion (raw FlatBuffers, ~0.1 s)."""
+        """Per clip: duration, sound, tread motion and head/lift motion, for the catalog.
+
+        Reads only the keyframe counts and last times of the raw FlatBuffers (~0.1 s), not whole clips;
+        files over ``MAX_ANIMATION_FILE`` are skipped. PyCozmo's library loads the clips that play.
+        """
         if getattr(self, '_details', None) is None:
             details = {}
-            self.animation_names()
-            files = {meta.fspec for meta in (self.animations or {}).values()}
+            catalog = self.originals()
+            files = sorted(catalog.animations_dir.glob('*.bin')) if catalog is not None else []
             from pycozmo.CozmoAnim import AnimClips
             tracks = ('ProceduralFaceKeyFrame', 'HeadAngleKeyFrame', 'LiftHeightKeyFrame', 'BodyMotionKeyFrame',
                       'RobotAudioKeyFrame', 'BackpackLightsKeyFrame')
-            for path in sorted(files):
+            for path in files:
                 try:
                     with open(path, 'rb') as stream:
                         data = stream.read(MAX_ANIMATION_FILE + 1)
@@ -206,7 +206,7 @@ class MediaLibrary:
         if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
             return True
         catalog = self.originals()
-        return catalog is not None and (name in catalog.event_ids() or name in catalog.media())
+        return catalog is not None and name in catalog.event_ids()
 
     @catalog_read
     def _timeline_sound(self, name):
@@ -223,8 +223,6 @@ class MediaLibrary:
         from .creations import NAME_RE
         if NAME_RE.fullmatch(stored) and self.creations.get('sound', stored) is not None:
             return self._creation_pcm(self._creation_recipe('sound', CREATION_PREFIX + stored))
-        if name in self.media:
-            return self._decode_wem_pcm(self.media[name][1])
         catalog = self.originals()
         if catalog is not None:
             if name in catalog.media():
@@ -319,12 +317,10 @@ class MediaLibrary:
         from .creations import CreationError
         variant = self.picker.pick(recipe)
         catalog = self.originals()
-        if variant.media is not None and variant.media in self.media:
-            # Played on its own, a sound media sounds like the same voice in the sound list (decoded as is).
-            pcm = self._decode_wem_pcm(self.media[variant.media][1])
-        elif variant.media is not None:
+        if variant.media is not None:
             if catalog is None:
                 raise CreationError(_('Original resources not selected.'))
+            # Played on its own, a sound media sounds like the same voice in the sound list (decoded as is).
             pcm = catalog.media_pcm(variant.media)
         else:
             if catalog is None:
@@ -488,33 +484,38 @@ class MediaLibrary:
 
     @catalog_read
     def cube_symbol(self, cube):
-        """
-        PNG mask of a light cube's symbol (cached): from the marker library that PyCozmo prepares from the application,
-        or else from the local marker catalog.
-        """
+        """PNG mask of a light cube's symbol (cached), from PyCozmo's marker library."""
         cache = self.__dict__.setdefault('_cube_symbols', {})
         if cube not in cache:
-            from .cube_symbols import cube_symbol_png, cube_symbol_png_from_library
+            from .cube_symbols import cube_symbol_png_from_library
             library = self.marker_library()
-            if library is not None:
-                cache[cube] = cube_symbol_png_from_library(library, cube)
-                return cache[cube]
-            catalog = self.originals()
-            path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
-            if path is None or not path.is_file():
+            if library is None:
                 raise ValueError(_('The marker catalog is missing.'))
-            import json
-            cache[cube] = cube_symbol_png(json.loads(path.read_text(encoding='utf-8')), cube)
+            cache[cube] = cube_symbol_png_from_library(library, cube)
         return cache[cube]
 
+    def marker_library_path(self):
+        """``markers.npz``, the marker library that PyCozmo prepares from the APK (``pycozmo_resources prepare``,
+        or an installation in Settings): in the resources in use (either layout), else in PyCozmo's resource
+        directory. None when neither has one."""
+        from pycozmo import markers, resources
+        from .resource_install import assets_root
+        candidates = [assets_root(self.root).parent / markers.LIBRARY_FILENAME] if self.external_enabled else []
+        candidates.append(resources.resource_root() / markers.LIBRARY_FILENAME)
+        return next((path for path in candidates if path.is_file()), None)
+
     def marker_library(self):
-        """The marker library of the prepared resources of PyCozmo, or None when it was not prepared."""
+        """PyCozmo's marker library (``pycozmo.markers.MarkerLibrary``), or None when it was not prepared.
+
+        It serves marker detection (charger search, docking, cube sightings, episodes) and the cube symbols.
+        """
+        path = self.marker_library_path()
+        if path is None:
+            return None
         try:
-            from pycozmo import markers, util
-            if self.external_enabled and (self.root / markers.LIBRARY_FILENAME).is_file():
-                return markers.load_marker_library(str(self.root))
-            return markers.load_marker_library(str(util.get_cozmo_asset_dir()))
-        except (FileNotFoundError, ValueError, OSError):
+            from pycozmo import markers
+            return markers.MarkerLibrary.load(str(path))
+        except (KeyError, ValueError, OSError):
             return None
 
     @catalog_read
@@ -525,23 +526,25 @@ class MediaLibrary:
         if isinstance(ident, str) and ident.startswith(CREATION_PREFIX):
             from .audio import pcm_to_packets
             return pcm_to_packets(self._creation_pcm(self._creation_recipe('sound', ident)))
-        name, path = self.media.get(str(ident), (None, None))
-        if not path or 'robot_vo' not in name.lower():
+        name, media = self.media.get(str(ident), (None, None))
+        if not media or 'robot_vo' not in name.lower():
             raise ValueError(_('Unknown vocal sound.'))
-        return self._decode_wem(path)
+        return self._decode_wem(media)
 
-    def _decode_wem_pcm(self, path):
+    def _decode_wem_pcm(self, media):
         """Decode a WEM into mono int16 PCM at the robot rate, as it is."""
-        samples, rate = self._decode_wem_raw(path)
+        samples, rate = self._decode_wem_raw(media)
         from .audio import resample
         return resample(samples, rate)
 
-    def _decode_wem_raw(self, path):
-        """Decode a WEM into (mono float samples, sample rate) with PyCozmo's decoder."""
+    def _decode_wem_raw(self, media):
+        """Decode a WEM (a path, or a ``BankMedia`` of the sound banks) into (mono float samples, sample rate)
+        with PyCozmo's decoder."""
         from pycozmo import audio
         from pycozmo.audiokinetic.exception import AudioKineticIOError
         try:
-            samples, rate = audio.decode_wem(Path(path).read_bytes())
+            data = media.read_bytes() if hasattr(media, 'read_bytes') else Path(media).read_bytes()
+            samples, rate = audio.decode_wem(data)
         except AudioKineticIOError as exc:
             raise ValueError(_('The Wwise Vorbis codebooks are missing: run `uv run pycozmo_resources download`.')) from exc
         except (ValueError, OSError) as exc:
@@ -550,9 +553,9 @@ class MediaLibrary:
             raise ValueError(_('Unsupported audio format or duration.'))
         return samples, rate
 
-    def _decode_wem(self, path):
+    def _decode_wem(self, media):
         from .audio import pcm_to_packets
-        return pcm_to_packets(self._decode_wem_pcm(path))
+        return pcm_to_packets(self._decode_wem_pcm(media))
 
     @staticmethod
     def _speech_command():

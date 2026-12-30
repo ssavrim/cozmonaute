@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from pycozmo.anim_library import AnimationLibrary
 from cozmonaute.reactions import ImpactDetector, REACTIONS, TapDetector, TriggerLibrary, body_gravity, choose, orientation
 
 
@@ -84,13 +85,16 @@ class TriggerTests(unittest.TestCase):
         (assets / 'animationGroupMaps/AnimationTriggerMap.json').write_text(json.dumps({'Pairs': [
             {'CladEvent': 'ReactToPickup', 'AnimName': 'ag_pickup'},
             {'CladEvent': 'NothingToDoBoredIdle', 'AnimName': 'ag_look'}]}))
+        common = {'Weight': 1.0, 'CooldownTime_Sec': 0, 'Mood': 'Default'}
         (assets / 'animationGroups/ReactToCliff/ag_pickup.json').write_text(json.dumps({'Animations': [
-            {'Name': 'anim_pickup_01', 'Weight': 1.0, 'Mood': 'Default'},
-            {'Name': 'anim_missing', 'Weight': 5.0, 'Mood': 'Default'}]}))
+            {**common, 'Name': 'anim_pickup_01'},
+            {**common, 'Name': 'anim_missing', 'Weight': 5.0}]}))
         (assets / 'animationGroups/ReactToCliff/ag_look.json').write_text(json.dumps({'Animations': [
-            {'Name': 'anim_look_low', 'UseHeadAngle': True, 'HeadAngleMin_Deg': -25, 'HeadAngleMax_Deg': -10},
-            {'Name': 'anim_look_high', 'UseHeadAngle': True, 'HeadAngleMin_Deg': 10, 'HeadAngleMax_Deg': 45}]}))
-        self.library = TriggerLibrary(self.tmp.name, {'anim_pickup_01', 'anim_look_low', 'anim_look_high'},
+            {**common, 'Name': 'anim_look_low', 'UseHeadAngle': True, 'HeadAngleMin_Deg': -25, 'HeadAngleMax_Deg': -10},
+            {**common, 'Name': 'anim_look_high', 'UseHeadAngle': True, 'HeadAngleMin_Deg': 10, 'HeadAngleMax_Deg': 45}]}))
+        # PyCozmo's library of the resources, in the layout of a manual catalog.
+        animations = AnimationLibrary(assets.parent.parent)
+        self.library = TriggerLibrary(animations, {'anim_pickup_01', 'anim_look_low', 'anim_look_high'},
                                       random.Random(0))
 
     def tearDown(self):
@@ -101,6 +105,14 @@ class TriggerTests(unittest.TestCase):
         self.assertEqual(self.library.pick('NothingToDoBoredIdle', head_deg=-20), 'anim_look_low')
         self.assertEqual(self.library.pick('NothingToDoBoredIdle', head_deg=30), 'anim_look_high')
         self.assertIsNone(self.library.pick('Unknown'))
+
+    def test_malformed_group_and_missing_library_give_no_clip(self):
+        (Path(self.tmp.name) / 'obb/assets/cozmo_resources/assets/animationGroups/ReactToCliff/ag_look.json').write_text(
+            json.dumps({'Animations': [{'Name': 'anim_look_low'}]}))     # no weight, cooldown or mood
+        library = TriggerLibrary(AnimationLibrary(Path(self.tmp.name) / 'obb/assets'), {'anim_look_low', 'anim_pickup_01'})
+        self.assertFalse(library.has('NothingToDoBoredIdle'))
+        self.assertTrue(library.has('ReactToPickup'))
+        self.assertFalse(TriggerLibrary(None, {'anim_pickup_01'}).has('ReactToPickup'))
 
     def test_choose_falls_back_to_our_expressions_and_phrases(self):
         self.assertEqual(choose('picked_up', self.library), ('anim_pickup_01', 'rea:curieux', None))

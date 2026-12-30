@@ -12,6 +12,7 @@ from pycozmo.needs import Bracket, NeedId
 
 from cozmonaute.engine.policy import FAMILIES, Freeplay, Policy, TRIGGERS
 from cozmonaute.reactions import TriggerLibrary
+from support.animation_groups import member
 
 
 class PolicyTests(unittest.TestCase):
@@ -541,13 +542,12 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(shake.expires - self.now, 10)
 
     def test_variants_are_weighted_and_respect_mood_angle_repeat_and_cooldown(self):
-        library = TriggerLibrary(Path('.'), ())
-        library._groups = {'synthetic': [
-            {'Name': 'high', 'Mood': 'Happy', 'UseHeadAngle': True, 'HeadAngleMin_Deg': 15,
-             'HeadAngleMax_Deg': 35, 'Weight': 200},
-            {'Name': 'zero', 'Mood': 'Happy', 'Weight': 0, 'Cooldown_s': 4},
-            {'Name': 'default', 'CooldownTime_Sec': 10},
-        ]}
+        library = TriggerLibrary(None, ())
+        library._groups = {'synthetic': (
+            member('high', 200, mood='Happy', head=(15, 35)),
+            member('zero', 0, 4, mood='Happy'),
+            member('default', cooldown=10),
+        )}
         members = library.members(('synthetic',))
         variants = self.policy.variants
         self.assertEqual(variants.choose(members, 'Sad', None).name, 'default')

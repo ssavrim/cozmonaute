@@ -142,6 +142,7 @@ class LifecycleTests(unittest.TestCase):
         # charger) and carry their own sound, but never command the treads.
         from pycozmo import protocol_encoder as p
         from cozmonaute.media import MediaLibrary
+        from cozmonaute.original_media import frame_index, frame_time
         with patch.dict('os.environ', {'COZMO_RESOURCES': ''}):
             library = MediaLibrary()
         allowed = (p.DisplayImage, p.AnimBackpackLights, p.AnimHead, p.AnimLift, p.OutputAudio)
@@ -152,6 +153,6 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(any(isinstance(pkt, p.AnimHead) for pkt in packets))
             self.assertTrue(any(isinstance(pkt, p.OutputAudio) for pkt in packets))
             self.assertEqual(library.lifecycle_audio(kind), [])
-            self.assertTrue(all(at % 33 == 0 for at in clip.keyframes))
+            self.assertTrue(all(at == frame_time(frame_index(at)) for at in clip.keyframes))
 
 if __name__ == '__main__': unittest.main()

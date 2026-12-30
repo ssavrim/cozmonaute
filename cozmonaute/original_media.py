@@ -10,24 +10,42 @@ the renderer that PyCozmo's ``Client.load_anims()`` uses: it reads the WWise sou
 banks of the resources (events, random and sequence containers, volume, pitch,
 filters, loops, stops) and mixes the clip's sounds at the robot's 22,320 Hz.
 Sounds of the user's creations (audio ids from ``CREATION_SOUND_BASE`` on) are
-mixed into that track, which is laid on the animation's 33 ms frame grid so
-image, motion and voice stay in step.
+mixed into that track, which is laid on PyCozmo's frame grid so image, motion
+and voice stay in step.
+
+Frame timing is PyCozmo's: ``play_anim_ppclip`` plays one frame per 1000/30 ms
+and puts a keyframe at ``at`` ms in frame ``round(at * 30 / 1000)``. Keyframes
+here sit at ``frame_time(i)``, the whole millisecond of frame ``i``, so two slots
+never share a frame and no audio packet is overwritten.
 """
-import csv
 import io
 import random
-import re
 import wave
 from pathlib import Path
+from pycozmo.robot import FRAME_RATE
 from .resource_install import assets_root
 from .i18n import _
 
 CREATION_SOUND_BASE = 1 << 40  # audio ids from this value on name a user creation sound
-FRAME_MS = 33  # PyCozmo plays one frame per 33 ms (play_anim_ppclip).
+MAX_SOUNDBANKS_INFO = 32 << 20  # the reference SoundbanksInfo.xml weighs about 2 MiB
+FRAME_MS = 1000 / FRAME_RATE  # PyCozmo plays one frame per 1000/30 ms (play_anim_ppclip).
+
+
+def frame_index(ms):
+    """The frame in which PyCozmo plays a keyframe at ``ms`` (``play_anim_ppclip``)."""
+    return round(ms * FRAME_RATE / 1000)
+
+
+def frame_time(index):
+    """Whole milliseconds of frame ``index``: ``frame_index(frame_time(i)) == i``."""
+    return round(index * FRAME_MS)
+
+
 # The robot buffers frames ahead of playback and stops on the end-of-animation
 # message: frames still buffered then, sound included, are lost. A clip whose
 # sound reaches its end gets this much silence after it.
-SOUND_TAIL_MS = 20 * FRAME_MS
+SOUND_TAIL_FRAMES = 20
+SOUND_TAIL_MS = frame_time(SOUND_TAIL_FRAMES)
 # Wake/sleep transitions on the charger: no tread motion (BodyMotion) keyframes.
 LIFECYCLE_CLIPS = {'sleep': 'anim_gotosleep_getin_01', 'wake': 'anim_energy_wakeup_01'}
 
@@ -37,7 +55,7 @@ def on_grid(keyframes):
     from pycozmo.protocol_encoder import DisplayImage
     grid = {}
     for at in sorted(keyframes):
-        slot = round(at / FRAME_MS) * FRAME_MS
+        slot = frame_time(frame_index(at))
         packets = grid.setdefault(slot, [])
         for packet in keyframes[at]:
             if isinstance(packet, DisplayImage):
@@ -49,12 +67,12 @@ def on_grid(keyframes):
 def add_audio(grid, start_ms, packets):
     """Place audio packets one per frame from start_ms; earlier sounds keep their slots."""
     from pycozmo.protocol_encoder import OutputAudio
-    slot = round(start_ms / FRAME_MS) * FRAME_MS
+    index = frame_index(start_ms)
     for packet in packets:
-        frame = grid.setdefault(slot, [])
+        frame = grid.setdefault(frame_time(index), [])
         if not any(isinstance(p, OutputAudio) for p in frame):
             frame.append(packet)
-        slot += FRAME_MS
+        index += 1
     return grid
 
 
@@ -68,14 +86,14 @@ def mix_pcm(sounds):
     """
     import numpy as np
     from .audio import FRAME_SAMPLES
-    starts = [round(at / FRAME_MS) for at, _, _ in sounds]
+    starts = [frame_index(at) for at, _, _ in sounds]
     first = min(starts)
     length = max((s - first) * FRAME_SAMPLES + len(pcm) for s, (_, pcm, _) in zip(starts, sounds))
     buffer = np.zeros(length, dtype=np.float64)
     for s, (_, pcm, volume) in zip(starts, sounds):
         offset = (s - first) * FRAME_SAMPLES
         buffer[offset:offset + len(pcm)] += np.asarray(pcm, dtype=np.float64) * max(0.0, min(1.0, volume))
-    return first * FRAME_MS, np.clip(np.round(buffer), -32768, 32767).astype(np.int16)
+    return frame_time(first), np.clip(np.round(buffer), -32768, 32767).astype(np.int16)
 
 
 def clip_to_bin(clip):
@@ -128,6 +146,32 @@ def load_renderer(sound_dir, rng=None):
         return None
 
 
+class BankMedia:
+    """A media of the sound banks, read by PyCozmo's ``MediaStore``: a .wem file of the sound directory or a
+    media embedded in a bank. Decoders read it like a file (``read_bytes()``)."""
+
+    __slots__ = ('store', 'media_id')
+
+    def __init__(self, store, media_id):
+        self.store = store
+        self.media_id = media_id
+
+    def read_bytes(self):
+        try:
+            return self.store.read(self.media_id)
+        except KeyError:
+            raise FileNotFoundError(self.media_id) from None
+
+    def __eq__(self, other):
+        return isinstance(other, BankMedia) and (other.store, other.media_id) == (self.store, self.media_id)
+
+    def __hash__(self):
+        return hash(self.media_id)
+
+    def __repr__(self):
+        return f'BankMedia({self.media_id})'
+
+
 def trim_silence(start_ms, pcm):
     """(start_ms, pcm) without the silent frames at either end, or None when all silent."""
     import numpy as np
@@ -138,18 +182,20 @@ def trim_silence(start_ms, pcm):
     if not len(loud):
         return None
     first, last = int(loud[0]), int(loud[-1]) + 1
-    return start_ms + first * FRAME_MS, pcm[first * FRAME_SAMPLES:last * FRAME_SAMPLES]
+    return frame_time(frame_index(start_ms) + first), pcm[first * FRAME_SAMPLES:last * FRAME_SAMPLES]
 
 
 class OriginalCatalog:
     def __init__(self, root, decode, rng=None, renderer=None):
         self.root = Path(root)
-        self.decode = decode            # callable(Path) -> int16 PCM at the robot rate, for creation media
+        self.decode = decode            # callable(media) -> int16 PCM at the robot rate, for creation media
         self.rng = rng or random.Random()
         self._renderer = renderer       # PyCozmo's AnimAudioRenderer, loaded on first use
         self._renderer_loaded = renderer is not None
-        self._metadata = None
+        self._library = None            # PyCozmo's AnimationLibrary, loaded on first use
+        self._names = None
         self._media = None
+        self._sound_info = None
         self._event_ids = None
         self._event_names = None
         # [(trigger_ms, audio id, event name, media name or why nothing plays)] of the last rendering.
@@ -164,24 +210,41 @@ class OriginalCatalog:
         """The sound banks and WEM files, where PyCozmo's ``Client.load_anims()`` looks for them."""
         return assets_root(self.root) / 'sound'
 
-    def metadata(self):
-        if self._metadata is None:
-            from pycozmo.anim_encoder import get_clip_metadata
-            path = self.animations_dir
-            self._metadata = get_clip_metadata(str(path)) if path.is_dir() else {}
-        return self._metadata
+    def library(self):
+        """PyCozmo's library of these resources (clips, animation groups, triggers), loaded once, or None
+        without an animation directory. Both layouts work: ``cozmo_resources/`` and ``obb/assets/cozmo_resources/``."""
+        if self._library is None and self.animations_dir.is_dir():
+            from pycozmo.anim_library import AnimationLibrary
+            self._library = AnimationLibrary(assets_root(self.root).parent, rng=self.rng)
+        return self._library
+
+    def sound_info(self):
+        """``SoundbanksInfo.xml`` as PyCozmo reads it (id -> event, file or bank info), cached; {} without it."""
+        if self._sound_info is None:
+            import logging
+            from pycozmo import resources
+            from pycozmo.audiokinetic import soundbanksinfo
+            self._sound_info = {}
+            path = resources.audio_dir(assets_root(self.root).parent) / 'SoundbanksInfo.xml'
+            try:
+                if path.is_file() and path.stat().st_size <= MAX_SOUNDBANKS_INFO:
+                    self._sound_info = soundbanksinfo.load_soundbanksinfo(str(path))
+            except Exception as exc:    # malformed XML raises format errors, assertions or lookups
+                logging.getLogger(__name__).warning('Cannot read %s: %r. No sound list.', path, exc)
+        return self._sound_info
 
     def media(self):
-        """Media id -> (source name, WEM path), from the local index of the sound list."""
+        """Media id (text) -> (source name, ``BankMedia``): the media of the sound banks named in
+        ``SoundbanksInfo.xml`` that PyCozmo can read (a .wem file, or a media embedded in a bank).
+        The sound list (voices), ``decode_voice`` and the media of creations use it."""
         if self._media is None:
-            self._media = {}
-            index = self.root / 'audio-index.csv'
-            if index.is_file():
-                with index.open(encoding='utf-8', newline='') as f:
-                    for row in csv.DictReader(f):
-                        target = (self.root / row['fichier_wem']).resolve()
-                        if row['fichier_wem'] and target.is_relative_to(self.root.resolve()) and target.is_file():
-                            self._media[row['media_id']] = (row['nom_source'], target)
+            from pycozmo import wwise_audio
+            from pycozmo.audiokinetic import hierarchy, soundbanksinfo
+            renderer = self.renderer()
+            files = [info for info in self.sound_info().values() if isinstance(info, soundbanksinfo.FileInfo)]
+            store = (renderer.store if renderer is not None
+                     else wwise_audio.MediaStore(self.sound_dir, hierarchy.Hierarchy()) if files else None)
+            self._media = {str(info.id): (info.name, BankMedia(store, info.id)) for info in files if info.id in store}
         return self._media
 
     def has_sound_banks(self):
@@ -198,31 +261,33 @@ class OriginalCatalog:
             self._renderer_loaded = True
         return self._renderer
 
+    def clip_names(self):
+        """Sorted names of the original clips."""
+        if self._names is None:
+            library = self.library()
+            self._names = tuple(library.clip_names()) if library is not None else ()
+            self._name_set = frozenset(self._names)
+        return self._names
+
     def has(self, name):
-        return name in self.metadata()
+        self.clip_names()
+        return name in self._name_set
 
     def load(self, name):
-        from pycozmo.anim_encoder import AnimClips
-        meta = self.metadata().get(name)
-        if meta is None:
+        """The clip, as PyCozmo's library loads it (cached: callers copy what they change)."""
+        if not self.has(name):
             raise ValueError(_('Unknown animation.'))
-        for clip in AnimClips.from_fb_file(meta.fspec).clips:
-            if clip.name == name:
-                return clip
-        raise ValueError(_('Animation not found in its file.'))
-
-    def clip_names(self):
-        return sorted(self.metadata())
+        try:
+            return self.library().clip(name)
+        except KeyError:
+            raise ValueError(_('Animation not found in its file.')) from None
 
     def event_ids(self):
-        """Sound event names -> ids, from the local soundbanks info (cached)."""
+        """Sound event names -> ids, from ``SoundbanksInfo.xml`` (cached)."""
         if self._event_ids is None:
-            path = assets_root(self.root) / 'sound/AudioAssets/SoundbanksInfo.xml'
-            self._event_ids = {}
-            if path.is_file():
-                text = path.read_text(encoding='utf-8', errors='replace')
-                for found in re.finditer(r'<Event Id="(\d+)" Name="([^"]+)"', text):
-                    self._event_ids[found.group(2)] = int(found.group(1))
+            from pycozmo.audiokinetic import soundbanksinfo
+            self._event_ids = {info.name: info.id for info in self.sound_info().values()
+                               if isinstance(info, soundbanksinfo.EventInfo)}
         return self._event_ids
 
     def event_name(self, event_id):
@@ -257,11 +322,10 @@ class OriginalCatalog:
         A creation sound made of a sound event becomes an ordinary keyframe of that event; one made of a
         media is decoded here. Without ``resolve`` every id is a sound event.
 
-        The renderer counts 1000/30 ms per frame, the frame grid here 33 ms (``on_grid``): times are scaled
-        so that each sound starts on the frame of its keyframe, and loops still end with the clip.
+        The renderer and the frame grid both count 1000/30 ms per frame: its track, laid from frame 0,
+        plays each sound at the time of its keyframe.
         """
         from pycozmo import anim_encoder
-        scale = 1000 / 30 / FRAME_MS
         keyframes, events, media = [], [], []
         end = 0
         for frame in source.keyframes:
@@ -276,7 +340,7 @@ class OriginalCatalog:
             events += [(at, i & 0xffffffff) for i, _p in kept]
             if kept:
                 keyframes.append(anim_encoder.AnimRobotAudio(
-                    round(at * scale), [i for i, _p in kept], frame.volume,
+                    at, [i for i, _p in kept], frame.volume,
                     [p for _i, p in kept] if probs else [], frame.has_alts))
             for audio_id in mine:
                 target = resolve(audio_id)
@@ -286,10 +350,10 @@ class OriginalCatalog:
                 elif event_id is not None:
                     events.append((at, event_id))
                     keyframes.append(anim_encoder.AnimRobotAudio(
-                        round(at * scale), [event_id], frame.volume * gain, [1.0], False))
+                        at, [event_id], frame.volume * gain, [1.0], False))
                 else:
                     self.last_audio.append((at, audio_id, '', _('no media')))
-        keyframes.append(anim_encoder.AnimEvent(round(end * scale), 'end'))
+        keyframes.append(anim_encoder.AnimEvent(end, 'end'))
         return anim_encoder.AnimClip(source.name, keyframes), events, media
 
     def _rendered_pcm(self, clip, events):
@@ -362,5 +426,5 @@ class OriginalCatalog:
             from pycozmo.protocol_encoder import OutputAudio
             add_audio(grid, track[0], pcm_to_packets(track[1]))
             last_sound = max(at for at, packets in grid.items() if any(isinstance(p, OutputAudio) for p in packets))
-            grid.setdefault(last_sound + SOUND_TAIL_MS, [])
+            grid.setdefault(frame_time(frame_index(last_sound) + SOUND_TAIL_FRAMES), [])
         return anim.PreprocessedClip(grid)

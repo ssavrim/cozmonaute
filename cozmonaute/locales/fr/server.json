@@ -12,5 +12,7 @@
   "Resource upload interrupted.": "Transfert des ressources interrompu.",
   "Resource upload too large.": "Fichiers de ressources trop volumineux.",
   "Unsupported language.": "Langue non prise en charge.",
-  "Verification failed. Check the APK, OBB and original OBB filename against Cozmo 3.4.0.": "Échec de la vérification. Vérifiez que l’APK, l’OBB et le nom d’origine de l’OBB correspondent à Cozmo 3.4.0."
+  "Verification failed. Check the APK, OBB and original OBB filename against Cozmo 3.4.0.": "Échec de la vérification. Vérifiez que l’APK, l’OBB et le nom d’origine de l’OBB correspondent à Cozmo 3.4.0.",
+  "These resources are still in {old}: Cozmonaute could not move them to PyCozmo's resource folder {new} (another disk or no permission), so PyCozmo's tools do not see them. Move the folder there yourself, or remove and install the resources again.": "Ces ressources sont toujours dans {old} : Cozmonaute n’a pas pu les déplacer dans le dossier de ressources de PyCozmo {new} (autre disque ou autorisation refusée), donc les outils de PyCozmo ne les voient pas. Déplacez vous-même le dossier, ou supprimez puis réinstallez les ressources.",
+  "An earlier installation in {old} is no longer used: Cozmonaute now uses {new}. You can delete the old folder.": "Une installation précédente dans {old} n’est plus utilisée : Cozmonaute utilise désormais {new}. Vous pouvez supprimer l’ancien dossier."
 }

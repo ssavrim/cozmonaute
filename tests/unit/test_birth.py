@@ -9,6 +9,7 @@ class BirthClipTests(unittest.TestCase):
         from pycozmo.image_encoder import ImageDecoder
         from cozmonaute.media import MediaLibrary
         from cozmonaute.sequences import BIRTH_VARIANTS
+        from cozmonaute.original_media import frame_index, frame_time
         library, signatures = MediaLibrary(), set()
         allowed = (p.DisplayImage, p.AnimHead, p.AnimLift, p.AnimBackpackLights, p.OutputAudio)
         for ident, (name, _label) in BIRTH_VARIANTS.items():
@@ -21,7 +22,7 @@ class BirthClipTests(unittest.TestCase):
                 self.assertTrue(all(32 <= packet.height_mm <= 48 for packet in packets if isinstance(packet, p.AnimLift)))
                 self.assertTrue(any(isinstance(packet, p.OutputAudio) for packet in packets))
                 self.assertTrue(18000 <= max(clip.keyframes) < RobotSession.LIFECYCLE_MAX['birth'] * 1000 - 1000)
-                self.assertTrue(all(at % 33 == 0 for at in clip.keyframes))
+                self.assertTrue(all(at == frame_time(frame_index(at)) for at in clip.keyframes))
                 frames = tuple(packet.image for packet in packets if isinstance(packet, p.DisplayImage))
                 self.assertEqual(sum(ImageDecoder(frames[0]).decode()), 0)
                 signatures.add(frames)

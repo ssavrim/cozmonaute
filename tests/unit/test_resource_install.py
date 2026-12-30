@@ -16,6 +16,7 @@ from cozmonaute import resource_install as installer
 from cozmonaute.__main__ import make_handler
 from cozmonaute.media import MediaLibrary
 from support.original_media import build_catalog
+from support.sound_banks import soundbanks_info
 
 
 def archive(entries):
@@ -54,9 +55,7 @@ class InstallTests(unittest.TestCase):
         build_catalog(self.home)
         prefix = 'assets/cozmo_resources/'
         banks = self.home / 'obb/assets/cozmo_resources/sound/AudioAssets'
-        audio = archive([('SoundbanksInfo.xml', b'<SoundBanksInfo><File Id="11" Language="SFX">'
-                          b'<ShortName>Robot_VO__Hello.wav</ShortName><Path>SFX\\11.wem</Path>'
-                          b'</File></SoundBanksInfo>'), ('SFX/11.wem', b'RIFF'),
+        audio = archive([('SoundbanksInfo.xml', soundbanks_info({11: 'Robot_VO__Hello.wav'}).encode()), ('SFX/11.wem', b'RIFF'),
                          ('Cozmo.bnk', (banks / 'Cozmo.bnk').read_bytes()), ('12.wem', (banks / '12.wem').read_bytes())])
         self.entries = [('assets/resources.txt', b'x' * 70000),
                         (prefix + 'config/cozmo_anim.fbs', b''),
@@ -88,19 +87,15 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(any(isinstance(p, OutputAudio) for ps in self.media.build_animation(sound).keyframes.values()
                             for p in ps))
         self.assertTrue(self.media.build_animation(name).keyframes)
-        self.assertIn(name, self.robot.client._clip_metadata)
         self.assertTrue(self.media.originals().has(name))
         self.assertEqual(self.media.media['11'][0], 'Robot_VO__Hello.wav')
         self.assertEqual(self.media.media['11'][1].read_bytes(), b'RIFF')
         self.assertIn(name, MediaLibrary().animation_names())
-        self.robot.client._clips[name] = object()
         installer.change(self.robot)
-        self.assertFalse(self.robot.client._clips)
         self.assertFalse(self.root.exists())
         self.assertFalse(self.media.external_enabled)
         self.assertIsNone(self.media.originals())
         self.assertFalse(self.media.media)
-        self.assertFalse(self.robot.client._clip_metadata)
         self.assertNotIn(name, self.media.animation_details())
 
     def test_install_fetches_the_codebooks_once(self):
@@ -160,7 +155,110 @@ class InstallTests(unittest.TestCase):
         for upload in [None, self.upload()]:
             with self.assertRaises(ValueError):
                 installer.change(self.robot, upload, True)
-        self.assertTrue((self.home / 'audio-index.csv').exists())
+        self.assertTrue((installer.assets_root(self.home) / 'assets/animations/test.bin').exists())
+
+    def test_installs_in_pycozmo_resource_directory(self):
+        self.assertEqual(self.root, self.home / 'pycozmo/assets')
+        installer.change(self.robot, self.upload(), True)
+        self.assertTrue(installer.managed(resources.resource_root()))
+        # PyCozmo's own tools find the same resources.
+        self.assertEqual(resources.load_manifest().version_name, '3.4.0')
+        self.assertIsNone(installer.status(self.media)['notice'])
+        self.assertEqual(installer.status(self.media)['path'], str(self.root))
+
+    def prepare_with_pycozmo(self, root):
+        """Resources prepared by ``pycozmo_resources prepare``: same tree, no Settings marker."""
+        installer.change(self.robot, self.upload(), True)
+        (self.root / installer.MARKER).unlink()
+        if root != self.root:
+            root.parent.mkdir(parents=True, exist_ok=True)
+            self.root.rename(root)
+
+    def test_resources_prepared_by_pycozmo_are_used_but_never_replaced_or_removed(self):
+        self.prepare_with_pycozmo(self.root)
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertTrue(media.external_enabled)
+        self.assertIn('anim_energy_wakeup_01', media.animation_names())
+        state = installer.status(media)
+        self.assertTrue(state['manual'] and state['prepared'])
+        self.assertFalse(state['installed'])
+        self.assertEqual(state['version'], '3.4.0')
+        robot = SimpleNamespace(media=media, client=SimpleNamespace())
+        for upload in [None, self.upload()]:
+            with self.assertRaisesRegex(ValueError, 'Only resources installed in Settings'):
+                installer.change(robot, upload, True)
+        self.assertFalse(resources.verify(self.root))
+
+    def install_in_former_location(self):
+        legacy = installer.legacy_dir()
+        installer.change(SimpleNamespace(media=MediaLibrary(legacy, self.home / 'mine'), client=None), self.upload(), True)
+        self.assertTrue(installer.managed(legacy))
+        return legacy
+
+    def test_former_installation_moves_once_into_pycozmo_directory(self):
+        legacy = self.install_in_former_location()
+        self.root.mkdir(parents=True)       # an empty directory is replaced
+        log = []
+        self.assertTrue(installer.migrate(log.append))
+        self.assertFalse(legacy.exists())
+        self.assertTrue(installer.managed(self.root))
+        self.assertIn(str(self.root), log[0])
+        self.assertFalse(installer.migrate(log.append))
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, self.root)
+        self.assertIn('anim_energy_wakeup_01', media.animation_names())
+        self.assertIsNone(installer.status(media)['notice'])
+
+    def test_former_installation_stays_in_use_when_it_cannot_move(self):
+        legacy = self.install_in_former_location()
+        with patch.object(Path, 'rename', side_effect=OSError(errno.EXDEV, 'cross-device link')):
+            self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue(installer.managed(legacy))
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, legacy)
+        self.assertIn('anim_energy_wakeup_01', media.animation_names())
+        state = installer.status(media)
+        self.assertTrue(state['installed'])
+        self.assertIn(str(legacy), state['notice'])
+        self.assertIn(str(self.root), state['notice'])
+        # Removing it from Settings deletes that managed directory only; then PyCozmo's directory is used again.
+        robot = SimpleNamespace(media=media, client=None)
+        installer.change(robot)
+        self.assertFalse(legacy.exists())
+        self.assertEqual(media.install_root, self.root)
+        installer.change(robot, self.upload(), True)
+        self.assertTrue(installer.managed(self.root))
+
+    def test_former_installation_is_left_alone_when_pycozmo_directory_is_taken(self):
+        legacy = self.install_in_former_location()
+        self.prepare_with_pycozmo(self.root)
+        self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue(installer.managed(legacy))
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, self.root)
+        self.assertIn(str(legacy), installer.status(media)['notice'])
+        (self.root / 'resources.txt').unlink()      # not prepared anymore, but not empty: a manual folder
+        self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue(installer.managed(legacy))
+
+    def test_manual_folder_in_former_location_is_neither_moved_nor_used(self):
+        legacy = installer.legacy_dir()
+        build_catalog(legacy)
+        self.assertFalse(installer.migrate(lambda message: None))
+        self.assertTrue((installer.assets_root(legacy) / 'assets/animations/test.bin').exists())
+        self.assertFalse(self.root.exists())
+        media = MediaLibrary(creations_root=self.home / 'mine')
+        self.assertEqual(media.install_root, self.root)
+        self.assertFalse(media.external_enabled)
+        self.assertIsNone(installer.status(media)['notice'])
+
+    def test_selected_directory_has_no_former_location(self):
+        self.install_in_former_location()
+        media = MediaLibrary(self.home / 'chosen', self.home / 'mine')
+        self.assertIsNone(media.legacy_root)
+        self.assertIsNone(installer.status(media)['notice'])
+        with patch.dict(os.environ, COZMO_RESOURCES=str(self.home / 'chosen')):
+            self.assertEqual(MediaLibrary(creations_root=self.home / 'mine').install_root, self.home / 'chosen')
 
     def test_upload_limits_and_truncation(self):
         stream, size, boundary = self.upload()
@@ -193,13 +291,6 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(upload[0].tell(), 0)
             installer.change(self.robot)
 
-    def test_audio_depth(self):
-        xml = installer.assets_root(self.home) / 'sound/AudioAssets/SoundbanksInfo.xml'
-        xml.parent.mkdir(parents=True, exist_ok=True)
-        xml.write_bytes(b'<a>' * 129 + b'</a>' * 129)
-        with self.assertRaises(installer.UploadTooLarge):
-            installer.audio_index(self.home)
-
     def test_cleanup_failure_still_refreshes(self):
         self.robot._trigger_library = object()
         original = installer.shutil.rmtree
@@ -214,7 +305,7 @@ class InstallTests(unittest.TestCase):
         with patch.object(installer.shutil, 'rmtree', cleanup):
             installer.change(self.robot, self.upload(), True)
         self.assertIsNone(self.robot._trigger_library)
-        self.assertTrue(self.robot.client._clip_metadata)
+        self.assertTrue(self.media.originals().has('anim_energy_wakeup_01'))
 
     def test_http_access_limits_conflict_and_install(self):
         handler = make_handler(self.robot, access=SimpleNamespace(in_cookies=lambda cookie, port: cookie == 'ok'))

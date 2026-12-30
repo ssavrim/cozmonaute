@@ -62,19 +62,13 @@ class DockingMixin:
     SEARCH_FOCUS_LOOKS = 6
 
     def _marker_catalog_loaded(self):
+        """The marker catalog of the detector, built from PyCozmo's marker library, or None without it."""
         if self._marker_catalog is None:
-            catalog = self.media.originals()
-            path = catalog.root / 'marker-catalog-local.json' if catalog is not None else None
             from ..markers import MarkerCatalog
-            if path is not None and path.is_file():
-                import json
-                self._marker_catalog = MarkerCatalog(json.loads(path.read_text(encoding='utf-8')))
-            else:
-                # The library that PyCozmo prepares from the application holds the same symbols.
-                library = self.media.marker_library()
-                if library is None:
-                    return None
-                self._marker_catalog = MarkerCatalog.from_library(library)
+            library = self.media.marker_library()
+            if library is None:
+                return None
+            self._marker_catalog = MarkerCatalog.from_library(library)
         return self._marker_catalog
 
     def _rest_home(self, c, now):
@@ -169,7 +163,7 @@ class DockingMixin:
         if keep_companion and (not self.companion_wheels or not self._turn_safe(now)):
             raise RobotError(_('I cannot turn here to look for the charger.'))
         if self._marker_catalog_loaded() is None:
-            raise RobotError(_('Marker catalog unavailable: start the console with --resources.'))
+            raise RobotError(_('Marker library unavailable: install the original resources in Settings.'))
         pose = self._navigation_pose()
         if pose is None:
             raise RobotError(_('Robot position unavailable.'))

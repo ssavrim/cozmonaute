@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from cozmonaute import i18n
 from cozmonaute.media import MediaLibrary
 from support.media import ANIMATION, SOUND, fake_library
+from support.sound_banks import soundbanks_info
 
 _creations = None
 
@@ -99,8 +100,11 @@ class IndependentMediaTests(unittest.TestCase):
     def test_external_resources_require_explicit_selection(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
-            (path / '1.wem').write_bytes(b'local test fixture')
-            (path / 'audio-index.csv').write_text('media_id,nom_source,fichier_wem\n1,robot_vo_fixture,1.wem\n', encoding='utf-8')
+            sound = path / 'cozmo_resources/sound/AudioAssets'
+            sound.mkdir(parents=True)
+            (sound / '1.wem').write_bytes(b'local test fixture')
+            # No sound bank: the media of SoundbanksInfo.xml are still listed.
+            (sound / 'SoundbanksInfo.xml').write_text(soundbanks_info({1: 'robot_vo_fixture'}), encoding='utf-8')
             library = MediaLibrary(path)
             self.assertTrue(library.external_enabled)
             self.assertIn('1', [item['id'] for item in library.voices()])
@@ -218,13 +222,6 @@ class CreationMediaTests(unittest.TestCase):
         self.assertTrue(all(isinstance(p, OutputAudio) for p in voice))
         loud = self.library._creation_pcm(self.library._creation_recipe('sound', 'mine:hello'))
         self.assertEqual(int(loud.max()), 500)
-        # A media also in the sound list plays at the list's level (no effects chain).
-        import numpy as np
-        self.library.media['7'] = ('Robot_VO__Hello.wav', Path('/nonexistent.wem'))
-        with patch.object(self.library, '_decode_wem_pcm', return_value=np.full(10, 2000, dtype=np.int16)) as plain:
-            same = self.library._creation_pcm(self.library._creation_recipe('sound', 'mine:hello'))
-        plain.assert_called_once_with(Path('/nonexistent.wem'))
-        self.assertEqual(int(same.max()), 1000)
 
     def test_exports(self):
         import io
@@ -286,12 +283,11 @@ class AnimationDetailsTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.library = MediaLibrary(self.tmp.name)
-        self.library.animations = {}
+        self.folder = self.library.originals().animations_dir
+        self.folder.mkdir(parents=True)
 
     def add(self, filename, data):
-        path = Path(self.tmp.name) / filename
-        path.write_bytes(data)
-        self.library.animations[filename] = SimpleNamespace(fspec=str(path))
+        (self.folder / filename).write_bytes(data)
 
     @staticmethod
     def encode(*names):

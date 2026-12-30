@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -178,15 +179,65 @@ class SessionCatalogTests(unittest.TestCase):
         catalog = self.session(None, project_library()[0])._marker_catalog_loaded()
         self.assertEqual(catalog.variants[0]['name'], 'MARKER_CHARGER')
 
-    def test_json_catalog_comes_first(self):
+    def test_a_json_catalog_is_no_longer_read(self):
+        # PyCozmo's library holds the same symbols as the former marker-catalog-local.json.
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'marker-catalog-local.json'
             path.write_text(json.dumps(synthetic_catalog()[0]), encoding='utf-8')
+            self.assertIsNone(self.session(Path(folder), None)._marker_catalog_loaded())
             catalog = self.session(Path(folder), project_library()[0])._marker_catalog_loaded()
-        self.assertEqual(catalog.variants[0]['name'], 'PROJECT_SHAPE_0')
+        self.assertEqual(catalog.variants[0]['name'], 'MARKER_CHARGER')
 
     def test_nothing_available(self):
         self.assertIsNone(self.session(None, None)._marker_catalog_loaded())
+
+
+
+class MediaMarkerLibraryTests(unittest.TestCase):
+    """Where the marker library is found: the resources in use, then PyCozmo's resource directory."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.enterContext(patch.dict(os.environ, PYCOZMO_DIR=str(self.home / 'pycozmo'), COZMO_RESOURCES=''))
+        self.library = project_library()[0]
+
+    def save(self, root):
+        from pycozmo import markers
+        path = root / markers.LIBRARY_FILENAME
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.library.save(str(path))
+        return path
+
+    def test_library_of_the_resources_in_use_in_either_layout(self):
+        from cozmonaute.media import MediaLibrary
+        manual = self.home / 'manual'
+        path = self.save(manual / 'obb/assets')         # obb/assets/cozmo_resources/config/engine/vision
+        media = MediaLibrary(manual, self.home / 'creations')
+        self.assertEqual(media.marker_library_path(), path)
+        self.assertEqual(MarkerCatalog.from_library(media.marker_library()).variants[0]['name'], 'MARKER_CHARGER')
+        prepared = self.home / 'prepared'
+        path = self.save(prepared)
+        self.assertEqual(MediaLibrary(prepared, self.home / 'creations').marker_library_path(), path)
+
+    def test_pycozmo_directory_is_the_fallback_and_nothing_is_none(self):
+        from pycozmo import resources
+        from cozmonaute.media import MediaLibrary
+        media = MediaLibrary(self.home / 'manual', self.home / 'creations')
+        self.assertIsNone(media.marker_library_path())
+        self.assertIsNone(media.marker_library())
+        with self.assertRaisesRegex(ValueError, 'marker catalog is missing'):
+            media.cube_symbol(1)
+        path = self.save(resources.resource_root())
+        self.assertEqual(media.marker_library_path(), path)
+        self.assertIsNotNone(media.marker_library())
+
+    def test_unreadable_library_is_none(self):
+        from cozmonaute.media import MediaLibrary
+        root = self.home / 'prepared'
+        self.save(root).write_bytes(b'not a library')
+        self.assertIsNone(MediaLibrary(root, self.home / 'creations').marker_library())
 
 
 if __name__ == '__main__':
