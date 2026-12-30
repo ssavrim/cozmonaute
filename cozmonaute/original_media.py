@@ -357,8 +357,11 @@ class ClipPlayer:
         return trim_silence(0, pcm) if pcm.any() else None
 
     def render(self, source, *, motion=True, sound=True, still=False, resolve=None, end_ms=None,
-               audio_end_ms=None, peak=None):
+               audio_end_ms=None, peak=None, interpolate_faces=True):
         """PreprocessedClip of an AnimClip; ``resolve(audio_id)`` maps creation sound ids (see ``audio_track``).
+
+        Faces between two keyframes are interpolated like in the original application, unless ``interpolate_faces``
+        is false (creations have a keyframe for each change of the face).
 
         ``end_ms`` keeps an empty slot at the clip's end (a creation that holds its last pose). The mixed track, as
         (start_ms, int16 PCM) or None, is kept as ``audio`` on the result.
@@ -370,7 +373,8 @@ class ClipPlayer:
         if motion:
             types += [anim_encoder.AnimBodyMotion, anim_encoder.AnimRecordHeading,
                       anim_encoder.AnimTurnToRecordedHeading]
-        grid = on_grid(anim.PreprocessedClip.from_anim_clip(source, allowed_types=tuple(types)).keyframes)
+        grid = on_grid(anim.PreprocessedClip.from_anim_clip(
+            source, allowed_types=tuple(types), interpolate_faces=interpolate_faces).keyframes)
         self.last_audio = []
         self.audio_messages = []
         track = self.audio_track(source, resolve, audio_end_ms=audio_end_ms, peak=peak) if sound else None

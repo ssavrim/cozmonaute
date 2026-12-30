@@ -1,6 +1,6 @@
 """Character moods: confidence, wish to play, sociability and calm (docs/specs/character-states.md).
 
-Built on the emotion model of PyCozmo (pycozmo.emotions: decay along a graph since the
+Built on the emotion model of PyCozmo (pycozmo.fork_brain.emotions: decay along a graph since the
 last strengthening, repetition penalty per event), with our own types and events: no
 prepared resources are needed. RobotSession applies the events; brain.py only reads
 the values, so that its decisions stay pure.
@@ -11,7 +11,7 @@ from collections import deque
 from datetime import datetime
 import time
 
-from pycozmo.emotions import DecayGraph, EmotionEvent, EmotionType, Mood, Node
+from pycozmo.fork_brain.emotions import DecayGraph, EmotionEvent, EmotionType, Mood, Node
 
 
 MOODS = ('confiance', 'envie_de_jouer', 'sociabilite', 'calme')

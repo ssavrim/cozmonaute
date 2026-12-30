@@ -1,7 +1,7 @@
 """Needs and animation selection with session-owned admission and time."""
 
 from pycozmo.anim_library import select_member
-from pycozmo.needs import ActionDelta, Bracket, NeedId, NeedsConfig, NeedsModel, ThresholdRate
+from pycozmo.fork_brain.needs import ActionDelta, Bracket, NeedId, NeedsConfig, NeedsModel, ThresholdRate
 
 
 class Needs:

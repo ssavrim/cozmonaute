@@ -178,11 +178,12 @@ equivalent and must not grow one.
 
 ### Pure-engine adoption point (current)
 
-The pinned `third_party/pycozmo` submodule (c270670) has no
+The pinned `third_party/pycozmo` submodule (`feat/cozmonaute` of ssavrim/pycozmo) has no
 `freeplay_engine` module. What it does provide, and what Cozmonaute already
-adopts, is `pycozmo.activity` (`BehaviorChooser`, `ActivityStrategy`,
-`FreeplayActivity`, `SelectionContext`), `pycozmo.behavior`
-(`ReactionTriggerManager`), `pycozmo.emotions` and `pycozmo.needs`. The
+adopts, is `pycozmo.fork_brain.activity` (`BehaviorChooser`, `ActivityStrategy`,
+`FreeplayActivity`, `SelectionContext`), `pycozmo.fork_brain.behavior`
+(`ReactionTriggerManager`), `pycozmo.fork_brain.emotions` and
+`pycozmo.fork_brain.needs` (the modules of the same names in `pycozmo` are zayfod's). The
 single adoption point is `cozmonaute/engine/policy.py`: `Freeplay.__init__`
 constructs the routes and the scoring/strict-priority choosers, and `Policy`
 owns queueing, eligibility, cooldowns and feature enablement around them.
