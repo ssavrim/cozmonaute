@@ -90,18 +90,7 @@ def pcm_to_packets(pcm):
             for i in range(0, len(pcm), FRAME_SAMPLES)]
 
 
-# --- Static Wwise processing --------------------------------------------------
-
-def wwise_filter_hz(value, high_pass=False):
-    """Approximate cut-off of a Wwise LPF/HPF value (0–100, 0 = off).
-
-    Wwise does not document its curve; an exponential map between 20 kHz and
-    50 Hz (LPF) or 20 Hz and 20 kHz (HPF) is used. Values are small for robot
-    sounds (LPF 15 on Cozmo's voice), so the approximation stays mild.
-    """
-    v = max(0.0, min(100.0, float(value))) / 100
-    return 20.0 * 1000 ** v if high_pass else 20000.0 * (50 / 20000) ** v
-
+# --- Filters and compressor (used by the synthesized vocalizations) -----------
 
 def one_pole(samples, cutoff_hz, rate, high_pass=False):
     import numpy as np
@@ -133,29 +122,3 @@ def compress(samples, threshold_db, ratio, attack_s, release_s, output_db, rate=
         gain = 10 ** (-over * slope / 20) if over > 0 else 1.0
         out[i] = v * gain * makeup
     return out * 32768.0
-
-
-def wwise_render(samples, rate, params, rng=None):
-    """Apply a sound's static Wwise chain; returns int16 PCM at ROBOT_SAMPLE_RATE.
-
-    Order: pitch (playback-rate change, with its random range), resampling,
-    HPF/LPF, volume, then compressors in chain order. Harmonizers, EQs,
-    expanders, RTPC curves and states are not rendered.
-    """
-    import numpy as np
-    params = params or {}
-    cents = float(params.get('pitch_cents', 0.0))
-    low, high = (params.get('ranges') or {}).get('Pitch', (0.0, 0.0))
-    if rng is not None and (low or high):
-        cents += rng.uniform(low, high)
-    source_rate = rate * 2 ** (cents / 1200)
-    pcm = resample(samples, source_rate).astype(np.float64)
-    if params.get('hpf'):
-        pcm = one_pole(pcm, wwise_filter_hz(params['hpf'], True), ROBOT_SAMPLE_RATE, high_pass=True)
-    if params.get('lpf'):
-        pcm = one_pole(pcm, wwise_filter_hz(params['lpf']), ROBOT_SAMPLE_RATE)
-    pcm = pcm * 10 ** (float(params.get('volume_db', 0.0)) / 20)
-    for effect in params.get('effects', ()):
-        if effect.get('plugin') == 'Wwise Compressor' and 'threshold_db' in effect:
-            pcm = compress(pcm, **effect)
-    return np.clip(np.round(pcm), -32768, 32767).astype(np.int16)
