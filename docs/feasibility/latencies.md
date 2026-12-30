@@ -33,7 +33,8 @@ slow movements only (2 and 3).
 
 ## Path implemented without modifying PyCozmo
 
-Reading `client.py` and `anim_controller.py` reveals three possibilities:
+Reading PyCozmo's client (`client_upstream.py` and the `pycozmo/client/` mixins) and `anim_controller.py`
+reveals three possibilities:
 
 - `Client.display_image()` encodes the image then calls `AnimationController.display_image()`, which adds it to
   `queue.image_queue`. This is not immediate display. During a clip, adding an image alone can also

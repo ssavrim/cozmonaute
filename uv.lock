@@ -604,7 +604,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dpkt" },
+    { name = "dpkt", specifier = ">=1.9.8" },
     { name = "flatbuffers", specifier = ">=2.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2,<3" },
     { name = "numpy" },
